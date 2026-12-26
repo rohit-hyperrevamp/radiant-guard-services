@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
-import { Bell, CheckCheck, RotateCw, Sparkles } from "lucide-react";
+import { Bell, Cake, CheckCheck, RotateCw, Sparkles } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { pollMs } from "@/lib/device-perf";
 import { cn } from "@/lib/utils";
@@ -9,6 +9,8 @@ import { listMyNotifications, markAllRead, markNotificationRead, NOTIFICATIONS_P
 import { shouldRedirect } from "@/lib/notification-routing";
 import { NotificationDetailDialog } from "@/components/NotificationDetailDialog";
 import { useMediaQuery } from "@/components/DashboardLazy";
+import { PhoneFold } from "@/components/mobile/PhoneFold";
+import { useDutyLanguage } from "@/lib/duty-language";
 
 const NQK = ["notifications", "mine"] as const;
 
@@ -258,6 +260,7 @@ export function DashboardShell({
   // feed above the tiles.
   const desktop = useMediaQuery("(min-width: 1280px)");
   const tablet = useMediaQuery("(min-width: 768px)");
+  const { t } = useDutyLanguage();
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -282,7 +285,10 @@ export function DashboardShell({
           </div>
         )}
         {/* Phones: the page's own content first; activity (also on the bell) and side cards follow. */}
-        {desktop === false && tablet === false && <div className="space-y-3"><LiveFeed className="max-h-[320px]" />{rightExtras}</div>}
+        {desktop === false && tablet === false && <div className="space-y-3">
+          <PhoneFold id="activity" title={t("latestUpdates")} hint={t("latestUpdatesHint")} icon={Bell}><LiveFeed className="max-h-[320px]" /></PhoneFold>
+          {rightExtras && <PhoneFold id="people" title={t("people")} hint={t("peopleHint")} icon={Cake}>{rightExtras}</PhoneFold>}
+        </div>}
       </div>
       {fullWidthBelow && <div className="space-y-4">{fullWidthBelow}</div>}
     </div>

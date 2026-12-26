@@ -92,6 +92,8 @@ import { readStoredAuthUser, useAuth } from "@/lib/auth";
 import { useMe } from "@/lib/use-me";
 import { useLiveLocationBeacon } from "@/lib/use-live-location-beacon";
 import { SaveConfirmGuard } from "@/components/SaveConfirmGuard";
+import { useDutyLanguage } from "@/lib/duty-language";
+import type { DutyKey } from "@/lib/duty-words";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { RoutePermissionGuard } from "@/components/RoutePermissionGuard";
 import { currentNavPath } from "@/lib/current-nav-path";
@@ -613,6 +615,7 @@ function AdminLayout() {
   );
 
   const isGuard = isGuardRole;
+  const { t: dutyT } = useDutyLanguage();
   const guardGroups: GroupItem[] = useMemo(() => [
     { key: "dashboard", label: "My Dashboard", icon: LayoutGrid, to: "/admin/employee-dashboard", activePrefixes: ["/admin/employee-dashboard"] },
     { key: "my-inventory", label: "My Uniform", icon: Boxes, to: "/admin/my-inventory", activePrefixes: ["/admin/my-inventory"] },
@@ -1058,12 +1061,13 @@ function AdminLayout() {
         const bottomItems: BottomNavItem[] = (() => {
           if (isGuard) {
             const guardBottomKeys = ["dashboard", "my-inventory", "my-attendance", "training"];
+            const word: Record<string, DutyKey> = { dashboard: "home", "my-inventory": "uniform", "my-attendance": "attendance", training: "training" };
             return guardGroups
               .filter((g) => guardBottomKeys.includes(g.key))
               .sort((a, b) => guardBottomKeys.indexOf(a.key) - guardBottomKeys.indexOf(b.key))
               .map((g) => ({
                 key: g.key,
-                label: g.label.replace(/^My\s+/i, ""),
+                label: dutyT(word[g.key]),
                 icon: g.icon,
                 to: g.to,
                 active: isGroupActive(g),
@@ -1073,6 +1077,9 @@ function AdminLayout() {
           // FO (owner 16-Dec): Home, Attendance (their daily job), Site Visits, Employees + More.
           const priorityKeys = isFieldOfficer
             ? ["dashboard", "attendance", "field-sense", "employees"]
+            // Finance works on invoices every day: it was two taps and a scroll away under "More".
+            : roleKey === "finance" || roleKey === "accounts"
+            ? ["dashboard", "invoice", "payroll", "attendance", "employees"]
             : ["dashboard", "employees", "attendance", "payroll", "invoice", "inventory", "unit-manager", "tasks"];
           const cap = 4;
           const byKey = new Map(visibleGroups.map((g) => [g.key, g]));
@@ -1091,7 +1098,8 @@ function AdminLayout() {
 
           return picked.map((g) => ({
             key: g.key,
-            label: g.label,
+            // Officers do client visits there; "Radar" is the managers' word.
+            label: isFieldOfficer && g.key === "field-sense" ? "Visits" : g.label,
             icon: g.icon,
             to: g.to ?? g.children?.[0]?.to,
             active: isGroupActive(g),
@@ -1166,7 +1174,7 @@ function AdminLayout() {
               items={bottomItems}
               onMore={() => (isGuard ? window.dispatchEvent(new Event("radiant:help-open")) : setMobileOpen((open) => !open))}
               moreActive={isGuard ? false : mobileOpen}
-              moreAs={isGuard ? { label: "Help", icon: CircleHelp } : undefined}
+              moreAs={isGuard ? { label: dutyT("help"), icon: CircleHelp } : undefined}
             />
             {!isGuard && (
               <MobileMoreSheet

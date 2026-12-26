@@ -44,14 +44,14 @@ function MyAttendancePage() {
   return (
     <div className="space-y-4 sm:space-y-6">
       <PageHeader
-        title="My Attendance"
+        title={t("myAttendance")}
         description={person ? `${person.full_name}${person.employee_code ? ` · ${person.employee_code}` : ""}` : "Your duty start, duty end and monthly attendance"}
         crumbs={[{ label: "Home", to: "/" }, { label: "My Attendance" }]}
         kpis={
           <>
-            <PageStat label="Present" value={fmtDays(s?.present)} icon={CheckCircle2} sub={sub} />
-            <PageStat label="Absent" value={fmtDays(s?.absent)} icon={XCircle} sub={sub} />
-            <PageStat label="Leave" value={fmtDays(s?.leave)} icon={Plane} sub={sub} />
+            <PageStat label={t("present")} value={fmtDays(s?.present)} icon={CheckCircle2} sub={sub} />
+            <PageStat label={t("absent")} value={fmtDays(s?.absent)} icon={XCircle} sub={sub} />
+            <PageStat label={t("leave")} value={fmtDays(s?.leave)} icon={Plane} sub={sub} />
             <PageStat label="Overtime" value={s ? formatDecimalHours(s.ot_hours) : "…"} icon={Timer} sub={s ? `${formatDecimalHours(s.hours)} worked` : sub} />
           </>
         }
@@ -85,8 +85,8 @@ function MyAttendancePage() {
       )}
 
       <RegisterCard
-        title="Days"
-        subtitle="Tap a day to see its photos and locations."
+        title={t("daysTitle")}
+        subtitle={t("daysHint")}
         actions={<MonthSwitcher month={month} onChange={setMonth} />}
         count={s ? `${s.late} late · ${formatDecimalHours(s.hours)} worked` : undefined}
       >

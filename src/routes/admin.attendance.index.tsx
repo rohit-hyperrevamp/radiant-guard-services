@@ -1,3 +1,4 @@
+import { useJumpToRegister } from "@/components/mobile/use-jump";
 import { RadiantOfficesToggle } from "@/components/RadiantOfficesToggle";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
@@ -132,6 +133,7 @@ function AttendanceUnitsPage() {
   }, [search.dashboard, search.month, search.year, search.window, search.status]);
 
   const { data, isLoading, error } = useCharterRoster();
+  useJumpToRegister(Boolean(search.dashboard && search.status), !isLoading);
 
   const foScope = useOperationalUnitScope();
   const { canSwitch } = useCurrentPermissions();

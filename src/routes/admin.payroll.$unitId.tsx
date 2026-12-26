@@ -25,6 +25,7 @@ import { fetchPeriodContract } from "@/lib/period-contract";
 import { fetchAttendedCandidateIds } from "@/lib/period-roster";
 import { mergePayItems, payItemKey, standardPayItemName } from "@/lib/pay-item-names";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { useJumpFab } from "@/components/mobile/use-jump";
 import { useDeferredValue, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { SiteRegistersDialog } from "@/components/statutory/SiteRegisters";
 import type { RegisterPayRow } from "@/lib/site-registers";
@@ -996,6 +997,13 @@ function PayrollUnitPage() {
   // + employer groups (+ employer cost when shown)
   // Pay-status / hold column only matters once payroll is approved.
   const showHoldColumn = runStatus === "approved";
+  // Phones: the decision sits below the totals and the check card, so the floating button brings the
+  // person to it. It only scrolls; Approve / Process keep their own buttons and checks.
+  const nextStep = sheet?.status !== "approved" || isProcessed ? null
+    : runStatus === "approved" ? (canProcess ? "Go to Process" : null)
+    : canApprove ? "Go to Approve"
+    : canSubmitPayroll && runStatus !== "submitted" ? "Go to Submit" : null;
+  useJumpFab("payroll-decision", nextStep ?? "", CheckCircle2, !!nextStep && !isLoading);
   const registerColCount =
     6 + (showExtraDutyDays ? 1 : 0) + (showPhDays ? 1 : 0) + (showHoldColumn ? 1 : 0) + earningCols.length + additionCols.length + 1 + deductionCols.length + 1 + 1 + employerCols.length + (showEmployerCols ? 1 : 0);
 
@@ -1427,7 +1435,7 @@ function PayrollUnitPage() {
       )}
 
       {/* Payroll approval workflow */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-card p-3">
+      <div id="payroll-decision" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-card p-3">
         <div className="flex items-center gap-3">
           <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Payroll status</span>
           <span className={cn(

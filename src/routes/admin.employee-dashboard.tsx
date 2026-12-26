@@ -11,6 +11,7 @@ import {
   ClipboardCheck,
   Package,
   PartyPopper,
+  Phone,
   UserRound,
   Users,
   ArrowUpRight,
@@ -43,6 +44,9 @@ import {
   summarizeMyAttendance,
   type AttendanceCodeMeta,
 } from "@/lib/dashboard-base";
+import { useDutyLanguage } from "@/lib/duty-language";
+import { PhoneFold } from "@/components/mobile/PhoneFold";
+import { useMediaQuery } from "@/components/DashboardLazy";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 
 export const Route = createFileRoute("/admin/employee-dashboard")({
@@ -184,6 +188,8 @@ function EmployeeDashboard() {
   const phone = user?.phone?.replace(/\D/g, "").slice(-10) ?? "";
 
   const sessionReady = useHasSupabaseSession();
+  const { t } = useDutyLanguage();
+  const onPhone = useMediaQuery("(min-width: 768px)") === false;
   // Every hook runs before the early returns below: a hook after them changed
   // the hook count between the loading and loaded renders (React #310).
   const taskSummary = useTaskSummary();
@@ -651,6 +657,64 @@ function EmployeeDashboard() {
     </div>
   );
 
+  // Teammates: beside the officer card on wide screens, inside "My site and team" on phones.
+  const teamCard = (
+          <div className="overflow-hidden rounded-[var(--r-card)] bg-card">
+            <header className="flex items-center gap-3 border-b border-border/60 px-5 py-4">
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
+                <Users className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+                  My unit
+                </div>
+                <h2 className="text-base font-bold text-foreground">Team</h2>
+              </div>
+              <span className="rounded-full bg-secondary px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
+                {guardTeam.length}
+              </span>
+            </header>
+            {guardTeam.length === 0 ? (
+              <div className="px-5 py-10 text-center text-sm text-muted-foreground">
+                No teammates listed yet.
+              </div>
+            ) : (
+              <ul className="max-h-[320px] divide-y divide-border/60 overflow-y-auto">
+                {guardTeam.map((t) => (
+                  <li key={t.id} className="flex items-center gap-3 px-5 py-3">
+                    <div className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-accent/15 text-xs font-bold text-accent">
+                      {t.photo_url ? (
+                        <img
+                          src={t.photo_url}
+                          alt={`${t.full_name} profile`}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        initials(t.full_name)
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-semibold text-foreground">
+                        {t.full_name}
+                      </div>
+                      <div className="truncate text-xs text-muted-foreground">
+                        {t.designation_id
+                          ? (desigMap.get(t.designation_id) ?? "Team member")
+                          : "Team member"}
+                      </div>
+                    </div>
+                    {t.employee_code && (
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {t.employee_code}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+  );
+
   return (
     <DashboardShell rightExtras={insights} fixedRightRail>
       <div className="space-y-3 sm:space-y-4">
@@ -670,7 +734,7 @@ function EmployeeDashboard() {
               </h1>
               {(myUnits.find((u) => u.id === primaryUnitId) ?? unit) && (
                 <p className="mt-1 truncate text-xs text-muted-foreground">
-                  Primary · {(myUnits.find((u) => u.id === primaryUnitId) ?? unit)?.name}
+                  {t("primary")} · {(myUnits.find((u) => u.id === primaryUnitId) ?? unit)?.name}
                 </p>
               )}
             </div>
@@ -730,7 +794,7 @@ function EmployeeDashboard() {
               />
               {/* Absent and leave are already in the month card above. */}
               <div className="col-span-2 flex flex-col [&>*]:flex-1">
-                <HeroStat label="Uniform" value={issQ.data?.total ?? 0} icon={Package} tone="amber" to="/admin/my-inventory" />
+                <HeroStat label={t("piecesWithMe")} value={issQ.data?.total ?? 0} icon={Package} tone="amber" to="/admin/my-inventory" />
               </div>
               {hasTasks && (
                 <div className="col-span-2 flex flex-col [&>*]:flex-1">
@@ -746,6 +810,7 @@ function EmployeeDashboard() {
         </div>
 
 
+        <PhoneFold id="guard-site" title={t("mySite")} hint={t("mySiteHint")} icon={Building2}>
         <section className="grid grid-cols-1 gap-3 sm:gap-4 xl:grid-cols-2">
           <div className="flex flex-col rounded-[var(--r-card)] bg-card p-4 sm:p-5">
             <div className="mb-4 flex items-center gap-3">
@@ -862,6 +927,8 @@ function EmployeeDashboard() {
             )}
           </div>
         </section>
+        {onPhone && teamCard}
+        </PhoneFold>
 
         <section className="grid grid-cols-1 gap-3 sm:gap-4 xl:grid-cols-[minmax(0,4fr)_minmax(0,6fr)]">
           {/* Left column: the person's documents card (only while something is pending/recent) above
@@ -875,14 +942,14 @@ function EmployeeDashboard() {
               </span>
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-                  Reports to
+                  {t("myOfficer")}
                 </div>
                 <h2 className="text-base font-bold text-foreground">Reporting manager</h2>
               </div>
             </div>
             {!manager ? (
               <div className="rounded-2xl bg-muted/60 p-6 text-center text-sm text-muted-foreground">
-                Not assigned yet.
+                {t("notAssigned")}
               </div>
             ) : (
               <div className="flex items-center gap-3 rounded-2xl bg-muted/50 p-3">
@@ -910,65 +977,20 @@ function EmployeeDashboard() {
                     <div className="mt-1 text-xs text-muted-foreground">{manager.mobile}</div>
                   )}
                 </div>
+                {manager.mobile && (
+                  <a
+                    href={`tel:${manager.mobile}`}
+                    className="ml-auto inline-flex h-12 shrink-0 items-center gap-2 rounded-full bg-accent px-4 text-sm font-medium text-accent-foreground"
+                  >
+                    <Phone className="h-4 w-4" /> {t("call")}
+                  </a>
+                )}
               </div>
             )}
           </div>
           </div>
 
-          <div className="overflow-hidden rounded-[var(--r-card)] bg-card">
-            <header className="flex items-center gap-3 border-b border-border/60 px-5 py-4">
-              <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
-                <Users className="h-5 w-5" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-                  My unit
-                </div>
-                <h2 className="text-base font-bold text-foreground">Team</h2>
-              </div>
-              <span className="rounded-full bg-secondary px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
-                {guardTeam.length}
-              </span>
-            </header>
-            {guardTeam.length === 0 ? (
-              <div className="px-5 py-10 text-center text-sm text-muted-foreground">
-                No teammates listed yet.
-              </div>
-            ) : (
-              <ul className="max-h-[320px] divide-y divide-border/60 overflow-y-auto">
-                {guardTeam.map((t) => (
-                  <li key={t.id} className="flex items-center gap-3 px-5 py-3">
-                    <div className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-accent/15 text-xs font-bold text-accent">
-                      {t.photo_url ? (
-                        <img
-                          src={t.photo_url}
-                          alt={`${t.full_name} profile`}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        initials(t.full_name)
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold text-foreground">
-                        {t.full_name}
-                      </div>
-                      <div className="truncate text-xs text-muted-foreground">
-                        {t.designation_id
-                          ? (desigMap.get(t.designation_id) ?? "Team member")
-                          : "Team member"}
-                      </div>
-                    </div>
-                    {t.employee_code && (
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        {t.employee_code}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          {!onPhone && teamCard}
         </section>
       </div>
     </DashboardShell>
@@ -1242,13 +1264,14 @@ function MonthHero({
   absent: number;
   leave: number;
 }) {
+  const { t } = useDutyLanguage();
   const marked = present + absent + leave;
   const pct = marked > 0 ? Math.round((100 * present) / marked) : 0;
   const series = [
-    { label: "Present", value: present, color: shade(0, 3) },
-    { label: "Extra duty", value: ed, color: shade(2, 3) },
-    { label: "Absent", value: absent, color: NEGATIVE },
-    { label: "Leave", value: leave, color: "oklch(0.82 0.13 80)" },
+    { label: t("present"), value: present, color: shade(0, 3) },
+    { label: t("extraDuty"), value: ed, color: shade(2, 3) },
+    { label: t("absent"), value: absent, color: NEGATIVE },
+    { label: t("leave"), value: leave, color: "oklch(0.82 0.13 80)" },
   ];
   return (
     <Link
@@ -1257,12 +1280,12 @@ function MonthHero({
     >
       <div className="relative flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-[13px] font-medium text-white/70">This month · present<CardInfo k="my_month" /></div>
+          <div className="text-[13px] font-medium text-white/70">{t("presentThisMonth")}<CardInfo k="my_month" /></div>
           <TileNumber className="mt-1 font-display text-[38px] font-medium leading-none text-white sm:text-[44px]">
             {present}
           </TileNumber>
           <div className="mt-1.5 truncate text-[12px] text-white/60">
-            {marked > 0 ? `${pct}% of marked days · ${ed} ED` : "No days marked yet"}
+            {marked > 0 ? t("ofMarkedDays", { pct }) : t("noDaysMarked")}
           </div>
         </div>
         <SlitRing value={pct} max={100} size={64} segments={30}>

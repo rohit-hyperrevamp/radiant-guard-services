@@ -3,7 +3,11 @@ import { useMobileApp } from "@/components/mobile/mobile-app";
 import { useEffect, useRef, useState } from "react";
 import { Fingerprint, LogIn, LogOut, MapPin, Loader2, Clock, CheckCircle2, AlertTriangle, ExternalLink, Battery, BatteryCharging, Wifi, Signal, Radio } from "lucide-react";
 
+import { useQuery } from "@tanstack/react-query";
+import { ShiftStartScreen, shiftScreens } from "@/components/celebration/CelebrationHost";
 import { Button } from "@/components/ui/button";
+import { fetchMyShiftStart, MY_SHIFT_START_KEY } from "@/lib/shift-start";
+import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { SelfPunchUnitPicker } from "@/components/SelfPunchUnitPicker";
 import {
   istDateOf,
@@ -150,6 +154,40 @@ function timeStr(iso: string | null) {
   return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: true });
 }
 
+/**
+ * "I can't come today" stays on the card until duty starts. The full-screen start prompt offers it too, but
+ * only near the start time, and "Not now" took it away for the rest of the day.
+ */
+function CantCome({ firstName, start }: { firstName: string; start: { logIn: () => void; busy: boolean } }) {
+  const { t } = useDutyLanguage();
+  const session = useHasSupabaseSession();
+  const [open, setOpen] = useState(false);
+  shiftScreens.useReady();
+  const q = useQuery({ queryKey: MY_SHIFT_START_KEY, enabled: session, queryFn: fetchMyShiftStart, staleTime: 10 * 60_000 });
+  if (!q.isSuccess) return null;
+  if (q.data?.cant_come) return <p className="text-xs font-medium text-muted-foreground">{t("cantComeSent")}</p>;
+  return (
+    <>
+      <Button type="button" variant="outline" size="sm" className="h-11 rounded-full px-4 text-[13px] sm:h-9" onClick={() => setOpen(true)}>
+        {t("cantComeToday")}
+      </Button>
+      {open && (
+        <ShiftStartScreen
+          firstName={firstName}
+          office={q.data?.source === "office"}
+          start={q.data?.start ?? null}
+          unitName={q.data?.unit_name ?? null}
+          minutesLate={null}
+          askReason
+          loggingIn={start.busy}
+          onLater={() => setOpen(false)}
+          onLogIn={() => { setOpen(false); start.logIn(); }}
+        />
+      )}
+    </>
+  );
+}
+
 export function MarkAttendanceCard({
   candidateId,
   compact,
@@ -201,6 +239,29 @@ export function MarkAttendanceCard({
       ? "bg-amber-500/10 text-amber-600 ring-amber-500/20"
       : "bg-destructive/10 text-destructive ring-destructive/20";
 
+  // Phones: straight under the title. Without GPS nothing else on this card works, and at the bottom of
+  // the card the "Turn on GPS" button sat behind the menu bar.
+  const gpsWarning = locState && locState !== "granted" && state !== "done" ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-destructive/20 bg-destructive/5 px-3 py-2.5">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-destructive" />
+          <p className="min-w-0 flex-1 text-[13px] font-semibold text-destructive sm:text-[11px]">
+            {t(locState === "unavailable" ? "locationUnavailable" : "locationOff")}
+          </p>
+          {locState !== "unavailable" && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-11 rounded-lg text-sm font-semibold sm:h-9 sm:text-xs"
+              disabled={askingLoc}
+              onClick={() => void sp.enableLocation()}
+            >
+              {askingLoc ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <MapPin className="h-3.5 w-3.5" />}
+              {t("turnOnGps")}
+            </Button>
+          )}
+        </div>
+  ) : null;
+
   return (
     <section
       className={cn(
@@ -231,7 +292,11 @@ export function MarkAttendanceCard({
           )}
         </span>
       </div>
-      <DutyLanguageSwitch className="mt-3" />
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 empty:hidden">
+        <DutyLanguageSwitch />
+        {!compact && state === "idle" && candidateId && <CantCome firstName={sp.firstName} start={{ logIn: () => sp.logIn(), busy: sp.loggingIn }} />}
+      </div>
+      {gpsWarning && mobileApp && gpsWarning}
 
       <div className={cn("mt-3 grid gap-2 sm:mt-4 sm:gap-3", simple ? "grid-cols-3" : "grid-cols-2")}>
         <div className="rounded-xl border border-border/50 bg-background/40 p-2.5">
@@ -322,7 +387,7 @@ export function MarkAttendanceCard({
                 >
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[12px] font-semibold text-foreground">{u.name}</div>
-                    {hasCoords && <MapLink lat={u.latitude} lng={u.longitude} />}
+                    {hasCoords && <MapLink lat={u.latitude} lng={u.longitude} label={t("openMap")} />}
                   </div>
                   {d != null && (
                     <span
@@ -348,26 +413,7 @@ export function MarkAttendanceCard({
       {state === "in" && <RelieverNotCome now={now} />}
       {!simple && state === "in" && punch && <LiveTelemetryStrip punch={punch} />}
 
-      {locState && locState !== "granted" && state !== "done" && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-destructive/20 bg-destructive/5 px-3 py-2.5">
-          <AlertTriangle className="h-4 w-4 shrink-0 text-destructive" />
-          <p className="min-w-0 flex-1 text-[11px] font-semibold text-destructive">
-            {t(locState === "unavailable" ? "locationUnavailable" : "locationOff")}
-          </p>
-          {locState !== "unavailable" && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-9 rounded-lg text-xs font-semibold"
-              disabled={askingLoc}
-              onClick={() => void sp.enableLocation()}
-            >
-              {askingLoc ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <MapPin className="h-3.5 w-3.5" />}
-              {t("turnOnGps")}
-            </Button>
-          )}
-        </div>
-      )}
+      {gpsWarning && !mobileApp && gpsWarning}
 
       <div className="mt-3 sm:mt-4">
         {/* Phones: the floating button is the punch — one Start / End duty on the screen, not two. */}

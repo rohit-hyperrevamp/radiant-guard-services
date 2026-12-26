@@ -24,7 +24,7 @@ const STATUS: Record<DutyRow["status"], { label: string; cls: string }> = {
  * Field officer home: "Assign duty" + the duties this officer sent. Declined ones (reason, note) and ones
  * whose last day is today come first with Call / Reassign / Next duty / Done — polled every 60 s.
  */
-export function DutiesSentCard() {
+export function DutiesSentCard({ openNew = 0 }: { /** Goes up by one each time the page asks for a new, empty duty form. */ openNew?: number } = {}) {
   const session = useHasSupabaseSession();
   const qc = useQueryClient();
   const search = useSearch({ strict: false }) as { duties?: unknown };
@@ -36,6 +36,10 @@ export function DutiesSentCard() {
   useEffect(() => {
     if (search.duties && ref.current) ref.current.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [search.duties, q.isSuccess]);
+
+  useEffect(() => {
+    if (openNew > 0) setDialog({ open: true, prefill: null });
+  }, [openNew]);
 
   const refresh = () => void qc.invalidateQueries({ queryKey: SENT_DUTIES_KEY });
   const done = useMutation({ mutationFn: markDutyFollowed, onSuccess: refresh, onError: (e: Error) => toast.error(e.message) });

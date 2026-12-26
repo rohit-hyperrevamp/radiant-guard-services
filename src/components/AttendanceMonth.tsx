@@ -1,3 +1,5 @@
+import { useDutyLanguage } from "@/lib/duty-language";
+import type { DutyKey, DutyLang } from "@/lib/duty-words";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, MapPin, ScanFace } from "lucide-react";
@@ -77,6 +79,10 @@ export function usePersonMonth(candidateId: string | null, month: string, enable
   });
 }
 
+/** The same words in the guard's language; office staff read English. */
+const STATUS_WORD: Partial<Record<AttendanceDay["status"], DutyKey>> = {
+  present: "present", half_day: "halfDay", on_duty: "onDuty", absent: "absent", leave: "leave", off: "off", not_marked: "notMarkedDay",
+};
 const STATUS: Record<AttendanceDay["status"], { label: string; cls: string }> = {
   present: { label: "Present", cls: "bg-[rgb(var(--tint-emerald))] text-emerald-800 dark:text-emerald-300" },
   half_day: { label: "Half day", cls: "bg-[rgb(var(--tint-amber))] text-amber-800 dark:text-amber-300" },
@@ -89,15 +95,17 @@ const STATUS: Record<AttendanceDay["status"], { label: string; cls: string }> = 
 };
 
 export function AttendanceStatusPill({ status, label }: { status: AttendanceDay["status"]; label?: string }) {
+  const { t } = useDutyLanguage();
+  const word = STATUS_WORD[status];
   const s = STATUS[status] ?? STATUS.not_marked;
-  return <span className={cn("inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-medium", s.cls)}>{label ?? s.label}</span>;
+  return <span className={cn("inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-medium", s.cls)}>{label ?? (word ? t(word) : s.label)}</span>;
 }
 
-function dayLabel(date: string) {
+function dayLabel(date: string, lang: DutyLang = "en") {
   const d = new Date(`${date}T00:00:00`);
   return {
     day: d.toLocaleDateString("en-IN", { day: "2-digit" }),
-    weekday: d.toLocaleDateString("en-IN", { weekday: "short" }),
+    weekday: d.toLocaleDateString(`${lang}-IN`, { weekday: "short" }),
     long: d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
   };
 }
@@ -120,13 +128,14 @@ export function MonthSwitcher({ month, onChange }: { month: string; onChange: (m
 
 /** Day list: date, in, out, hours, status. Tap a day for selfies and locations. */
 export function AttendanceDayTable({ days, loading, onOpen }: { days: AttendanceDay[]; loading?: boolean; onOpen: (d: AttendanceDay) => void }) {
+  const { t, lang } = useDutyLanguage();
   const shown = days.filter((d) => d.status !== "upcoming").slice().reverse();
   return (
     <>
     {/* Phones: one compact row per day (date · in → out · hours · status), tap for selfies and map. */}
     <ul className="divide-y divide-border sm:hidden" aria-label="Days">
       {shown.map((d) => {
-        const l = dayLabel(d.date);
+        const l = dayLabel(d.date, lang);
         const ot = Number(d.ot_hours) >= 1 / 60 ? formatDecimalHours(d.ot_hours) : null;
         return (
           <li key={d.date}>
@@ -137,24 +146,26 @@ export function AttendanceDayTable({ days, loading, onOpen }: { days: Attendance
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm tabular-nums text-foreground">
-                  {d.check_in_at ? istTimeLabel(d.check_in_at) : "—"} → {d.check_out_at ? istTimeLabel(d.check_out_at) : d.missed_logout ? <span className="text-rose-700 dark:text-rose-300">Not ended</span> : "—"}
+                  {d.check_in_at ? istTimeLabel(d.check_in_at) : "—"} → {d.check_out_at ? istTimeLabel(d.check_out_at) : d.missed_logout ? <span className="text-rose-700 dark:text-rose-300">{t("notEnded")}</span> : "—"}
                 </span>
                 <span className="block text-xs tabular-nums text-muted-foreground">
-                  {d.hours != null ? formatDecimalHours(d.hours) : "No hours"}
+                  {d.hours != null ? formatDecimalHours(d.hours) : t("noHours")}
                   {ot && <span className="ml-1 text-amber-700 dark:text-amber-300">+{ot} OT</span>}
                 </span>
               </span>
               <span className="flex shrink-0 flex-col items-end gap-1">
                 <AttendanceStatusPill status={d.status} />
-                {d.late && <span className="rounded-full bg-[rgb(var(--tint-amber))] px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">Late</span>}
+                {d.late && <span className="rounded-full bg-[rgb(var(--tint-amber))] px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">{t("late")}</span>}
               </span>
             </button>
           </li>
         );
       })}
-      {(loading || shown.length === 0) && <li className="p-6 text-center text-sm text-muted-foreground">{loading ? "Loading…" : "No days yet this month."}</li>}
+      {(loading || shown.length === 0) && <li className="p-6 text-center text-sm text-muted-foreground">{t(loading ? "loading" : "noDaysYet")}</li>}
     </ul>
-    <table className="ios-table w-full table-fixed text-left text-sm max-sm:hidden">
+    {/* Hidden by its wrapper: the phone-card rules put `display: block` on every table, so a hidden table still showed the month twice. */}
+    <div className="max-sm:hidden">
+    <table className="ios-table w-full table-fixed text-left text-sm">
       <colgroup>
         <col className="w-[22%]" />
         <col className="w-[16%]" />
@@ -200,6 +211,7 @@ export function AttendanceDayTable({ days, loading, onOpen }: { days: Attendance
         )}
       </tbody>
     </table>
+    </div>
     </>
   );
 }

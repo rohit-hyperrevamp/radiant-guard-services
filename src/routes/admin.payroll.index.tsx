@@ -1,3 +1,4 @@
+import { useJumpToRegister } from "@/components/mobile/use-jump";
 import { RadiantOfficesToggle } from "@/components/RadiantOfficesToggle";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
@@ -99,6 +100,7 @@ function PayrollUnitsPage() {
   }, [search.dashboard, search.month, search.year, search.window, search.status]);
 
   const { data, isLoading, error } = useCharterRoster();
+  useJumpToRegister(Boolean(search.dashboard && search.status), !isLoading);
 
   const foScope = useOperationalUnitScope();
   const rawUnits = useMemo(() => data?.units ?? [], [data?.units]);

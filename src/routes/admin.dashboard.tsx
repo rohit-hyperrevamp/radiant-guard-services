@@ -108,6 +108,8 @@ import { usePayrollWindowSelection } from "@/lib/use-payroll-window-selection";
 import { payrollPeriodForMonth } from "@/lib/payroll-period";
 import { cn } from "@/lib/utils";
 import { useOnlineUserIds } from "@/lib/online-presence";
+import { LayoutGrid as FoldIcon } from "lucide-react";
+import { PhoneFold } from "@/components/mobile/PhoneFold";
 import { DeferredMount, LazyMount, TileSkeleton } from "@/components/DashboardLazy";
 import { useLiveFieldOfficers } from "@/components/LiveFieldOfficersCard";
 import { useDashboardMoneyRealtime } from "@/lib/dashboard-realtime-hooks";
@@ -1475,7 +1477,7 @@ function DashboardPage() {
           </div>
 
           {jobs}
-          {teamOverview && <TeamOverview team={teamOverview} stages={data && lifecycleCounts ? { sheet: can("attendance") ? data.sheetCounts : null, run: can("payroll") ? data.runCounts : null, invoice: can("invoice") ? data.invoiceCounts : null } : null} monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`} />}
+          {teamOverview && <TeamOverview team={teamOverview} stages={data && lifecycleCounts ? { sheet: can("attendance") ? data.sheetCounts : null, run: can("payroll") ? data.runCounts : null, invoice: can("invoice") ? data.invoiceCounts : null } : null} monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`} period={{ window: periodSelection.selectedKey, month, year }} />}
           {!opsFocus && !teamOverview && (
             <DashboardBento
               monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`}
@@ -1529,6 +1531,7 @@ function DashboardPage() {
         fullWidthBelow={
           <>
             {!tilesBesideRail && tilesGrid}
+            <PhoneFold id="dash-more" title="More for the team" hint="Open posts, my team, people, costs" icon={FoldIcon} enabled={!!teamOverview || opsFocus}>
             {/* Below the fold: each card mounts (and fetches) only as it
                 scrolls near the viewport. */}
             {canWidget("open_positions") && <LazyMount minHeight={120}><OpenPositionsCard /></LazyMount>}
@@ -1628,6 +1631,7 @@ function DashboardPage() {
                 )}
               </>
             )}
+            </PhoneFold>
           </>
         }
       >

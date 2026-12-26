@@ -1,3 +1,4 @@
+import { useJumpToRegister } from "@/components/mobile/use-jump";
 import { RadiantOfficesToggle } from "@/components/RadiantOfficesToggle";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
@@ -101,6 +102,7 @@ function InvoiceUnitsPage() {
   const [view, setView] = useSessionState<"sites" | "bundles">("invoice:view", "sites");
 
   const { data, isLoading, error } = useCharterRoster();
+  useJumpToRegister(Boolean(search.dashboard && search.status), !isLoading);
 
   const foScope = useOperationalUnitScope();
   const rawUnits = useMemo(() => data?.units ?? [], [data?.units]);

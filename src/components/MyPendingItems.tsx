@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { pollMs } from "@/lib/device-perf";
 import { supabase } from "@/integrations/supabase/client";
+import { useDutyLanguage } from "@/lib/duty-language";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { groupMyPending, lateText, MY_PENDING_QK, splitNotices, splitPendingLink, type MyPendingItem } from "@/lib/my-pending";
@@ -104,6 +105,7 @@ export function MyPendingItems({ className }: { className?: string }) {
   const on = !permsLoading && canWidget("my_pending");
   const q = useMyPendingItems(on);
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const { t } = useDutyLanguage();
   const { work: groups, unread } = useMemo(() => splitNotices(groupMyPending(q.data ?? [], can)), [q.data, can]);
 
   // No placeholder while loading, nothing on error (the source screens still show everything).
@@ -121,18 +123,18 @@ export function MyPendingItems({ className }: { className?: string }) {
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
         <div className="flex items-center gap-2 text-sm font-semibold">
           <Inbox className="h-4 w-4 text-accent" />
-          <span className="flex items-center">My pending<CardInfo k="my_pending" /></span>
+          <span className="flex items-center">{t("myPending")}<CardInfo k="my_pending" /></span>
           {total > 0 && (
             <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{total}</span>
           )}
         </div>
         {urgent > 0 && (
-          <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-destructive">{urgent} urgent</span>
+          <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-destructive">{t("urgent", { n: urgent })}</span>
         )}
       </div>
       {groups.length === 0 ? (
         <p className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
-          <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" /> Nothing pending
+          <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" /> {t("nothingPending")}
         </p>
       ) : (
         <div className="divide-y divide-border/60">
@@ -144,7 +146,7 @@ export function MyPendingItems({ className }: { className?: string }) {
               <div key={g.kind} className="px-4 py-2.5">
                 <div className="mb-1 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                   <Icon className="h-3.5 w-3.5" />
-                  <span className="truncate">{g.label}</span>
+                  <span className="truncate">{g.kind === "document" ? t("myDocuments") : g.label}</span>
                   <span className={cn("rounded-full px-1.5 py-px text-[11px] normal-case", g.high > 0 ? "bg-destructive/10 text-destructive" : "bg-muted")}>{g.total}</span>
                 </div>
                 <ul className="space-y-0.5">
@@ -156,7 +158,7 @@ export function MyPendingItems({ className }: { className?: string }) {
                         <Link
                           to={to as never}
                           search={search as never}
-                          className="group flex min-w-0 items-center justify-between gap-3 rounded-lg px-1 py-1.5 hover:bg-muted/60"
+                          className="group flex min-w-0 items-center justify-between gap-3 rounded-lg px-1 py-1.5 hover:bg-muted/60 max-sm:min-h-11"
                         >
                           <span className="min-w-0">
                             <span className={cn("block truncate text-sm font-medium group-hover:text-accent", i.severity === "high" && "text-foreground")}>
@@ -193,9 +195,9 @@ export function MyPendingItems({ className }: { className?: string }) {
         >
           <span className="flex min-w-0 items-center gap-2">
             <Bell className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">{unread.toLocaleString("en-IN")} unread {unread === 1 ? "notice" : "notices"}</span>
+            <span className="truncate">{t(unread === 1 ? "unreadNotice" : "unreadNotices", { n: unread.toLocaleString("en-IN") })}</span>
           </span>
-          <span className="shrink-0 font-medium text-accent">Open</span>
+          <span className="shrink-0 font-medium text-accent">{t("open")}</span>
         </Link>
       )}
     </section>

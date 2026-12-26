@@ -52,6 +52,8 @@ import { readStoredAuthUser } from "@/lib/auth";
 import { PeopleInsightsCard } from "@/components/PeopleInsightsCard";
 import { usePeopleInsights } from "@/lib/people-insights";
 import { MarkAttendanceCard } from "@/components/MarkAttendanceCard";
+import { FieldShortcuts } from "@/components/field/FieldShortcuts";
+import { PhoneFold } from "@/components/mobile/PhoneFold";
 import { TravelTracker } from "@/components/field/TravelTracker";
 import { cn } from "@/lib/utils";
 import { ListSkeleton } from "@/components/Skeletons";
@@ -213,6 +215,8 @@ function SecondaryDutyCard() {
 function FieldOfficerDashboard() {
   const { roleKey, isSuperAdmin, canWidget, canAction } = useCurrentPermissions();
   const canAddEmployee = canAction("employees", "create", "edit", false);
+  // Each tap on "Send to a site" opens the assign-duty form once.
+  const [sendDuty, setSendDuty] = useState(0);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   // "Team" / "Present" tiles count the same people as the "Today's attendance"
@@ -847,9 +851,14 @@ function FieldOfficerDashboard() {
       <div className="space-y-3 sm:space-y-4">
         <SecondaryDutyCard />
         <SiteAttendanceShortcuts />
+        <FieldShortcuts
+          canAddEmployee={canAddEmployee}
+          onSend={() => setSendDuty((n) => n + 1)}
+          onTravel={() => document.getElementById("my-travel")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+        />
         <RelieverWaitsCard />
         <AbsencesCard />
-        <DutiesSentCard />
+        <DutiesSentCard openNew={sendDuty} />
         <AttendanceTodayCard />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {/* Today's attendance above already shows both numbers. */}
@@ -878,7 +887,7 @@ function FieldOfficerDashboard() {
             icon={Warehouse}
             tone="violet"
             to="/admin/inventory"
-            className={sharedAttendanceOn ? "col-span-2 sm:col-span-3" : "col-span-2 sm:col-span-1"}
+            className={sharedAttendanceOn ? "col-span-2 max-md:hidden sm:col-span-3" : "col-span-2 max-md:hidden sm:col-span-1"}
           />
         </div>
         {/* Pending sits under the overview tiles, not at the top. */}
@@ -886,7 +895,7 @@ function FieldOfficerDashboard() {
 
         <MarkAttendanceCard candidateId={data?.meId ?? null} />
         {data?.meId && <FieldSenseSummary candidateId={data.meId} />}
-        {data?.meId && <TravelTracker />}
+        {data?.meId && <div id="my-travel" className="scroll-mt-20"><TravelTracker /></div>}
 
         {pendingIssuances.length > 0 && (
           <section className="rounded-[var(--r-card)] border border-primary/20 bg-primary/5 p-4">
@@ -916,6 +925,7 @@ function FieldOfficerDashboard() {
           </section>
         )}
 
+        <PhoneFold id="fo-workspace" title="Joining and follow-ups" hint="New joiners, rehire, UAN, tasks" icon={ClipboardList}>
         <section className="min-w-0">
           <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
             <div>
@@ -978,9 +988,13 @@ function FieldOfficerDashboard() {
             </div>
           </div>
         </section>
+        </PhoneFold>
 
-        <OpenPositionsCard />
+        <PhoneFold id="fo-open-positions" title="Open jobs" hint="Refer someone to an open post" icon={UserPlus}>
+          <OpenPositionsCard />
+        </PhoneFold>
 
+        <PhoneFold id="fo-units" title={`My sites${units.length ? ` · ${units.length}` : ""}`} hint="Each site and its team" icon={Building2}>
         <section className="overflow-hidden rounded-[var(--r-card)] bg-[rgb(var(--tint-slate))]">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border/60 px-5 py-4">
             <div className="flex min-w-0 items-center gap-3">
@@ -1024,6 +1038,7 @@ function FieldOfficerDashboard() {
             )}
           </div>
         </section>
+        </PhoneFold>
       </div>
     </DashboardShell>
   );

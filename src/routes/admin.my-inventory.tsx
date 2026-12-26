@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Circle, KeyRound, Loader2, Package, Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
+import { useDutyLanguage } from "@/lib/duty-language";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import {
   REQUEST_EVENT_LABEL,
@@ -28,6 +29,7 @@ export const Route = createFileRoute("/admin/my-inventory")({ component: MyUnifo
 function MyUniformPage() {
   const hasSession = useHasSupabaseSession();
   const [askOpen, setAskOpen] = useState(false);
+  const { t } = useDutyLanguage();
 
   const uniform = useQuery({
     queryKey: ["inv", "my-uniform"],
@@ -51,20 +53,20 @@ function MyUniformPage() {
     return <div className="rounded-[var(--r-card)] bg-card p-6 text-sm text-muted-foreground">No employee profile found for this account.</div>;
   }
 
-  const pieces = data.holdings.reduce((t, h) => t + Number(h.qty || 0), 0);
+  const pieces = data.holdings.reduce((sum, h) => sum + Number(h.qty || 0), 0);
   const openRequests = (requests.data ?? []).filter((r) => r.status === "open" || r.status === "on_the_way").length;
 
   return (
     <div className="space-y-4">
       <PageHeader
-        title="My Uniform"
+        title={t("myUniform")}
         crumbs={[{ label: "My Uniform" }]}
-        primaryAction={{ label: "Ask for new uniform", icon: Plus, onClick: () => setAskOpen(true) }}
+        primaryAction={{ label: t("askUniform"), icon: Plus, onClick: () => setAskOpen(true) }}
         kpis={
           <>
-            <PageStat label="Pieces with me" value={pieces.toLocaleString("en-IN")} />
-            <PageStat label="Waiting for my code" value={data.pending.length.toLocaleString("en-IN")} />
-            <PageStat label="My open requests" value={openRequests.toLocaleString("en-IN")} />
+            <PageStat label={t("piecesWithMe")} value={pieces.toLocaleString("en-IN")} />
+            <PageStat label={t("waitingForCode")} value={data.pending.length.toLocaleString("en-IN")} />
+            <PageStat label={t("openRequests")} value={openRequests.toLocaleString("en-IN")} />
           </>
         }
       />
@@ -76,17 +78,17 @@ function MyUniformPage() {
       <section className="rounded-[var(--r-card)] bg-card p-4 sm:p-6">
         <div className="mb-3 flex items-center gap-2">
           <Package className="h-5 w-5 text-accent" />
-          <h2 className="text-lg font-medium text-foreground">My uniform</h2>
+          <h2 className="text-lg font-medium text-foreground">{t("myUniform")}</h2>
         </div>
         {data.holdings.length === 0 ? (
-          <p className="py-4 text-center text-sm text-muted-foreground">You have nothing yet.</p>
+          <p className="py-4 text-center text-sm text-muted-foreground">{t("nothingYet")}</p>
         ) : (
           <ul className="divide-y divide-border">
             {data.holdings.map((h) => (
               <li key={`${h.item_id}|${h.size_value}`} className="flex items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
                   <div className="truncate text-[15px] font-medium text-foreground">{productName(h.item_name, h.colour)}</div>
-                  {h.size_value && <div className="text-xs text-muted-foreground">Size {h.size_value}</div>}
+                  {h.size_value && <div className="text-xs text-muted-foreground">{t("size", { size: h.size_value })}</div>}
                 </div>
                 <span className="rounded-full bg-secondary px-3 py-1 text-base font-medium tabular-nums">{Number(h.qty)}</span>
               </li>
@@ -94,18 +96,18 @@ function MyUniformPage() {
           </ul>
         )}
         <Button type="button" size="lg" className="mt-4 h-12 w-full rounded-full" onClick={() => setAskOpen(true)}>
-          <Plus className="h-5 w-5" /> Ask for new uniform
+          <Plus className="h-5 w-5" /> {t("askUniform")}
         </Button>
       </section>
 
       <section className="rounded-[var(--r-card)] bg-card p-4 sm:p-6">
-        <h2 className="mb-3 text-lg font-medium text-foreground">My requests</h2>
+        <h2 className="mb-3 text-lg font-medium text-foreground">{t("myRequests")}</h2>
         {requests.isLoading ? (
           <div className="h-16 animate-pulse rounded-xl bg-muted" />
         ) : requests.isError ? (
           <p className="text-sm text-destructive">{(requests.error as Error).message}</p>
         ) : !requests.data?.length ? (
-          <p className="py-2 text-sm text-muted-foreground">You have not asked for anything.</p>
+          <p className="py-2 text-sm text-muted-foreground">{t("noRequests")}</p>
         ) : (
           <div className="space-y-3">
             {requests.data.map((r) => (
@@ -116,9 +118,9 @@ function MyUniformPage() {
       </section>
 
       <section className="rounded-[var(--r-card)] bg-card p-4 sm:p-6">
-        <h2 className="mb-3 text-lg font-medium text-foreground">History</h2>
+        <h2 className="mb-3 text-lg font-medium text-foreground">{t("history")}</h2>
         {data.history.length === 0 ? (
-          <p className="py-2 text-sm text-muted-foreground">Nothing yet.</p>
+          <p className="py-2 text-sm text-muted-foreground">{t("nothing")}</p>
         ) : (
           <ul className="divide-y divide-border">
             {data.history.map((h, i) => {
@@ -128,7 +130,7 @@ function MyUniformPage() {
                   <div className="min-w-0">
                     <div className="font-medium text-foreground">
                       <span className={cn(got ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}>
-                        {got ? "Received" : h.kind === "collection" ? "Collected" : "Returned"}
+                        {t(got ? "received" : h.kind === "collection" ? "collected" : "returned")}
                       </span>{" "}
                       {h.item_name}
                       {h.size_value ? ` · ${h.size_value}` : ""} × {Number(h.qty)}
@@ -156,11 +158,12 @@ function MyUniformPage() {
 function PendingCard({ batch }: { batch: HandoverBatch }) {
   const [shown, setShown] = useState<{ code: string; expires_at: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const { t } = useDutyLanguage();
 
   useEffect(() => {
     if (!shown) return;
-    const t = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(t);
+    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(tick);
   }, [shown]);
 
   const getCode = useMutation({
@@ -181,14 +184,14 @@ function PendingCard({ batch }: { batch: HandoverBatch }) {
     <section className="rounded-[var(--r-card)] border-2 border-accent/40 bg-card p-4 sm:p-6">
       <div className="mb-3 flex items-center gap-2">
         <KeyRound className="h-5 w-5 text-accent" />
-        <h2 className="text-lg font-medium text-foreground">{batch.holder_name || "Your officer"} needs your code</h2>
+        <h2 className="text-lg font-medium text-foreground">{t("needsCode", { name: batch.holder_name || t("yourOfficer") })}</h2>
       </div>
       <BatchLines lines={batch.lines} who="You" />
 
       <div className="mt-4 flex flex-col items-center gap-3">
         {shown && !expired ? (
           <>
-            <div className="text-sm text-muted-foreground">Tell this code to {batch.holder_name || "the person"}:</div>
+            <div className="text-sm text-muted-foreground">{t("tellCode", { name: batch.holder_name || t("yourOfficer") })}</div>
             <div className="flex gap-1.5 sm:gap-2" aria-label={`Your code ${shown.code.split("").join(" ")}`}>
               {shown.code.split("").map((d, i) => (
                 <span
@@ -200,7 +203,7 @@ function PendingCard({ batch }: { batch: HandoverBatch }) {
               ))}
             </div>
             <div className="text-sm text-muted-foreground">
-              Works for {mm}:{ss}
+              {t("worksFor", { time: `${mm}:${ss}` })}
             </div>
           </>
         ) : (
@@ -218,10 +221,10 @@ function PendingCard({ batch }: { batch: HandoverBatch }) {
             ) : (
               <KeyRound className="h-5 w-5" />
             )}
-            {expired ? "Get a new code" : "Show my code"}
+            {t(expired ? "newCode" : "showCode")}
           </Button>
         )}
-        {expired && <p className="text-sm text-muted-foreground">The code expired. Tap to get a new one.</p>}
+        {expired && <p className="text-sm text-muted-foreground">{t("codeExpired")}</p>}
       </div>
     </section>
   );

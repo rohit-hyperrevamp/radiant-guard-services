@@ -26,7 +26,7 @@ export function DutyLanguageSwitch({ className }: { className?: string }) {
           lang={c.lang}
           variant={lang === c.lang ? "default" : "ghost"}
           size="sm"
-          className="h-8 rounded-full px-3 text-xs"
+          className="h-10 rounded-full px-4 text-[13px] sm:h-8 sm:px-3 sm:text-xs"
           aria-pressed={lang === c.lang}
           onClick={() => saveLang(c.lang)}
         >

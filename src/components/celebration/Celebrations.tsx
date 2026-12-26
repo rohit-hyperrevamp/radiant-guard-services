@@ -171,11 +171,11 @@ export function EndSoonBanner({ minutes, endLabel, onClose }: { minutes: number;
  * or "Can't come today" with a reason that goes to the field officer, who calls and decides.
  */
 export function ShiftStartScreen({
-  firstName, start, unitName, minutesLate, onLogIn, loggingIn, onLater, preview, office,
-}: { office?: boolean; firstName: string; start: string | null; unitName?: string | null; minutesLate: number | null; onLogIn: () => void; loggingIn?: boolean; onLater: () => void; preview?: boolean }) {
+  firstName, start, unitName, minutesLate, onLogIn, loggingIn, onLater, preview, office, askReason = false,
+}: { office?: boolean; /** Open on the "why" step (the button on the attendance card). */ askReason?: boolean; firstName: string; start: string | null; unitName?: string | null; minutesLate: number | null; onLogIn: () => void; loggingIn?: boolean; onLater: () => void; preview?: boolean }) {
   const qc = useQueryClient();
   const { lang, t, choice } = useDutyLanguage();
-  const [cant, setCant] = useState(false);
+  const [cant, setCant] = useState(askReason);
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const now = Date.now();
@@ -207,7 +207,7 @@ export function ShiftStartScreen({
             <div className="grid grid-cols-2 gap-2">
               {CANT_COME_REASONS.map((r) => (
                 <button key={r} type="button" onClick={() => setReason(r)}
-                  className={cn("rounded-xl border px-2 py-2 text-left text-xs", reason === r ? "border-primary bg-primary/10 font-medium outline outline-2 outline-primary" : "hover:bg-secondary/50")}>
+                  className={cn("min-h-11 rounded-xl border px-2 py-2 text-left text-[13px]", reason === r ? "border-primary bg-primary/10 font-medium outline outline-2 outline-primary" : "hover:bg-secondary/50")}>
                   {choice(r)}
                 </button>
               ))}
@@ -227,7 +227,7 @@ export function ShiftStartScreen({
               {loggingIn ? <Loader2 className="mr-1 h-5 w-5 animate-spin" /> : <LogIn className="mr-1 h-5 w-5" />} {t("startDuty")}
             </Button>
             <Button size="lg" variant="outline" onClick={() => setCant(true)} className="h-12 w-full rounded-full">{t("cantComeToday")}</Button>
-            <button type="button" onClick={onLater} className="w-full pt-1 text-sm text-muted-foreground hover:text-foreground">{t("notNow")}</button>
+            <button type="button" onClick={onLater} className="min-h-11 w-full text-sm text-muted-foreground hover:text-foreground">{t("notNow")}</button>
           </div>
         )}
       </div>
