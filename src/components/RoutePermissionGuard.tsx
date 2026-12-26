@@ -1,3 +1,4 @@
+import { PageSkeleton } from "@/components/Skeletons";
 import { useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -131,9 +132,7 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
 
   if (isLoading || role.isLoading || (joiners && myJoiners.isLoading)) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center text-sm text-muted-foreground">
-        <div className="h-5 w-5 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground/70" />
-      </div>
+      <div role="status" aria-label="Loading"><PageSkeleton /></div>
     );
   }
 

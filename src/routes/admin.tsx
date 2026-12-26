@@ -64,6 +64,7 @@ import type { BottomNavItem, BottomNavMoreItem } from "@/components/MobileBottom
 import { useMobileApp, useMobileAppRootFlag } from "@/components/mobile/mobile-app";
 import { MobileTopBar } from "@/components/mobile/MobileTopBar";
 import { MobileNavBar } from "@/components/mobile/MobileNavBar";
+import { useCurrentUserRole } from "@/lib/use-current-user-role";
 import { SettleGate } from "@/components/SettleGate";
 import { FrameSkeleton, MenuSkeleton, PageSkeleton } from "@/components/Skeletons";
 import { MobileFab } from "@/components/mobile/MobileFab";
@@ -291,6 +292,7 @@ function AdminLayout() {
   const { can, canSub, canWidget, canWidgetGranted, isLoading: permsReading, isSuperAdmin: isRbacSuperAdmin, roleKey } = useCurrentPermissions();
   // Only the first read of a person's access waits. A later re-read runs behind the open page:
   // taking the page down for it made everything flash and jump, and lost what was being typed.
+  useCurrentUserRole(); // read together with the access rows, so the page behind them does not wait for a second round
   // The first page takes over from the loading picture without an entrance motion (that looked like a blink).
   const firstPathRef = useRef(pathname);
   const movedRef = useRef(false);

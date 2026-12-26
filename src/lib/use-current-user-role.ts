@@ -14,7 +14,9 @@ export function useCurrentUserRole() {
     queryKey: ["current-user-role", phone],
     enabled: !!phone && !isSuperAdmin,
     queryFn: async () => {
-      const { data: { user: authUser } } = await supabase.auth.getUser();
+      // The signed-in session is already on the device: asking the login server again held every page back
+      // by a full round trip. The database checks the same session on each read, so nothing is trusted here.
+      const authUser = (await supabase.auth.getSession()).data.session?.user;
       const { data: cand } = await supabase
         .from("candidates")
         .select("id,role_key")
