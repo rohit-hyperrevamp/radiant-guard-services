@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decideLite, decideSlowNet, EFFECTS_KEY, isLite, isSlowNet, PERF_BOOT, pollMs, setEffectsChoice } from "./device-perf";
+import { decideLite, decideNoBlur, decideSlowNet, EFFECTS_KEY, isLite, JERKY_KEY, isSlowNet, PERF_BOOT, pollMs, setEffectsChoice } from "./device-perf";
+import { isJerky } from "./frame-watch";
 
 const root = document.documentElement;
 function device(memory?: number, cores?: number, coarse = false, conn?: object) {
@@ -72,5 +73,26 @@ describe("device perf", () => {
     root.removeAttribute("data-perf");
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     expect(pollMs(30_000)).toBe(60_000);
+  });
+
+  it("Android phones lose only the live blur; iPhones and computers keep it; Full keeps it everywhere", () => {
+    const d = { lite: false, android: true, coarsePointer: true };
+    expect(decideNoBlur(d)).toBe(true);
+    expect(decideNoBlur(d, "full")).toBe(false);
+    expect(decideNoBlur({ ...d, android: false })).toBe(false);
+    expect(decideNoBlur({ ...d, coarsePointer: false })).toBe(false);
+    expect(decideNoBlur({ ...d, android: false, lite: true })).toBe(true);
+  });
+  it("a phone seen dropping frames turns light by itself, never against the person's choice", () => {
+    expect(isJerky(239, 200)).toBe(false);
+    expect(isJerky(300, 30)).toBe(false);
+    expect(isJerky(300, 60)).toBe(true);
+    expect(decideLite({ jerky: true, memory: 8, cores: 8 })).toBe(true);
+    expect(decideLite({ jerky: true }, "full")).toBe(false);
+    device(8, 8, true);
+    localStorage.setItem(JERKY_KEY, String(Date.now() + 60_000));
+    boot(); expect(isLite()).toBe(true);
+    localStorage.setItem(JERKY_KEY, String(Date.now() - 1));
+    boot(); expect(isLite()).toBe(false);
   });
 });

@@ -7,11 +7,11 @@ const lite = read("./perf-lite.css");
 const weight = (selector: string) => (selector.match(/\[[^\]]+\]|\.[\w-]+/g) ?? []).length;
 
 describe("lite styles", () => {
-  it("only ever apply under html[data-perf=lite]", () => {
+  it("only ever apply under html[data-perf=lite], or html[data-blur=off] for the blur part", () => {
     for (const m of lite.matchAll(/([^{}]+)\{/g)) {
       const selector = m[1].trim();
       if (selector.startsWith("@")) continue;
-      expect(selector.startsWith('html[data-perf="lite"]'), selector).toBe(true);
+      expect(/^html\[data-(perf="lite"|blur="off")\]/.test(selector), selector).toBe(true);
     }
     expect(lite).not.toMatch(/animate-spin|animate-pulse|notice-countdown|data-export-bar/);
   });
