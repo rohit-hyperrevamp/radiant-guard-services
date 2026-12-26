@@ -419,7 +419,7 @@ function CandidateDetailsPage() {
         </nav>
 
         {/* Content */}
-        <section id="candidate-detail-content" className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-6 sm:px-4">
+        <section id="candidate-detail-content" className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain pb-6 sm:px-4">
           <div className="mb-5 flex items-center gap-3 pt-2">
             {currentSection && <currentSection.icon className="h-5 w-5 text-primary" />}
             <h2 className="text-lg font-semibold">{currentSection?.label}</h2>

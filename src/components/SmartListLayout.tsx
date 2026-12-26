@@ -53,7 +53,10 @@ export function SmartListLayout() {
         if (Array.from(header.cells).some((cell) => cell.colSpan > 1)) return;
         // Only record lists with row actions participate. Analytics matrices
         // and plain report tables must keep their original presentation.
-        if (!headings.some((label) => /actions?/i.test(label)) && !body.querySelector('[data-col="actions"], [data-col="employee-actions"]')) return;
+        // A phone register without row buttons is still a list of people or sites: one line each, the
+        // rest in the opened row (tick boxes must stay in sight, so those tables keep their layout).
+        const phoneRegister = phone && Boolean(table.closest("[data-m3-register]")) && !body.querySelector('[role="checkbox"], input');
+        if (!phoneRegister && !headings.some((label) => /actions?/i.test(label)) && !body.querySelector('[data-col="actions"], [data-col="employee-actions"]')) return;
         const width = shell.clientWidth;
         if (!width) return;
         table.setAttribute("data-smart-list", "true");

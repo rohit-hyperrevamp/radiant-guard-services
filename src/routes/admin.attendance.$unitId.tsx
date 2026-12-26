@@ -259,6 +259,10 @@ function daysInMonth(year: number, monthIdx0: number) {
   return new Date(year, monthIdx0 + 1, 0).getDate();
 }
 
+/** The last day of the period that is not in the future, else its first day. */
+function latestDay(cells: Array<{ date: string }>, today: string) {
+  return [...cells].reverse().find((cell) => cell.date <= today)?.date ?? cells[0]?.date ?? today;
+}
 function ymd(year: number, monthIdx0: number, day: number) {
   const m = String(monthIdx0 + 1).padStart(2, "0");
   const d = String(day).padStart(2, "0");
@@ -1153,12 +1157,12 @@ function MusterRollPage() {
       search.start && search.end && todayStr >= search.start && todayStr <= search.end
         ? todayStr
         : "";
-    return requested;
+    // A link without dates still opens on a real day: the first drawing happens before the effect below.
+    return requested || latestDay(periodCells, todayStr);
   });
   useEffect(() => {
     if (periodCells.some((cell) => cell.date === mobileDate && cell.date <= todayStr)) return;
-    const latestAvailable = [...periodCells].reverse().find((cell) => cell.date <= todayStr);
-    setMobileDate(latestAvailable?.date ?? periodCells[0]?.date ?? "");
+    setMobileDate(latestDay(periodCells, todayStr));
   }, [mobileDate, periodCells, todayStr]);
   const holidayByDate = useMemo(
     () =>

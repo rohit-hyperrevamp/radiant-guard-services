@@ -220,33 +220,35 @@ function OfficerViewPage() {
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Back to {backLabel}
         </Link>
-        <Button
-          variant="outline"
-          size="icon"
-          className="rounded-full"
-          aria-label="Previous day"
-          onClick={() => go(previousIndiaDate(day))}
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-        <Input
-          type="date"
-          aria-label="Day"
-          max={today}
-          value={day}
-          onChange={(e) => go(e.target.value || today)}
-          className="h-10 w-44 rounded-full"
-        />
-        <Button
-          variant="outline"
-          size="icon"
-          className="rounded-full"
-          aria-label="Next day"
-          disabled={isToday}
-          onClick={() => go(nextIndiaDate(day))}
-        >
-          <ChevronRight className="h-4 w-4" />
-        </Button>
+        <div className="flex basis-full items-center gap-2 sm:basis-auto">
+          <Button
+            variant="outline"
+            size="icon"
+            className="rounded-full"
+            aria-label="Previous day"
+            onClick={() => go(previousIndiaDate(day))}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <Input
+            type="date"
+            aria-label="Day"
+            max={today}
+            value={day}
+            onChange={(e) => go(e.target.value || today)}
+            className="h-10 w-auto min-w-0 flex-1 rounded-full sm:w-44 sm:flex-none"
+          />
+          <Button
+            variant="outline"
+            size="icon"
+            className="rounded-full"
+            aria-label="Next day"
+            disabled={isToday}
+            onClick={() => go(nextIndiaDate(day))}
+          >
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+        </div>
         {!isToday && (
           <Button variant="outline" className="rounded-full" onClick={() => go(today)}>
             Today

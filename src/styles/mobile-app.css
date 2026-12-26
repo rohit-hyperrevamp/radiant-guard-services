@@ -981,7 +981,7 @@ html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="
 
 /* The month never breaks into single letters: beside extra buttons the stepper takes its own row. */
 html[data-mobile-app] [data-month-picker] :is(button, span) { white-space: nowrap; }
-html[data-mobile-app] [data-period-controls] > [data-month-picker] { flex-basis: 236px !important; min-width: 224px; }
+html[data-mobile-app] [data-period-controls] > [data-month-picker] { flex-basis: 208px !important; min-width: 200px; }
 
 /* The money line of a list row is the figure alone, never cut: its small print is in the opened row. */
 html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="support"][data-m3-money] {
@@ -1053,3 +1053,30 @@ html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="
   background: var(--secondary) !important;
   color: var(--foreground) !important;
 }
+
+/* The name takes the whole first line up to the status; the buttons only share the second line. */
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr:has(td[data-m3="status"]):has(td[data-m3="actions"]) {
+  grid-template-columns: minmax(0, 1fr) auto auto !important;
+  column-gap: 0 !important;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr:has(td[data-m3="status"]):has(td[data-m3="actions"]) td[data-m3="headline"] { grid-column: 1 / 3 !important; padding-right: 12px !important; }
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr:has(td[data-m3="status"]):has(td[data-m3="actions"]) td[data-m3="status"] { grid-column: 3 !important; }
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr:has(td[data-m3="status"]) td[data-m3="actions"]:not(#_) { grid-column: 2 / 4 !important; padding-left: 12px !important; }
+
+/* A small symbol before a name stays on the name's line. */
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="headline"] > :is(div, span):has(> svg):not([data-m3-lead]) {
+  display: flex !important;
+  align-items: center;
+  gap: 6px;
+}
+/* The detail line ends in "…" instead of being cut through a letter. */
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="support"]:not([data-smart-secondary="true"]) {
+  display: block !important;
+  white-space: nowrap !important;
+  text-overflow: ellipsis;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="support"]::before { margin-right: 6px; }
+
+/* A tick box is a square; its touch area is larger than what is drawn. */
+html[data-mobile-app] button[role="checkbox"] { position: relative; min-height: 0 !important; }
+html[data-mobile-app] button[role="checkbox"]::after { content: ""; position: absolute; inset: -10px; }
