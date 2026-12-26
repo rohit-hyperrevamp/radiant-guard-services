@@ -64,16 +64,14 @@ export function TeamOverview({ team, stages, monthLabel }: { team: "hr" | "finan
               i === 0 ? "bg-ink text-ink-foreground" : "bg-card text-foreground shadow-sm ring-1 ring-border/50",
             )}
           >
-            <div className="flex items-center justify-between gap-2 text-sm font-medium">
-              <span className="flex min-w-0 items-center gap-1.5 sm:gap-2"><t.icon className="h-4 w-4 shrink-0 opacity-80" /><span className="truncate">{t.label}</span><CardInfo k={TILE_HELP[t.key]} className="ml-0" /></span>
+            <div className="flex items-center justify-between gap-2 text-[13px] font-medium sm:text-sm">
+              <span className="flex min-w-0 items-center gap-1 sm:gap-2"><t.icon className="h-4 w-4 shrink-0 opacity-80" /><span className="truncate">{t.label}</span><CardInfo k={TILE_HELP[t.key]} className="ml-0" /></span>
               <ArrowUpRight className="hidden h-4 w-4 shrink-0 opacity-50 sm:block transition-opacity group-hover:opacity-100" />
             </div>
-            <div className="mt-auto flex items-end justify-between gap-2 pt-3">
-              <div className="min-w-0">
-                <div className="truncate font-display text-[clamp(1.5rem,2.2vw,2.1rem)] font-semibold tabular-nums leading-none">{t.value}</div>
-                <div className={cn("mt-1.5 truncate text-[11px]", i === 0 ? "opacity-70" : "text-muted-foreground")}>{t.sub}</div>
-              </div>
-              <SlitDial value={t.dial} max={t.max} segments={18} label={t.label} className="mx-0 w-[clamp(3.5rem,5vw,4.75rem)] max-w-none shrink-0" />
+            <div className="mt-auto grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 pt-3">
+              <div className="truncate font-display text-[clamp(1.5rem,2.2vw,2.1rem)] font-semibold tabular-nums leading-none">{t.value}</div>
+              <SlitDial value={t.dial} max={t.max} segments={18} label={t.label} className="mx-0 w-[clamp(3.5rem,5vw,4.75rem)] max-w-none shrink-0 sm:row-span-2" />
+              <div className={cn("col-span-2 mt-1.5 truncate text-[11px] sm:col-span-1", i === 0 ? "opacity-70" : "text-muted-foreground")}>{t.sub}</div>
             </div>
           </Link>
         ))}
