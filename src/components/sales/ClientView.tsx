@@ -41,7 +41,8 @@ import { REVISION_DRAFTABLE, REVISION_OPEN, type RateRevisionStatus } from "@/li
 import { compareRoleBilling } from "@/lib/rate-revision-compare";
 import { ReviseRatesDialog, SendToClientWizard } from "@/components/sales/RateRevisionWizard";
 import { errorText } from "@/lib/form-copy";
-import { computeRevisionArrears, summariseArrears, type RevisionArrears, type RoleArrears } from "@/lib/rate-revision-backdate";
+import { summariseArrears, type RoleArrears } from "@/lib/rate-revision-backdate";
+import { previewRevisionArrears, submitRateRevision, type RevisionArrearsPreview } from "@/lib/rate-revision-submit.functions";
 import type { RoleCompare } from "@/lib/rate-revision-compare";
 import { SiteReadyChecklist } from "@/components/sales/SiteReadyChecklist";
 import { cn } from "@/lib/utils";
@@ -481,8 +482,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
           onDone={() => { setRevise(null); void qc.invalidateQueries({ queryKey: ["crm", "client"] }); }} onClose={() => setRevise(null)} />
       ) : null}
       {submitting && contract && journey ? (
-        <SubmitToLeadershipDialog journey={journey} contractEnd={contract.end_date} compare={compareRoles}
-          drafts={roles.filter((r) => r.draft).map((r) => ({ resource_id: r.id, label: r.name, rate: r.draft as Row }))}
+        <SubmitToLeadershipDialog journey={journey} compare={compareRoles}
           onDone={() => { setSubmitting(false); void qc.invalidateQueries({ queryKey: ["crm", "client"] }); }} onClose={() => setSubmitting(false)} />
       ) : null}
       {dialog === "history" && journey ? (
@@ -874,37 +874,34 @@ export function ContractEditAccess({ contractId, label }: { contractId: string; 
  * is, the arrears are worked out here (invoice + payroll engines) and shown before sending, and frozen
  * with the request — leadership approves exact amounts.
  */
-function SubmitToLeadershipDialog({ journey, drafts, compare, contractEnd, onDone, onClose }: {
+function SubmitToLeadershipDialog({ journey, compare, onDone, onClose }: {
   journey: Revision;
-  drafts: { resource_id: string; label: string; rate: Row }[];
   compare: RoleCompare[];
-  contractEnd: string | null;
   onDone: () => void;
   onClose: () => void;
 }) {
-  const [calc, setCalc] = useState<RevisionArrears | null>(null);
+  const [calc, setCalc] = useState<RevisionArrearsPreview | null>(null);
   const [calcError, setCalcError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
     if (!journey.effective_from) return;
-    computeRevisionArrears({ effectiveFrom: journey.effective_from, contractEnd, drafts })
+    previewRevisionArrears({ data: { revisionId: journey.id } })
       .then((r) => { if (live) setCalc(r); })
       .catch((e: unknown) => { if (live) setCalcError(e instanceof Error ? e.message : String(e)); });
     return () => { live = false; };
     // Worked out once when the dialog opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const sum = calc?.closed ? summariseArrears(calc.roles) : null;
+  const sum = calc?.summary ?? null;
   async function send() {
     if (!calc) return;
     setBusy(true);
     try {
-      await rpc("crm_rate_revision_submit", {
-        _id: journey.id,
-        _arrears: calc.closed ? calc.roles : null,
-        _compare: compare.map((c) => ({ role: c.role, quantity: c.quantity, shift_hours: c.shiftHours, current: c.current, revised: c.revised, rows: c.rows })),
-      });
+      await submitRateRevision({ data: {
+        revisionId: journey.id,
+        compare: compare.map((c) => ({ role: c.role, quantity: c.quantity, shift_hours: c.shiftHours, current: c.current, revised: c.revised, rows: c.rows })),
+      } });
       toast.success("Sent to leadership for approval");
       onDone();
     } catch (e) {

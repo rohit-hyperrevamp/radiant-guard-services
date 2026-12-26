@@ -77,10 +77,10 @@ export async function computeRevisionArrears(args: {
   effectiveFrom: string;
   contractEnd: string | null;
   drafts: DraftRole[];
-}): Promise<RevisionArrears> {
+}, db?: Parameters<typeof computeRateArrears>[1], closedInfo: typeof fetchClosedInfo = fetchClosedInfo): Promise<RevisionArrears> {
   const out: RevisionArrears = { closed: false, reason: "", firstOpen: null, roles: [] };
   for (const d of args.drafts) {
-    const info = await fetchClosedInfo(d.resource_id, args.effectiveFrom, args.contractEnd);
+    const info = await closedInfo(d.resource_id, args.effectiveFrom, args.contractEnd);
     if (!info.closed || !info.unit_id) continue;
     out.closed = true;
     out.reason = (info.reason ?? "").replace(/^Closed month: /, "");
@@ -98,8 +98,8 @@ export async function computeRevisionArrears(args: {
       periods: info.periods,
     };
     const [lines, payLines] = await Promise.all([
-      computeRateArrears(calc),
-      computePayArrears(calc),
+      computeRateArrears(calc, db),
+      computePayArrears(calc, db),
     ]);
     out.roles.push({
       resource_id: d.resource_id,

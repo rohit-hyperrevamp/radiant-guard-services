@@ -35,21 +35,65 @@ export async function fetchClosedInfo(resourceId: string, from: string, to: stri
 
 /**
  * The revisions list with the new rate in force for this role from `from` to `to`
- * (inside one period). Later rates of the role in that window are removed so the new rate wins.
+ * (inside one period). Rates of the role that start in that window are removed so the new rate wins.
  */
 export function withNewRate(revisions: RateRevisionRow[] | null, resourceId: string, rate: ArrearsRate, from: string, to: string): RateRevisionRow[] {
-  const others = (revisions ?? []).filter((r) => r.resource_id !== resourceId || !((r.effective_from ?? "") > from && (r.effective_from ?? "") <= to));
+  const others = (revisions ?? []).filter((r) => r.resource_id !== resourceId || !((r.effective_from ?? "") >= from && (r.effective_from ?? "") <= to));
   return [
     ...others,
     {
       ...rate,
-      id: `arrears-${resourceId}`,
+      id: `arrears-${resourceId}-${from}`,
       resource_id: resourceId,
       status: "approved",
       effective_from: from,
       effective_to: to,
     } as RateRevisionRow,
   ];
+}
+
+type Db = typeof supabase;
+export type GrantedRate = { from: string; to: string; rate: ArrearsRate };
+
+/**
+ * Rates already given for closed days: each earlier backdated change left its arrears for those days and its rate
+ * from the first open day after them. A second change over the same days is only the difference to that rate.
+ */
+export function grantedFrom(arrears: { request_id: string | null; period_start: string; period_end: string }[], rates: (ArrearsRate & { effective_from?: string | null; status?: string | null })[]): GrantedRate[] {
+  const byRequest = new Map<string, { from: string; to: string }>();
+  for (const a of arrears) {
+    if (!a.request_id) continue;
+    const g = byRequest.get(a.request_id);
+    byRequest.set(a.request_id, g ? { from: a.period_start < g.from ? a.period_start : g.from, to: a.period_end > g.to ? a.period_end : g.to } : { from: a.period_start, to: a.period_end });
+  }
+  const out: GrantedRate[] = [];
+  for (const g of byRequest.values()) {
+    const next = new Date(Date.parse(`${g.to}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    const rate = rates.find((r) => r.effective_from === next && (r.status === "approved" || r.status === "expired"));
+    if (!rate) throw new Error("Arrears were already given for these days, but the rate they were worked out with was not found. Ask leadership to check.");
+    out.push({ ...g, rate });
+  }
+  return out.sort((a, b) => a.to.localeCompare(b.to));
+}
+async function fetchGranted(resourceId: string, db: Db): Promise<GrantedRate[]> {
+  const cols = "request_id,period_start,period_end";
+  const [client, staff, rates] = await Promise.all([
+    db.from("contract_rate_arrears" as never).select(cols).eq("resource_id", resourceId).is("correction_id" as never, null),
+    db.from("employee_pay_arrears" as never).select(cols).eq("resource_id", resourceId),
+    db.from("contract_rate_revisions" as never).select("*").eq("resource_id", resourceId),
+  ]);
+  const failed = client.error ?? staff.error ?? rates.error;
+  if (failed) throw failed;
+  return grantedFrom([...(client.data ?? []), ...(staff.data ?? [])] as never, (rates.data ?? []) as never);
+}
+/** The rates in force for a closed period, with every earlier backdated change counted in. */
+function withGranted(revisions: RateRevisionRow[] | null, resourceId: string, granted: GrantedRate[], start: string, end: string): RateRevisionRow[] | null {
+  let out = revisions;
+  for (const g of granted) {
+    const from = g.from > start ? g.from : start, to = g.to < end ? g.to : end;
+    if (from <= to) out = withNewRate(out, resourceId, g.rate, from, to);
+  }
+  return out;
 }
 
 /** Arrears per closed period, for the part of the period from `from` to `to`. */
@@ -60,18 +104,19 @@ export async function computeRateArrears(args: {
   from: string;
   to: string;
   periods: { start: string; end: string }[];
-}): Promise<ArrearsLine[]> {
-  const globals = await loadInvoiceGlobals([], null, loadAllFormulaMasters());
+}, db: Db = supabase): Promise<ArrearsLine[]> {
+  const [globals, granted] = await Promise.all([loadInvoiceGlobals([], null, loadAllFormulaMasters(), db), fetchGranted(args.resourceId, db)]);
   const out: ArrearsLine[] = [];
   for (const p of args.periods) {
-    const bulk = await loadInvoiceUnitsBulk(new Map([[args.unitId, { start: p.start, end: p.end }]]));
+    const bulk = await loadInvoiceUnitsBulk(new Map([[args.unitId, { start: p.start, end: p.end }]]), db);
     const unit = bulk.units.get(args.unitId);
     if (!unit) continue;
     const ctx = { unitId: args.unitId, unitCode: unit.data.unitCode, customerName: unit.customerName, invoiceSplit: unit.invoiceSplit, exactDayRate: unit.data.exactDayRate };
-    const before = invoiceUnitTaxable(computeInvoiceUnit(unit.data, globals), ctx, unit.extras).taxable;
+    const present = withGranted(unit.data.revisions, args.resourceId, granted, p.start, p.end);
+    const before = invoiceUnitTaxable(computeInvoiceUnit({ ...unit.data, revisions: present }, globals), ctx, unit.extras).taxable;
     const winFrom = args.from > p.start ? args.from : p.start;
     const winTo = args.to < p.end ? args.to : p.end;
-    const data = { ...unit.data, revisions: withNewRate(unit.data.revisions, args.resourceId, args.rate, winFrom, winTo) };
+    const data = { ...unit.data, revisions: withNewRate(present, args.resourceId, args.rate, winFrom, winTo) };
     const after = invoiceUnitTaxable(computeInvoiceUnit(data, globals), ctx, unit.extras).taxable;
     // Label the days the difference is for (e.g. 15–30 Sep), not the whole invoice period (22-Dec).
     out.push({ period_start: winFrom, period_end: winTo, old_amount: r2(before), new_amount: r2(after), amount: r2(after - before) });
@@ -203,7 +248,8 @@ export async function computePayArrears(args: {
   from: string;
   to: string;
   periods: { start: string; end: string; paid?: boolean }[];
-}): Promise<PayArrearsLine[]> {
+}, db: Db = supabase): Promise<PayArrearsLine[]> {
+  const granted = await fetchGranted(args.resourceId, db);
   const { computePayrollUnitsTotals } = await import("@/lib/payroll-engine");
   const out: PayArrearsLine[] = [];
   for (const p of args.periods) {
@@ -212,15 +258,22 @@ export async function computePayArrears(args: {
     const run = async (mapRevisions?: (r: RateRevisionRow[]) => RateRevisionRow[]) => {
       let rows: WageRowLike[] = [];
       let blocked: string | null = null;
-      await computePayrollUnitsTotals(new Map([[args.unitId, { start: p.start, end: p.end }]]), undefined, null, undefined, {
+      await computePayrollUnitsTotals(new Map([[args.unitId, { start: p.start, end: p.end }]]), db, null, undefined, {
         mapRevisions,
         onRows: (_u, r, b) => { rows = r as unknown as WageRowLike[]; blocked = b; },
       });
       if (blocked) throw new Error(`Payroll for ${p.start} – ${p.end} cannot be worked out: ${blocked}`);
       return rows;
     };
-    const before = await run();
-    const after = await run((revs) => withNewRate(revs, args.resourceId, args.rate, winFrom, winTo));
+    const present = (revs: RateRevisionRow[]) => withGranted(revs, args.resourceId, granted, p.start, p.end) ?? [];
+    const before = await run(present);
+    if (!before.length) {
+      // Nobody found: true only when nobody worked. Otherwise this person may not see the staff, and ₹0 would lose the money.
+      const { count, error } = await db.from("attendance_entries").select("id", { count: "exact", head: true }).eq("unit_id", args.unitId).gte("entry_date", winFrom).lte("entry_date", winTo);
+      if (error) throw error;
+      if (count) throw new Error("You cannot see the staff of this site, so the arrears cannot be worked out. Ask Payroll or leadership to send it.");
+    }
+    const after = await run((revs) => withNewRate(present(revs), args.resourceId, args.rate, winFrom, winTo));
     out.push(...payArrearsFromRows(before, after, { start: winFrom, end: winTo }));
   }
   return out;

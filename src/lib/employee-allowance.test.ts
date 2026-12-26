@@ -22,6 +22,15 @@ describe("per-guard allowance", () => {
   it("PF stays at ₹1,800 when already at the ₹15,000 ceiling", () => {
     expect(applyAllowancePf(base(1800, 15000), 2000).deductions[0].amount).toBe(1800);
   });
+  it("an EPF line written as a formula takes PF too, up to its own limit", () => {
+    const w = (amount: number, formulaExpression: string) => {
+      const b = base(amount, null);
+      return applyAllowancePf({ ...b, deductions: [{ name: "EE EPF 12% (Basic + DA)", amount, percentage: 0, formulaMode: "advanced", formulaExpression }] }, 2000).deductions[0].amount;
+    };
+    expect(w(1200, "(basic + da) * 0.12")).toBe(1440);
+    expect(w(1700, "min(basic + da, 15000) * 0.12")).toBe(1800);
+    expect(w(1800, "min(basic + da, 15000) * 0.12")).toBe(1800);
+  });
 });
 
 import { additionFormulaContext } from "./payroll-calc";

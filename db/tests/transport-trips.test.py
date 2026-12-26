@@ -1,55 +1,39 @@
-"""Rollback-first verification of 20261212160003_transport_trips."""
-from transport_test_common import as_user, run
+"""Trips: no double booking of driver or vehicle, driver's own actions, km rules, notices."""
+from transport_test_common import run
 
-run("Transport trips", "20261212160003", as_user("manager_uid") + r"""
-DO $$
-DECLARE d date := (now() AT TIME ZONE 'Asia/Kolkata')::date; t1 uuid; failed boolean := false; opts jsonb;
-BEGIN
- INSERT INTO driver_trips (driver_id, vehicle_id, trip_date, start_time, end_time, from_location, to_location, purpose_kind, purpose, passengers)
- VALUES (current_setting('t.driver')::uuid, current_setting('t.vehicle')::uuid, d, '10:00', '12:00', 'Office', 'Test site', 'site_visit', 'Check', 'Mr A')
- RETURNING id INTO t1;
- PERFORM set_config('t.trip', t1::text, true);
- BEGIN
-  INSERT INTO driver_trips (driver_id, vehicle_id, trip_date, start_time, end_time, to_location, purpose_kind)
-  VALUES (current_setting('t.driver')::uuid, current_setting('t.vehicle2')::uuid, d, '11:00', '13:00', 'Clash', 'other');
- EXCEPTION WHEN others THEN failed := true; END;
- IF NOT failed THEN RAISE EXCEPTION 'overlapping driver trip must be refused'; END IF;
- failed := false;
- BEGIN
-  INSERT INTO driver_trips (driver_id, vehicle_id, trip_date, start_time, end_time, to_location, purpose_kind)
-  SELECT c, current_setting('t.vehicle')::uuid, d, '11:30', NULL, 'Clash', 'other' FROM public.transport_driver_ids() c WHERE c <> current_setting('t.driver')::uuid LIMIT 1;
- EXCEPTION WHEN others THEN failed := true; END;
- IF NOT failed THEN RAISE EXCEPTION 'overlapping vehicle trip must be refused'; END IF;
- -- A later trip that does not overlap is fine.
- INSERT INTO driver_trips (driver_id, vehicle_id, trip_date, start_time, end_time, to_location, purpose_kind)
- VALUES (current_setting('t.driver')::uuid, current_setting('t.vehicle')::uuid, d, '12:00', '13:00', 'After', 'office_work');
- opts := public.transport_trip_options(d, '10:30', '11:00', NULL);
- IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(opts->'drivers') x WHERE x->>'id'=current_setting('t.driver') AND x->>'busy_with' LIKE 'Test site%') THEN RAISE EXCEPTION 'busy driver must show his clash'; END IF;
- IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(opts->'vehicles') x WHERE x->>'id'=current_setting('t.vehicle') AND x->>'busy_with' IS NOT NULL) THEN RAISE EXCEPTION 'busy vehicle must show'; END IF;
- IF jsonb_array_length(public.transport_trip_places()->'units') = 0 THEN RAISE EXCEPTION 'sites must be offered'; END IF;
- IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(public.work_map_people('transport', d)->'rows') r WHERE r->>'id'=current_setting('t.driver') AND r ? 'trip_to') THEN
-  IF EXISTS (SELECT 1 FROM jsonb_array_elements(public.work_map_people('transport', d)->'rows') r WHERE r->>'id'=current_setting('t.driver')) THEN RAISE EXCEPTION 'map rows must carry the trip'; END IF;
- END IF;
-END $$;
-RESET ROLE;
-DO $$ BEGIN
- IF NOT EXISTS (SELECT 1 FROM notifications WHERE user_id=current_setting('t.driver_uid')::uuid AND type='driver_trip' AND link='/admin/dashboard?trip=' || current_setting('t.trip')) THEN
-  RAISE EXCEPTION 'driver must get a deep link to the new trip'; END IF;
-END $$;
-""" + as_user("driver_uid") + r"""
-DO $$
-DECLARE t uuid := current_setting('t.trip')::uuid; failed boolean := false;
-BEGIN
- IF public.transport_trip_action(t, 'accept') <> 'accepted' THEN RAISE EXCEPTION 'accept'; END IF;
- IF public.transport_trip_action(t, 'start', '', 1000) <> 'started' THEN RAISE EXCEPTION 'start'; END IF;
- failed := false;
- BEGIN PERFORM public.transport_trip_action(t, 'complete', '', 900); EXCEPTION WHEN others THEN failed := true; END;
- IF NOT failed THEN RAISE EXCEPTION 'end km below start km must be refused'; END IF;
- IF public.transport_trip_action(t, 'complete', '', 1040) <> 'completed' THEN RAISE EXCEPTION 'complete'; END IF;
-END $$;
-RESET ROLE;
-DO $$ BEGIN
- IF (SELECT count(*) FROM notifications WHERE user_id=current_setting('t.manager_uid')::uuid AND entity_id=current_setting('t.trip') AND type LIKE 'vehicles_trip_%') < 3 THEN
-  RAISE EXCEPTION 'manager must be told accept / start / complete'; END IF;
-END $$;
+run("Transport trips", r"""
+CREATE FUNCTION tt.trip(_who text,_d text,_v text,_s text,_e text,_to text) RETURNS text LANGUAGE sql AS $$ SELECT tt.act(_who, format(
+ 'INSERT INTO driver_trips(driver_id,vehicle_id,trip_date,start_time,end_time,to_location,purpose_kind) VALUES(%L,%L,%L::date+1,%L,%L,%L,''site_visit'') RETURNING id',
+ tt.fill('{'||_d||'}'),nullif(tt.fill('{'||_v||'}'),'{}'),tt.fill('{today}'),_s,_e,_to)) $$;
+SELECT tt.put('t', tt.trip('manager','driver','v1','10:00','12:00','Test site'));
+SELECT tt.chk('manager books a trip','________-%',tt.fill('{t}'));
+SELECT tt.chk('same driver, other vehicle, overlapping','ERR: This driver already has a trip%',tt.trip('manager','driver','v2','11:00','13:00','Clash'));
+SELECT tt.chk('same vehicle, other driver, overlapping','ERR: This vehicle already has a trip%',tt.trip('manager','driver2','v1','11:30',NULL,'Clash'));
+SELECT tt.chk('no times = whole day, clashes','ERR: This driver already has a trip%',tt.trip('manager','driver','v2',NULL,NULL,'Clash'));
+SELECT tt.chk('ends before it starts','ERR: The trip must end after%',tt.trip('manager','driver2','v2','12:00','11:00','Bad'));
+SELECT tt.chk('switched-off vehicle','ERR: This vehicle is not in use%',tt.trip('manager','driver2','voff','15:00','16:00','Bad'));
+SELECT tt.put('t2', tt.trip('manager','driver','v1','12:00','13:00','After'));
+SELECT tt.chk('back to back is allowed','________-%',tt.fill('{t2}'));
+SELECT tt.chk('moving a trip onto another is refused','ERR: This driver already has a trip%',tt.act('manager',$q$UPDATE driver_trips SET start_time='11:00' WHERE id='{t2}'$q$));
+SELECT tt.chk('picker shows the busy driver','Test site 10:00',tt.act('manager',$q$SELECT x->>'busy_with' FROM jsonb_array_elements(public.transport_trip_options('{today}'::date+1,'10:30','11:00')->'drivers') x WHERE x->>'id'='{driver}'$q$));
+SELECT tt.chk('picker shows the busy vehicle','Test site 10:00',tt.act('manager',$q$SELECT x->>'busy_with' FROM jsonb_array_elements(public.transport_trip_options('{today}'::date+1,'10:30','11:00')->'vehicles') x WHERE x->>'id'='{v1}'$q$));
+SELECT tt.chk('driver cannot book','ERR: %',tt.trip('driver','driver','v1','18:00','19:00','Own'));
+SELECT tt.chk('view-only person cannot book','ERR: %',tt.trip('viewer','driver','v1','18:00','19:00','X'));
+SELECT tt.chk('driver told of both trips','2',tt.notes('driver','driver_trip'));
+SELECT tt.chk('notice opens the trip',tt.fill('/admin/dashboard?trip={t}'),tt.see($q$SELECT link FROM notifications WHERE entity_id='{t}' AND type='driver_trip'$q$));
+SELECT tt.chk('driver sees his trips only','3',tt.act('driver',$q$SELECT count(*) FROM driver_trips$q$));
+SELECT tt.chk('other driver cannot act on it','ERR: This trip is not assigned%',tt.act('driver2',$q$SELECT public.transport_trip_action('{t}','accept')$q$));
+SELECT tt.chk('driver cannot edit the row','0 rows',tt.act('driver',$q$UPDATE driver_trips SET to_location='x' WHERE id='{t}'$q$));
+SELECT tt.chk('driver cannot cancel','ERR: You cannot cancel%',tt.act('driver',$q$SELECT public.transport_trip_action('{t}','cancel')$q$));
+SELECT tt.chk('accept','accepted',tt.act('driver',$q$SELECT public.transport_trip_action('{t}','accept')$q$));
+SELECT tt.chk('accept twice','ERR: This trip is accepted%',tt.act('driver',$q$SELECT public.transport_trip_action('{t}','accept')$q$));
+SELECT tt.chk('start','started',tt.act('driver',$q$SELECT public.transport_trip_action('{t}','start','',1000)$q$));
+SELECT tt.chk('end km below start km','ERR: End km cannot%',tt.act('driver',$q$SELECT public.transport_trip_action('{t}','complete','',900)$q$));
+SELECT tt.chk('complete','completed',tt.act('driver',$q$SELECT public.transport_trip_action('{t}','complete','',1040)$q$));
+SELECT tt.chk('decline needs a reason','ERR: Tell your manager why%',tt.act('driver',$q$SELECT public.transport_trip_action('{t2}','decline','')$q$));
+SELECT tt.chk('decline','declined',tt.act('driver',$q$SELECT public.transport_trip_action('{t2}','decline','Unwell')$q$));
+SELECT tt.chk('manager told: accepted, started, completed, declined','4',tt.notes('manager','vehicles_trip_%'));
+SELECT tt.chk('driver not told of his own actions','2',tt.notes('driver','%'));
+SELECT tt.chk('declined time is free again','________-%',tt.trip('manager','driver2','v1','12:00','13:00','Reused'));
+SELECT tt.chk('latest km comes from the trip','1040',tt.act('manager',$q$SELECT x->>'latest_km' FROM jsonb_array_elements(public.transport_vehicle_overview()) x WHERE x->>'id'='{v1}'$q$));
 """)

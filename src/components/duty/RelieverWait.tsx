@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { formatHoursMinutes, istTimeLabel } from "@/lib/workday";
 
 /** Guard's duty card: from 15 minutes before the duty ends, one tap tells the officer nobody has come to take over. */
-export function RelieverNotCome({ now }: { now: number }) {
+export function RelieverNotCome({ now, compact = false }: { now: number; compact?: boolean }) {
   const { lang, t } = useDutyLanguage();
   const session = useHasSupabaseSession();
   const qc = useQueryClient();
@@ -26,6 +26,13 @@ export function RelieverNotCome({ now }: { now: number }) {
   });
   const stage = relieverStage(q.data, now);
   if (!stage || !q.data) return null;
+  if (compact && stage === "ask") {
+    return (
+      <Button variant="secondary" className="h-12 w-full rounded-full" disabled={send.isPending} onClick={() => send.mutate("ask")}>
+        <UserRoundX className="h-4 w-4" /> {t("relieverNotCome")}
+      </Button>
+    );
+  }
   const names = q.data.told ?? [];
   const time = formatHoursMinutes(waitedMs(q.data.duty_end, null, now), lang);
   return (

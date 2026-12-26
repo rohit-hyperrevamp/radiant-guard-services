@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrearsForInvoice, withNewRate, type ArrearsRow } from "./rate-arrears";
+import { arrearsForInvoice, grantedFrom, withNewRate, type ArrearsRow } from "./rate-arrears";
 import type { RateRevisionRow } from "./rate-revisions";
 
 describe("rate arrears", () => {
@@ -10,8 +10,22 @@ describe("rate arrears", () => {
       { id: "c", resource_id: "X", status: "approved", effective_from: "2026-09-15", effective_to: "2026-12-31", gross: 3 },
     ] as RateRevisionRow[];
     const out = withNewRate(revs, "R", { gross: 9 }, "2026-09-01", "2026-09-30");
-    expect(out.map((r) => r.id)).toEqual(["a", "c", "arrears-R"]);
+    expect(out.map((r) => r.id)).toEqual(["a", "c", "arrears-R-2026-09-01"]);
     expect(out[2]).toMatchObject({ resource_id: "R", status: "approved", effective_from: "2026-09-01", effective_to: "2026-09-30", gross: 9 });
+  });
+
+  it("replaces a present rate that starts on the same day (it used to win, so arrears were 0)", () => {
+    const out = withNewRate([{ id: "b", resource_id: "R", status: "approved", effective_from: "2026-12-21", effective_to: null, gross: 2 }] as RateRevisionRow[], "R", { gross: 9 }, "2026-12-21", "2027-01-20");
+    expect(out.map((r) => r.gross)).toEqual([9]);
+  });
+
+  it("a second backdated change starts from the rate the first one already gave", () => {
+    const line = (request_id: string | null, period_start: string, period_end: string) => ({ request_id, period_start, period_end });
+    const rates = [{ effective_from: "2026-12-21", status: "expired", gross: 7 }, { effective_from: "2027-01-21", status: "approved", gross: 8 }];
+    expect(grantedFrom([line("q1", "2026-12-01", "2026-12-20"), line("q1", "2026-12-01", "2026-12-20"), line(null, "2026-01-01", "2026-01-20")], rates))
+      .toEqual([{ from: "2026-12-01", to: "2026-12-20", rate: rates[0] }]);
+    expect(grantedFrom([], rates)).toEqual([]);
+    expect(() => grantedFrom([line("q9", "2026-08-01", "2026-08-20")], rates)).toThrow(/not found/);
   });
 
   it("shows pending arrears of earlier months and the ones added to this invoice", () => {

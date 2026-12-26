@@ -182,6 +182,7 @@ function ExpensesPage() {
   // Deep link from a notification: open the tab and point at the expense.
   useEffect(() => {
     if (search.status === "submitted") setTab("submitted");
+    else if (search.status === "approved") setTab("owed");
     if (search.id) {
       setHighlight(search.id);
       setPeriod("month");

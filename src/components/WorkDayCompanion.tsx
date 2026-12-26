@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { RelieverNotCome } from "@/components/duty/RelieverWait";
 import { Link } from "@tanstack/react-router";
 import {
   CalendarClock,
@@ -482,6 +483,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
             <Button className="h-12 w-full rounded-full" onClick={keepWorking}>
               {officeEnd ? "Continue working (overtime)" : t("stillWorkingYes")}
             </Button>
+            {!officeEnd && <RelieverNotCome now={now} compact />}
             <Button
               variant="outline"
               className="h-12 w-full rounded-full"

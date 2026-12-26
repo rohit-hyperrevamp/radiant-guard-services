@@ -1,49 +1,64 @@
-"""Rollback-first verification of 20261212160002_transport_expenses."""
-from transport_test_common import as_user, run
+"""Driver expense: submit -> approve / reject -> paid back; amounts owed; notices; own claim."""
+from transport_test_common import run
 
-run("Transport expenses", "20261212160002", as_user("driver_uid") + r"""
-DO $$
-DECLARE own text := 'people/' || auth.uid() || '/2026-12-12/'; id1 uuid; id2 uuid; failed boolean;
-BEGIN
- -- Fuel needs both photos.
- failed := false;
- BEGIN PERFORM public.transport_submit_expense(jsonb_build_object('vehicle_id',current_setting('t.vehicle'),'expense_type','fuel','amount',500,'quantity',5,'odometer_km',12345,'payment_mode','cash','receipt_photo',own||'r.jpg'));
- EXCEPTION WHEN others THEN failed := true; END;
- IF NOT failed THEN RAISE EXCEPTION 'fuel without odometer photo must be refused'; END IF;
- -- Someone else's file is refused.
- failed := false;
- BEGIN PERFORM public.transport_submit_expense(jsonb_build_object('vehicle_id',current_setting('t.vehicle'),'expense_type','parking','amount',50,'payment_mode','UPI','receipt_photo','people/someone-else/x.jpg'));
- EXCEPTION WHEN others THEN failed := true; END;
- IF NOT failed THEN RAISE EXCEPTION 'foreign proof path must be refused'; END IF;
- id1 := public.transport_submit_expense(jsonb_build_object('vehicle_id',current_setting('t.vehicle'),'expense_type','fuel','amount',500,'quantity',5,
-   'odometer_km',12345,'payment_mode','cash','fuel_type','diesel','receipt_photo',own||'r.jpg','odometer_photo',own||'o.jpg'));
- id2 := public.transport_submit_expense(jsonb_build_object('vehicle_id',current_setting('t.vehicle'),'expense_type','parking','amount',40,'payment_mode','UPI','receipt_photo',own||'p.jpg'));
- PERFORM set_config('t.e1', id1::text, true); PERFORM set_config('t.e2', id2::text, true);
- IF NOT EXISTS (SELECT 1 FROM vehicle_fuel_entries WHERE id=id1 AND status='submitted' AND payment_mode='Cash' AND fuel_type='Diesel'
-   AND submitted_by=current_setting('t.driver')::uuid AND rate=100) THEN RAISE EXCEPTION 'driver must read his own normalised submission'; END IF;
- failed := false;
- BEGIN PERFORM public.transport_review_expenses(ARRAY[id1], 'approve'); EXCEPTION WHEN others THEN failed := true; END;
- IF NOT failed AND (SELECT status FROM vehicle_fuel_entries WHERE id=id1) <> 'submitted' THEN RAISE EXCEPTION 'driver must not approve his own expense'; END IF;
-END $$;
-RESET ROLE;
-DO $$ BEGIN
- IF NOT EXISTS (SELECT 1 FROM notifications WHERE user_id=current_setting('t.manager_uid')::uuid AND type='vehicles_expense_submitted' AND entity_id=current_setting('t.e1'))
- THEN RAISE EXCEPTION 'manager must be told about the submission'; END IF;
-END $$;
-""" + as_user("manager_uid") + r"""
-DO $$
-DECLARE failed boolean := false;
-BEGIN
- IF public.transport_review_expenses(ARRAY[current_setting('t.e1')::uuid], 'approve') <> 1 THEN RAISE EXCEPTION 'approve must work'; END IF;
- BEGIN PERFORM public.transport_review_expenses(ARRAY[current_setting('t.e2')::uuid], 'reject', ''); EXCEPTION WHEN others THEN failed := true; END;
- IF NOT failed THEN RAISE EXCEPTION 'reject needs a reason'; END IF;
- IF public.transport_review_expenses(ARRAY[current_setting('t.e2')::uuid], 'reject', 'No bill visible') <> 1 THEN RAISE EXCEPTION 'reject must work'; END IF;
- IF public.transport_review_expenses(ARRAY[current_setting('t.e1')::uuid], 'reimburse', '', '2026-12-12', 'UPI', 'TXN1') <> 1 THEN RAISE EXCEPTION 'reimburse must work'; END IF;
- IF (SELECT status FROM vehicle_fuel_entries WHERE id=current_setting('t.e1')::uuid) <> 'reimbursed' THEN RAISE EXCEPTION 'status must be reimbursed'; END IF;
-END $$;
-RESET ROLE;
-DO $$ BEGIN
- IF (SELECT count(*) FROM notifications WHERE user_id=current_setting('t.driver_uid')::uuid AND type LIKE 'driver_expense_%'
-     AND entity_id IN (current_setting('t.e1'), current_setting('t.e2'))) <> 3 THEN RAISE EXCEPTION 'driver must be told approve, reject and reimburse'; END IF;
-END $$;
+run("Transport expenses", r"""
+CREATE FUNCTION tt.rev(_who text,_id text,_a text,_r text DEFAULT '',_m text DEFAULT '') RETURNS text LANGUAGE sql AS
+ $$ SELECT tt.act(_who, format('SELECT public.transport_review_expenses(ARRAY[%L::uuid],%L,%L,NULL,%L,''REF1'')', tt.fill('{'||_id||'}'),_a,_r,_m)) $$;
+CREATE FUNCTION tt.st(_id text) RETURNS text LANGUAGE sql AS $$ SELECT tt.see('SELECT status FROM vehicle_fuel_entries WHERE id=''{'||_id||'}''') $$;
+CREATE FUNCTION tt.owed() RETURNS text LANGUAGE sql AS $$ SELECT tt.act('manager','SELECT d->>''owed'' FROM jsonb_array_elements(public.transport_drivers_register()->''drivers'') d WHERE d->>''id''=''{driver}''') $$;
+SELECT tt.put('own', tt.fill('people/{driver_uid}/'));
+SELECT tt.put('fuel', tt.exp('driver','fuel','5000.50','cash',jsonb_build_object('quantity','50','odometer_km','12345','fuel_type','diesel','odometer_photo',tt.fill('{own}o.jpg'),'receipt_photo',tt.fill('{own}r1.jpg'))));
+SELECT tt.chk('driver submits fuel','________-%',tt.fill('{fuel}'));
+SELECT tt.chk('saved: waiting, Cash, Diesel, rate worked out','submitted|Cash|Diesel|100.01|5000.50',tt.act('driver',$q$SELECT concat_ws('|',status,payment_mode,fuel_type,rate,amount) FROM vehicle_fuel_entries WHERE id='{fuel}'$q$));
+SELECT tt.put('toll', tt.exp('driver','toll','120','UPI'));
+SELECT tt.put('card', tt.exp('driver','washing','300','PetroCard'));
+SELECT tt.put('park', tt.exp('driver','parking','40','Cash'));
+SELECT tt.put('d2', tt.exp('driver2','parking','75','Cash',jsonb_build_object('vehicle_id',tt.fill('{v2}'))));
+SELECT tt.chk('cash toll / card / parking saved','3',tt.see($q$SELECT count(*) FROM vehicle_fuel_entries WHERE id::text IN ('{toll}','{card}','{park}')$q$));
+SELECT tt.chk('refused: '||k,w,tt.exp('driver',t,a,m,x)) FROM (VALUES
+ ('amount 0','parking','0','Cash','{}'::jsonb,'ERR: Enter the amount%'),('minus amount','parking','-50','Cash','{}','ERR: Enter the amount%'),
+ ('blank amount','parking','','Cash','{}','ERR: Enter the amount%'),('not a number','parking','NaN','Cash','{}','ERR: Enter the amount%'),('too large','parking','200001','Cash','{}','ERR: Enter the amount%'),
+ ('no bill photo','parking','50','Cash','{"receipt_photo":""}','ERR: Add a photo of the bill%'),('somebody else''s photo','parking','50','Cash','{"receipt_photo":"people/x/y.jpg"}','ERR: Add a photo of the bill%'),
+ ('fuel without odometer photo','fuel','50','Cash','{"quantity":"1","odometer_km":"5"}','ERR: Add a photo of the odometer%'),('fuel without litres','fuel','50','Cash','{"odometer_km":"5"}','ERR: Enter the litres%'),
+ ('fuel without km','fuel','50','Cash','{"quantity":"1"}','ERR: Enter the odometer km%'),('unknown type','gift','50','Cash','{}','ERR: Choose what%'),
+ ('FASTag recharge as own expense','fastag','50','Cash','{}','ERR: Choose what%'),('unknown payment','parking','50','Credit','{}','ERR: Choose how it was paid%'),
+ ('no vehicle','parking','50','Cash','{"vehicle_id":""}','ERR: Choose the vehicle%')) q(k,t,a,m,x,w);
+SELECT tt.chk('refused: vehicle not on his trips','ERR: This vehicle is not on any%',tt.exp('driver','parking','50','Cash',jsonb_build_object('vehicle_id',tt.fill('{v3}'))));
+SELECT tt.chk('refused: switched-off vehicle','ERR: Choose the vehicle%',tt.exp('driver','parking','50','Cash',jsonb_build_object('vehicle_id',tt.fill('{voff}'))));
+SELECT tt.chk('refused: same bill photo twice','ERR: This bill is already submitted%',tt.exp('driver','parking','50','Cash',jsonb_build_object('receipt_photo',tt.fill('{own}r1.jpg'))));
+SELECT tt.chk('driver sees only his own rows','4|1',tt.act('driver',$q$SELECT count(*)||'|'||count(DISTINCT submitted_by) FROM vehicle_fuel_entries$q$));
+SELECT tt.chk('other driver sees only his','1',tt.act('driver2',$q$SELECT count(*) FROM vehicle_fuel_entries$q$));
+SELECT tt.chk('driver cannot approve his own','ERR: You cannot review%',tt.rev('driver','fuel','approve'));
+SELECT tt.chk('driver cannot approve another''s','ERR: You cannot review%',tt.rev('driver','d2','approve'));
+SELECT tt.chk('driver cannot change status directly','0 rows',tt.act('driver',$q$UPDATE vehicle_fuel_entries SET status='approved' WHERE id='{fuel}'$q$));
+SELECT tt.chk('driver cannot raise the amount','0 rows',tt.act('driver',$q$UPDATE vehicle_fuel_entries SET amount=9999 WHERE id='{fuel}'$q$));
+SELECT tt.chk('driver cannot delete it','0 rows',tt.act('driver',$q$DELETE FROM vehicle_fuel_entries WHERE id='{fuel}'$q$));
+SELECT tt.chk('driver cannot add an approved row directly','ERR: %',tt.act('driver',$q$INSERT INTO vehicle_fuel_entries(vehicle_id,amount,status) VALUES('{v1}',5,'approved')$q$));
+SELECT tt.chk('his manager is told, 4 claims','4',tt.notes('manager','vehicles_expense_submitted'));
+SELECT tt.chk('other manager is told only about his driver','1',tt.notes('manager2','vehicles_expense_submitted'));
+SELECT tt.chk('the driver who sent it is not told','0',tt.notes('driver','%'));
+SELECT tt.chk('nothing owed before approval','0',tt.owed());
+SELECT tt.chk('paying back before approval does nothing','0',tt.rev('manager','fuel','reimburse','','UPI'));
+SELECT tt.chk('manager approves','1',tt.rev('manager','fuel','approve'));
+SELECT tt.chk('second approval does nothing','0',tt.rev('manager2','fuel','approve'));
+SELECT tt.chk('reject without a reason','ERR: Write why%',tt.rev('manager','park','reject'));
+SELECT tt.chk('reject with a reason','1',tt.rev('manager','park','reject','No bill visible'));
+SELECT tt.chk('driver reads the reason','rejected|No bill visible',tt.act('driver',$q$SELECT status||'|'||reject_reason FROM vehicle_fuel_entries WHERE id='{park}'$q$));
+SELECT tt.rev('manager','toll','approve'), tt.rev('manager','card','approve');
+SELECT tt.chk('owed = cash + UPI only (5000.50 + 120), not card, not rejected','5120.50',tt.owed());
+SELECT tt.chk('same amount on the leadership card','5120.50',tt.act('manager',$q$SELECT public.transport_dashboard_summary(30)->'owed'->>'amount'$q$));
+SELECT tt.chk('company card is never paid back','0',tt.rev('manager','card','reimburse','','UPI'));
+SELECT tt.chk('pay back needs how','ERR: Choose how the money%',tt.rev('manager','fuel','reimburse'));
+SELECT tt.chk('pay back','1',tt.rev('manager','fuel','reimburse','','UPI'));
+SELECT tt.chk('pay back twice does nothing','0',tt.rev('manager','fuel','reimburse','','UPI'));
+SELECT tt.chk('a paid claim cannot be rejected','0',tt.rev('manager','fuel','reject','changed my mind'));
+SELECT tt.chk('record of payment','reimbursed|UPI|REF1',tt.see($q$SELECT concat_ws('|',status,reimbursed_mode,reimbursed_ref) FROM vehicle_fuel_entries WHERE id='{fuel}'$q$));
+SELECT tt.chk('owed falls to 120','120.00',tt.owed());
+SELECT tt.chk('driver told: approved 3, rejected 1, paid 1','3|1|1',tt.notes('driver','driver_expense_approve')||'|'||tt.notes('driver','driver_expense_reject')||'|'||tt.notes('driver','driver_expense_reimburse'));
+SELECT tt.chk('the reviewer is not told of his own action','4',tt.notes('manager','%'));
+SELECT tt.put('mgr', tt.exp('manager','parking','500','Cash'));
+SELECT tt.chk('manager''s own claim: saved as waiting','submitted',tt.st('mgr'));
+SELECT tt.chk('manager cannot approve his own claim in review','0',tt.rev('manager','mgr','approve'));
+SELECT tt.chk('another manager can','1',tt.rev('manager2','mgr','approve'));
+SELECT tt.chk('manager cannot pay his own claim back','0',tt.rev('manager','mgr','reimburse','','Cash'));
 """)

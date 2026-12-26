@@ -17,7 +17,7 @@ import { formatMoney } from "./format";
 import { normalizeBaseComponents } from "@/lib/base-components";
 import { roundDutyDays } from "./duty-days";
 import { isBillingAddOn } from "./contract-billing-addons";
-import { evaluateExpression, evaluateFormula, looseVarKey, parseFormulaConfig, slugifyVar, type FormulaContext } from "./formula-engine";
+import { evaluateExpression, evaluateFormula, expressionVariables, looseVarKey, parseFormulaConfig, presetToExpression, slugifyVar, type FormulaContext } from "./formula-engine";
 
 export type AttendanceEntryLike = {
   candidate_id: string;
@@ -1840,13 +1840,36 @@ export function allowancePayable(a: EmployeeAllowance, presentDays: number, base
   return round2(amt * Math.min(1, Math.max(0, presentDays) / baseDays));
 }
 
+/** Rate and most for one month of an EPF line written as a formula: "min(basic + da, 15000) * 0.12" → 12%, ₹1,800. */
+function pfFormulaRate(it: WageComponent): { rate: number; limit: number } | null {
+  const cfg = parseFormulaConfig(it.formulaMode, it.formulaExpression);
+  if (!cfg) return null;
+  try {
+    const expr = cfg.mode === "preset" ? presetToExpression(cfg.preset) : cfg.expression;
+    const vars = expressionVariables(expr);
+    const at = (on: string[], v: number) => evaluateExpression(expr, Object.fromEntries(vars.map((k) => [k, on.includes(k) ? v : 0])));
+    const rate = Math.max(0, ...vars.map((k) => (at([k], 200) - at([k], 100)) / 100));
+    if (!(rate > 0 && rate < 0.5)) return null;
+    const top = at(vars, 1e8);
+    return { rate, limit: Math.abs(at(vars, 2e8) - top) < 0.005 ? top : 0 };
+  } catch { return null; }
+}
+
 function addToPfLine(items: WageComponent[], extra: number): WageComponent[] {
   if (!(extra > 0)) return items;
   let done = false;
   return items.map((it) => {
     if (done || !EPF_NAME_RE.test(it.name) || /\beps\b|pension|admin|edli/i.test(it.name)) return it;
     const pct = Number(it.percentage) || 0;
-    if (!(pct > 0)) return it;
+    if (!(pct > 0)) {
+      const f = pfFormulaRate(it);
+      if (!f) return it;
+      done = true;
+      const now = Number(it.preRoundAmount ?? it.amount) || 0;
+      const more = f.limit > 0 ? Math.min(extra * f.rate, Math.max(0, f.limit - now)) : extra * f.rate;
+      const line = addToRoundedLine(it, more);
+      return it.roundMode || it.roundOff ? line : { ...line, amount: round2(line.amount) };
+    }
     done = true;
     const cap = Number(it.capAmount) || 0;
     const currentBase = (Number(it.preRoundAmount ?? it.amount) || 0) / (pct / 100);

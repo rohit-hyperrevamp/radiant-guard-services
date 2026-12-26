@@ -199,7 +199,7 @@ export function AddExpenseDialog({
     odometer: isFuel && (!odometer
       ? "Enter the odometer reading"
       : minOdo > 0 && Number(odometer) < minOdo && `Must be at least ${minOdo.toLocaleString("en-IN")} km, the last recorded reading`),
-    amount: !amount && "Enter the amount",
+    amount: !(Number(amount) > 0) && "Enter the amount",
     description: !isFuel && !description.trim() && "Say what this expense was for",
     photos: missingPhotos.length > 0 && `Add the ${missingPhotos.join(", ").replace(/, ([^,]*)$/, " and $1")} photo${missingPhotos.length > 1 ? "s" : ""}`,
   });
