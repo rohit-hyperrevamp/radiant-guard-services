@@ -8,7 +8,7 @@ const MAX_WAIT_MS = 2_500;
 /** The page counts as settled after this long with no first-time read running. */
 const CALM_MS = 120;
 const TICK_MS = 40;
-/** On the very first page the loading picture is already on screen: carry on without fading it in again. */
+/** Until the first page has opened (also through a redirect) the loading picture is already on screen: carry on without fading it in again. */
 let firstPage = true;
 
 /**
@@ -24,7 +24,6 @@ export function SettleGate({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [carryOn] = useState(firstPage);
-  useEffect(() => { firstPage = false; }, []);
 
   useEffect(() => {
     if (open) return;
@@ -37,7 +36,7 @@ export function SettleGate({ children }: { children: ReactNode }) {
         !!box.current?.querySelector("[data-page-skeleton]") ||
         qc.isFetching({ predicate: (q) => q.state.data === undefined && q.state.fetchFailureCount === 0 }) > 0;
       if (busy) calmSince = now;
-      if (now - calmSince >= CALM_MS || now - start >= MAX_WAIT_MS) setOpen(true);
+      if (now - calmSince >= CALM_MS || now - start >= MAX_WAIT_MS) { firstPage = false; setOpen(true); }
     }, TICK_MS);
     return () => window.clearInterval(t);
   }, [open, qc]);

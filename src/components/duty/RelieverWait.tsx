@@ -14,11 +14,16 @@ import { cn } from "@/lib/utils";
 import { formatHoursMinutes, istTimeLabel } from "@/lib/workday";
 
 /** Guard's duty card: from 15 minutes before the duty ends, one tap tells the officer nobody has come to take over. */
+/** The person's own reliever answer: one shared read, so a sheet can wait for it before it opens. */
+export function useMyRelieverWait(enabled = true) {
+  const session = useHasSupabaseSession();
+  return useQuery({ queryKey: [...RELIEVER_KEY, "mine"], enabled: enabled && session, queryFn: fetchMyRelieverWait, staleTime: 60_000, refetchInterval: 5 * 60_000, retry: 1 });
+}
+
 export function RelieverNotCome({ now, compact = false }: { now: number; compact?: boolean }) {
   const { lang, t } = useDutyLanguage();
-  const session = useHasSupabaseSession();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: [...RELIEVER_KEY, "mine"], enabled: session, queryFn: fetchMyRelieverWait, staleTime: 60_000, refetchInterval: 5 * 60_000, retry: 1 });
+  const q = useMyRelieverWait();
   const send = useMutation({
     mutationFn: (what: "ask" | "came"): Promise<unknown> => (what === "ask" ? relieverNotCome() : relieverCame()),
     onSuccess: () => void qc.invalidateQueries({ queryKey: RELIEVER_KEY }),

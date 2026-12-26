@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { RelieverNotCome } from "@/components/duty/RelieverWait";
+import { RelieverNotCome, useMyRelieverWait } from "@/components/duty/RelieverWait";
 import { Link } from "@tanstack/react-router";
 import {
   CalendarClock,
@@ -195,13 +195,16 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
   };
   // A ringing presence check comes first; this question waits until it is answered.
   const presenceQ = useQuery({ queryKey: MY_OPEN_PRESENCE_KEY, queryFn: fetchMyOpenPresenceChecks, enabled: false });
-  const stillWorkingOpen =
+  const stillWorkingDue =
     !presenceQ.data?.length &&
     state === "in" &&
     !sp.loggingOut &&
     (officeEnd
       ? endPromptDue(now, officeEnd, true, sw.continuedAt)
       : isStillWorkingDue(punch, sp.shiftHours, sw, now));
+  // Opens with all its buttons in place: the "reliever has not come" answer is read first (a failed read never holds it back).
+  const relieverQ = useMyRelieverWait(stillWorkingDue && !officeEnd);
+  const stillWorkingOpen = stillWorkingDue && (!!officeEnd || relieverQ.isFetched || relieverQ.isError || relieverQ.failureCount > 0);
   const [endSoonClosed, setEndSoonClosed] = useState(false);
   const showEndSoon =
     !!officeEnd && state === "in" && !endSoonClosed && endPhase(now, officeEnd) === "soon";

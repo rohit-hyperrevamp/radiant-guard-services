@@ -223,7 +223,9 @@ export function MarkAttendanceCard({
     return () => { delete root.dataset.punchOnPage; };
   });
   useExplicitFab(
-    state === "idle"
+    sp.isLoading
+      ? undefined // on duty or not is still being read: never offer the wrong button first
+      : state === "idle"
       ? { label: t("startDuty"), icon: LogIn, onClick: () => sp.logIn(), disabled: !candidateId || sp.loggingIn || locState === "unavailable" }
       : state === "in"
         ? { label: t("endDuty"), icon: LogOut, onClick: () => sp.logOut(), disabled: sp.loggingOut || locState === "unavailable" }

@@ -291,6 +291,10 @@ function AdminLayout() {
   const { can, canSub, canWidget, canWidgetGranted, isLoading: permsReading, isSuperAdmin: isRbacSuperAdmin, roleKey } = useCurrentPermissions();
   // Only the first read of a person's access waits. A later re-read runs behind the open page:
   // taking the page down for it made everything flash and jump, and lost what was being typed.
+  // The first page takes over from the loading picture without an entrance motion (that looked like a blink).
+  const firstPathRef = useRef(pathname);
+  const movedRef = useRef(false);
+  if (pathname !== firstPathRef.current) movedRef.current = true;
   const accessReadFor = useRef<string | null>(null);
   if (!permsReading && user?.phone) accessReadFor.current = user.phone;
   const permsLoading = permsReading && accessReadFor.current !== user?.phone;
@@ -1040,7 +1044,7 @@ function AdminLayout() {
         <div className="mx-auto min-w-0 max-w-none">
           <div
             key={pathname}
-            className={pathname.startsWith("/admin/payroll/") ? "page-fade" : "page-enter"}
+            className={!movedRef.current ? undefined : pathname.startsWith("/admin/payroll/") ? "page-fade" : "page-enter"}
           >
             {isReady && user && !permsLoading ? (
               <RoutePermissionGuard>
