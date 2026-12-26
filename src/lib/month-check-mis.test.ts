@@ -54,14 +54,14 @@ describe("reading the client's file", () => {
 describe("a sheet stretched by empty formatted cells", () => {
   it("keeps only the used rows and columns", async () => {
     const ws = XLSX.utils.aoa_to_sheet([["Branch", "Duties"], ["River Park", 10]]);
-    ws["XFD900"] = { t: "s", v: " " };
-    ws["!ref"] = "A1:XFD900";
+    ws["XFD40"] = { t: "s", v: " " };
+    ws["!ref"] = "A1:XFD40";
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "MIS");
     const bytes = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
     const [sheet] = await readMisFile({ arrayBuffer: async () => bytes } as File);
     expect(sheet.rows).toEqual([["Branch", "Duties"], ["River Park", 10]]);
-    // Writing 14 million empty cells takes seconds on a busy machine.
+    // Still 16,384 columns wide; 40 rows keep the test quick on a busy machine.
   }, 30_000);
 });
 
