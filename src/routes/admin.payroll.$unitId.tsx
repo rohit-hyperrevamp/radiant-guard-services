@@ -10,7 +10,7 @@ import { computePayrollUnitRows, prefetchPayrollUnit, takePayrollPrefetch, type 
 import { runExport, type ExportProgress } from "@/lib/export-progress";
 import { saveWorkbook } from "@/lib/save-file";
 import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
-import { isBillingAddOn, isPlacedAsOrdinaryLine, legacyAddOnTotal } from "@/lib/contract-billing-addons";
+import { isBillingAddOn, isPlacedAsOrdinaryLine } from "@/lib/contract-billing-addons";
 import { useCorrectionState } from "@/lib/attendance-correction-api";
 import { keepPaidPayslips } from "@/lib/attendance-correction";
 import { TempIdNotice } from "@/components/TempIdNotice";
@@ -91,7 +91,7 @@ import {
   releaseHeldSalary,
 } from "@/lib/payroll-process";
 import { fetchPreviousAttendanceVersion, fetchLiveSnapshot, liveSnapshotFrom, diffAttendance } from "@/lib/attendance-versions";
-import { isStatutoryOnlyChange } from "@/lib/payroll-statutory-correction";
+import { amendmentDeltasFor } from "@/lib/payroll-amendment-deltas";
 
 import { fetchAttendanceEntriesForPeriod, type AttendanceEntryFetchRow } from "@/lib/attendance-fetch";
 import { fetchOtherSitePtTotals, fetchOtherSitesWorked, fetchPtAllocations, otherSitePtChanged, ptForSite } from "@/lib/pt-cross-site";
@@ -782,113 +782,11 @@ function PayrollUnitPage() {
     };
   };
 
-  // Employees whose money moved between the last paid snapshot and now.
-  // An employee can hold several register rows (one per unit designation), so
-  // the live figures are aggregated per candidate first — comparing a single
-  // designation row against the whole paid snapshot would flag people whose
-  // attendance was never touched.
-  const amendmentDeltas: AmendmentDelta[] = useMemo(() => {
-    if (!amendmentPending || lastSnapshotVersion === 0) return [];
-    const prev = new Map(
-      snapshots.filter((s) => s.version === lastSnapshotVersion).map((s) => [s.candidate_id, s]),
-    );
-    type LiveAgg = {
-      code: string;
-      name: string;
-      after: AmendmentDelta["after"];
-      earnings: { name: string; amount: number }[];
-      deductions: { name: string; amount: number }[];
-      employer: { name: string; amount: number }[];
-    };
-    const live = new Map<string, LiveAgg>();
-    for (const r of rows) {
-      if (!r.wages) continue;
-      const prevAgg = live.get(r.id);
-      const cur = prevAgg?.after ?? {
-        paidDays: 0, edDays: 0, gross: 0, totalDeductions: 0, totalEmployer: 0, netPay: 0,
-      };
-      live.set(r.id, {
-        code: r.employeeCode,
-        name: r.name,
-        after: {
-          paidDays: cur.paidDays + (Number(r.totals?.tDays) || 0),
-          edDays: cur.edDays + (Number(r.totals?.otDays) || 0),
-          gross: cur.gross + (Number(r.wages.earnedGross) || 0),
-          totalDeductions: cur.totalDeductions + (Number(r.wages.totalDeductions) || 0),
-          totalEmployer: cur.totalEmployer + (Number(r.wages.totalEmployerContributions) || 0),
-          netPay: cur.netPay + (Number(r.wages.netPay) || 0),
-        },
-        earnings: [
-          ...(prevAgg?.earnings ?? []),
-          ...(r.wages.components ?? []).map((c) => ({ name: c.name, amount: Number(c.amount) || 0 })),
-        ],
-        deductions: [
-          ...(prevAgg?.deductions ?? []),
-          ...(r.wages.deductions ?? []).map((x) => ({ name: cleanLedgerName(x.name) || x.name, amount: Number(x.amount) || 0 })),
-        ],
-        employer: [
-          ...(prevAgg?.employer ?? []),
-          ...(r.wages.employerContributions ?? []).map((x) => ({ name: x.name, amount: Number(x.amount) || 0 })),
-        ],
-      });
-    }
-    const out: AmendmentDelta[] = [];
-    // Taken off the sheet by a client correction with "take it back": his whole payslip here is the difference.
-    for (const [candidateId, choice] of Object.entries(guardChoices ?? {})) {
-      const p = prev.get(candidateId);
-      if (choice === "recover" && p && !live.has(candidateId))
-        live.set(candidateId, { code: p.employee_code, name: p.full_name, after: { paidDays: 0, edDays: 0, gross: 0, totalDeductions: 0, totalEmployer: 0, netPay: 0 }, earnings: [], deductions: [], employer: [] });
-    }
-    for (const [candidateId, l] of live) {
-      if (leaveIds.has(candidateId)) continue;
-      const p = prev.get(candidateId);
-      // Untouched people join only for a statutory-only correction (PF/ESIC/PT/LWF fixed
-      // after the run was paid, wages exactly as processed) — never for a wage change.
-      if (
-        amendedCandidateIds &&
-        !amendedCandidateIds.has(candidateId) &&
-        !(p && isStatutoryOnlyChange({
-          paidDaysBefore: Number(p.paid_days) || 0,
-          paidDaysAfter: l.after.paidDays,
-          earningsBefore: (p.earnings ?? []) as { name: string; amount: number }[],
-          earningsAfter: l.earnings,
-          deductionsBefore: ((p.deductions ?? []) as { name: string; amount: number }[]).map((x) => ({ name: cleanLedgerName(x.name) || x.name, amount: Number(x.amount) || 0 })),
-          deductionsAfter: l.deductions,
-          employerBefore: ((p.employer_contributions ?? []) as { name: string; amount: number }[]).filter((x) => !isBillingAddOn(x)),
-          employerAfter: l.employer.filter((x) => !isBillingAddOn(x)),
-        }))
-      ) continue;
-      const before = {
-        paidDays: Number(p?.paid_days) || 0,
-        edDays: Number(p?.ed_days) || 0,
-        gross: Number(p?.gross) || 0,
-        totalDeductions: Number(p?.total_deductions) || 0,
-        // Older snapshots counted reliever / management fee inside total_employer; compare without them.
-        totalEmployer: Math.round(((Number(p?.total_employer) || 0) - legacyAddOnTotal(p?.employer_contributions)) * 100) / 100,
-        netPay: Number(p?.net_pay) || 0,
-      };
-      const after = l.after;
-      if (
-        Math.abs(before.netPay - after.netPay) < 0.005 &&
-        Math.abs(before.totalEmployer - after.totalEmployer) < 0.005 &&
-        Math.abs(before.paidDays - after.paidDays) < 0.005
-      ) continue;
-      out.push({
-        candidateId,
-        employeeCode: l.code,
-        name: l.name,
-        before,
-        after,
-        earningsBefore: (p?.earnings ?? []) as { name: string; amount: number }[],
-        earningsAfter: l.earnings,
-        deductionsBefore: (p?.deductions ?? []) as { name: string; amount: number }[],
-        deductionsAfter: l.deductions,
-        employerBefore: ((p?.employer_contributions ?? []) as { name: string; amount: number }[]).filter((x) => !isBillingAddOn(x)),
-        employerAfter: l.employer,
-      });
-    }
-    return out;
-  }, [amendmentPending, lastSnapshotVersion, snapshots, rows, amendedCandidateIds, guardChoices, leaveIds]);
+  // Employees whose money moved between the last paid snapshot and now (one shared, tested calculation).
+  const amendmentDeltas: AmendmentDelta[] = useMemo(
+    () => amendmentDeltasFor({ amendmentPending, lastSnapshotVersion, snapshots, rows, amendedCandidateIds, guardChoices, leaveIds }),
+    [amendmentPending, lastSnapshotVersion, snapshots, rows, amendedCandidateIds, guardChoices, leaveIds],
+  );
 
 
 
@@ -2610,6 +2508,7 @@ type PaySheetVersion = {
   total_employer?: number;
   net_pay: number;
   posted_at: string;
+  additions?: { name: string; amount: number }[];
   earnings?: { name: string; amount: number }[];
   deductions?: { name: string; amount: number }[];
   employer_contributions?: { name: string; amount: number }[];
@@ -2619,6 +2518,7 @@ type PaySheetVersion = {
 function VersionHeadDiff({ prev, curr }: { prev: PaySheetVersion; curr: PaySheetVersion }) {
   const groups = [
     { title: "Earnings", tone: "text-emerald-700", before: prev.earnings, after: curr.earnings },
+    { title: "Additions", tone: "text-emerald-700", before: prev.additions, after: curr.additions },
     { title: "Deductions", tone: "text-rose-700", before: prev.deductions, after: curr.deductions },
     {
       title: "Employer contributions",
