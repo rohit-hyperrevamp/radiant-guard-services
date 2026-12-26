@@ -5,11 +5,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Cake } from "lucide-react";
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, children, search: _search, ...rest }: { to: string; search?: unknown; children?: ReactNode }) => <a href={to} {...rest}>{children}</a>,
+  Link: ({ to, children, search, ...rest }: { to: string; search?: Record<string, unknown>; children?: ReactNode }) => <a href={to} data-search={search ? JSON.stringify(search) : undefined} {...rest}>{children}</a>,
 }));
-vi.mock("@/lib/rbac", () => ({ useCurrentPermissions: () => ({ roleKey: "guard", isLoading: false, isSuperAdmin: false }) }));
+vi.mock("@/lib/rbac", () => ({ useCurrentPermissions: () => ({ can: () => true, roleKey: "guard", isLoading: false, isSuperAdmin: false }) }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
+vi.mock("@/lib/supabase-ready", () => ({ useHasSupabaseSession: () => false }));
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ShiftStartScreen } from "@/components/celebration/Celebrations";
+import { TeamOverview } from "@/components/dashboard/TeamOverview";
 import { AttendanceDayTable } from "@/components/AttendanceMonth";
 import { FieldShortcuts } from "@/components/field/FieldShortcuts";
 import { PhoneFold } from "@/components/mobile/PhoneFold";
@@ -133,5 +138,33 @@ describe("a home card lands on its list", () => {
     width = 1440;
     expect(await again(<Page link ready />)).toBe(0);
     scrollTo.mockRestore();
+  });
+});
+
+describe("I can't come today, from the attendance card", () => {
+  it("opens on the reason and cannot be sent without one", () => {
+    const props = { firstName: "Asha", start: null, unitName: null, minutesLate: null, loggingIn: false, onLater: () => {}, onLogIn: () => {} };
+    show(<QueryClientProvider client={new QueryClient()}><ShiftStartScreen {...props} askReason /></QueryClientProvider>);
+    expect(document.body.textContent).toContain("Why can't you come today?");
+    const send = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Send")!;
+    expect(send.disabled).toBe(true);
+  });
+});
+
+describe("work status on the HR and finance home", () => {
+  it("opens the register already filtered to the stage that was tapped, in the same month and window", () => {
+    const stages = {
+      sheet: { total: 9, open: 1, draft: 1, pending: 2, approved: 3, processed: 1, rejected: 1 },
+      run: { total: 9, open: 1, draft: 1, pending: 2, approved: 3, processed: 2, rejected: 0 },
+      invoice: { total: 9, open: 1, draft: 1, pending: 2, approved: 3, processed: 2, rejected: 0 },
+    };
+    show(
+      <QueryClientProvider client={new QueryClient()}>
+        <TeamOverview team="hr" stages={stages as never} period={{ window: "w1", month: 11, year: 2026 }} />
+      </QueryClientProvider>,
+    );
+    const links = [...host.querySelectorAll("a[data-search]")].map((a) => [a.getAttribute("href"), JSON.parse(a.getAttribute("data-search")!)]);
+    expect(links).toContainEqual(["/admin/attendance", { dashboard: true, window: "w1", month: 11, year: 2026, status: "submitted" }]);
+    expect(links).toContainEqual(["/admin/payroll", { dashboard: true, window: "w1", month: 11, year: 2026, status: "ready" }]);
   });
 });

@@ -61,7 +61,6 @@ function MyUniformPage() {
       <PageHeader
         title={t("myUniform")}
         crumbs={[{ label: "My Uniform" }]}
-        primaryAction={{ label: t("askUniform"), icon: Plus, onClick: () => setAskOpen(true) }}
         kpis={
           <>
             <PageStat label={t("piecesWithMe")} value={pieces.toLocaleString("en-IN")} />

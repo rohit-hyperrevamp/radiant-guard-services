@@ -53,8 +53,9 @@ export function TeamOverview({ team, stages, monthLabel, period }: { team: "hr" 
   ];
 
   return (
-    <section aria-label={team === "hr" ? "HR overview" : "Finance overview"} className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <section aria-label={team === "hr" ? "HR overview" : "Finance overview"} className="flex flex-col gap-3">
+      {/* Phones: the work comes first, the plain counts after it. */}
+      <div className="grid grid-cols-2 gap-3 max-md:order-1 lg:grid-cols-4">
         {tiles.map((t, i) => (
           <Link
             key={t.key}

@@ -52,7 +52,7 @@ function MyAttendancePage() {
             <PageStat label={t("present")} value={fmtDays(s?.present)} icon={CheckCircle2} sub={sub} />
             <PageStat label={t("absent")} value={fmtDays(s?.absent)} icon={XCircle} sub={sub} />
             <PageStat label={t("leave")} value={fmtDays(s?.leave)} icon={Plane} sub={sub} />
-            <PageStat label="Overtime" value={s ? formatDecimalHours(s.ot_hours) : "…"} icon={Timer} sub={s ? `${formatDecimalHours(s.hours)} worked` : sub} />
+            <PageStat label={t("overtime")} value={s ? formatDecimalHours(s.ot_hours) : "…"} icon={Timer} sub={s ? t("workedTime", { time: formatDecimalHours(s.hours) }) : sub} />
           </>
         }
       />
@@ -88,7 +88,7 @@ function MyAttendancePage() {
         title={t("daysTitle")}
         subtitle={t("daysHint")}
         actions={<MonthSwitcher month={month} onChange={setMonth} />}
-        count={s ? `${s.late} late · ${formatDecimalHours(s.hours)} worked` : undefined}
+        count={s ? t("lateAndWorked", { n: s.late, time: formatDecimalHours(s.hours) }) : undefined}
       >
         <AttendanceDayTable days={q.data?.days ?? []} loading={q.isLoading} onOpen={setOpenDay} />
         {q.error && <p className="p-4 text-center text-sm text-muted-foreground">Attendance could not be loaded.</p>}

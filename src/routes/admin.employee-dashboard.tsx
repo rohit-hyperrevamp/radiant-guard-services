@@ -941,10 +941,7 @@ function EmployeeDashboard() {
                 <UserRound className="h-5 w-5" />
               </span>
               <div>
-                <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-                  {t("myOfficer")}
-                </div>
-                <h2 className="text-base font-bold text-foreground">Reporting manager</h2>
+                <h2 className="text-base font-bold text-foreground">{t("myOfficer")}</h2>
               </div>
             </div>
             {!manager ? (

@@ -353,6 +353,24 @@ export const DUTY_WORDS = {
   notEnded: { en: "Not ended", hi: "खत्म नहीं की" },
   loading: { en: "Loading…", hi: "खुल रहा है…" },
   noDaysYet: { en: "No days yet this month.", hi: "इस महीने अभी कोई दिन नहीं।" },
+  lateAndWorked: { en: "{n} late · {time} worked", hi: "{n} दिन देर · {time} काम" },
+  workedTime: { en: "{time} worked", hi: "{time} काम" },
+  overtime: { en: "Overtime", hi: "ओवरटाइम" },
+
+  // ---- My documents card ----
+  documentsAndDetails: { en: "Your documents & details", hi: "आपके कागज़ात और जानकारी" },
+  toSend: { en: "{n} to send", hi: "{n} भेजने हैं" },
+  toSendBy: { en: "{n} to send · by {date}", hi: "{n} भेजने हैं · {date} तक" },
+  withHr: { en: "With HR for verification", hi: "HR जाँच कर रहा है" },
+  allVerified: { en: "All verified", hi: "सब जाँच लिए गए" },
+  toRedo: { en: "{n} to redo", hi: "{n} फिर से भेजें" },
+  needed: { en: "{n} needed", hi: "{n} चाहिए" },
+  nWithHr: { en: "{n} with HR", hi: "{n} HR के पास" },
+  nVerified: { en: "{n} verified", hi: "{n} जाँचे गए" },
+  verified: { en: "verified", hi: "जाँचे गए" },
+  verifiedByHr: { en: "items verified by HR", hi: "HR ने जाँच लिए" },
+  sendNow: { en: "Send now ({n})", hi: "अभी भेजें ({n})" },
+  viewChecklist: { en: "View list", hi: "सूची देखें" },
 
   // ---- My uniform ----
   myUniform: { en: "My uniform", hi: "मेरी वर्दी" },

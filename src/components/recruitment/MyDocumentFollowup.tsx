@@ -10,6 +10,7 @@ import { recDb as supabase } from "@/lib/recruitment";
 import { SELF_DETAILS } from "@/lib/profile-completeness";
 import { itemName, useMyDocuments } from "@/components/recruitment/useMyDocuments";
 import { decodeLetter, letterPdf, downloadLetter } from "@/lib/employment-letters";
+import { useDutyLanguage } from "@/lib/duty-language";
 import { cn } from "@/lib/utils";
 
 type Issued = { id: string; candidate_id: string; rendered_body: string; issued_at: string; blob: Blob | null };
@@ -61,6 +62,7 @@ export function MyDocumentFollowup({ variant = "tile", className, open: openFrom
       }));
     },
   });
+  const { t, lang } = useDutyLanguage();
   if (!session) return null;
 
   const rows = pending.data ?? [];
@@ -85,14 +87,14 @@ export function MyDocumentFollowup({ variant = "tile", className, open: openFrom
   const pct = itemCount ? Math.round((verified.length / itemCount) * 100) : 100;
   const rejectedCount = [...fileState.values(), ...detailState.values()].filter((x) => x.status === "rejected" && missingKeys.has(x.key)).length;
   const subtitle = total > 0
-    ? `${total} to send${dueDates[0] ? ` · by ${new Date(dueDates[0]).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}`
-    : inReview.length > 0 ? "With HR for verification" : "All verified";
+    ? dueDates[0] ? t("toSendBy", { n: total, date: new Date(dueDates[0]).toLocaleDateString(`${lang}-IN`, { day: "numeric", month: "short" }) }) : t("toSend", { n: total })
+    : inReview.length > 0 ? t("withHr") : t("allVerified");
   const chips = (
     <div className="flex flex-wrap gap-1.5">
-      {rejectedCount > 0 && <Chip tone="again">{rejectedCount} to redo</Chip>}
-      {total - rejectedCount > 0 && <Chip tone="need">{total - rejectedCount} needed</Chip>}
-      {inReview.length > 0 && <Chip tone="review">{inReview.length} with HR</Chip>}
-      {verified.length > 0 && <Chip tone="ok">{verified.length} verified</Chip>}
+      {rejectedCount > 0 && <Chip tone="again">{t("toRedo", { n: rejectedCount })}</Chip>}
+      {total - rejectedCount > 0 && <Chip tone="need">{t("needed", { n: total - rejectedCount })}</Chip>}
+      {inReview.length > 0 && <Chip tone="review">{t("nWithHr", { n: inReview.length })}</Chip>}
+      {verified.length > 0 && <Chip tone="ok">{t("nVerified", { n: verified.length })}</Chip>}
     </div>
   );
   const progress = (
@@ -114,24 +116,24 @@ export function MyDocumentFollowup({ variant = "tile", className, open: openFrom
           <div className="relative flex items-start gap-3">
             {icon}
             <div className="min-w-0 flex-1">
-              <div className="font-display text-[15px] font-medium leading-tight text-foreground sm:text-base">Your documents &amp; details</div>
+              <div className="font-display text-[15px] font-medium leading-tight text-foreground sm:text-base">{t("documentsAndDetails")}</div>
               <div className="mt-0.5 truncate text-xs text-muted-foreground">{subtitle}</div>
             </div>
           </div>
           <div className="relative my-4 flex flex-1 items-center gap-4 sm:gap-5">
             <RingDial value={verified.length} max={Math.max(1, itemCount)} size={112} thickness={12} tone={total > 0 ? "warn" : "good"}
-              display={`${pct}%`} valueClassName="text-[22px]" label="verified" className="shrink-0" />
+              display={`${pct}%`} valueClassName="text-[22px]" label={t("verified")} className="shrink-0" />
             <div className="min-w-0 flex-1 space-y-2">
               <div className="display-num text-[28px] leading-none text-foreground">
                 {verified.length}<span className="text-base font-normal text-muted-foreground"> / {itemCount}</span>
               </div>
-              <div className="text-xs text-muted-foreground">items verified by HR</div>
+              <div className="text-xs text-muted-foreground">{t("verifiedByHr")}</div>
               {chips}
             </div>
           </div>
           <span className={cn("relative inline-flex w-full items-center justify-between gap-2 rounded-full py-1.5 pl-4 pr-1.5 text-sm font-medium",
             total > 0 ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground")}>
-            {total > 0 ? `Send ${total} item${total === 1 ? "" : "s"} now` : "View checklist"}
+            {total > 0 ? t("sendNow", { n: total }) : t("viewChecklist")}
             <span className={cn("grid h-8 w-8 place-items-center rounded-full transition-transform group-hover:translate-x-0.5", total > 0 ? "bg-primary-foreground/20" : "bg-card")}>
               <ArrowUpRight className="h-4 w-4" />
             </span>
