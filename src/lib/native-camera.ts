@@ -125,8 +125,8 @@ async function capturePhotoFromWebCamera(opts: CaptureOptions): Promise<string |
     overlay.style.pointerEvents = "auto";
     overlay.style.touchAction = "manipulation";
     overlay.style.padding = "16px";
-    overlay.style.paddingTop = "max(16px, env(safe-area-inset-top))";
-    overlay.style.paddingBottom = "max(16px, env(safe-area-inset-bottom))";
+    overlay.style.paddingTop = "max(16px, var(--safe-top))";
+    overlay.style.paddingBottom = "max(16px, var(--safe-bottom))";
     overlay.style.gap = "12px";
 
     const title = document.createElement("div");

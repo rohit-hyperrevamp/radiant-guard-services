@@ -189,7 +189,7 @@ export function GuidedForm({
       </aside>
 
       <div className="flex h-full min-h-0 flex-1 flex-col bg-card">
-        <div className="mobile-glass-bar border-b border-border/60 bg-card/85 px-3 pb-2 pt-[max(0.625rem,env(safe-area-inset-top))] lg:hidden">
+        <div className="mobile-glass-bar border-b border-border/60 bg-card/85 px-3 pb-2 pt-[max(0.625rem,var(--safe-top))] lg:hidden">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[10px] font-medium text-accent">{title} · {stepIndex + 1}/{steps.length}</p>
@@ -234,7 +234,7 @@ export function GuidedForm({
           </div>
         </div>
 
-        <div className="mobile-glass-bar grid shrink-0 grid-cols-[auto_auto_minmax(0,1fr)] gap-1.5 border-t border-border/60 bg-card/90 px-2 py-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] min-[360px]:gap-2 min-[360px]:px-3 sm:flex sm:justify-end sm:px-6 sm:py-3 [&_[data-slot=button]]:h-10 [&_[data-slot=button]]:px-2 min-[360px]:[&_[data-slot=button]]:px-3.5">
+        <div className="mobile-glass-bar grid shrink-0 grid-cols-[auto_auto_minmax(0,1fr)] gap-1.5 border-t border-border/60 bg-card/90 px-2 py-2 pb-[max(0.75rem,var(--safe-bottom))] min-[360px]:gap-2 min-[360px]:px-3 sm:flex sm:justify-end sm:px-6 sm:py-3 [&_[data-slot=button]]:h-10 [&_[data-slot=button]]:px-2 min-[360px]:[&_[data-slot=button]]:px-3.5">
           {stepIndex === 0 ? (
             <Button type="button" variant="ghost" onClick={() => void requestCancel()}>Cancel</Button>
           ) : (

@@ -49,7 +49,7 @@ export function ChooseCode({ lengths }: { lengths: number[] }) {
     </div>
   );
   return (
-    <div {...top} role="dialog" aria-modal="true" aria-labelledby="first-code-title" className="modal-scrim fixed inset-0 z-[190] grid place-items-center overflow-y-auto p-4">
+    <div {...top} role="dialog" aria-modal="true" aria-labelledby="first-code-title" className="modal-scrim fixed inset-0 z-[190] grid place-items-center overflow-y-auto p-4 pt-[max(1rem,var(--safe-top))] pb-[max(1rem,var(--safe-bottom))]">
       <form className="w-full max-w-sm space-y-4 rounded-[26px] bg-card p-5 text-foreground shadow-2xl sm:p-6"
         onSubmit={(e) => { e.preventDefault(); if (!problem && !save.isPending) save.mutate(); }}>
         <span className="grid h-12 w-12 place-items-center rounded-full bg-accent/10 text-accent"><ShieldCheck className="h-6 w-6" /></span>

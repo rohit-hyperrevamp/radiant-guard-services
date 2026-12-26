@@ -16,7 +16,7 @@ html[data-mobile-app] {
   --m3-state-hover: color-mix(in oklab, var(--foreground) 6%, transparent);
   --m3-state-press: color-mix(in oklab, var(--foreground) 10%, transparent);
   /* Sticky action bars and scroll padding already use this to clear the dock. */
-  --mobile-dock-clearance: calc(var(--m3-nav-h) + env(safe-area-inset-bottom, 0px) + 8px);
+  --mobile-dock-clearance: calc(var(--m3-nav-h) + var(--safe-bottom) + 8px);
 }
 
 /* ------------------------------------------------------------------ */
@@ -26,24 +26,24 @@ html[data-mobile-app] main[data-admin-scroll] {
   margin: 0 !important;
   border-radius: 0 !important;
   padding-top: 4px !important;
-  padding-left: max(var(--m3-gutter), env(safe-area-inset-left, 0px)) !important;
-  padding-right: max(var(--m3-gutter), env(safe-area-inset-right, 0px)) !important;
-  padding-bottom: calc(var(--m3-nav-h) + env(safe-area-inset-bottom, 0px) + 24px) !important;
+  padding-left: max(var(--m3-gutter), var(--safe-left)) !important;
+  padding-right: max(var(--m3-gutter), var(--safe-right)) !important;
+  padding-bottom: calc(var(--m3-nav-h) + var(--safe-bottom) + 24px) !important;
   background: var(--background);
   font-size: 15px;
   overflow-x: clip;
 }
 html[data-mobile-app][data-has-fab] main[data-admin-scroll] {
-  padding-bottom: calc(var(--m3-nav-h) + env(safe-area-inset-bottom, 0px) + var(--m3-fab-h) + 32px) !important;
+  padding-bottom: calc(var(--m3-nav-h) + var(--safe-bottom) + var(--m3-fab-h) + 32px) !important;
 }
 
 /* ------------------------------------------------------------------ */
 /* Top app bar                                                         */
 /* ------------------------------------------------------------------ */
 header[data-m3-appbar] {
-  padding-top: env(safe-area-inset-top, 0px) !important;
-  padding-left: env(safe-area-inset-left, 0px);
-  padding-right: env(safe-area-inset-right, 0px);
+  padding-top: var(--safe-top) !important;
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
   background: var(--background);
   border: 0 !important;
   backdrop-filter: none !important;
@@ -99,7 +99,7 @@ nav[data-bottom-nav][data-m3-nav] {
   background: var(--frame) !important;
   color: var(--muted-foreground);
   box-shadow: 0 -1px 0 color-mix(in oklab, var(--foreground) 8%, transparent) !important;
-  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px) !important;
+  padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left) !important;
   overflow: visible !important;
   backdrop-filter: none !important;
   transition: transform 0.25s cubic-bezier(0.2, 0, 0, 1) !important;
@@ -146,8 +146,8 @@ html[data-m3-sheet-open] [data-m3-fab] {
 /* Extended FAB                                                        */
 /* ------------------------------------------------------------------ */
 [data-m3-fab] {
-  right: max(16px, env(safe-area-inset-right, 0px));
-  bottom: calc(80px + env(safe-area-inset-bottom, 0px) + 16px);
+  right: max(16px, var(--safe-right));
+  bottom: calc(80px + var(--safe-bottom) + 16px);
   max-width: calc(100vw - 32px);
   padding: 0 20px 0 16px;
   border-radius: 18px !important;
@@ -555,14 +555,14 @@ html[data-mobile-app] table[data-m3-list] tr[data-m3-tap] td[data-m3="actions"]:
 /* Bottom sheets (More menu, Filters)                                  */
 /* ------------------------------------------------------------------ */
 [data-m3-sheet] {
-  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  max-height: calc(100dvh - var(--safe-top) - 24px);
+  padding-bottom: var(--safe-bottom);
   border-radius: 28px 28px 0 0;
   box-shadow: 0 -10px 40px rgb(0 0 0 / 0.2);
   transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1);
 }
 [data-m3-sheet][data-full="true"] {
-  height: calc(100dvh - env(safe-area-inset-top, 0px) - 12px);
+  height: calc(100dvh - var(--safe-top) - 12px);
 }
 [data-m3-sheet][data-state="open"] { animation: m3-sheet-in 0.32s cubic-bezier(0.2, 0, 0, 1); }
 [data-m3-sheet][data-state="closed"] { animation: m3-sheet-out 0.2s cubic-bezier(0.3, 0, 1, 1) forwards; }

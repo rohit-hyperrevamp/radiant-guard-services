@@ -49,7 +49,7 @@ export function TrainingVideoPlayer({
       aria-label={title}
       data-training-video
     >
-      <div className="flex shrink-0 items-center gap-2 px-2 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4">
+      <div className="flex shrink-0 items-center gap-2 px-2 pb-2 pt-[max(0.5rem,var(--safe-top))] sm:px-4">
         <Button variant="ghost" size="icon" className="shrink-0 text-white hover:bg-white/10 hover:text-white" onClick={onClose} aria-label="Close video">
           <ChevronLeft className="h-5 w-5 sm:hidden" /><X className="hidden h-5 w-5 sm:block" />
         </Button>
@@ -68,7 +68,7 @@ export function TrainingVideoPlayer({
         </Button>
       </div>
 
-      <div className="relative min-h-0 flex-1 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <div className="relative min-h-0 flex-1 pb-[max(0.5rem,var(--safe-bottom))]">
         {loading ? (
           <div className="grid h-full place-items-center"><Loader2 className="h-7 w-7 animate-spin text-white/70" /></div>
         ) : error ? (

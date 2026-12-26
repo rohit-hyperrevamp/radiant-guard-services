@@ -208,8 +208,8 @@ function Overlay({ children }: { children: React.ReactNode }) {
       className="fixed inset-0 z-[200] flex flex-col items-center justify-center gap-4 bg-background px-6 text-center text-foreground"
       style={{
         ...top.style,
-        paddingTop: "env(safe-area-inset-top)",
-        paddingBottom: "env(safe-area-inset-bottom)",
+        paddingTop: "var(--safe-top)",
+        paddingBottom: "var(--safe-bottom)",
       }}
     >
       {children}

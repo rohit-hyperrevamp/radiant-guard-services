@@ -38,7 +38,7 @@ const DrawerContent = React.forwardRef<
     <DrawerPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed inset-x-0 bottom-0 z-[100] mt-24 flex h-auto max-h-[92dvh] flex-col overflow-hidden rounded-t-[var(--r-outer)] border-t border-border/60 bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl",
+        "fixed inset-x-0 bottom-0 z-[100] mt-24 flex h-auto max-h-[92dvh] flex-col overflow-hidden rounded-t-[var(--r-outer)] border-t border-border/60 bg-card pb-[var(--safe-bottom)] shadow-2xl",
         className,
       )}
       {...props}
@@ -56,7 +56,7 @@ const DrawerHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivEleme
 DrawerHeader.displayName = "DrawerHeader";
 
 const DrawerFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn("mt-auto grid grid-cols-2 gap-2 border-t border-border/60 bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]", className)} {...props} />
+  <div className={cn("mt-auto grid grid-cols-2 gap-2 border-t border-border/60 bg-card p-3 pb-[max(0.75rem,var(--safe-bottom))]", className)} {...props} />
 );
 DrawerFooter.displayName = "DrawerFooter";
 

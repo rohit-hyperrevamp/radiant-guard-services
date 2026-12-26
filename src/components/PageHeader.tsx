@@ -124,7 +124,7 @@ export function PageHeader({
   const PrimaryIcon = primaryAction?.icon ?? Plus;
   return (
     <div
-      className={cn("relative mb-2 pt-[env(safe-area-inset-top,0px)] sm:mb-5 sm:pt-0", className)}
+      className={cn("relative mb-2 sm:mb-5", className)}
     >
       {/* Mobile: compact glass bar. Desktop: large title straight on the canvas (no box), pill actions on the right. */}
       <div className="relative px-1 pb-1 pt-1">

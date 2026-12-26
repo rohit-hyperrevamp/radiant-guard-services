@@ -356,7 +356,7 @@ function LoginPage() {
 
       {/* Content wrapper — slides up on successful sign-in to reveal the CRM */}
       <div className={revealing ? "animate-slide-out-up" : ""}>
-        <div className="relative z-10 grid min-h-dvh gap-3 p-3 sm:gap-4 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(420px,500px)] lg:p-5">
+        <div className="relative z-10 grid min-h-dvh gap-3 p-3 pt-[max(0.75rem,var(--safe-top))] pb-[max(0.75rem,var(--safe-bottom))] sm:gap-4 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(420px,500px)] lg:p-5">
           {/* Left — brand hero, same look as the dashboards' insight band */}
           <section
             aria-label="Radiant Guard"

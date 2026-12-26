@@ -250,7 +250,7 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
               className="modal-scrim absolute inset-0 animate-in fade-in-0 duration-200"
               onClick={() => setMobileOpen(false)}
             />
-            <div className="absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-[var(--r-outer)] border-t border-border/60 bg-card text-foreground pb-[env(safe-area-inset-bottom)] shadow-2xl animate-in slide-in-from-bottom duration-300 ease-out">
+            <div className="absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-[var(--r-outer)] border-t border-border/60 bg-card text-foreground pb-[var(--safe-bottom)] shadow-2xl animate-in slide-in-from-bottom duration-300 ease-out">
                <div className="flex items-center justify-between px-3 pb-1 pt-2.5">
                 <div className="w-8" aria-hidden="true" />
                 <span className="h-1 w-10 rounded-full bg-muted-foreground/30" />

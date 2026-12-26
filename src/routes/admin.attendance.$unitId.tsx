@@ -6170,7 +6170,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
 
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
         <DialogContent
-          className="!max-w-none rounded-t-[24px] px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 sm:!max-w-sm sm:rounded-xl sm:p-6"
+          className="!max-w-none rounded-t-[24px] px-3 pb-[max(1rem,var(--safe-bottom))] pt-2 sm:!max-w-sm sm:rounded-xl sm:p-6"
           onKeyDown={(e) => {
             // Keys work here too: P A W(O) H(D) L, Delete clears.
             if (e.ctrlKey || e.metaKey || e.altKey) return;

@@ -23,9 +23,15 @@
   .frame { position: relative; background: #000; box-shadow: 0 30px 80px rgba(0,0,0,.55), inset 0 0 0 2px #3f3f46; transform-origin: top center; }
   .frame iframe { display: block; border: 0; background: #fff; }
   .ios { padding: 14px; border-radius: 58px; }
-  /* A real iPhone keeps its clock and camera strip above the app; the app starts under it. */
-  .ios .status { height: 54px; border-radius: 46px 46px 0 0; background: #0e0e0f; }
-  .ios iframe { border-radius: 0 0 46px 46px; }
+  /* The phone's own clock / signal / battery strip, drawn over the app exactly like on a real phone. */
+  .sys { position: absolute; z-index: 2; pointer-events: none; display: flex; align-items: center; justify-content: space-between; color: #111; font-weight: 600; }
+  .sys.dark { color: #fff; }
+  .sys .r { display: flex; gap: 5px; align-items: center; font-size: 12px; }
+  .sys .bat { width: 24px; height: 12px; border: 1.5px solid currentColor; border-radius: 4px; padding: 1.5px; }
+  .sys .bat::before { content: ""; display: block; height: 100%; width: 70%; border-radius: 1.5px; background: currentColor; }
+  .ios .sys { top: 14px; left: 14px; right: 14px; height: 54px; padding: 0 30px 0 42px; font-size: 16px; }
+  .android .sys { top: 10px; left: 10px; right: 10px; height: 40px; padding: 0 22px; font-size: 13px; }
+  .ios iframe { border-radius: 46px; }
   .ios .island { position: absolute; top: 24px; left: 50%; width: 120px; height: 34px; margin-left: -60px; border-radius: 20px; background: #000; z-index: 2; pointer-events: none; }
   .android { padding: 10px; border-radius: 40px; }
   .android iframe { border-radius: 32px; }
@@ -48,8 +54,8 @@
 </header>
 <div class="quick" id="quick"></div>
 <div class="stage">
-  <div class="device"><div class="frame android" id="fa"><div class="cam"></div><iframe id="a" title="Android" width="412" height="915"></iframe></div><div class="label">Android · 412 × 915</div></div>
-  <div class="device"><div class="frame ios" id="fi"><div class="island"></div><div class="status" id="is"></div><iframe id="i" title="iPhone" width="393" height="798"></iframe></div><div class="label">iPhone · 393 × 852</div></div>
+  <div class="device"><div class="frame android" id="fa"><div class="cam"></div><div class="sys" id="as"><span class="t"></span><span class="r">4G <i class="bat"></i></span></div><iframe id="a" title="Android" width="412" height="915"></iframe></div><div class="label">Android · 412 × 915</div></div>
+  <div class="device"><div class="frame ios" id="fi"><div class="island"></div><div class="sys" id="is"><span class="t"></span><span class="r">5G <i class="bat"></i></span></div><iframe id="i" title="iPhone" width="393" height="852"></iframe></div><div class="label">iPhone · 393 × 852</div></div>
 </div>
 <div class="note">Both phones use your own sign-in on this site. Each phone can be used on its own; "Open in both" sends the same page to both.</div>
 <script>
@@ -75,11 +81,19 @@
     if (!d || !t) return;
     const root = d.documentElement;
     const set = () => { if (root.classList.contains("dark") !== (t === "dark")) root.classList.toggle("dark", t === "dark"); root.style.backgroundColor = t === "dark" ? "#0e0e0f" : "#f1f1f1"; };
-    if (frame === i) document.getElementById("is").style.background = t === "dark" ? "#0e0e0f" : "#f1f1f1";
     set();
     if (!root.__previewObs) { root.__previewObs = new MutationObserver(() => { const tt = wanted(frame); if (tt && root.classList.contains("dark") !== (tt === "dark")) root.classList.toggle("dark", tt === "dark"); }); root.__previewObs.observe(root, { attributes: true, attributeFilter: ["class"] }); }
   };
-  for (const f of [a, i]) f.addEventListener("load", () => { applyTheme(f); setTimeout(() => applyTheme(f), 1500); });
+  // Tell each app how tall the phone's strips are, the same way the installed app does.
+  const strips = (f) => { try { const s = f.contentDocument.documentElement.style; s.setProperty("--safe-area-inset-top", f === i ? "54px" : "40px"); s.setProperty("--safe-area-inset-bottom", f === i ? "34px" : "24px"); } catch { /* not loaded yet */ } };
+  setInterval(() => {
+    for (const [f, id] of [[a, "as"], [i, "is"]]) {
+      const el = document.getElementById(id);
+      el.querySelector(".t").textContent = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+      try { const d = f.contentDocument.documentElement; el.classList.toggle("dark", d.classList.contains("dark")); if (!d.style.getPropertyValue("--safe-area-inset-top")) strips(f); } catch { /* not loaded yet */ }
+    }
+  }, 250);
+  for (const f of [a, i]) f.addEventListener("load", () => { strips(f); applyTheme(f); setTimeout(() => applyTheme(f), 1500); });
   themeSel.onchange = () => { localStorage.setItem("radiant.preview.theme", themeSel.value); if (themeSel.value === "app") { open(path.value); return; } applyTheme(a); applyTheme(i); };
   // Fit both phones to the window height.
   const fit = () => { const h = window.innerHeight - 150; for (const id of ["fa", "fi"]) { const f = document.getElementById(id); const s = Math.min(1, h / (f.offsetHeight || 940)); f.style.transform = `scale(${s})`; f.parentElement.style.height = (f.offsetHeight * s + 24) + "px"; } };

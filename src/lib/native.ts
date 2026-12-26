@@ -150,8 +150,18 @@ export async function initNative(): Promise<void> {
     // insets from CSS env() still work as expected.
     try {
       await StatusBar.setOverlaysWebView({ overlay: false });
-      await StatusBar.setStyle({ style: Style.Light });
-      await StatusBar.setBackgroundColor({ color: "#ffffff" });
+      // Clock and battery icons follow the app's light / dark look, or they are dark on dark.
+      const root = document.documentElement;
+      let shown: boolean | null = null;
+      const paint = async () => {
+        const dark = root.classList.contains("dark");
+        if (dark === shown) return;
+        shown = dark;
+        await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light });
+        await StatusBar.setBackgroundColor({ color: dark ? "#0e0e0f" : "#f1f1f1" });
+      };
+      new MutationObserver(() => void paint().catch(() => undefined)).observe(root, { attributes: true, attributeFilter: ["class"] });
+      await paint();
     } catch {
       /* iOS ignores setBackgroundColor — safe to swallow */
     }

@@ -75,7 +75,7 @@
     /* Form dialogs were full-screen pages; now they are sheets that size to their fields. */
     [data-slot="dialog-content"]:has(input, textarea, [role="combobox"]):not([role="alertdialog"]):not(.attendance-compare-screen):not(.candidate-wizard-page):not(:has(> .guided-form)) {
       height: auto !important;
-      padding: 0 1.25rem max(1.25rem, env(safe-area-inset-bottom)) !important;
+      padding: 0 1.25rem max(1.25rem, var(--safe-bottom)) !important;
     }
     [data-slot="dialog-content"]:has(input, textarea, [role="combobox"]):not([role="alertdialog"]):not(.candidate-wizard-page):not(:has(> .guided-form)) [data-slot="dialog-header"] {
       width: auto !important;
@@ -91,9 +91,9 @@
     }
     [data-slot="dialog-content"]:has(input, textarea, [role="combobox"]):not([role="alertdialog"]):not(.candidate-wizard-page):not(:has(> .guided-form)) [data-slot="dialog-footer"] {
       width: auto !important;
-      margin: auto -1.25rem calc(-1 * max(1.25rem, env(safe-area-inset-bottom))) !important;
-      bottom: calc(-1 * max(1.25rem, env(safe-area-inset-bottom))) !important;
-      padding: 0.75rem 1.25rem max(1rem, env(safe-area-inset-bottom)) !important;
+      margin: auto -1.25rem calc(-1 * max(1.25rem, var(--safe-bottom))) !important;
+      bottom: calc(-1 * max(1.25rem, var(--safe-bottom))) !important;
+      padding: 0.75rem 1.25rem max(1rem, var(--safe-bottom)) !important;
     }
   }
 
@@ -266,7 +266,7 @@
 @keyframes export-bar-run { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 @media (max-width: 767px) {
   [data-export-progress] {
-    inset: calc(env(safe-area-inset-top, 0px) + 4.25rem) 0.75rem auto;
+    inset: calc(var(--safe-top) + 4.25rem) 0.75rem auto;
     width: auto;
   }
 }
@@ -323,13 +323,13 @@
     #quick-search-window[data-slot="dialog-content"]:not([role="alertdialog"]) {
       height: 100dvh !important;
       max-height: 100dvh !important;
-      padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) !important;
+      padding: var(--safe-top) 0 var(--safe-bottom) !important;
       overflow: hidden !important;
       border-radius: 0 !important;
       border-width: 0 !important;
     }
     #quick-search-window > [data-dialog-handle] { display: none !important; }
-    #quick-search-window > [data-dialog-close] { top: calc(env(safe-area-inset-top, 0px) + 0.625rem) !important; }
+    #quick-search-window > [data-dialog-close] { top: calc(var(--safe-top) + 0.625rem) !important; }
     /* The answer scrolls, the search box and the buttons stay in reach. */
     #quick-search-window :is(.qs-body, .qs-body > div, .qs-step, .qs-step > div, [cmdk-root]) {
       display: flex;

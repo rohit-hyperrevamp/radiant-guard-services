@@ -7692,7 +7692,7 @@ function CandidateWizard({
           ref={wizardScrollRef}
           className="candidate-wizard-page z-[100] flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 bg-card p-0 sm:h-[86dvh] sm:max-h-[900px] sm:w-[94vw] sm:max-w-6xl sm:rounded-xl sm:border sm:border-border/60 sm:shadow-xl"
         >
-          <DialogHeader className="shrink-0 border-b border-border/60 bg-card px-3 pb-2 pt-[max(0.625rem,env(safe-area-inset-top))] pr-14 sm:px-6 sm:py-4 sm:pr-16 lg:hidden">
+          <DialogHeader className="shrink-0 border-b border-border/60 bg-card px-3 pb-2 pt-[max(0.625rem,var(--safe-top))] pr-14 sm:px-6 sm:py-4 sm:pr-16 lg:hidden">
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-2">
                 <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent/10 text-accent sm:h-10 sm:w-10 sm:rounded-xl">
@@ -9556,7 +9556,7 @@ function CandidateWizard({
           </div>
 
           {(at("uploads") || at("review")) && <details className="max-h-40 shrink-0 overflow-y-auto border-t border-border px-3 py-2 sm:px-6"><summary className="cursor-pointer text-sm font-medium">Pending documents</summary><DocumentChecklist id={editing?.id} employee={form} /></details>}
-          <DialogFooter className="shrink-0 flex-col gap-2 border-t border-border/60 bg-card/95 px-3 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md sm:sticky sm:bottom-0 sm:z-10 sm:flex-col sm:items-stretch sm:justify-between sm:px-6 sm:py-3 sm:pb-3">
+          <DialogFooter className="shrink-0 flex-col gap-2 border-t border-border/60 bg-card/95 px-3 py-2.5 pb-[max(0.75rem,var(--safe-bottom))] backdrop-blur-md sm:sticky sm:bottom-0 sm:z-10 sm:flex-col sm:items-stretch sm:justify-between sm:px-6 sm:py-3 sm:pb-3">
             {saveError && (
               <div
                 role="alert"

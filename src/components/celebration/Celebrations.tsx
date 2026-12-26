@@ -29,7 +29,7 @@ function Shell({ children, confetti, onClose }: { children: React.ReactNode; con
   // dock and the floating button above a full-screen layer.
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div {...top} className="modal-scrim fixed inset-0 z-[165] flex flex-col overflow-y-auto p-3 sm:p-6" role="dialog" aria-modal="true">
+    <div {...top} className="modal-scrim fixed inset-0 z-[165] flex flex-col overflow-y-auto p-3 pt-[max(0.75rem,var(--safe-top))] pb-[max(0.75rem,var(--safe-bottom))] sm:p-6" role="dialog" aria-modal="true">
       {confetti && <Confetti />}
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ type: "spring", stiffness: 260, damping: 26 }}
@@ -136,7 +136,7 @@ export function ShiftSoonBanner({ minutes, onLogIn, onClose, loggingIn }: { minu
   if (typeof document === "undefined") return null;
   return createPortal(
     <motion.div initial={{ y: -40, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
-      className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.25rem)] z-[140] mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-ink p-3 text-ink-foreground shadow-xl">
+      className="fixed inset-x-3 top-[calc(var(--safe-top)+4.25rem)] z-[140] mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-ink p-3 text-ink-foreground shadow-xl">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/20 text-amber-300"><BellRing className="h-5 w-5" /></span>
       <div className="min-w-0 flex-1">
         <div className="text-sm font-semibold">{t("startsInMinutes", { n: Math.max(1, Math.ceil(minutes)) })}</div>
@@ -154,7 +154,7 @@ export function EndSoonBanner({ minutes, endLabel, onClose }: { minutes: number;
   if (typeof document === "undefined") return null;
   return createPortal(
     <motion.div initial={{ y: -40, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
-      className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.25rem)] z-[140] mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-ink p-3 text-ink-foreground shadow-xl">
+      className="fixed inset-x-3 top-[calc(var(--safe-top)+4.25rem)] z-[140] mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-ink p-3 text-ink-foreground shadow-xl">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/20 text-amber-300"><BellRing className="h-5 w-5" /></span>
       <div className="min-w-0 flex-1">
         <div className="text-sm font-semibold">Your duty ends in {Math.max(1, Math.ceil(minutes))} min</div>

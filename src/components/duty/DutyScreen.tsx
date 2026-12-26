@@ -33,7 +33,7 @@ export function DutyScreen({
 
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div {...top} className="modal-scrim fixed inset-0 z-[160] flex flex-col overflow-y-auto p-3 sm:p-6"
+    <div {...top} className="modal-scrim fixed inset-0 z-[160] flex flex-col overflow-y-auto p-3 pt-[max(0.75rem,var(--safe-top))] pb-[max(0.75rem,var(--safe-bottom))] sm:p-6"
       role="alertdialog" aria-modal="true" aria-labelledby="duty-screen-title">
       {celebrate && <Confetti />}
       <motion.div

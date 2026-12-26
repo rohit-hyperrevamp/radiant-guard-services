@@ -31,7 +31,7 @@ const SheetOverlay = React.forwardRef<
 SheetOverlay.displayName = SheetPrimitive.Overlay.displayName;
 
 const sheetVariants = cva(
-  "fixed z-[100] gap-4 overflow-y-auto overscroll-contain bg-popover text-popover-foreground border-border/60 p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_24px_60px_-15px_rgba(15,23,42,0.25)] transition ease-in-out data-[state=closed]:duration-200 data-[state=open]:duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out sm:gap-5 sm:p-6",
+  "fixed z-[100] gap-4 overflow-y-auto overscroll-contain bg-popover text-popover-foreground border-border/60 p-5 pt-[max(1.25rem,var(--safe-top))] pb-[max(1.25rem,var(--safe-bottom))] shadow-[0_24px_60px_-15px_rgba(15,23,42,0.25)] transition ease-in-out data-[state=closed]:duration-200 data-[state=open]:duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out sm:gap-5 sm:p-6",
   {
     variants: {
       side: {
@@ -64,7 +64,7 @@ const SheetContent = React.forwardRef<
       {side === "bottom" && (
         <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-2.5 h-1 w-10 -translate-x-1/2 rounded-full bg-muted-foreground/35" />
       )}
-      <SheetPrimitive.Close className="absolute right-3.5 top-[max(0.875rem,env(safe-area-inset-top))] z-10 grid h-9 w-9 place-items-center rounded-full border border-border bg-card opacity-80 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring disabled:pointer-events-none sm:right-4 sm:top-4">
+      <SheetPrimitive.Close className="absolute right-3.5 top-[max(0.875rem,var(--safe-top))] z-10 grid h-9 w-9 place-items-center rounded-full border border-border bg-card opacity-80 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring disabled:pointer-events-none sm:right-4 sm:top-4">
         <X className="h-4 w-4" />
         <span className="sr-only">Close</span>
       </SheetPrimitive.Close>

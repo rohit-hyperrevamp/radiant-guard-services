@@ -151,7 +151,7 @@ function Portal() {
   return (
     <div className="min-h-dvh bg-background">
       <Header name={home.data.name} onBack={site ? back : undefined} />
-      <main className="mx-auto w-full max-w-6xl px-4 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-4 sm:px-6">
+      <main className="mx-auto w-full max-w-6xl px-4 pb-[calc(2rem+var(--safe-bottom))] pt-4 sm:px-6">
         {site && from && to ? (
           <SheetPage
             key={`${site}${from}`}
@@ -221,7 +221,7 @@ function Header({ name, onBack }: { name: string; onBack?: () => void }) {
     },
   });
   return (
-    <header className="sticky top-0 z-20 border-b border-border bg-background/90 pt-[env(safe-area-inset-top)] backdrop-blur">
+    <header className="sticky top-0 z-20 border-b border-border bg-background/90 pt-[var(--safe-top)] backdrop-blur">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-3 px-4 sm:px-6">
         {onBack ? (
           <Button variant="outline" size="icon" onClick={onBack} aria-label="Back">

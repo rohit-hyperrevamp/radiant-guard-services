@@ -93,7 +93,7 @@ export function RegisterCard({
                 type="button"
                 data-no-pill
                 onClick={() => setFiltersOpen(false)}
-                className="mb-[max(12px,env(safe-area-inset-bottom))] h-12 w-full rounded-full bg-accent text-[15px] font-medium text-accent-foreground outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+                className="mb-[max(12px,var(--safe-bottom))] h-12 w-full rounded-full bg-accent text-[15px] font-medium text-accent-foreground outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
               >
                 Show results
               </button>
