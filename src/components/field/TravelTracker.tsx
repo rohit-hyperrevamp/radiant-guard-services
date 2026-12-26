@@ -401,21 +401,17 @@ export function TravelTracker() {
                   {TRAVEL_VEHICLES.map((v) => {
                     const Icon = VEHICLE_ICON[v.value];
                     return (
-                      <button
+                      <Button
                         key={v.value}
                         type="button"
                         role="radio"
                         aria-checked={vehicle === v.value}
                         onClick={() => setVehicle(v.value)}
-                        className={cn(
-                          "flex items-center justify-center gap-2 rounded-2xl border px-3 py-2.5 text-sm font-medium transition-colors",
-                          vehicle === v.value
-                            ? "border-primary bg-primary/10 text-primary"
-                            : "border-border/60 hover:bg-muted",
-                        )}
+                        variant={vehicle === v.value ? "default" : "outline"}
+                        className="h-auto min-h-11 gap-2 whitespace-normal rounded-2xl px-3 py-2.5 text-sm font-medium"
                       >
                         <Icon className="h-4 w-4" /> {v.label}
-                      </button>
+                      </Button>
                     );
                   })}
                 </div>
@@ -604,21 +600,17 @@ function ManualTravelDialog({
             aria-label="Vehicle"
           >
             {TRAVEL_VEHICLES.map((v) => (
-              <button
+              <Button
                 key={v.value}
                 type="button"
                 role="radio"
                 aria-checked={vehicle === v.value}
                 onClick={() => setVehicle(v.value)}
-                className={cn(
-                  "rounded-2xl border px-3 py-2 text-sm",
-                  vehicle === v.value
-                    ? "border-primary bg-primary/10 text-primary"
-                    : "border-border/60 hover:bg-muted",
-                )}
+                variant={vehicle === v.value ? "default" : "outline"}
+                        className="h-auto min-h-11 gap-2 whitespace-normal rounded-2xl px-3 py-2.5 text-sm font-medium"
               >
                 {v.label}
-              </button>
+              </Button>
             ))}
           </div>
           <div>
