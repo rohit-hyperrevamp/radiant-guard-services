@@ -4,7 +4,7 @@
 // it reads the same cached list as the bell (["notifications","mine"], polled every minute), so no extra
 // requests. Owner 24-Dec: the card shows only the headline + site; click = pop-up with the full details, and
 // "Open page" there goes to the page. Notices of the same step (many sites) share one card and one pop-up list.
-// × or 7 seconds slides it out (hover pauses). Up to three cards, newest on top.
+// × or 7 seconds slides it out (hover pauses). Up to three cards (one on phones), newest on top.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -55,7 +55,9 @@ export function NotificationSlideIn() {
     if (fresh.length) setCards((c) => groupNotices([...fresh, ...c]).slice(0, MAX).flatMap((g) => g.items));
   }, [items]);
 
-  const groups = groupNotices(cards).slice(0, MAX);
+  // Phones: one card at a time, so the page title and its buttons stay reachable (the rest wait in the bell).
+  const phone = typeof window !== "undefined" && window.innerWidth < 640;
+  const groups = groupNotices(cards).slice(0, phone ? 1 : MAX);
   const dismissAll = (list: Notification[]) => { const ids = new Set(list.map((x) => x.id)); setCards((c) => c.filter((x) => !ids.has(x.id))); };
   // Reading the details marks them read; the page opens only from the pop-up's "Open page".
   const showDetail = async (list: Notification[]) => {
