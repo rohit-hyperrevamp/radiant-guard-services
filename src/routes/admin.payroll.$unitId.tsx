@@ -3,6 +3,7 @@ import { FormFooter } from "@/components/FormFooter";
 import { FormField } from "@/components/FormField";
 import { WhyHint } from "@/components/WhyHint";
 import { whyNotOnContract, whyPayLineZero, whyPayrollLocked, whyShortfall } from "@/lib/why";
+import { PERIOD_STATUS_QK } from "@/lib/period-status";
 import { PeriodStepBar } from "@/components/PeriodStepBar";
 import { ReopenRequest } from "@/components/ReopenRequest";
 import { computePayrollUnitRows, prefetchPayrollUnit, takePayrollPrefetch, type PayrollPrefetchSlot } from "@/lib/payroll-engine";
@@ -485,6 +486,7 @@ function PayrollUnitPage() {
     },
     onSuccess: (_d, vars) => {
       queryClient.invalidateQueries({ queryKey: runQK });
+      void queryClient.invalidateQueries({ queryKey: [PERIOD_STATUS_QK] });
       if (vars.status === "approved") celebrateApproval("payroll");
       toast.success(
         vars.status === "submitted" ? "Payroll submitted for approval" :
@@ -919,6 +921,7 @@ function PayrollUnitPage() {
     onSuccess: (res) => {
       setAmendReviewOpen(false);
       queryClient.invalidateQueries({ queryKey: runQK });
+      void queryClient.invalidateQueries({ queryKey: [PERIOD_STATUS_QK] });
       queryClient.invalidateQueries({ queryKey: sheetQK });
       queryClient.invalidateQueries({ queryKey: snapshotsQK });
       queryClient.invalidateQueries({ queryKey: ["compliance-month-ledger"] });
@@ -987,6 +990,7 @@ function PayrollUnitPage() {
     onSuccess: (res) => {
       setProcessOpen(false);
       queryClient.invalidateQueries({ queryKey: runQK });
+      void queryClient.invalidateQueries({ queryKey: [PERIOD_STATUS_QK] });
       queryClient.invalidateQueries({ queryKey: holdsQK });
       queryClient.invalidateQueries({ queryKey: snapshotsQK });
       queryClient.invalidateQueries({ queryKey: ["compliance-month-ledger"] });

@@ -5,6 +5,7 @@ import { formatDate } from "@/lib/format";
 import { WhyHint } from "@/components/WhyHint";
 import { whyBeforeJoining, whyNotOnContract } from "@/lib/why";
 import { dateRangeLabel } from "@/lib/date-range-label";
+import { PERIOD_STATUS_QK } from "@/lib/period-status";
 import { PeriodStepBar } from "@/components/PeriodStepBar";
 import { codesWithPhValue, topUpBaseFor, topUpWithRoles, type TopUpCode, type TopUpEntry, type TopUpRole } from "@/lib/weekly-off-top-up";
 import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
@@ -1416,6 +1417,7 @@ function MusterRollPage() {
     onSuccess: (_d, vars) => {
       queryClient.invalidateQueries({ queryKey: sheetQK });
       queryClient.invalidateQueries({ queryKey: payrollRunQK });
+      void queryClient.invalidateQueries({ queryKey: [PERIOD_STATUS_QK] });
       if (vars.status === "approved") approvedHereRef.current = `${unitId}:${periodStart}:${periodEnd}`;
       if (vars.status === "approved") celebrateApproval("attendance", unit?.name ?? undefined);
       toast.success(

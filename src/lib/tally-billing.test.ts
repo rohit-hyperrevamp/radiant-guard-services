@@ -42,7 +42,7 @@ describe("Tally voucher matches the invoice (review I2)", () => {
     const extras = [{ description: "Technical Allowance", amount: 500.25 }];
     const taxable = 10000.12 + 1346.17 + 500.25;
     const tax = taxSplit(taxable, false, "igst").total;
-    const printed = finalInvoiceGrandTotal(taxable, tax);
+    const printed = finalInvoiceGrandTotal(taxable, tax, true);
     const rows = buildTallyVoucherRows({ ...base, unit: { billing_state: "Kerala" }, lines, extraCharges: extras, grandTotal: printed });
     expect(rows).toHaveLength(3);
     expect(rows[2]["Item Name"]).toBe("Technical Allowance");

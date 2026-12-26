@@ -44,8 +44,11 @@ import { finalInvoiceGrandTotal, invoiceCompanyState, isIntraStateSupply, istDat
 
 describe("final invoice helpers (review I3/I4/I8)", () => {
   it("stores the rupee-rounded grand total that the print shows", () => {
-    expect(finalInvoiceGrandTotal(10000.3, 1800.05)).toBe(11800);
-    expect(finalInvoiceGrandTotal(10000.45, 1800.08)).toBe(11801);
+    expect(finalInvoiceGrandTotal(10000.3, 1800.05, true)).toBe(11800);
+    expect(finalInvoiceGrandTotal(10000.45, 1800.08, true)).toBe(11801);
+  });
+  it("keeps the paise when the contract has no round-off switch", () => {
+    expect(finalInvoiceGrandTotal(51356.16, 9244.1, false)).toBe(60600.26);
   });
   it("uses org_settings.company_state when no GST branch matches, not a hardcoded Maharashtra", () => {
     expect(invoiceCompanyState(null, "Karnataka")).toBe("Karnataka");

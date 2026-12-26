@@ -517,7 +517,7 @@ function buildBundleInvoice({ bundle, ids, calc: c, periods, org, issued, otBill
   const taxable = Math.round(lines.reduce((t, l) => t + l.taxable, 0) * 100) / 100;
   const tax = finalInvoiceTax(lines.map((l) => ({ taxableValue: l.taxable, gstOption: l.gstOption })), intra);
   const blockers = bundleBlockers(lines, extra);
-  return { lines, supplier, intra, taxable, tax, total: finalInvoiceGrandTotal(taxable, tax), blockers, details: c.details, engine: c.engine };
+  return { lines, supplier, intra, taxable, tax, total: finalInvoiceGrandTotal(taxable, tax, true), blockers, details: c.details, engine: c.engine };
 }
 
 function bundlePartyAddress(bundle: InvoiceBundle, built: BuiltBundle): string[] {

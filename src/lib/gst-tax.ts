@@ -44,9 +44,10 @@ export function isIntraStateSupply(billingState: string | null | undefined, comp
   return normalizeState(billingState) === normalizeState(companyState);
 }
 
-/** Final invoice total stored and printed: grand total rounded to the rupee. */
-export function finalInvoiceGrandTotal(taxableValue: number, taxTotal: number) {
-  return Math.round(Math.round((taxableValue + taxTotal) * 100) / 100);
+/** Final invoice total, saved exactly as printed: to the paisa, or to the rupee when the contract's round-off switch is on. */
+export function finalInvoiceGrandTotal(taxableValue: number, taxTotal: number, roundToRupee: boolean) {
+  const exact = Math.round((taxableValue + taxTotal) * 100) / 100;
+  return roundToRupee ? Math.round(exact) : exact;
 }
 
 /** Today's calendar date in India (IST, UTC+05:30) as YYYY-MM-DD — never the UTC date. */
