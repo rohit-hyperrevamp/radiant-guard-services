@@ -323,6 +323,7 @@
     #quick-search-window[data-slot="dialog-content"]:not([role="alertdialog"]) {
       height: 100dvh !important;
       max-height: 100dvh !important;
+      background: var(--background) !important; /* same colour as the clock strip above it */
       padding: var(--safe-top) 0 var(--safe-bottom) !important;
       overflow: hidden !important;
       border-radius: 0 !important;

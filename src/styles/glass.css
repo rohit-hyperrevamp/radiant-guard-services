@@ -113,10 +113,12 @@
 /* ---------------------------------------------------------------- */
 /* Phone / app: glass top bar                                         */
 /* ---------------------------------------------------------------- */
+/* The clock strip, the top bar and the page are one surface (owner 26-Dec): on phones that draw their own strip above
+   the app its colour is --background, so any tint here showed as a band across the top. */
 header[data-m3-appbar][data-scrolled="true"] {
-  background: var(--glass-tint-strong) !important;
-  -webkit-backdrop-filter: var(--glass-blur) !important;
-  backdrop-filter: var(--glass-blur) !important;
+  background: var(--background) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   box-shadow: 0 1px 0 var(--glass-hairline) !important;
 }
 
