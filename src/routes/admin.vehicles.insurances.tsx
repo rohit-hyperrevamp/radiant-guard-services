@@ -449,7 +449,7 @@ function InsuranceFormDialog({ open, onOpenChange, title, initial, vehicles, onS
           </FormField>
           <FormField label="Engine Number"><Input value={engineNumber} onChange={(e) => setEngineNumber(e.target.value.toUpperCase())} /></FormField>
           <FormField label="Chassis Number"><Input value={chassisNumber} onChange={(e) => setChassisNumber(e.target.value.toUpperCase())} /></FormField>
-          <FormField label="Insurance Company"><Input value={insuranceCompany} onChange={(e) => setInsuranceCompany(e.target.value)} placeholder="e.g. ICICI Lombard" /></FormField>
+          <FormField label="Insurance Company"><Input value={insuranceCompany} onChange={(e) => setInsuranceCompany(e.target.value)} placeholder="Name on the policy" /></FormField>
           <FormField label="Policy Number"><Input value={policyNumber} onChange={(e) => setPolicyNumber(e.target.value)} /></FormField>
           <FormField label="Start Date"><Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></FormField>
           <FormField label="End Date"><Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></FormField>

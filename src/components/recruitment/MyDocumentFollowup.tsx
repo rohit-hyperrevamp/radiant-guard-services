@@ -181,7 +181,7 @@ export function MyDocumentFollowup({ variant = "tile", className, open: openFrom
         <div key={`${row.purpose}-${index}`} className="space-y-2">
           {(row.missing.length > 0 || row.missing_details.length > 0) && (
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              {row.purpose}{row.due ? ` · submit by ${new Date(row.due).toLocaleDateString("en-IN")}` : ""}
+              {row.purpose}{row.due ? ` · ${new Date(`${row.due.slice(0, 10)}T23:59:59`) < new Date() ? "late — was due" : "submit by"} ${new Date(row.due).toLocaleDateString("en-IN")}` : ""}
             </p>
           )}
           {row.missing_details.map((key) => {

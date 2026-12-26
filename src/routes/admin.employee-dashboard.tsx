@@ -1,6 +1,7 @@
 import { CardInfo } from "@/components/WhyHint";
 import { TileNumber } from "@/components/TileNumber";
 import { getReference, useReference } from "@/lib/reference-data";
+import { myUniform } from "@/lib/inventory-api";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -470,20 +471,9 @@ function EmployeeDashboard() {
   });
   const desigMap = desigNameQ.data ?? new Map<string, string>();
 
-  const issQ = useQuery({
-    queryKey: ["me-iss-count", me?.id],
-    enabled: !!me?.id,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("inv_issuances")
-        .select("id,status")
-        .eq("destination_id", me!.id)
-        .in("destination_type", ["guard", "field_officer"]);
-      if (error) throw error;
-      const rows = (data as unknown as { id: string; status: string }[]) ?? [];
-      return { total: rows.length, pending: rows.filter((r) => r.status === "issued").length };
-    },
-  });
+  // Same answer as My uniform: pieces held now, not the number of hand-overs.
+  const uniformQ = useQuery({ queryKey: ["inv", "my-uniform"], enabled: !!me?.id, queryFn: myUniform });
+  const piecesHeld = (uniformQ.data?.holdings ?? []).reduce((sum, h) => sum + Number(h.qty || 0), 0);
 
   const HORIZON = useMemo(() => {
     const today = new Date();
@@ -794,7 +784,7 @@ function EmployeeDashboard() {
               />
               {/* Absent and leave are already in the month card above. */}
               <div className="col-span-2 flex flex-col [&>*]:flex-1">
-                <HeroStat label={t("piecesWithMe")} value={issQ.data?.total ?? 0} icon={Package} tone="amber" to="/admin/my-inventory" />
+                <HeroStat label={t("piecesWithMe")} value={piecesHeld} icon={Package} tone="amber" to="/admin/my-inventory" />
               </div>
               {hasTasks && (
                 <div className="col-span-2 flex flex-col [&>*]:flex-1">

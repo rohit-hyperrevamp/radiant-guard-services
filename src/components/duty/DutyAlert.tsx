@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { DutyScreen, dutyScreens, useMyDuties } from "@/components/duty/my-duties";
 import { useDutyLanguage } from "@/lib/duty-language";
+import { MY_PENDING_QK } from "@/lib/my-pending";
 import { MY_DUTIES_KEY, respondDuty, type DutyRow } from "@/lib/duty-assignments";
 
 /**
@@ -26,6 +27,7 @@ export function DutyAlert() {
       if (a.accept && duty) setAccepted({ ...duty, status: "accepted" });
       else toast.success(t("sentBack"));
       void qc.invalidateQueries({ queryKey: MY_DUTIES_KEY });
+      void qc.invalidateQueries({ queryKey: MY_PENDING_QK });
     },
     onError: (e: Error) => toast.error(e.message),
   });

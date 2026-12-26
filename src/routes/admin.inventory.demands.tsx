@@ -196,7 +196,7 @@ function RequestsPage() {
                   <div className="text-[12px] text-muted-foreground">{REQUESTER_LABEL[r.requester_type]}</div>
                 </td>
                 <td className="max-w-[280px] px-5 py-3" data-label="What"><span className="line-clamp-2">{linesSummary(r)}</span></td>
-                <td className="px-5 py-3" data-label="Now with">{r.holder_name}</td>
+                <td className="px-5 py-3" data-label="Now with">{r.status === "open" ? r.holder_name : "—"}</td>
                 <td className="px-5 py-3" data-label="Status">
                   <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium", STATUS_CLS[r.status])}>{REQUEST_STATUS_LABEL[r.status]}</span>
                 </td>
@@ -244,8 +244,10 @@ function RequestSheet({ id, request: r, loading, isMine, onClose }: {
 
   const open = r?.status === "open";
   const act = open && !!r?.can_act;
-  const suggestion = r && act ? requestSuggestion(r) : null;
   const target = r ? sendTarget(r) : null;
+  const best = r && act ? requestSuggestion(r) : null;
+  // A guard's request passed up by his officer goes back down the same way: send it to them, they hand it over.
+  const suggestion = best === "give" && target ? "send" : best;
 
   const give = () => r && void navigate({ to: "/admin/inventory/issuances", search: { guard: r.requester_id, request: r.id } as never });
   const order = () => r && void navigate({ to: "/admin/inventory/purchase-orders", search: { request: r.id } as never });
@@ -274,7 +276,7 @@ function RequestSheet({ id, request: r, loading, isMine, onClose }: {
           <div className="mt-4 space-y-4">
             <div className="flex flex-wrap items-center gap-2">
               <span className={cn("rounded-full px-2.5 py-1 text-[12px] font-medium", STATUS_CLS[r.status])}>{REQUEST_STATUS_LABEL[r.status]}</span>
-              <span className="text-sm text-muted-foreground">Now with <b className="text-foreground">{r.holder_name}</b></span>
+              {r.status === "open" && <span className="text-sm text-muted-foreground">Now with <b className="text-foreground">{r.holder_name}</b></span>}
             </div>
             {(r.reason || r.note) && (
               <div className="rounded-xl bg-secondary/60 px-3 py-2 text-sm">
