@@ -25,6 +25,7 @@ import {
 import { confirmAction } from "@/components/ConfirmProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
   DialogContent,
@@ -39,6 +40,7 @@ import {
   LOGIN_CODE_LENGTHS,
   randomLoginCode,
   saveLoginCodeSettings,
+  savePrivateRoles,
   setLoginCode,
   weakLoginCode,
   type LoginCodeFilter,
@@ -96,6 +98,7 @@ function LoginCodesPage() {
       ) : (
         <>
           <MethodCard settings={settings.data} />
+          {settings.data?.method === "code" && settings.data.private_roles ? <PrivateCodeCard settings={settings.data} /> : null}
           <PeopleCard settings={settings.data} />
         </>
       )}
@@ -249,6 +252,58 @@ function MethodCard({ settings }: { settings: LoginCodeSettings | undefined }) {
           Only the Super Admin or Leadership can change this.
         </p>
       )}
+    </section>
+  );
+}
+
+const PRIVATE_GROUPS = [
+  { title: "Leadership & Admin", roles: ["leadership", "admin"] },
+  { title: "Finance, Payroll & HR", roles: ["finance", "accounts", "payroll", "hr", "hr_executive"] },
+  { title: "Other office staff", roles: null },
+  { title: "Field officers", roles: ["field_officer"] },
+  { title: "Guards & site staff", roles: ["guard", "driver", ""] },
+] as const;
+
+/** Who must choose a code only they know. A switch covers a group of roles; the next log in asks the person. */
+function PrivateCodeCard({ settings }: { settings: LoginCodeSettings }) {
+  const qc = useQueryClient();
+  const save = useMutation({
+    mutationFn: savePrivateRoles,
+    onSuccess: (next) => { qc.setQueryData(SETTINGS_QK, next); toast.success("Saved. People are asked the next time they open Radiant."); },
+    onError: (e) => toast.error(errorText(e, "Could not save. Please try again.")),
+  });
+  const all = settings.roles ?? [];
+  const on = settings.private_roles ?? [];
+  const named = PRIVATE_GROUPS.flatMap((g) => g.roles ?? []) as string[];
+  const flip = async (title: string, keys: string[], people: number, turnOn: boolean) => {
+    const ok = await confirmAction(turnOn
+      ? { title: `Ask ${title} for a private code?`, description: `${people} people must choose their own code of 6 digits the next time they open Radiant. The last digits of their mobile number then stop working for them.`, confirmText: "Switch on" }
+      : { title: `Stop asking ${title}?`, description: "Codes already chosen keep working. People without one go on using the last digits of their mobile number.", confirmText: "Switch off" });
+    if (ok) save.mutate(turnOn ? [...new Set([...on, ...keys])] : on.filter((r) => !keys.includes(r)));
+  };
+  return (
+    <section className="rounded-[22px] bg-card p-4 sm:p-6">
+      <h2 className="text-lg font-medium leading-tight text-foreground">Who must choose a private code</h2>
+      <p className="mt-1 text-[13px] text-muted-foreground">Radiant asks each person once. Nobody else can see the code. If someone forgets it, use the default code below and they choose again.</p>
+      <div className="mt-3 divide-y divide-border/60">
+        {PRIVATE_GROUPS.map((g) => {
+          const rows = all.filter((r) => (g.roles ? (g.roles as readonly string[]).includes(r.key) : !named.includes(r.key)));
+          if (!rows.length) return null;
+          const keys = rows.map((r) => r.key);
+          const people = rows.reduce((n, r) => n + r.people, 0);
+          const own = rows.reduce((n, r) => n + r.own, 0);
+          const checked = keys.every((k) => on.includes(k));
+          return (
+            <div key={g.title} className="flex min-h-14 items-center justify-between gap-3 py-2">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground">{g.title}</p>
+                <p className="text-[13px] text-muted-foreground">{own} of {people} have their own code</p>
+              </div>
+              <Switch aria-label={`Private code for ${g.title}`} checked={checked} disabled={!settings.can_switch || save.isPending} onCheckedChange={(v) => void flip(g.title, keys, people, v)} />
+            </div>
+          );
+        })}
+      </div>
     </section>
   );
 }

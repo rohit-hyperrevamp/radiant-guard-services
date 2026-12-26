@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { randomLoginCode, myLoginCodeProblem, myLoginCodeRefused, weakLoginCode } from "./login-codes";
+import { deviceLabel, firstCodeProblem, randomLoginCode, myLoginCodeProblem, myLoginCodeRefused, weakLoginCode } from "./login-codes";
 import { loginCodeMessage } from "./otp.server";
 
 describe("login codes", () => {
@@ -49,5 +49,20 @@ describe("change my login code", () => {
     expect(myLoginCodeRefused({ status: "ok" })).toBeNull();
     expect(myLoginCodeRefused({ status: "wrong", left: 1 })).toMatch(/1 try left/);
     expect(myLoginCodeRefused({ status: "locked" })).toMatch(/15 minutes/);
+  });
+});
+
+describe("first private code", () => {
+  it("wants 6 digits, not easy to guess, typed twice", () => {
+    expect(firstCodeProblem("4821", "", [6], "9000012345")).toMatch(/6 digits/);
+    expect(firstCodeProblem("012345", "012345", [6], "9000012345")).toMatch(/end of the mobile/);
+    expect(firstCodeProblem("111111", "111111", [6], null)).toMatch(/same/);
+    expect(firstCodeProblem("482913", "4829", [6], null)).toMatch(/again/);
+    expect(firstCodeProblem("482913", "482914", [6], null)).toMatch(/do not match/);
+    expect(firstCodeProblem("482913", "482913", [6], "9000012345")).toBeNull();
+  });
+  it("names the device in simple words", () => {
+    expect(deviceLabel("Mozilla/5.0 (Linux; Android 11) Chrome/120.0 Mobile Safari/537.36")).toBe("an Android phone (Chrome)");
+    expect(deviceLabel("Mozilla/5.0 (Windows NT 10.0) Chrome/120.0 Safari/537.36 Edg/120.0")).toBe("a Windows computer (Edge)");
   });
 });

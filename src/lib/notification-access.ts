@@ -57,7 +57,7 @@ const EXPLICIT: Record<string, string> = {
 
 // Notices about the person's OWN item (their uniform hand-over, their documents, their request) or sent to
 // one named approver. Module access never hides these. New personal notices use an "own_" type.
-const PERSONAL = /^(own_|rehire_request|candidate_(approved_for_fo|issuance_pending|rejected)$)/;
+const PERSONAL = /^(login_new_device|own_|rehire_request|candidate_(approved_for_fo|issuance_pending|rejected)$)/;
 
 // Pages everyone may open for themselves: a notice that opens one of them is about the person's own item.
 const PERSONAL_PAGES = [

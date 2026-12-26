@@ -8,6 +8,9 @@ export type LoginCodeSettings = {
   updated_at: string | null;
   updated_by: string | null;
   can_switch: boolean;
+  /** Roles that must choose a private code ('' = no role, mostly guards). */
+  private_roles?: string[];
+  roles?: { key: string; name?: string | null; people: number; own: number }[];
 };
 export type LoginCodePerson = {
   id: string;
@@ -36,6 +39,8 @@ async function call<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
 export const getLoginCodeSettings = () => call<LoginCodeSettings>("login_code_settings_get");
 export const saveLoginCodeSettings = (method: "otp" | "code", length: number) =>
   call<LoginCodeSettings>("login_code_settings_save", { _method: method, _length: length });
+export const savePrivateRoles = (roles: string[]) =>
+  call<LoginCodeSettings>("login_code_private_roles_save", { _roles: roles });
 export const listLoginCodePeople = (
   q: string,
   filter: LoginCodeFilter,
@@ -76,11 +81,44 @@ export function randomLoginCode(length: number, mobile: string | null): string {
 }
 
 /** Profile → Change my login code. `can_change` is false while SMS codes are used and for the Super Admin. */
-export type MyLoginCodeInfo = { can_change: boolean; length?: number; lengths?: number[]; own?: boolean; set_at?: string | null };
+export type MyLoginCodeInfo = { can_change: boolean; length?: number; lengths?: number[]; own?: boolean; set_at?: string | null; must_change?: boolean };
 export type LoginCodeResult = { status: "ok" | "wrong" | "locked" | "off"; left?: number };
 export const getMyLoginCodeInfo = () => call<MyLoginCodeInfo>("my_login_code_info");
 export const changeMyLoginCode = (current: string, next: string) =>
   call<LoginCodeResult>("change_my_login_code", { _current: current, _new: next });
+
+/** The first private code: no current code is asked, the person has just logged in with it. */
+export const setMyFirstLoginCode = (next: string) => call<LoginCodeResult>("set_my_first_login_code", { _new: next });
+
+/** What is still wrong with a first private code, in words; null = ready to save. */
+export function firstCodeProblem(next: string, again: string, lengths: number[], mobile: string | null): string | null {
+  if (!lengths.includes(next.length)) return `Choose ${codeLengthsText(lengths)}.`;
+  const weak = weakLoginCode(next, mobile);
+  if (weak) return `${weak} Choose another one.`;
+  if (again !== next) return again.length < next.length ? "Type the same code again." : "The two codes do not match.";
+  return null;
+}
+
+const DEVICE_KEY = "radiant.device";
+/** A random number that stays on this phone or computer, so a log in from another one can be noticed. */
+export function thisDevice(): { id: string; label: string } | undefined {
+  try {
+    let id = localStorage.getItem(DEVICE_KEY);
+    if (!id) {
+      id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+      localStorage.setItem(DEVICE_KEY, id);
+    }
+    return { id, label: deviceLabel(navigator.userAgent) };
+  } catch {
+    return undefined; // storage switched off: log in still works, only the notice is missed
+  }
+}
+export function deviceLabel(ua: string): string {
+  const what = /iPhone/.test(ua) ? "an iPhone" : /iPad/.test(ua) ? "an iPad" : /Android/.test(ua) ? "an Android phone"
+    : /Windows/.test(ua) ? "a Windows computer" : /Macintosh/.test(ua) ? "a Mac" : /Linux/.test(ua) ? "a Linux computer" : "a new device";
+  const by = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
+  return by ? `${what} (${by})` : what;
+}
 
 export const codeLengthsText = (lengths: number[]) => `${lengths.join(" or ")} digits`;
 

@@ -71,6 +71,7 @@ export const verifyLoginOtp = createServerFn({ method: "POST" })
         /** The code from Control Center → Login Codes (not an SMS code). */
         loginCode: z.boolean().optional(),
         accessToken: z.string().min(10).optional(),
+        device: z.object({ id: z.string().min(16).max(80), label: z.string().max(80) }).optional(),
       })
       .parse(input),
   )
@@ -146,5 +147,12 @@ export const verifyLoginOtp = createServerFn({ method: "POST" })
     }
     const session = await mintPhoneSession(data.phone);
     failedOtp.reset(lockKey);
+    if (data.device) {
+      // Tells the person about a new phone or computer. It must never stop a log in.
+      try {
+        const { supabaseAdmin } = await import("@/lib/radiant-admin.server");
+        await supabaseAdmin.rpc("login_device_seen" as never, { _mobile: data.phone, _device: data.device.id, _label: data.device.label } as never);
+      } catch { /* the notice is missed, the log in is fine */ }
+    }
     return session;
   });

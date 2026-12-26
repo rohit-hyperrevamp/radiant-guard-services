@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { useServerFn } from "@tanstack/react-start";
+import { thisDevice } from "@/lib/login-codes";
 import { resendLoginOtp, sendLoginOtp, verifyLoginOtp } from "@/lib/otp.functions";
 import {
   formatWait,
@@ -256,7 +257,7 @@ function LoginPage() {
       const useWidget = !codeLength && otpMode === "sms" && !!otpRequestId;
       const accessToken = useWidget ? await verifyWidgetOtp(code, otpRequestId) : undefined;
       const tokens = await checkOtp({
-        data: { phone, otp: code, accessToken, loginCode: !!codeLength || undefined },
+        data: { phone, otp: code, accessToken, loginCode: !!codeLength || undefined, device: thisDevice() },
       });
       await login(`+91${phone}`, tokens);
       markNativeAppSessionUnlocked();
