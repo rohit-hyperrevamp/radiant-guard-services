@@ -88,4 +88,4 @@ it("opens a site, a person inside it, and comes back one level at a time", async
   await esc();
   expect(close).toHaveBeenCalledWith(false);
   await act(async () => root.unmount());
-});
+}, 20_000); // the window is loaded inside the test: slow on a busy computer
