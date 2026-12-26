@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { FittedDocument } from "@/components/FittedDocument";
 import { TaxInvoiceSheet, type TaxInvoiceData } from "@/components/TaxInvoiceSheet";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { useRegisterPeriods } from "@/lib/use-register-periods";
@@ -778,7 +779,7 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
             {mode === "preview"
               ? "This month's attendance and invoice documents, then the invoice as it will look: every site on its own row, added up to one total. Nothing is issued and no invoice number is used."
               : mode === "generate"
-              ? "Check the document below — this is exactly how the invoice will print. Generate issues it on one invoice number and completes it; after that only a Super Admin can reopen it."
+              ? "Check the document below — this is exactly how the invoice will print. Generate issues it on one invoice number and completes it; after that it changes only through "Ask to reopen" and a Super Admin's yes."
               : "Amounts are live (they follow any correction since issue). Print the invoice, download the site-wise annexure or the Tally file."}
           </DialogDescription>
         </DialogHeader>
@@ -847,12 +848,12 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
                   <Button variant="outline" size="sm" onClick={() => void downloadAnnexure()}><FileSpreadsheet className="mr-1.5 h-4 w-4" /> Site-wise annexure (Excel)</Button>
                   <Button variant="outline" size="sm" disabled={!built.lines.length} onClick={() => void downloadTally()}><Download className="mr-1.5 h-4 w-4" /> {mode === "issued" ? "Tally file (one voucher)" : "Tally file (draft, no number)"}</Button>
                 </div>
-                {sheet ? <TaxInvoiceSheet data={sheet} /> : null}
+                {sheet ? <FittedDocument><TaxInvoiceSheet data={sheet} /></FittedDocument> : null}
               </>
             ) : sheet && !built.blockers.length && built.lines.length ? (
               <div className="rounded-xl border-2 border-dashed border-primary/40 p-2">
                 <div className="px-1 pb-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">Preview — the document that will be issued</div>
-                <TaxInvoiceSheet data={sheet} />
+                <FittedDocument><TaxInvoiceSheet data={sheet} /></FittedDocument>
               </div>
             ) : null}
           </div>

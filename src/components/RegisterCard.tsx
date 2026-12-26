@@ -146,7 +146,7 @@ export function RegisterTabs({
   label: string;
 }) {
   return (
-    <div data-register-tabs className="scrollbar-hide -mx-1 flex gap-1.5 overflow-x-auto px-1" role="tablist" aria-label={label}>
+    <div data-register-tabs className="scrollbar-hide -mx-1 flex shrink-0 gap-1.5 overflow-x-auto px-1" role="tablist" aria-label={label}>
       {items.map((t) => {
         const on = value === t.value;
         return (

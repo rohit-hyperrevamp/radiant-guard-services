@@ -1,4 +1,5 @@
 import { dateRangeLabel } from "@/lib/date-range-label";
+import { FittedDocument } from "@/components/FittedDocument";
 import { TaxInvoiceSheet, type TaxInvoiceData } from "@/components/TaxInvoiceSheet";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -310,7 +311,7 @@ export function FinalInvoiceDialog({
           {preview ? (
             <div className="min-w-0 overflow-x-auto rounded-xl border-2 border-dashed border-primary/40 p-2">
               <div className="px-1 pb-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">Preview — the document that will be issued (number given on Generate)</div>
-              <TaxInvoiceSheet data={{ ...preview, invoiceNumber: "DRAFT (number given on Generate)", banner: "DRAFT PREVIEW — not issued yet" }} />
+              <FittedDocument><TaxInvoiceSheet data={{ ...preview, invoiceNumber: "DRAFT (number given on Generate)", banner: "DRAFT PREVIEW — not issued yet" }} /></FittedDocument>
             </div>
           ) : null}
           {mixedStates && (

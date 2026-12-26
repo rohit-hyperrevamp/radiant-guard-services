@@ -1,3 +1,4 @@
+import { useCanProcessPayroll } from "@/lib/bank-file-api";
 import { FormField } from "@/components/FormField";
 import { todayIST } from "@/lib/contract-renewals";
 import { matchesSearch } from "@/lib/search-match";
@@ -108,6 +109,8 @@ const STATUS_TABS = [
 
 function AdditionList() {
   const navigate = useNavigate();
+  // Only people the database lets save see Add / Edit / Delete.
+  const canWrite = useCanProcessPayroll().data === true;
   const qc = useQueryClient();
   const types = useAdditionTypes();
 
@@ -226,9 +229,9 @@ function AdditionList() {
                 ],
               )}
             ><Download className="mr-1.5 h-4 w-4" /> Export</Button>
-            <Button onClick={() => navigate({ to: "/admin/additions", search: { mode: "create" } })} className="rounded-full">
+            {canWrite && <Button onClick={() => navigate({ to: "/admin/additions", search: { mode: "create" } })} className="rounded-full">
               <Plus className="mr-1.5 h-4 w-4" /> Add Addition
-            </Button>
+            </Button>}
           </>
         }
         kpis={
@@ -307,8 +310,8 @@ function AdditionList() {
                         <RecordViewButton record={i} title="Addition details" />
                         <RowActionsMenu
                           actions={[
-                            { label: "Edit", icon: Edit2, onClick: () => navigate({ to: "/admin/additions", search: { mode: "edit", id: i.id } }) },
-                            { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(i) },
+                            { label: "Edit", icon: Edit2, hidden: !canWrite, onClick: () => navigate({ to: "/admin/additions", search: { mode: "edit", id: i.id } }) },
+                            { label: "Delete", icon: Trash2, hidden: !canWrite, destructive: true, onClick: () => setDeleting(i) },
                           ]}
                         />
                       </div>

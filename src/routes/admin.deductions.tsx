@@ -1,3 +1,4 @@
+import { useCanProcessPayroll } from "@/lib/bank-file-api";
 import { FormField } from "@/components/FormField";
 import { dateRangeLabel } from "@/lib/date-range-label";
 import { todayIST } from "@/lib/contract-renewals";
@@ -197,6 +198,8 @@ type LineRow = {
  */
 function DeductionList() {
   const navigate = useNavigate();
+  // Only people the database lets save see Add / Edit / Delete.
+  const canWrite = useCanProcessPayroll().data === true;
   const qc = useQueryClient();
   const types = useDeductionTypes();
 
@@ -417,9 +420,9 @@ function DeductionList() {
                 ],
               )}
             ><Download className="mr-1.5 h-4 w-4" /> Export</Button>
-            <Button onClick={() => navigate({ to: "/admin/deductions", search: { mode: "create" } })} className="rounded-full">
+            {canWrite && <Button onClick={() => navigate({ to: "/admin/deductions", search: { mode: "create" } })} className="rounded-full">
               <Plus className="mr-1.5 h-4 w-4" /> Add Deduction
-            </Button>
+            </Button>}
           </>
         }
         kpis={
@@ -547,8 +550,8 @@ function DeductionList() {
                         <RecordViewButton record={r.record} title="Deduction details" />
                         <RowActionsMenu
                           actions={[
-                            { label: "Edit", icon: Edit2, onClick: () => navigate({ to: "/admin/deductions", search: { mode: "edit", id: r.record!.id } }) },
-                            { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(r.record!) },
+                            { label: "Edit", icon: Edit2, hidden: !canWrite, onClick: () => navigate({ to: "/admin/deductions", search: { mode: "edit", id: r.record!.id } }) },
+                            { label: "Delete", icon: Trash2, hidden: !canWrite, destructive: true, onClick: () => setDeleting(r.record!) },
                           ]}
                         />
                       </div>
