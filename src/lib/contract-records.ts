@@ -100,6 +100,34 @@ export type ClientContract = {
   cityLabel?: string;
 };
 
+/**
+ * Header of a copied contract: every setting as on the source, but unsigned, inactive and waiting for
+ * its own approval — an approval belongs to the contract it was given for. The signature columns are
+ * NOT NULL in the database, so "none" is an empty text.
+ */
+export function duplicateContractHeader(
+  src: Record<string, unknown>,
+  to: { contractCode: string | null; prospectCode: string; createdBy: string | null },
+): Record<string, unknown> {
+  const { id: _id, created_at: _created, updated_at: _updated, ...copy } = src;
+  return {
+    ...copy,
+    contract_code: to.contractCode,
+    prospect_code: to.prospectCode,
+    status: "inactive",
+    created_by: to.createdBy,
+    signed_at: null,
+    company_signature_data: "",
+    signed_pdf_url: "",
+    approval_status: "pending",
+    approved_by: null,
+    approved_at: null,
+    rejected_by: null,
+    rejected_at: null,
+    rejection_reason: "",
+  };
+}
+
 // Add N months to an ISO yyyy-mm-dd date string. Returns "" on empty input.
 export function addMonthsISO(iso: string, months: number): string {
   if (!iso) return "";
@@ -571,18 +599,8 @@ export function useContracts({ load = true }: { load?: boolean } = {}) {
       const newProspectCode = await generateNextProspectCode();
 
       const uidRes = await supabase.auth.getUser();
-      const copy: Record<string, unknown> = { ...src };
-      delete copy.id;
-      delete copy.created_at;
-      delete copy.updated_at;
-      Object.assign(copy, {
-        contract_code: newContractCode,
-        prospect_code: newProspectCode,
-        status: "inactive",
-        created_by: uidRes.data.user?.id ?? null,
-        signed_at: null,
-        company_signature_data: null,
-        signed_pdf_url: null,
+      const copy = duplicateContractHeader(src, {
+        contractCode: newContractCode, prospectCode: newProspectCode, createdBy: uidRes.data.user?.id ?? null,
       });
 
       const insertCopy = () =>
