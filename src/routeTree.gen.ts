@@ -17,6 +17,7 @@ import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
 import { Route as PrivacypolicyRouteImport } from './routes/privacypolicy'
 import { Route as RequestDataDeletionRouteImport } from './routes/request-data-deletion'
 import { Route as WelcomeRouteImport } from './routes/welcome'
+import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAbsencePolicyRouteImport } from './routes/admin.absence-policy'
 import { Route as AdminAdditionTypeManagerRouteImport } from './routes/admin.addition-type-manager'
 import { Route as AdminAdditionsRouteImport } from './routes/admin.additions'
@@ -215,6 +216,11 @@ const WelcomeRoute = WelcomeRouteImport.update({
   id: '/welcome',
   path: '/welcome',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminRoute,
 } as any)
 const AdminAbsencePolicyRoute = AdminAbsencePolicyRouteImport.update({
   id: '/absence-policy',
@@ -1137,6 +1143,7 @@ export interface FileRoutesByFullPath {
   '/admin/vehicles': typeof AdminVehiclesRouteWithChildren
   '/admin/workflow-manager': typeof AdminWorkflowManagerRoute
   '/digilocker/callback': typeof DigilockerCallbackRoute
+  '/admin/': typeof AdminIndexRoute
   '/admin/assets/expense-manager': typeof AdminAssetsExpenseManagerRoute
   '/admin/assets/inventory': typeof AdminAssetsInventoryRoute
   '/admin/assets/loan-manager': typeof AdminAssetsLoanManagerRoute
@@ -1223,7 +1230,6 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/admin': typeof AdminRouteWithChildren
   '/client': typeof ClientRoute
   '/login': typeof LoginRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
@@ -1300,6 +1306,7 @@ export interface FileRoutesByTo {
   '/admin/vehicles': typeof AdminVehiclesRouteWithChildren
   '/admin/workflow-manager': typeof AdminWorkflowManagerRoute
   '/digilocker/callback': typeof DigilockerCallbackRoute
+  '/admin': typeof AdminIndexRoute
   '/admin/assets/expense-manager': typeof AdminAssetsExpenseManagerRoute
   '/admin/assets/inventory': typeof AdminAssetsInventoryRoute
   '/admin/assets/loan-manager': typeof AdminAssetsLoanManagerRoute
@@ -1468,6 +1475,7 @@ export interface FileRoutesById {
   '/admin/vehicles': typeof AdminVehiclesRouteWithChildren
   '/admin/workflow-manager': typeof AdminWorkflowManagerRoute
   '/digilocker/callback': typeof DigilockerCallbackRoute
+  '/admin/': typeof AdminIndexRoute
   '/admin/assets/expense-manager': typeof AdminAssetsExpenseManagerRoute
   '/admin/assets/inventory': typeof AdminAssetsInventoryRoute
   '/admin/assets/loan-manager': typeof AdminAssetsLoanManagerRoute
@@ -1638,6 +1646,7 @@ export interface FileRouteTypes {
     | '/admin/vehicles'
     | '/admin/workflow-manager'
     | '/digilocker/callback'
+    | '/admin/'
     | '/admin/assets/expense-manager'
     | '/admin/assets/inventory'
     | '/admin/assets/loan-manager'
@@ -1724,7 +1733,6 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/admin'
     | '/client'
     | '/login'
     | '/privacy-policy'
@@ -1801,6 +1809,7 @@ export interface FileRouteTypes {
     | '/admin/vehicles'
     | '/admin/workflow-manager'
     | '/digilocker/callback'
+    | '/admin'
     | '/admin/assets/expense-manager'
     | '/admin/assets/inventory'
     | '/admin/assets/loan-manager'
@@ -1968,6 +1977,7 @@ export interface FileRouteTypes {
     | '/admin/vehicles'
     | '/admin/workflow-manager'
     | '/digilocker/callback'
+    | '/admin/'
     | '/admin/assets/expense-manager'
     | '/admin/assets/inventory'
     | '/admin/assets/loan-manager'
@@ -2132,6 +2142,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/welcome'
       preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/admin/': {
+      id: '/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
     }
     '/admin/absence-policy': {
       id: '/admin/absence-policy'
@@ -3528,6 +3545,7 @@ interface AdminRouteChildren {
   AdminTrainingRoute: typeof AdminTrainingRoute
   AdminVehiclesRoute: typeof AdminVehiclesRouteWithChildren
   AdminWorkflowManagerRoute: typeof AdminWorkflowManagerRoute
+  AdminIndexRoute: typeof AdminIndexRoute
   AdminCandidatesRehireRoute: typeof AdminCandidatesRehireRoute
   AdminContractsBulkRateRevisionRoute: typeof AdminContractsBulkRateRevisionRoute
   AdminContractsClientContractsRoute: typeof AdminContractsClientContractsRoute
@@ -3618,6 +3636,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminTrainingRoute: AdminTrainingRoute,
   AdminVehiclesRoute: AdminVehiclesRouteWithChildren,
   AdminWorkflowManagerRoute: AdminWorkflowManagerRoute,
+  AdminIndexRoute: AdminIndexRoute,
   AdminCandidatesRehireRoute: AdminCandidatesRehireRoute,
   AdminContractsBulkRateRevisionRoute: AdminContractsBulkRateRevisionRoute,
   AdminContractsClientContractsRoute: AdminContractsClientContractsRoute,
