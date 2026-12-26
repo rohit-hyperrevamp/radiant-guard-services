@@ -73,4 +73,17 @@ describe("monthly limits across a mid-month rate change", () => {
     const under = go(18000, 20000); // month 19,000 stays in ESIC
     expect(line(under, "employerContributions", /ESIC/)).toBeCloseTo(19000 * 0.0325, 2);
   });
+
+  const pfOnly = (formulaExpression: string, a: number, b: number, name = "EE PF") => {
+    const r = computeContractRateSegments({
+      segments: [[0, 14, a], [15, 29, b]].map(([x, y, basic]) => ({ from: dates[x!]!, to: dates[y!]!, resource: { ...role(basic!), deductions: [{ name, amount: 0, calcType: "percentage", formulaMode: "advanced", formulaExpression }], employerContributions: [] } as never })),
+      periodDates: dates, options: { savedContractOnly: true } as never, totalsForWindow: totals,
+    });
+    return r.wages?.deductions[0]?.amount;
+  };
+  it("tests an ESIC limit written in the formula on the whole month", () => {
+    const esi = "if(gross > 21000, 0, gross * 0.0075)";
+    expect(pfOnly(esi, 22000, 24000, "EE ESIC")).toBe(0); // 11,000 + 12,000 = 23,000
+    expect(pfOnly(esi, 18000, 20000, "EE ESIC")).toBe(142.5); // 19,000: unchanged
+  });
 });

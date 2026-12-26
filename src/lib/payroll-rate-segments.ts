@@ -1,41 +1,11 @@
-import { computeWages, esiCeilingDecision, EXTRA_DUTY_COMPONENT_RE, zeroEsiAboveCeiling, isMissingStandardPayItemVar, isOptionalAllowanceVar, unknownFormulaVariables, type AttendanceTotals, type ContractResourceLike, type WageComponent, type WageComputation } from "./payroll-calc";
+import { computeWages, esiCeilingDecision, esiFormulaStopsForMonth, EXTRA_DUTY_COMPONENT_RE, zeroEsiAboveCeiling, isMissingStandardPayItemVar, isOptionalAllowanceVar, unknownFormulaVariables, type AttendanceTotals, type ContractResourceLike, type WageComponent, type WageComputation } from "./payroll-calc";
 import { isBillingAddOn } from "./contract-billing-addons";
-import { isMonthlyFlatPayrollLine, payrollComponentKey, payrollLiabilityKey, prepareContractPayrollResource, savedPayrollPfCap, type PayrollContractIssue } from "./payroll-contract-rules";
+import { isMonthlyFlatPayrollLine, lineMonthlyLimit, payrollComponentKey, payrollLiabilityKey, prepareContractPayrollResource, savedPayrollPfCap, type PayrollContractIssue } from "./payroll-contract-rules";
 import { errorText } from "@/lib/form-copy";
-import { evaluateExpression, expressionVariables, parseFormulaConfig, presetToExpression } from "./formula-engine";
 
 export type PreparedPayrollRateSegment = { from: string; to: string; resource: ContractResourceLike };
 
-const PROBE = 1e9;
-/**
- * The most a deduction / employer line can come to in one month: the saved EPF cap, or the value a
- * formula saturates at (`min(gross - hra, 15000) * 0.13` → 1,950), found by giving every variable a
- * huge value twice. 0 = no monthly limit (the line keeps growing with pay, or saturates at 0).
- */
-export function lineMonthlyLimit(line: { name: string; formulaMode?: string | null; formulaExpression?: string | null; capFlatAmount?: unknown; capAmount?: unknown; percentage?: unknown }): number {
-  const saved = savedPayrollPfCap(line);
-  if (saved > 0) return saved;
-  if (!line.formulaExpression?.trim()) return 0;
-  const cfg = parseFormulaConfig(line.formulaMode ?? "advanced", line.formulaExpression);
-  if (!cfg) return 0;
-  const expr = cfg.mode === "preset" ? presetToExpression(cfg.preset) : cfg.expression;
-  if (!/\bmin\s*\(/i.test(expr)) return 0;
-  const vars = expressionVariables(expr);
-  if (!vars.length) return 0;
-  const at = (on: string[], v: number) => {
-    try { return evaluateExpression(expr, Object.fromEntries(vars.map((k) => [k, on.includes(k) ? v : 0]))); } catch { return NaN; }
-  };
-  // Every variable high together, then each alone (so "gross - hra" is not cancelled out).
-  // Any probe that keeps rising means the line has no monthly limit (a deducted variable only falls).
-  let limit = 0;
-  for (const on of [vars, ...(vars.length > 1 ? vars.map((k) => [k]) : [])]) {
-    const a = at(on, PROBE), b = at(on, PROBE * 2);
-    if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
-    if (b > a + 0.005) return 0;           // still rising with pay → no limit
-    if (Math.abs(a - b) < 0.005 && a > limit) limit = a;
-  }
-  return limit > 0 && limit < PROBE / 100 ? cents(limit) : 0;
-}
+export { lineMonthlyLimit };
 export type PayrollRateBreakdown = { from: string; to: string; totals: AttendanceTotals; wages: WageComputation | null; issues: PayrollContractIssue[] };
 const cents = (n: number) => Math.round(n * 100) / 100;
 
@@ -165,6 +135,10 @@ export function computeContractRateSegments(input: {
       deductions = zeroEsiAboveCeiling(deductions);
       employerContributions = zeroEsiAboveCeiling(employerContributions);
     }
+    // The same for a limit written inside the ESIC formula itself.
+    const monthTest = (line: WageComponent) => line.amount > 0 && breakdown.some((b) => b.wages && esiFormulaStopsForMonth(line, b.wages.components, components)) ? { ...line, amount: 0 } : line;
+    deductions = deductions.map(monthTest);
+    employerContributions = employerContributions.map(monthTest);
   }
   const earnedGross = cents(components.reduce((s, l) => s + l.amount, 0));
   const totalDeductions = cents(deductions.reduce((s, l) => s + l.amount, 0));
