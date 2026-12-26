@@ -93,7 +93,7 @@ export function HelpFinder({ mobile = false, inMenu = false }: { mobile?: boolea
       {mobile && !(inMenu && !open) && (
       <div
         data-help-button className="fixed left-4 z-[41]"
-        style={{ bottom: "calc(env(safe-area-inset-bottom) + var(--dock-h, 66px) + var(--dock-gap, 10px) + 14px)" }}
+        style={{ bottom: "calc(var(--safe-bottom) + var(--dock-h, 66px) + var(--dock-gap, 10px) + 14px)" }}
       >
         <button
           type="button"
@@ -120,7 +120,7 @@ export function HelpFinder({ mobile = false, inMenu = false }: { mobile?: boolea
             "fixed z-[41] flex max-h-[70dvh] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-[var(--r-outer)] border border-border/60 bg-card text-foreground shadow-2xl",
             mobile ? "inset-x-3 w-auto" : "right-6 top-[92px]",
           )}
-          style={mobile ? { bottom: "calc(env(safe-area-inset-bottom) + var(--dock-h, 66px) + var(--dock-gap, 10px) + 74px)" } : undefined}
+          style={mobile ? { bottom: "calc(var(--safe-bottom) + var(--dock-h, 66px) + var(--dock-gap, 10px) + 74px)" } : undefined}
         >
           <div className="flex items-center gap-2 border-b border-border/50 px-4 py-3">
             {step === "ask" ? (
