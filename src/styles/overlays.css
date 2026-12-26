@@ -365,3 +365,8 @@ html[data-perf="lite"] .qs-step { animation: none; }
 @media (max-width: 639px) {
   [data-slot="dialog-content"] > [data-slot="dialog-footer"] { max-width: none; }
 }
+
+/* Phones: a new notice never covers an open pop-up or search; it waits in the bell. */
+@media (max-width: 767px) {
+  body:has(> :is([data-slot="dialog-content"], [data-slot="sheet-content"], [data-m3-sheet])[data-state="open"], > * > [data-slot="dialog-content"][data-state="open"]) [data-notification-slide-ins] { display: none; }
+}
