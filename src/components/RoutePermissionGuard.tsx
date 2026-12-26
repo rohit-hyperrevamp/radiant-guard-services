@@ -22,6 +22,8 @@ const ALWAYS_ALLOW_PREFIXES: readonly string[] = [
   "/admin/my-reportees",
   "/admin/tasks",
   "/admin/approvals",
+  // The page itself shows "My brief" unless Access Control switches it off (no row = on), like its menu entry.
+  "/admin/morning-brief",
   "/admin/hr/recruitment/interviews",
 ];
 
