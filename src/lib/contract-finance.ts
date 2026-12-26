@@ -1,7 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
-import { fetchForIds, fetchInChunks } from "@/lib/supabase-batch";
+import { fetchForIds, fetchInChunks, mapPool, runBulk } from "@/lib/supabase-batch";
 import { getReference } from "@/lib/reference-data";
-import { fetchAllRevisions, fetchContractResources } from "@/lib/invoice-engine-bulk";
 import type { PayrollDayBaseLike } from "@/lib/payroll-days";
 import { fetchPostingShifts, shiftKey, normShift } from "@/lib/shift-resources";
 import { invoiceExtraDutyRate } from "@/lib/invoice-duty-rates";
@@ -10,7 +9,7 @@ import { isMgmtFeeLine, isRelieverLine } from "@/lib/contract-billing-addons";
 import { standardPayItemName } from "@/lib/pay-item-names";
 import { roleBillingLines, type BillingLine } from "@/lib/role-billing-compare";
 import { invoiceCapPool, invoicePoolStrength } from "@/lib/invoice-present-cap";
-import { applyRateRevisionsWith } from "@/lib/rate-revisions";
+import { applyRateRevisionsWith, type RateRevisionRow } from "@/lib/rate-revisions";
 
 /**
  * Contract-level money for the Invoice / Payroll charters.
@@ -180,12 +179,26 @@ export async function fetchPeriodContractCodes(
   return out;
 }
 
-/** contract_resources columns the rate card reads (invoice_contract_resources returns a superset). */
-export const RATE_CARD_RESOURCE_COLS = [
-  "id", "contract_id", "designation_id", "quantity", "shift_hours", "components", "benefits", "deductions",
-  "employer_contributions", "payroll_day_base_id", "billing_day_base_id", "invoice_present_cap", "round_off_final",
-  "round_off_totals", "ot_basis", "ot_hourly_rate", "ot_hourly_esic", "invoice_ed_rate_formula", "invoice_day_rate_formula",
-] as const;
+type RateCardRows = { resources: Record<string, unknown>[]; revisions: RateRevisionRow[] };
+
+/**
+ * Contract lines (name + amount only) and the rate changes touching the shown window, in one small
+ * read (`register_rate_cards`). The full lines with salary structures and every past rate change were
+ * ~66 MB for the whole register; this is ~7 MB with the same amounts.
+ */
+async function fetchRateCards(contractIds: string[], periods?: Map<string, { start: string; end: string }>): Promise<RateCardRows> {
+  const list = periods ? [...periods.values()] : [];
+  const p_start = list.length ? list.map((p) => p.start).sort()[0]! : null;
+  const p_end = list.length ? list.map((p) => p.end).sort().at(-1)! : null;
+  const chunks: string[][] = [];
+  for (let i = 0; i < contractIds.length; i += 250) chunks.push(contractIds.slice(i, i + 250));
+  const parts = await mapPool(chunks, 8, (p_contract_ids) => runBulk(async () => {
+    const { data, error } = await supabase.rpc("register_rate_cards" as never, { p_contract_ids, p_start, p_end } as never);
+    if (error) throw error;
+    return (data ?? { resources: [], revisions: [] }) as unknown as RateCardRows;
+  }));
+  return { resources: parts.flatMap((p) => p.resources), revisions: parts.flatMap((p) => p.revisions) };
+}
 
 export type FetchUnitFinanceOptions = {
   /**
@@ -213,11 +226,8 @@ export async function fetchUnitFinance(
 
   const contractIds = Array.from(contractByUnit.values()).map((c) => c.id);
   const knownCodes = options.unitCodes;
-  const [rawResources, designations, payrollBases, billingBases, postingShifts, units, revisions] = await Promise.all([
-    // The engines' contract-line read (250 contracts per POST, stored order per
-    // contract), projected to exactly the columns this rate card always used.
-    // First paint waits on this: all chunks at once (still within the tab-wide bulk pool).
-    fetchContractResources(contractIds, supabase, 8).then((rows) => rows.map((r) => Object.fromEntries(RATE_CARD_RESOURCE_COLS.map((c) => [c, r[c]])))),
+  const [{ resources: rawResources, revisions }, designations, payrollBases, billingBases, postingShifts, units] = await Promise.all([
+    fetchRateCards(contractIds, periods),
     getReference<{ id: string; name: string }>("designations"),
     // A failed day-base read leaves the divisor rules unset (as before), never fails the register.
     getReference<Record<string, unknown>>("payrollDayBases").then((data) => ({ data }), () => ({ data: null })),
@@ -229,9 +239,6 @@ export async function fetchUnitFinance(
       : fetchInChunks<{ id: string; code: string | null }>(ids, (chunk, from, to) =>
           supabase.from("units").select("id, code").in("id", chunk).range(from, to),
         ),
-    // Every approved/expired revision once (small table, shared with the engines);
-    // each line still picks only its own revisions.
-    hasPeriods(periods) ? fetchAllRevisions() : Promise.resolve(null),
   ]);
   const desigMap = new Map(designations.map((d) => [d.id as string, d.name as string]));
 
