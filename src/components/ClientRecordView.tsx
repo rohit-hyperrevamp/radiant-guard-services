@@ -27,11 +27,12 @@ const joinAddr = (...parts: (string | null | undefined)[]) => parts.map((p) => (
 
 /** Dialog: the client record of one site, with Edit at the top right. */
 export function ClientRecordDialog({ unitId, open, onOpenChange }: { unitId: string | null; open: boolean; onOpenChange: (o: boolean) => void }) {
-  const { units, updateUnit } = useUnits();
+  const [editing, setEditing] = useState(false);
+  // The full site list is read when the record opens, not with the page behind it.
+  const { units, updateUnit } = useUnits({ load: open || editing });
   const { isSuperAdmin, canSub } = useCurrentPermissions();
   const canEdit = isSuperAdmin || canSub("organizations", "unit_manager", "edit");
   const unit = useMemo(() => units.find((u) => u.id === unitId) ?? null, [units, unitId]);
-  const [editing, setEditing] = useState(false);
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>

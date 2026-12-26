@@ -1,3 +1,4 @@
+import { fetchAllPages } from "@/lib/supabase-batch";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
@@ -947,28 +948,20 @@ export function unitToRow(data: Omit<Unit, "id">) {
   };
 }
 
-export function useUnits() {
+/** `load: false` keeps the hook's actions without reading every site until they are needed (closed pop-ups). */
+export function useUnits({ load = true }: { load?: boolean } = {}) {
   const qc = useQueryClient();
-  const enabled = useAdminQueryEnabled();
+  const enabled = useAdminQueryEnabled() && load;
 
   const { data: units = [] } = useQuery({
     queryKey: QK_UNITS,
     enabled,
     queryFn: async (): Promise<Unit[]> => {
-      // PostgREST caps a single response at 1000 rows — page through everything.
-      const pageSize = 1000;
-      const all: UnitRow[] = [];
-      for (let from = 0; ; from += pageSize) {
-        const { data, error } = await supabase
-          .from("units")
-          .select("*")
-          .order("code", { ascending: true })
-          .range(from, from + pageSize - 1);
-        if (error) throw error;
-        const rows = (data ?? []) as UnitRow[];
-        all.push(...rows);
-        if (rows.length < pageSize) break;
-      }
+      // PostgREST caps a single response at 1000 rows — page through everything, pages side by side.
+      const all = await fetchAllPages<UnitRow>(
+        (from, to) => supabase.from("units").select("*").order("code", { ascending: true }).order("id").range(from, to) as never,
+        4000,
+      );
       return all.map(rowToUnit);
     },
 
