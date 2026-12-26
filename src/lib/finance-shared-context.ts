@@ -99,7 +99,7 @@ export async function loadFinanceSharedContext(window: FinanceWindow, db: Db = s
     fetchEnabledPublicHolidaysWith(db),
     fetchClientHolidaysWith(db),
     fetchPlatformFlag(PLATFORM_SETTING_KEYS.esiRoundUp, true, db),
-    fetchAllRevisions(db),
+    fetchAllRevisions(db, window),
     all((a, b) => db.from("additions" as never).select(ADDITION_READ).eq("status", "active").lte("addition_date", window.maxEnd).or(additionLowerBound(window.minStart)).order("id").range(a, b)),
     all((a, b) => db.from("deductions" as never).select(DEDUCTION_READ).eq("status", "active").gte("deduction_date", dedFrom).lte("deduction_date", window.maxEnd).order("id").range(a, b)),
   ]);

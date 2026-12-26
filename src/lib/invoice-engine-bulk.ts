@@ -217,10 +217,20 @@ export async function fetchContractResources(contractIds: string[], db = supabas
   return results.flat();
 }
 
-/** Every approved/expired rate revision (a small table) — the period helpers pick each line's own. */
-export async function fetchAllRevisions(db = supabase): Promise<RateRevisionRow[] | null> {
-  return sharedRead(db, "contract_rate_revisions:approved,expired", () => fetchInChunks<RateRevisionRow>(["all"], (_c, a, b) =>
-      db.from("contract_rate_revisions" as never).select("*").in("status", ["approved", "expired"]).order("id").range(a, b)));
+/** A revision can price a day of this window only if it starts by its end and has not ended before its start. */
+export const revisionTouchesWindow = (r: Pick<RateRevisionRow, "effective_from" | "effective_to">, w: { minStart: string; maxEnd: string }) =>
+  (!r.effective_from || r.effective_from <= w.maxEnd) && (!r.effective_to || r.effective_to >= w.minStart);
+
+/** Approved/expired rate revisions — all, or only those that can price a day of the window; the period helpers pick each line's own. */
+export async function fetchAllRevisions(db = supabase, window?: { minStart: string; maxEnd: string }): Promise<RateRevisionRow[] | null> {
+  return sharedRead(db, `contract_rate_revisions:approved,expired:${window ? `${window.minStart}:${window.maxEnd}` : "all"}`, () => fetchInChunks<RateRevisionRow>(["all"], (_c, a, b) => {
+    const q = db.from("contract_rate_revisions" as never).select("*").in("status", ["approved", "expired"]);
+    // Same rule as revisionTouchesWindow.
+    const own = window
+      ? q.or(`effective_from.is.null,effective_from.lte.${window.maxEnd}`).or(`effective_to.is.null,effective_to.gte.${window.minStart}`)
+      : q;
+    return own.order("id").range(a, b);
+  }));
 }
 
 /**

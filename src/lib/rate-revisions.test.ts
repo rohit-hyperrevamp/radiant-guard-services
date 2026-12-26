@@ -16,7 +16,8 @@ function chain(result: unknown): unknown {
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: { from: () => chain({ data: null, error: { message: "network down" } }) },
 }));
-import { applyRateRevisionsWith, fetchRevisions, payrollRateSegmentsWith } from "./rate-revisions";
+import { applyRateRevisionsWith, fetchRevisions, payrollRateSegmentsWith, rateSegmentsWith } from "./rate-revisions";
+import { revisionTouchesWindow } from "./invoice-engine-bulk";
 
 describe("rate revision load errors (review I11)", () => {
   it("throws instead of silently pricing every line at its base rate", async () => {
@@ -61,5 +62,26 @@ describe("dated rounding of the monthly bill", () => {
   it("a revision without a rounding choice keeps the role's", () => {
     const [sep] = applyRateRevisionsWith([res], [{ ...old, round_off_final: null }, cur], "2026-09-01", "2026-09-30");
     expect(sep.round_off_final).toBe(true);
+  });
+});
+
+describe("reading only the rate changes that touch the period", () => {
+  const D = ["2026-07-01", "2026-08-25", "2026-08-26", "2026-09-10", "2026-09-25", "2026-09-26", "2026-11-01"];
+  const res = { id: "r1", gross: 100, components: [{ allowanceId: "b", name: "Basic", amount: 100 }], ot_basis: "gross", ot_multiplier: 1 };
+  it("prices every period exactly like the full history", () => {
+    const w = { minStart: "2026-08-26", maxEnd: "2026-09-25" };
+    const spans = [null, ...D].flatMap((from) => [null, ...D].filter((to) => !from || !to || to >= from).map((to) => [from, to] as const));
+    let n = 0;
+    for (const a of spans) for (const b of spans) {
+      const all = [a, b].map(([from, to], i) => ({
+        id: `v${i}`, resource_id: "r1", contract_id: "k", status: "approved", effective_from: from, effective_to: to,
+        gross: 200 + i * 50, components: [{ allowanceId: "b", name: "Basic", amount: 200 + i * 50 }], ot_basis: i ? "hourly" : null, ot_hourly_rate: 90,
+      })) as never[];
+      const own = all.filter((r) => revisionTouchesWindow(r, w));
+      const run = (revs: never[]) => [applyRateRevisionsWith([res], revs, w.minStart, w.maxEnd), [...rateSegmentsWith([res], revs, w.minStart, w.maxEnd)], [...payrollRateSegmentsWith([res], revs, w.minStart, w.maxEnd)]];
+      expect(run(own)).toEqual(run(all));
+      if (own.length < all.length) n++;
+    }
+    expect(n).toBeGreaterThan(100);
   });
 });
