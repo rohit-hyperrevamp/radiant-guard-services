@@ -391,10 +391,11 @@ export function FinanceCharter({
   const searchedUnits = useMemo(() => filterCharterUnitsBySearch(scopeUnits, deferredQuery), [scopeUnits, deferredQuery]);
   const searching = deferredQuery.trim() !== "";
   // "Clients" tile and subtitle: every listed site before the state / city filter, as searched.
-  const listedCount = useMemo(
-    () => (searching ? filterCharterUnitsBySearch(units, deferredQuery).length : units.length),
+  const listedUnits = useMemo(
+    () => (searching ? filterCharterUnitsBySearch(units, deferredQuery) : units),
     [units, searching, deferredQuery],
   );
+  const listedCount = listedUnits.length;
 
   const [page, setPage] = useSessionState(`${mode}:page`, 0);
   // The stage tile reflects the whole charter, not just the visible page, so
@@ -1301,7 +1302,8 @@ export function FinanceCharter({
 
   const fmtCount = (n: number) => n.toLocaleString("en-IN");
   const countsLoading = allUnitIds.length > 0 && !statusesReady;
-  const orgCount = organizationCount ?? new Set(units.map((u) => u.customer_id || u.customer_name)).size;
+  // While searching, the line counts what the list shows — sites and their organizations alike.
+  const orgCount = (searching ? undefined : organizationCount) ?? new Set(listedUnits.map((u) => u.customer_id || u.customer_name)).size;
   const employeeCount = activeEmployees ?? units.reduce((s, u) => s + u.active_employee_count, 0);
   const statusTabs: RegisterTab[] =
     mode === "invoice"

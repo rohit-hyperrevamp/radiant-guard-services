@@ -516,7 +516,7 @@ function LoginPage() {
                           placeholder="98765 43210"
                           value={phone}
                           onChange={(e) => setPhone(normalizeIndianMobile(e.target.value))}
-                          className="h-13 min-w-0 flex-1 bg-transparent pr-4 text-[16px] font-medium tracking-wide text-foreground placeholder:font-normal placeholder:text-muted-foreground/60 focus:outline-none"
+                          className="h-13 min-w-0 flex-1 bg-transparent pr-4 text-[16px] font-medium tracking-wide text-foreground placeholder:font-normal placeholder:text-muted-foreground/60 focus:outline-none focus-visible:!bg-transparent focus-visible:!shadow-none"
                         />
                       </div>
                     </label>
