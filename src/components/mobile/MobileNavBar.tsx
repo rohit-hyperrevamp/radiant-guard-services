@@ -24,6 +24,7 @@ export function MobileNavBar({
   moreActive,
   hideMore = false,
   moreAs,
+  loading = false,
 }: {
   items: NavBarItem[];
   onMore: () => void;
@@ -31,6 +32,8 @@ export function MobileNavBar({
   hideMore?: boolean;
   /** Replace the "More" cell's label/icon (guards: "Help"). */
   moreAs?: { label: string; icon: typeof LayoutGrid };
+  /** The person's access is still being read: an empty dock of the same size, never a wrong set of buttons. */
+  loading?: boolean;
 }) {
   const t = useT();
   const [target, setTarget] = useState<HTMLElement | null>(null);
@@ -78,6 +81,11 @@ export function MobileNavBar({
       </span>
     </span>
   );
+
+  if (loading) {
+    const wait = <nav aria-label="Primary" aria-busy data-bottom-nav data-m3-nav data-glass="dock" />;
+    return target ? createPortal(wait, target) : wait;
+  }
 
   const nav = (
     <nav aria-label="Primary" data-bottom-nav data-m3-nav data-glass="dock">

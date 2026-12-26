@@ -53,7 +53,8 @@ function InterviewsCard() {
   // Every interview assigned to me that still needs feedback — including ones
   // whose slot has started or passed — so the interviewer is never left unaware.
   const upcoming = (query.data ?? []).filter((item) => item.status === "scheduled").slice(0, 6);
-  if (!query.isLoading && upcoming.length === 0) return null;
+  // Nothing shows until there is an interview: a "Loading…" card that closes again pushes the page around.
+  if (upcoming.length === 0) return null;
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border/60 bg-card/80">

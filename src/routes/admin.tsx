@@ -64,6 +64,8 @@ import type { BottomNavItem, BottomNavMoreItem } from "@/components/MobileBottom
 import { useMobileApp, useMobileAppRootFlag } from "@/components/mobile/mobile-app";
 import { MobileTopBar } from "@/components/mobile/MobileTopBar";
 import { MobileNavBar } from "@/components/mobile/MobileNavBar";
+import { SettleGate } from "@/components/SettleGate";
+import { FrameSkeleton, MenuSkeleton, PageSkeleton } from "@/components/Skeletons";
 import { MobileFab } from "@/components/mobile/MobileFab";
 import { MobileMoreSheet, type MoreSection } from "@/components/mobile/MobileMoreSheet";
 import { useT } from "@/lib/i18n";
@@ -125,6 +127,7 @@ export const Route = createFileRoute("/admin")({
     { name: "twitter:card", content: "summary" },
   ] }),
   component: AdminLayout,
+  pendingComponent: FrameSkeleton,
 });
 
 type LeafItem = {
@@ -285,7 +288,12 @@ function AdminLayout() {
     );
   }, [user]);
   useTrackOnlinePresence(presenceUid);
-  const { can, canSub, canWidget, canWidgetGranted, isLoading: permsLoading, isSuperAdmin: isRbacSuperAdmin, roleKey } = useCurrentPermissions();
+  const { can, canSub, canWidget, canWidgetGranted, isLoading: permsReading, isSuperAdmin: isRbacSuperAdmin, roleKey } = useCurrentPermissions();
+  // Only the first read of a person's access waits. A later re-read runs behind the open page:
+  // taking the page down for it made everything flash and jump, and lost what was being typed.
+  const accessReadFor = useRef<string | null>(null);
+  if (!permsReading && user?.phone) accessReadFor.current = user.phone;
+  const permsLoading = permsReading && accessReadFor.current !== user?.phone;
   // useAuth and RBAC hydrate in separate hook instances. Preserve the explicit
   // authenticated role during that hand-off so the route guard cannot issue a
   // one-way frontline redirect before RBAC catches up.
@@ -311,10 +319,8 @@ function AdminLayout() {
 
 
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [collapsed, setCollapsedState] = useState(false);
-  useEffect(() => {
-    if (window.localStorage.getItem("radiant.sidebar.collapsed") === "1") setCollapsedState(true);
-  }, []);
+  // This page never renders on the server, so the saved width can be used from the first frame.
+  const [collapsed, setCollapsedState] = useState(() => typeof window !== "undefined" && window.localStorage.getItem("radiant.sidebar.collapsed") === "1");
   // The page you are on is always visible in the side menu, even when it sits low in the list.
   const sideNavRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -760,6 +766,8 @@ function AdminLayout() {
       return pathname === p || pathname.startsWith(p + "/");
     });
 
+  // Menu, top bar and dock show their buttons only once the person's access is known: never a wrong set first.
+  const frameReady = isReady && !!user && !permsLoading;
   const sidebarWidth = collapsed ? "lg:w-[84px]" : "lg:w-[260px]";
   // Content panel sits right of the sidebar and under the 84px top bar.
   const mainOffset = nativeShell ? "" : collapsed ? "lg:ml-[84px]" : "lg:ml-[260px]";
@@ -798,8 +806,8 @@ function AdminLayout() {
             </Link>
           )}
         </div>
-        <TopModulePills groups={visibleGroups} isActive={isActive} isGroupActive={isGroupActive} />
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        <TopModulePills groups={frameReady ? visibleGroups : []} isActive={isActive} isGroupActive={isGroupActive} />
+        <div className={cn("ml-auto flex shrink-0 items-center gap-2", !frameReady && "invisible")}>
           {!mobileApp && <WorkDayCompanion mobile={false} />}
           {!isGuard && <QuickSearchButton wide className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full bg-secondary px-3 text-[13px] text-foreground transition hover:bg-secondary/70" />}
           {(isSuperAdmin || roleKey === "leadership") && (
@@ -918,7 +926,7 @@ function AdminLayout() {
           </div>
         )}
         <nav ref={sideNavRef} className={cn("scrollbar-hide flex-1 overflow-y-auto pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent)]", collapsed ? "px-3" : "px-5")}>
-          {(() => {
+          {!frameReady ? <MenuSkeleton /> : (() => {
             const sections = NAV_SECTIONS;
             const used = new Set<string>();
             return (
@@ -994,7 +1002,7 @@ function AdminLayout() {
               else navigate({ to: activeGroup?.to ?? activeGroup?.children?.[0]?.to ?? dashboardHref });
             }}
             fallbackTitle={activeGroup?.label}
-            trailing={
+            trailing={!frameReady ? null :
               <>
                 <WorkDayCompanion mobile />
                 {!isGuard && <QuickSearchButton className="grid h-12 w-12 shrink-0 place-items-center rounded-full text-foreground outline-none transition-colors hover:bg-secondary active:bg-secondary focus-visible:ring-2 focus-visible:ring-ring" />}
@@ -1039,12 +1047,10 @@ function AdminLayout() {
                 <SaveConfirmGuard />
                 <MyClientsBanner />
                 <SmartListLayout key={pathname} />
-                <Outlet />
+                <SettleGate><Outlet /></SettleGate>
               </RoutePermissionGuard>
             ) : (
-              <div className="flex min-h-[40vh] items-center justify-center text-sm text-muted-foreground">
-                <div className="h-5 w-5 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground/70" />
-              </div>
+              <div role="status" aria-label="Loading"><PageSkeleton /></div>
             )}
           </div>
         </div>
@@ -1173,6 +1179,7 @@ function AdminLayout() {
           <>
             <MobileFab />
             <MobileNavBar
+              loading={!frameReady}
               items={bottomItems}
               onMore={() => (isGuard ? window.dispatchEvent(new Event("radiant:help-open")) : setMobileOpen((open) => !open))}
               moreActive={isGuard ? false : mobileOpen}
