@@ -994,3 +994,14 @@ html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m
 html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr:has(td[data-m3="headline"] [role="checkbox"]) { padding-left: 16px !important; }
 html[data-mobile-app] table[data-m3-list] tbody tr:has(td[data-m3="headline"] [role="checkbox"])::after { left: 16px; }
 html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr:has(td[data-m3="headline"] [role="checkbox"]) :is([data-m3-avatar], [data-m3-lead]) { display: none !important; }
+
+/* ------------------------------------------------------------------ */
+/* The top bar stays on screen while the page scrolls (owner 26-Dec)    */
+/* ------------------------------------------------------------------ */
+/* `overflow-x: hidden` on body made body its own scroll box, so nothing could stick to the top. */
+html[data-mobile-app] { --m3-bar-h: calc(64px + var(--safe-top)); scroll-padding-top: calc(var(--m3-bar-h) + 8px); }
+html[data-mobile-app] body { overflow-x: clip !important; overflow-y: visible !important; }
+/* Strips inside a page (day picker, bulk bar) rest just below the bar, never behind it. */
+html[data-mobile-app] main .sticky:is(.top-1, .top-2) { top: calc(var(--m3-bar-h) + 4px); z-index: 20; }
+/* The bar already covers the clock strip; the extra fade only washed out the bell's number. */
+html[data-mobile-app]:has(header[data-m3-appbar]) body::before { display: none; }
