@@ -895,7 +895,7 @@ html[data-mobile-app] [data-period-controls] > [data-slot="button"] { order: 2; 
    child (a long file name pushed whole cards off the screen). On phones those grids get one column
    that never grows past the screen. Grids that set their own columns are untouched. */
 @media (max-width: 767px) {
-  html[data-mobile-app] .grid:not([class^="grid-cols-"]):not([class*=" grid-cols-"]):not([class*="grid-template"]):not([class*="grid-flow-col"]):not([class*="auto-cols"]):not([style*="grid-template"]) {
+  html[data-mobile-app] .grid:not([class^="grid-cols-"]):not([class*=" grid-cols-"]):not([class*="grid-template"]):not([class*="grid-flow-col"]):not([class*="auto-cols"]) {
     grid-template-columns: minmax(0, 1fr);
   }
   html[data-mobile-app] main .grid > * { min-width: 0; }
@@ -908,10 +908,12 @@ html[data-mobile-app] .page-enter > :is([class*="p-"], [class*="px-"]) {
   padding-right: 0 !important;
 }
 
+/* No [style*=…] test here: it made phones restyle everything inside an element each time its inline style
+   changed. A grid that sets its columns inline wins over this rule anyway. */
 /* A span-2 child in a one-column phone grid would add a hidden second column and squeeze the
    real one to a sliver (dashboard tiles overlapped). One-column grids keep every child in it. */
 @media (max-width: 767px) {
-  html[data-mobile-app] .grid:not([class^="grid-cols-"]):not([class*=" grid-cols-"]):not([class*="grid-template"]):not([style*="grid-template"]) > [class*="col-span-"] {
+  html[data-mobile-app] .grid:not([class^="grid-cols-"]):not([class*=" grid-cols-"]):not([class*="grid-template"]) > [class*="col-span-"] {
     grid-column: auto / span 1 !important;
   }
 }
@@ -1005,4 +1007,4 @@ html[data-mobile-app] body { overflow-x: clip !important; overflow-y: visible !i
 /* Strips inside a page (day picker, bulk bar) rest just below the bar, never behind it. */
 html[data-mobile-app] main .sticky:is(.top-1, .top-2) { top: calc(var(--m3-bar-h) + 4px); z-index: 20; }
 /* The bar already covers the clock strip; the extra fade only washed out the bell's number. */
-html[data-mobile-app]:has(header[data-m3-appbar]) body::before { display: none; }
+html[data-mobile-app][data-has-appbar] body::before { display: none; }

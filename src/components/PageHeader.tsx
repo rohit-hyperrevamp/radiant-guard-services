@@ -1,3 +1,4 @@
+import { PageFlag } from "@/components/PageFlag";
 import { CardInfo, LateFigureHint } from "@/components/WhyHint";
 import { Children, cloneElement, Fragment, isValidElement, useEffect, useId, useRef, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -285,7 +286,7 @@ function InsightBand({ kpis, compact = false }: { kpis: ReactNode; compact?: boo
   const Lead: React.ElementType = lead.onClick ? "button" : "div";
   const leadBlock = (
     <Lead {...(lead.onClick ? { type: "button", onClick: lead.onClick } : {})} className="min-w-0 text-left">
-      <div data-band-info className="text-[13px] font-medium text-white/70 sm:text-[14px]">{lead.label}<CardInfo page={pathname} /></div>
+      <div className="text-[13px] font-medium text-white/70 sm:text-[14px]"><PageFlag name="data-has-band" />{lead.label}<CardInfo page={pathname} /></div>
       <TileNumber className="mt-1 block whitespace-nowrap font-display text-[34px] font-medium leading-none tabular-nums text-white sm:text-[46px]">
         {lead.value}
       </TileNumber>

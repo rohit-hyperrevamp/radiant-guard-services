@@ -2307,15 +2307,15 @@ nav[data-bottom-nav]::after {
   content: none;
 }
 @media (max-width: 1023px) {
-  html:has(nav[data-bottom-nav]),
-  body:has(nav[data-bottom-nav]) {
+  html[data-has-dock],
+  html[data-has-dock] body {
     min-height: 100dvh;
     background: var(--background);
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior-y: auto;
   }
-  body:has(nav[data-bottom-nav]) #root {
+  html[data-has-dock] #root {
     min-height: 100dvh;
     background: var(--background);
     overflow-x: clip;
@@ -3637,7 +3637,7 @@ html.lenis body {
   white-space: nowrap;
 }
 /* One "i" per page: the insight band has it, else the title. */
-main:has([data-band-info]) [data-title-info] { display: none; }
+html[data-has-band] [data-title-info] { display: none; }
 [data-card-info] { opacity: 0.6; transition: opacity 0.15s ease; }
 @media (hover: hover) and (pointer: fine) {
   [data-card-info] { opacity: 0.4; }

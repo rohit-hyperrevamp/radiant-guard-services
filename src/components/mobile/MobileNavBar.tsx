@@ -1,3 +1,4 @@
+import { PageFlag } from "@/components/PageFlag";
 import { useEffect, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
@@ -83,12 +84,13 @@ export function MobileNavBar({
   );
 
   if (loading) {
-    const wait = <nav aria-label="Primary" aria-busy data-bottom-nav data-m3-nav data-glass="dock" />;
+    const wait = <nav aria-label="Primary" aria-busy data-bottom-nav data-m3-nav data-glass="dock"><PageFlag name="data-has-dock" /></nav>;
     return target ? createPortal(wait, target) : wait;
   }
 
   const nav = (
     <nav aria-label="Primary" data-bottom-nav data-m3-nav data-glass="dock">
+      <PageFlag name="data-has-dock" />
       <div className="relative mx-auto grid h-full w-full grid-flow-col auto-cols-fr">
         <span
           aria-hidden

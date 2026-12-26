@@ -1,3 +1,4 @@
+import { PageFlag } from "@/components/PageFlag";
 import { Link } from "@tanstack/react-router";
 import { LayoutGrid } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -70,6 +71,7 @@ export function MobileBottomNav({
         !nativeShell && "lg:hidden",
       )}
     >
+      <PageFlag name="data-has-dock" />
       <div
         className={cn(
           "grid transition-[grid-template-rows,opacity] duration-300 ease-out",

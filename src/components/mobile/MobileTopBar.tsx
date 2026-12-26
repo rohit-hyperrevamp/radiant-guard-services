@@ -1,3 +1,4 @@
+import { PageFlag } from "@/components/PageFlag";
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
@@ -40,6 +41,7 @@ export function MobileTopBar({
       data-scrolled={scrolled ? "true" : "false"}
       className="sticky top-0 z-30"
     >
+      <PageFlag name="data-has-appbar" />
       <div className="flex h-16 items-center gap-1 pl-1 pr-1">
         {showBack ? (
           <button
