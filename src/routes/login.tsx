@@ -447,7 +447,7 @@ function LoginPage() {
 
           {/* Right — sign-in card */}
           <section
-            className="relative flex min-h-[calc(100dvh-1.5rem)] flex-col rounded-[28px] bg-card px-6 py-8 shadow-[0_1px_0_rgb(0_0_0/0.02)] sm:min-h-[calc(100dvh-2rem)] sm:px-12 lg:min-h-0 lg:py-12"
+            className="relative flex flex-col rounded-[28px] bg-card px-6 py-8 shadow-[0_1px_0_rgb(0_0_0/0.02)] sm:px-12 lg:py-12"
             style={{
               animation: splashDone
                 ? "login-panel-in 0.7s cubic-bezier(0.22,1,0.36,1) 0.1s both"

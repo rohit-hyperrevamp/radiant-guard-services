@@ -1866,8 +1866,10 @@ video:not([class*="h-"]):not([class*="w-"]) { max-width: 100%; height: auto; }
 
 /* Dialog / drawer safe area — Radix dialogs on small screens */
 @media (max-width: 767px) {
+  /* A sheet from the bottom never reaches the clock, so it needs no gap for it; only full-screen layers do. */
+  [role="dialog"] { padding-top: 0.75rem; }
+  [role="dialog"]:is(.modal-scrim, [data-slot="sheet-content"]:not([data-side="bottom"])) { padding-top: max(0.75rem, var(--safe-top)); }
   [role="dialog"] {
-    padding-top: max(0.75rem, var(--safe-top));
     padding-bottom: max(0.75rem, var(--safe-bottom));
   }
 }
