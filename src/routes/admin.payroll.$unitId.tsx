@@ -2,6 +2,7 @@ import { useMissingBankDetails } from "@/lib/bank-file-api";
 import { FormFooter } from "@/components/FormFooter";
 import { FormField } from "@/components/FormField";
 import { WhyHint } from "@/components/WhyHint";
+import { PreApprovalCheck } from "@/components/month-check/PreApprovalCheck";
 import { whyNotOnContract, whyPayLineZero, whyPayrollLocked, whyShortfall } from "@/lib/why";
 import { PERIOD_STATUS_QK } from "@/lib/period-status";
 import { PeriodStepBar } from "@/components/PeriodStepBar";
@@ -1419,6 +1420,11 @@ function PayrollUnitPage() {
         ready={!isLoading && data !== undefined}
         payrollPeople={Array.from(new Map(rows.map((r) => [r.id, { id: r.id, employeeCode: r.employeeCode, name: r.name }])).values())}
       />}
+
+      {/* Shown only to the person about to submit or approve; warns, never blocks. */}
+      {data !== undefined && rows.length > 0 && sheet?.status === "approved" && (canApprove ? runStatus !== "approved" : canSubmitPayroll && (runStatus === "draft" || runStatus === "rejected")) && (
+        <PreApprovalCheck unitId={unitId} start={start} end={end} stage="payroll" rows={rows} office={!contractPayroll} version={`${rows.length}|${rows.reduce((n, r) => n + r.totals.tDays, 0)}|${totals.net}`} />
+      )}
 
       {/* Payroll approval workflow */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-card p-3">

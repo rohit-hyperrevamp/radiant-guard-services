@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
-import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Download } from "lucide-react";
+import { Download } from "lucide-react";
 import { CharterPagination } from "@/components/CharterPagination";
+import { FixLink } from "@/components/month-check/FixLink";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -10,34 +10,13 @@ import { fmtMoney } from "@/lib/contract-finance";
 import { dateRangeLabel } from "@/lib/date-range-label";
 import { formatDutyQty } from "@/lib/duty-days";
 import { DIFFERENCE_LABEL, PENDING_LABEL, type CheckResult, type DifferenceKind, type FixPage, type PendingStep } from "@/lib/month-check";
-import { useCurrentPermissions } from "@/lib/rbac";
 import { rankBySearch } from "@/lib/search-match";
 import { useSessionState } from "@/lib/use-session-state";
 
 const PAGE_SIZE = 25;
 type Tab = "difference" | "pending" | "matching" | "all";
-const FIX_LABEL: Record<FixPage, string> = { attendance: "Open attendance", payroll: "Open payroll", invoice: "Open invoice", client: "Open contract" };
 const STEP_FIX: Record<PendingStep, FixPage> = { no_attendance: "attendance", not_approved: "attendance", not_processed: "payroll", not_invoiced: "invoice" };
 const qty = (n: number | null | undefined) => (n == null ? "—" : formatDutyQty(n));
-
-/** Link to the page where one difference is fixed; only for people who may open that page. */
-function FixLink({ result, fix, compact }: { result: CheckResult; fix: FixPage; compact?: boolean }) {
-  const { can } = useCurrentPermissions();
-  const { id, start, end } = result.site;
-  const module = fix === "client" ? "contracts" : fix;
-  if (!can(module, "view")) return <span className="text-xs text-muted-foreground">{`Ask the ${module} team`}</span>;
-  const content = <>{FIX_LABEL[fix]}<ArrowUpRight className="ml-1 h-3.5 w-3.5" aria-hidden /></>;
-  const params = { unitId: id };
-  const search = { start, end };
-  return (
-    <Button asChild size="sm" variant={compact ? "outline" : "default"} className="rounded-full">
-      {fix === "attendance" ? <Link to="/admin/attendance/$unitId" params={params} search={search}>{content}</Link>
-        : fix === "payroll" ? <Link to="/admin/payroll/$unitId" params={params} search={search}>{content}</Link>
-          : fix === "invoice" ? <Link to="/admin/invoice/$unitId" params={params} search={search}>{content}</Link>
-            : <Link to="/admin/contracts/client-contracts" search={{ unit: id } as never}>{content}</Link>}
-    </Button>
-  );
-}
 
 const issuedAmount = (r: CheckResult) => {
   const list = r.site.issued;
@@ -162,7 +141,7 @@ export function MonthCheckRegister({ results, loading, tab, onTab, onExport }: {
                   <td className="px-5 py-3 text-right tabular-nums" data-label="Our amount">{m ? fmtMoney(m.amount) : "—"}</td>
                   <td className="px-5 py-3 text-right tabular-nums" data-label="Issued amount">{issuedAmount(r)}</td>
                   <td className="px-5 py-3 text-right" data-col="actions" data-label="Action" onClick={(e) => e.stopPropagation()}>
-                    {fix ? <FixLink result={r} fix={fix} compact /> : <Button size="sm" variant="outline" className="rounded-full" onClick={() => setOpenId(r.site.id)}>View</Button>}
+                    {fix ? <FixLink unitId={r.site.id} start={r.site.start} end={r.site.end} fix={fix} compact /> : <Button size="sm" variant="outline" className="rounded-full" onClick={() => setOpenId(r.site.id)}>View</Button>}
                   </td>
                 </tr>
               );
@@ -217,7 +196,7 @@ function CheckDetail({ r }: { r: CheckResult }) {
                 <p className="text-sm font-medium text-foreground">{DIFFERENCE_LABEL[d.kind]}{d.value != null && <span className="ml-2 tabular-nums text-muted-foreground">{fmtMoney(d.value)}</span>}</p>
                 <p className="mt-0.5 text-[13px] leading-snug text-muted-foreground">{d.reason}</p>
               </div>
-              <div className="shrink-0"><FixLink result={r} fix={d.fix} compact /></div>
+              <div className="shrink-0"><FixLink unitId={r.site.id} start={r.site.start} end={r.site.end} fix={d.fix} compact /></div>
             </li>
           ))}
         </ul>
@@ -228,7 +207,7 @@ function CheckDetail({ r }: { r: CheckResult }) {
           {r.pending.map((p) => (
             <div key={p} className="flex items-center justify-between gap-3">
               <span className="text-[13px] text-muted-foreground">{PENDING_LABEL[p]}{p === "not_invoiced" && r.toInvoice != null ? ` · ${fmtMoney(r.toInvoice)}` : ""}</span>
-              <FixLink result={r} fix={r.site.closed ? "client" : STEP_FIX[p]} compact />
+              <FixLink unitId={r.site.id} start={r.site.start} end={r.site.end} fix={r.site.closed ? "client" : STEP_FIX[p]} compact />
             </div>
           ))}
         </div>
