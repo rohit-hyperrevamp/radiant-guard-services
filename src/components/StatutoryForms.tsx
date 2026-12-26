@@ -95,12 +95,12 @@ export function StatutoryForms({ renderLauncher, initialMonth }: { renderLaunche
     </div>
     </section>}
     <Dialog open={!!formId} onOpenChange={open => { if (!open) {setFormId(null); setEmployeeId(""); setValues({});} }}>
-      <DialogContent size="document" className="flex h-[calc(100dvh-1.5rem)] flex-col overflow-hidden">
+      <DialogContent size="document" className="flex h-[calc(100dvh-1.5rem)] flex-col overflow-y-auto lg:overflow-hidden">
         <DialogHeader className="shrink-0 pr-10"><DialogTitle>{definition?.title}</DialogTitle></DialogHeader>
         <ComplianceFormControls employee={employeeId} onEmployee={id=>{setEmployeeId(id);setValues({});setSelected('');setVerified(false);}} month={month} onMonth={setMonth} client={client} onClient={setClient}/>
         {data.isFetching && employeeId && <p role="status" className="text-sm text-muted-foreground">Loading employee information…</p>}
         {data.isError && <p role="alert" className="text-sm text-destructive">Employee information could not be loaded. <Button variant="link" onClick={() => void data.refetch()}>Retry</Button></p>}
-        <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto lg:grid-cols-[minmax(240px,280px)_minmax(0,1fr)] lg:overflow-hidden">
+        <div className="grid shrink-0 grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:shrink lg:grid-cols-[minmax(240px,280px)_minmax(0,1fr)] lg:overflow-hidden">
           <aside className="min-w-0 space-y-4 lg:overflow-y-auto lg:pr-2"><ComplianceFieldEditor items={(definition?.fields??[]).filter(f=>!hidden(f.key)).map(f=>({key:f.key,label:f.label,page:f.page,initial:'',options:f.marks?Object.keys(f.marks):undefined}))} selected={selected} onSelect={setSelected} values={values} onChange={update} onRestore={key=>update(key,data.data&&formId?prefillStatutoryForm(formId,data.data.employee,data.data.employer)[key]??'':'')}/></aside>
           {View && <div className="min-w-0 overflow-y-auto bg-muted p-2" onFocusCapture={e=>{const key=(e.target as HTMLElement).getAttribute('data-form-key');if(key)setSelected(key);}}>
             <FormProvider value={{ values, set: update, hidden }}>
@@ -115,7 +115,7 @@ export function StatutoryForms({ renderLauncher, initialMonth }: { renderLaunche
             <Button variant="outline" disabled={familyCount === 6} onClick={() => setFamilyCount(n => n + 1)}><Plus/>EPS family member</Button>
             {nomineeCount > 1 && <Button variant="outline" onClick={() => {const i = nomineeCount - 1; for (const k of ["nomName", "nomAddress", "nomRelation", "nomDob", "nomShare", "nomGuardian"]) update(`${k}${i}`, ""); setNomineeCount(i);}}><Trash2/>Last nominee</Button>}
           </div>}
-          <div className="max-h-[18dvh] shrink-0 space-y-2 overflow-y-auto border-t border-border pt-3 text-sm">
+          <div className="shrink-0 space-y-2 border-t lg:max-h-[18dvh] lg:overflow-y-auto border-border pt-3 text-sm">
             {missing.length > 0 && <details className="text-destructive"><summary>{missing.length} required details missing — draft only</summary><ul className="list-disc pl-5">{missing.map((m, i) => <li key={i}>{m}</li>)}</ul></details>}
             <p className="text-muted-foreground">Signatures, medical acceptance, attachments and statutory declarations require verification before submission.</p>
             <label className="flex items-start gap-2"><Checkbox checked={verified} disabled={missing.length > 0} onCheckedChange={v => setVerified(v === true)}/><span>I verified all particulars, applicable declarations and required signatures / attachments outside this export.</span></label>

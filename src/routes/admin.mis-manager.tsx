@@ -540,7 +540,7 @@ function MisManagerPage() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between rounded-xl border bg-muted/20 px-4 py-3">
+          <div className="flex shrink-0 items-center justify-between gap-3 rounded-xl border bg-muted/20 px-4 py-3">
             <div>
               <Label>MIS applicable</Label>
               <p className="text-xs text-muted-foreground">
