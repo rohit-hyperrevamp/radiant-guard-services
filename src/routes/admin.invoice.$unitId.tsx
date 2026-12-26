@@ -1119,7 +1119,7 @@ function PayrollUnitPage() {
 
   if (sheetPending || sheetError) {
     return (
-      <div className="space-y-4 p-4 sm:p-0" role="status">
+      <div className="space-y-4" role="status">
         <Link to="/admin/invoice" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
           <ChevronLeft className="h-4 w-4" /> Back to invoice list
         </Link>
@@ -1133,7 +1133,7 @@ function PayrollUnitPage() {
   if (!invoiceUnlocked) {
     const attStatus = sheet?.status ?? null;
     return (
-      <div className="space-y-4 p-4 sm:p-0">
+      <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link to="/admin/invoice" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
             <ChevronLeft className="h-4 w-4" /> Back to invoice list
@@ -1157,7 +1157,7 @@ function PayrollUnitPage() {
   }
 
   return (
-    <div className="space-y-4 p-4 sm:p-0">
+    <div className="space-y-4">
       <PeriodStepBar unitId={unitId} start={start} end={end} current="invoice" />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
@@ -1166,7 +1166,7 @@ function PayrollUnitPage() {
         >
           <ChevronLeft className="h-4 w-4" /> Back to invoice list
         </Link>
-        <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>button]:w-full max-sm:[&>button]:min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             ref={tallyInvoiceInputRef}
             type="file"
@@ -1623,7 +1623,7 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: "em
   return (
     <div className="rounded-2xl border border-border/60 bg-background px-4 py-3">
       <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{label}</div>
-      <div className={`mt-1 text-xl font-semibold ${cls}`}>{value}</div>
+      <div className={`mt-1 whitespace-nowrap text-base font-semibold tabular-nums sm:text-xl ${cls}`}>{value}</div>
     </div>
   );
 }

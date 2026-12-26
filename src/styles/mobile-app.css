@@ -1065,18 +1065,24 @@ html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr:has(td[da
 
 /* A small symbol before a name stays on the name's line. */
 html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="headline"] > :is(div, span):has(> svg):not([data-m3-lead]) {
-  display: flex !important;
-  align-items: center;
-  gap: 6px;
+  display: block !important;
 }
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="headline"] > :is(div, span):has(> svg):not([data-m3-lead]) > svg {
+  display: inline-block !important;
+  margin-right: 6px;
+  vertical-align: -3px;
+}
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="headline"] > :is(div, span):has(> svg):not([data-m3-lead]) > span { display: inline !important; }
 /* The detail line ends in "…" instead of being cut through a letter. */
 html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="support"]:not([data-smart-secondary="true"]) {
   display: block !important;
   white-space: nowrap !important;
   text-overflow: ellipsis;
 }
-html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="support"]::before { margin-right: 6px; }
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="support"]::before { display: inline !important; margin-right: 6px !important; }
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="support"][data-m3-plain]::before { content: none !important; }
 
 /* A tick box is a square; its touch area is larger than what is drawn. */
-html[data-mobile-app] button[role="checkbox"] { position: relative; min-height: 0 !important; }
+html[data-mobile-app] button[role="checkbox"] { position: relative; min-height: 0 !important; border: 1.5px solid color-mix(in oklab, var(--foreground) 28%, transparent) !important; border-radius: 7px !important; }
+html[data-mobile-app] button[role="checkbox"][data-state="checked"] { border-color: var(--accent) !important; }
 html[data-mobile-app] button[role="checkbox"]::after { content: ""; position: absolute; inset: -10px; }

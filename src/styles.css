@@ -2198,7 +2198,7 @@ input, textarea, [contenteditable], p, span, td, li, h1, h2, h3, h4 {
   }
 
   .flex-wrap > .relative[class*="flex-1"],
-  .flex-wrap > [class*="min-w-"][class*="flex-1"] {
+  .flex-wrap > [class*="min-w-"][class*="flex-1"]:not([data-slot="button"]) {
     width: 100%;
     flex-basis: 100%;
   }

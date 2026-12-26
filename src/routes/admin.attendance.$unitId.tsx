@@ -5545,12 +5545,12 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           </div>
           <div className="scrollbar-hide flex gap-2 overflow-x-auto text-xs">
             {versions.map((v) => (
-              <span key={v.id} className="rounded-full border border-border/60 px-2.5 py-1">
+              <span key={v.id} className="shrink-0 whitespace-nowrap rounded-full border border-border/60 px-2.5 py-1">
                 v{v.version} · archived {formatDate(v.created_at)} ·{" "}
                 {v.snapshot?.length ?? 0} entries
               </span>
             ))}
-            <span className="rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 font-semibold text-primary">
+            <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 font-semibold text-primary">
               v{currentVersion} · live
             </span>
           </div>

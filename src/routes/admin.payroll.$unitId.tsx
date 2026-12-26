@@ -1291,7 +1291,7 @@ function PayrollUnitPage() {
   if (!attendanceApproved) {
     const attStatus = sheet?.status ?? null;
     return (
-      <div className="space-y-4 p-4 sm:p-0">
+      <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link to="/admin/payroll" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
             <ChevronLeft className="h-4 w-4" /> Back to payroll list
@@ -1315,7 +1315,7 @@ function PayrollUnitPage() {
   }
 
   return (
-    <div className="space-y-4 p-4 sm:p-0">
+    <div className="space-y-4">
       <PeriodStepBar unitId={unitId} start={start} end={end} current="payroll" />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
@@ -1436,7 +1436,7 @@ function PayrollUnitPage() {
 
       {/* Payroll approval workflow */}
       <div id="payroll-decision" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-card p-3">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Payroll status</span>
           <span className={cn(
             "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold",
@@ -1458,7 +1458,7 @@ function PayrollUnitPage() {
             <span className="text-xs text-rose-700">Reason: {run.rejection_reason}</span>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {sheet?.status !== "approved" && (
             <span className="text-xs text-amber-700">Approve attendance first to submit payroll.</span>
           )}
@@ -2223,7 +2223,7 @@ function Stat({ label, value, tone, onClick }: { label: string; value: string; t
   const inner = (
     <>
       <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{label}</div>
-      <div className={`mt-1 text-xl font-semibold ${cls}`}>{value}</div>
+      <div className={`mt-1 whitespace-nowrap text-base font-semibold tabular-nums sm:text-xl ${cls}`}>{value}</div>
     </>
   );
   if (onClick) {

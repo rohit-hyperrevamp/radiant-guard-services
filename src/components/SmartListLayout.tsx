@@ -125,6 +125,8 @@ export function SmartListLayout() {
             if (/actions?/i.test(headings[index]) && !cell.dataset.col) cell.dataset.col = "actions";
             if (phone) cell.dataset.m3 = roleOf(index);
             else delete cell.dataset.m3;
+            // Words explain themselves ("26 January", "Pune"); only a bare figure needs its column name.
+            cell.toggleAttribute("data-m3-plain", phone && /\p{L}{3}|\d{10}/u.test(cell.textContent ?? ""));
             cell.toggleAttribute("data-m3-money", phone && cell.dataset.m3 === "support" && MONEY.test(headings[index]) && !hidden.includes(index));
           });
           if (phone) {
