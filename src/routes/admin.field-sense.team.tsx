@@ -1,5 +1,5 @@
 import { selfieUrl } from "@/lib/attendance-selfie";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DayProofsDialog } from "@/components/DayProofsDialog";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { FieldSenseAdminGuard } from "@/components/FieldSenseAdminGuard";
 import { useEffect, useMemo, useState } from "react";
@@ -81,6 +81,7 @@ function timeShort(iso: string | null) {
 
 function MyTeamPage() {
   const search = Route.useSearch();
+  const [preview, setPreview] = useState<{ id: string; kind: "start" | "end" } | null>(null);
   const qc = useQueryClient();
   const [selectedDate, setSelectedDate] = useState<string>(search.date || todayIso());
 
@@ -344,12 +345,13 @@ function MyTeamPage() {
         ) : (
           <ul className="divide-y divide-border/50">
             {rows.map((r) => (
-              <TeamRow key={r.id} row={r} />
+              <TeamRow key={r.id} row={r} onPreview={(kind) => setPreview({ id: r.id, kind })} />
             ))}
           </ul>
         )}
       </section>
 
+      {preview && <DayProofsDialog candidateId={preview.id} date={selectedDate} startAt={{ kind: preview.kind }} onClose={() => setPreview(null)} />}
     </div>
   );
 }
@@ -370,25 +372,15 @@ function StatusPill({ row }: { row: Row }) {
   );
 }
 
-function SelfieThumb({ path, name }: { path: string | null; name: string }) {
-  const [open, setOpen] = useState(false);
+/** Small duty photo; a tap opens the whole day's preview (photos, place, distance). */
+function SelfieThumb({ path, name, onOpen }: { path: string | null; name: string; onOpen: () => void }) {
   const q = useQuery({ queryKey: ["selfie-url", path], enabled: !!path, staleTime: 50 * 60_000, queryFn: () => selfieUrl(path) });
   if (!path) return null;
   if (!q.data) return <span className="h-7 w-7 flex-none animate-pulse rounded-md bg-muted" />;
   return (
-    <>
-      <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); }} aria-label={`Attendance photo of ${name}`} className="shrink-0">
-        <img src={q.data} alt="" className="h-7 w-7 rounded-md object-cover ring-1 ring-border" loading="lazy" />
-      </button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-3xl sm:max-w-3xl">
-          <DialogHeader><DialogTitle>{name}</DialogTitle></DialogHeader>
-          <div className="max-h-[75vh] overflow-auto">
-            <img src={q.data} alt="" className="w-full cursor-zoom-in rounded-xl transition-transform" onClick={(e) => { const el = e.currentTarget; el.style.transform = el.style.transform ? "" : "scale(2)"; el.style.transformOrigin = "top left"; }} />
-          </div>
-        </DialogContent>
-      </Dialog>
-    </>
+    <button type="button" onClick={onOpen} aria-label={`Preview ${name}`} className="shrink-0">
+      <img src={q.data} alt="" className="h-7 w-7 rounded-md object-cover ring-1 ring-border" loading="lazy" />
+    </button>
   );
 }
 
@@ -412,7 +404,7 @@ function LocationCell({ row }: { row: Row }) {
   );
 }
 
-function TeamRow({ row }: { row: Row }) {
+function TeamRow({ row, onPreview }: { row: Row; onPreview: (kind: "start" | "end") => void }) {
   const initial = row.full_name.trim().charAt(0).toUpperCase();
   const dot = row.punch_in && !row.punch_out ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600";
   const linkProps = {
@@ -445,8 +437,8 @@ function TeamRow({ row }: { row: Row }) {
       </div>
       <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-1 md:hidden">
         <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-          In <SelfieThumb path={row.check_in_photo_path} name={`${row.full_name} · Start duty`} /> {timeShort(row.punch_in)}
-          <span className="ml-1">· Out</span> <SelfieThumb path={row.check_out_photo_path} name={`${row.full_name} · End duty`} /> {timeShort(row.punch_out)}
+          In <SelfieThumb path={row.check_in_photo_path} name={`${row.full_name} · Start duty`} onOpen={() => onPreview("start")} /> {timeShort(row.punch_in)}
+          <span className="ml-1">· Out</span> <SelfieThumb path={row.check_out_photo_path} name={`${row.full_name} · End duty`} onOpen={() => onPreview("end")} /> {timeShort(row.punch_out)}
         </div>
         <div className="text-[11px] font-semibold text-foreground">{fmtDur(row.work_ms)}</div>
         <div className="text-[11px] font-semibold text-foreground">{row.km_today.toFixed(2)} km</div>
@@ -461,11 +453,11 @@ function TeamRow({ row }: { row: Row }) {
         <StatusPill row={row} />
       </div>
       <div className="hidden items-center gap-1.5 text-[12px] font-semibold text-foreground md:flex">
-        <SelfieThumb path={row.check_in_photo_path} name={`${row.full_name} · Start duty`} />
+        <SelfieThumb path={row.check_in_photo_path} name={`${row.full_name} · Start duty`} onOpen={() => onPreview("start")} />
         {timeShort(row.punch_in)}
       </div>
       <div className="hidden items-center gap-1.5 text-[12px] font-semibold text-foreground md:flex">
-        <SelfieThumb path={row.check_out_photo_path} name={`${row.full_name} · End duty`} />
+        <SelfieThumb path={row.check_out_photo_path} name={`${row.full_name} · End duty`} onOpen={() => onPreview("end")} />
         {timeShort(row.punch_out)}
       </div>
       <div className="hidden text-[12px] font-semibold tabular-nums text-foreground md:block">{fmtDur(row.work_ms)}</div>

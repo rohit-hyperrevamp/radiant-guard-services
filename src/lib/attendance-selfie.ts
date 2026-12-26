@@ -40,11 +40,11 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, max: number): string[
 }
 
 /** Burns a GPS stamp (place, lat/long, accuracy, time, name) into the photo. */
-async function stamp(dataUrl: string, info: { name: string; action: string; geo: Geo | null; place: string | null; at: Date }): Promise<Blob> {
+async function stamp(dataUrl: string, info: { name: string; action: string; geo: Geo | null; place: string | null; at: Date; maxWidth?: number; quality?: number }): Promise<Blob> {
   const img = await loadImage(dataUrl);
   // Attendance photos are identity thumbnails, not documents. Keep them tiny
   // so mobile uploads are fast and long-term private storage stays economical.
-  const maxW = 420;
+  const maxW = info.maxWidth ?? 420;
   const scale = Math.min(1, maxW / img.width);
   const w = Math.round(img.width * scale);
   const h = Math.round(img.height * scale);
@@ -76,8 +76,28 @@ async function stamp(dataUrl: string, info: { name: string; action: string; geo:
     ctx.fillText(l, pad, h - boxH + pad + lh * (i + 0.8));
   });
   return await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not save photo."))), "image/jpeg", 0.38),
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not save photo."))), "image/jpeg", info.quality ?? 0.38),
   );
+}
+
+/**
+ * Photo taken at a client site to finish a visit: camera only (never the gallery), with the officer, site,
+ * place, position and time written below the picture.
+ */
+export async function captureVisitPhoto(opts: { name: string; site: string; geo: Geo }): Promise<{ dataUrl: string; place: string | null } | null> {
+  const [photo, place] = await Promise.all([
+    capturePhoto({ title: `Photo at ${opts.site}`, cameraOnly: true }),
+    reversePlace(opts.geo.lat, opts.geo.lng),
+  ]);
+  if (!photo) return null;
+  const blob = await stamp(photo, { name: opts.name, action: opts.site, geo: opts.geo, place, at: new Date(), maxWidth: 1080, quality: 0.7 });
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(new Error("Could not save photo."));
+    r.readAsDataURL(blob);
+  });
+  return { dataUrl, place };
 }
 
 /** Opens the front camera, stamps GPS + time, uploads. Mandatory — throws when cancelled. */

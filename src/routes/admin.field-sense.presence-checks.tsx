@@ -1,3 +1,4 @@
+import { DayProofsDialog } from "@/components/DayProofsDialog";
 import { dateRangeLabel } from "@/lib/date-range-label";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
@@ -395,6 +396,7 @@ function PresenceCheckDialog({
     staleTime: 4 * 60_000, // links live 5 minutes
     queryFn: () => presenceSelfieUrl(row?.selfie_path),
   });
+  const [wholeDay, setWholeDay] = useState(false);
   const guardMap = row ? mapsUrl(row.lat, row.lng) : null;
   const siteMap = row ? mapsUrl(row.unit_lat, row.unit_lng) : null;
   return (
@@ -470,6 +472,9 @@ function PresenceCheckDialog({
                     </a>
                   </Button>
                 )}
+                <Button size="sm" className="rounded-full" onClick={() => setWholeDay(true)}>
+                  Preview the whole day
+                </Button>
                 {siteMap && (
                   <Button asChild variant="outline" size="sm" className="rounded-full">
                     <a href={siteMap} target="_blank" rel="noreferrer">
@@ -479,6 +484,9 @@ function PresenceCheckDialog({
                 )}
               </div>
             </div>
+            {wholeDay && (
+              <DayProofsDialog candidateId={row.candidate_id} date={row.check_date} startAt={{ kind: "check", id: row.id }} onClose={() => setWholeDay(false)} />
+            )}
           </>
         )}
       </DialogContent>

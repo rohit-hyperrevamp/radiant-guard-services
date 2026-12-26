@@ -252,7 +252,18 @@ function PunchSide({ label, at, place, lat, lng, accuracy, photo, face }: { labe
 }
 
 /** Day detail: selfies, places, maps, in → out distance and saved attendance marks. */
-export function AttendanceDayDialog({ day, onClose, personName }: { day: AttendanceDay | null; onClose: () => void; personName?: string }) {
+export function AttendanceDayDialog({
+  day,
+  onClose,
+  personName,
+  onPreview,
+}: {
+  day: AttendanceDay | null;
+  onClose: () => void;
+  personName?: string;
+  /** Opens every record of the day (random checks and client visits too). */
+  onPreview?: (date: string) => void;
+}) {
   const dist = day
     ? distanceMeters(
         day.check_in_lat != null && day.check_in_lng != null ? { lat: Number(day.check_in_lat), lng: Number(day.check_in_lng) } : null,
@@ -304,6 +315,11 @@ export function AttendanceDayDialog({ day, onClose, personName }: { day: Attenda
             )}
             {day.missed_logout && <p className="text-[13px] text-rose-700 dark:text-rose-300">Duty was not ended, so this day counts as absent unless corrected on the attendance sheet.</p>}
             {day.labels && <p className="text-[13px] text-muted-foreground">Attendance sheet: <span className="text-foreground">{day.labels}</span>{Number(day.ot_days) > 0 ? ` · ${day.ot_days} extra duty` : ""}</p>}
+            {onPreview && day.check_in_at && (
+              <button type="button" onClick={() => onPreview(day.date)} className="h-10 w-full rounded-full border border-border text-[14px] font-medium text-foreground hover:bg-secondary">
+                Preview the whole day
+              </button>
+            )}
             {day.notes && <p className="text-[13px] text-muted-foreground">Note: {day.notes}</p>}
           </>
         )}

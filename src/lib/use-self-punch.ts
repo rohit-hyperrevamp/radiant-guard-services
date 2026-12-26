@@ -48,6 +48,8 @@ export type AllowedUnit = {
   longitude: number | null;
   /** Present attendance is only accepted at the primary unit. */
   isPrimary?: boolean;
+  /** Allowed distance at this site (its own setting, else the role's). */
+  radiusM?: number;
   /** True when this request comes from the site's registered office internet (attendance_office_networks). */
   onOfficeNetwork?: boolean;
 };
@@ -341,15 +343,17 @@ export function useSelfPunch({
     return fresh.filter((u) => u.onOfficeNetwork);
   };
 
-  const checkOfficeDistance = (distance: number, geo: Geo, unitName: string) => {
+  const checkOfficeDistance = (distance: number, geo: Geo, unit: AllowedUnit) => {
+    const unitName = unit.name;
+    const limit = unit.radiusM ?? proximityThresholdM;
     if (distance < 0) return;
-    const status = attendancePositionStatus(distance, geo.accuracy, proximityThresholdM);
+    const status = attendancePositionStatus(distance, geo.accuracy, limit);
     if (status === "uncertain") {
       throw new Error(
         t("notPrecise", {
           place: unitName,
           accuracy: Math.round(geo.accuracy),
-          limit: proximityThresholdM,
+          limit,
         }),
       );
     }
@@ -359,7 +363,7 @@ export function useSelfPunch({
           distance: formatDistance(distance),
           place: unitName,
           accuracy: Math.round(geo.accuracy),
-          limit: proximityThresholdM,
+          limit,
         }),
       );
     }
@@ -486,7 +490,7 @@ export function useSelfPunch({
         }
         const only = withDist[0];
         if (!only) throw new Error("No site is mapped to you for attendance.");
-        checkOfficeDistance(only.distance, geo, only.unit.name);
+        checkOfficeDistance(only.distance, geo, only.unit);
         if (!skipConfirm && !(await confirmPunch("in", only.unit.name))) return null;
         return { row: await performCheckIn(only.unit.id, geo, face), location: only.unit.name };
       }
@@ -509,7 +513,7 @@ export function useSelfPunch({
       if (!pendingGeo) throw new Error("Location expired. Try again.");
       const picked = nearby.find((item) => item.unit.id === unitId);
       if (!picked) throw new Error("Please select a mapped site.");
-      checkOfficeDistance(picked.distance, pendingGeo.geo, picked.unit.name);
+      checkOfficeDistance(picked.distance, pendingGeo.geo, picked.unit);
       if (!pendingGeo.skipConfirm && !(await confirmPunch("in", picked.unit.name))) return null;
       return {
         row: await performCheckIn(unitId, pendingGeo.geo, pendingGeo.face),
@@ -564,7 +568,7 @@ export function useSelfPunch({
                 { lat: geo.lat, lng: geo.lng },
                 { lat: punchUnit.latitude, lng: punchUnit.longitude },
               ) ?? Number.POSITIVE_INFINITY);
-        checkOfficeDistance(distance, geo, punchUnit.name);
+        checkOfficeDistance(distance, geo, punchUnit);
       }
       const nearest = punchUnit
         ? { unit: punchUnit }

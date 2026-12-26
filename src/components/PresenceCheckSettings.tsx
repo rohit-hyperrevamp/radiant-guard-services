@@ -104,7 +104,7 @@ export function PresenceCheckSettingsSection() {
   return (
     <section className="rounded-2xl border border-border/60 bg-card">
       <div className="border-b border-border/60 px-4 py-3">
-        <h2 className="text-sm font-semibold text-foreground">Presence checks</h2>
+        <h2 className="text-sm font-semibold text-foreground">Random checks</h2>
         <p className="text-xs text-muted-foreground">
           During a guard's shift the phone rings at random times (different for every guard, every
           day); the guard takes a selfie and the location is checked against the site. Unanswered

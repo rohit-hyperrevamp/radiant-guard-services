@@ -22,7 +22,7 @@ export function SelfPunchUnitPicker({ picker }: { picker: SelfPunchController["p
         <p className="mt-1 text-xs text-muted-foreground">{t("pickUnit", { metres: picker.proximityThresholdM })}</p>
         <div className="mt-3 space-y-2">
           {picker.nearby.map((n) => {
-            const inRange = n.distance <= picker.proximityThresholdM;
+            const inRange = n.distance <= (n.unit.radiusM ?? picker.proximityThresholdM);
             return (
               <button
                 key={n.unit.id}

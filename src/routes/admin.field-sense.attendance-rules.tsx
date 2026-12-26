@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { FieldSenseAdminGuard } from "@/components/FieldSenseAdminGuard";
 import { PageHeader } from "@/components/PageHeader";
 import { PresenceCheckSettingsSection } from "@/components/PresenceCheckSettings";
+import { SiteLocationsSection } from "@/components/SiteLocationsSection";
 import { OfficeNetworksSection } from "@/components/OfficeNetworksSection";
 import { EmployeePicker } from "@/components/EmployeePicker";
 import { DataPagination, usePagination } from "@/components/DataPagination";
@@ -44,7 +45,7 @@ const MODES: { value: Mode; label: string; hint: string }[] = [
 ];
 const MODULE = "Attendance Location Rules";
 
-type Policy = { role_key: string; mode: Mode; radius_m: number; capture_missing_coords: boolean; require_selfie: boolean; radar_track?: boolean; late_after?: string | null };
+type Policy = { role_key: string; mode: Mode; radius_m: number; capture_missing_coords: boolean; require_selfie: boolean; radar_track?: boolean; late_after?: string | null; visit_photo_required?: boolean; visit_checkout_at_site?: boolean };
 type Role = { key: string; name: string };
 type Override = { candidate_id: string; mode: Mode; require_selfie: boolean | null; radar_track?: boolean | null; notes: string | null; updated_at: string };
 type Cand = { id: string; full_name: string | null; employee_code: string | null; role_key: string | null };
@@ -192,7 +193,8 @@ function AttendanceRulesPage() {
                         min={25}
                         max={5000}
                         defaultValue={p.radius_m}
-                        disabled={!canEdit || p.mode === "anywhere"}
+                        disabled={!canEdit || (p.mode === "anywhere" && r.key !== "field_officer")}
+                        title={r.key === "field_officer" ? "Used for client visits — duty itself may start anywhere" : undefined}
                         aria-label={`Allowed distance in metres for ${r.name}`}
                         className="h-9 w-28"
                         onBlur={(e) => {
@@ -250,6 +252,39 @@ function AttendanceRulesPage() {
         </div>
         <DataPagination {...rolePg} label="roles" />
       </section>
+
+      {policyMap.field_officer && (
+        <section className="rounded-2xl border border-border/60 bg-card">
+          <div className="border-b border-border/60 px-4 py-3">
+            <h2 className="text-sm font-semibold text-foreground">Client visits (field officers)</h2>
+            <p className="text-xs text-muted-foreground">
+              A field officer starts duty from anywhere. Each visit starts within {policyMap.field_officer.radius_m} m of the client (or the
+              site's own distance) and ends with a rating and notes.
+            </p>
+          </div>
+          {(
+            [
+              ["visit_photo_required", "Photo at the client to finish a visit", "Camera only; name, place and time are written on it"],
+              ["visit_checkout_at_site", "Finish the visit only at the client", "The same distance is checked again at the end"],
+            ] as const
+          ).map(([key, label, hint]) => (
+            <label key={key} className="flex items-center justify-between gap-4 border-b border-border/50 px-4 py-3 last:border-0">
+              <span className="min-w-0">
+                <span className="block text-sm font-medium text-foreground">{label}</span>
+                <span className="block text-xs text-muted-foreground">{hint}</span>
+              </span>
+              <Switch
+                aria-label={label}
+                checked={policyMap.field_officer[key] !== false}
+                disabled={!canEdit}
+                onCheckedChange={(v) => savePolicy.mutate({ ...policyMap.field_officer, [key]: v })}
+              />
+            </label>
+          ))}
+        </section>
+      )}
+
+      <SiteLocationsSection canEdit={canEdit} defaultRadius={policyMap.guard?.radius_m ?? 300} />
 
       <section className="rounded-2xl border border-border/60 bg-card">
         <div className="border-b border-border/60 px-4 py-3">

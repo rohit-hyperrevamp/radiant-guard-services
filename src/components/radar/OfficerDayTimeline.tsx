@@ -2,6 +2,7 @@ import {
   CalendarClock,
   CheckCircle2,
   CircleDot,
+  Eye,
   LogIn,
   LogOut,
   MapPin,
@@ -11,7 +12,7 @@ import {
 import type { FieldVisit, VisitPlan } from "@/lib/field-visits";
 import { visitOutcomeLabel, visitPurposeLabel } from "@/lib/field-visits";
 import { clockIST, durationLabel } from "@/lib/radar-status";
-import { VisitProofs } from "@/components/VisitProofs";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export type DayPunch = {
@@ -44,12 +45,15 @@ export function OfficerDayTimeline({
   plans,
   siteName,
   isToday,
+  onPreview,
 }: {
   punch: DayPunch;
   visits: FieldVisit[];
   plans: VisitPlan[];
   siteName: (unitId: string) => string;
   isToday: boolean;
+  /** Opens the photo, place and distance of one record. */
+  onPreview: (at: { kind: "start" | "end" | "visit"; id?: string }) => void;
 }) {
   const planByVisit = new Map(
     plans.filter((p) => p.visit_id).map((p) => [p.visit_id as string, p]),
@@ -88,6 +92,7 @@ export function OfficerDayTimeline({
                 {it.kind === "login" ? "Started duty" : "Ended duty"} · {clockIST(it.at)}
               </div>
               {it.place && <div className="text-[12px] text-muted-foreground">{it.place}</div>}
+              <PreviewButton onClick={() => onPreview({ kind: it.kind === "login" ? "start" : "end" })} />
             </Row>
           );
         }
@@ -220,16 +225,20 @@ export function OfficerDayTimeline({
                   )}
                 </div>
               )}
-              <VisitProofs
-                visitId={v.id}
-                signaturePath={v.client_signature_url}
-                photoPath={v.client_photo_url}
-              />
+              <PreviewButton onClick={() => onPreview({ kind: "visit", id: v.id })} />
             </div>
           </Row>
         );
       })}
     </ol>
+  );
+}
+
+function PreviewButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button variant="outline" size="sm" className="mt-2 rounded-full" onClick={onClick}>
+      <Eye className="mr-1.5 h-3.5 w-3.5" /> Preview
+    </Button>
   );
 }
 

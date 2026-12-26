@@ -1,3 +1,4 @@
+import { DayProofsDialog } from "@/components/DayProofsDialog";
 import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -469,6 +470,7 @@ function PersonMonthDialog({
 
 function PersonMonthBody({ person, initialMonth }: { person: StaffRow; initialMonth: string }) {
   const [month, setMonth] = useState(initialMonth);
+  const [previewDate, setPreviewDate] = useState<string | null>(null);
   const q = usePersonMonth(person.id, month);
   const [openDay, setOpenDay] = useOpenDay();
   const s = q.data?.summary;
@@ -516,7 +518,9 @@ function PersonMonthBody({ person, initialMonth }: { person: StaffRow; initialMo
         day={openDay}
         personName={person.full_name}
         onClose={() => setOpenDay(null)}
+        onPreview={setPreviewDate}
       />
+      {previewDate && <DayProofsDialog candidateId={person.id} date={previewDate} onClose={() => setPreviewDate(null)} />}
     </>
   );
 }

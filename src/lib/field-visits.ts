@@ -288,11 +288,13 @@ export async function createVisit(params: {
   return res.data as unknown as FieldVisit;
 }
 
-/** Complete a visit (check-out) with the officer's feedback. Photo and signature are optional. */
+/** Complete a visit (check-out) with the officer's feedback. The database checks the photo, rating and position. */
 export async function completeVisit(params: {
   id: string;
   lat: number;
   lng: number;
+  accuracy: number;
+  place?: string | null;
   visitNotes: string;
   customerRating: number;
   clientSignatureUrl?: string | null;
@@ -305,6 +307,8 @@ export async function completeVisit(params: {
     check_out_at: new Date().toISOString(),
     check_out_lat: params.lat,
     check_out_lng: params.lng,
+    check_out_accuracy: params.accuracy,
+    check_out_place: params.place ?? null,
     visit_notes: params.visitNotes,
     customer_rating: params.customerRating,
     client_signature_url: params.clientSignatureUrl ?? null,

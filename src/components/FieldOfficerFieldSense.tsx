@@ -29,8 +29,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { SignaturePad } from "@/components/SignaturePad";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { capturePhoto } from "@/lib/native-camera";
-import { isNativePlatform } from "@/lib/native";
+import { captureVisitPhoto } from "@/lib/attendance-selfie";
 import {
   distanceMeters,
   formatDistance,
@@ -88,19 +87,31 @@ type FoUnit = {
   address: string | null;
   latitude: number | null;
   longitude: number | null;
+  /** This site's own allowed distance; empty = the field officer default. */
+  radius_m?: number | null;
 };
 
 const TRACK_INTERVAL_MS = 30_000;
-/** How close a field officer must be to a known site to mark a visit. */
-const SITE_GEOFENCE_METERS = 300;
+/**
+ * How close a field officer must be to a client site to check in / finish. The database decides
+ * (field_visit_proof_rules); this copy of its rule only drives the hints. Set in Attendance Location Rules.
+ */
+type VisitRule = { radiusM: number; photoRequired: boolean; finishAtSite: boolean };
+let visitRule: VisitRule = { radiusM: 300, photoRequired: true, finishAtSite: true };
+async function loadVisitRule(): Promise<void> {
+  const { data } = await supabase.rpc("my_attendance_location_rule" as never);
+  const r = data as { radius_m?: number; visit_photo_required?: boolean; visit_checkout_at_site?: boolean } | null;
+  if (r) visitRule = { radiusM: r.radius_m ?? 300, photoRequired: r.visit_photo_required !== false, finishAtSite: r.visit_checkout_at_site !== false };
+}
+const siteRadius = (unit: FoUnit | null) => unit?.radius_m ?? visitRule.radiusM;
 /** GPS drift allowance added on top of the geofence, capped so it can't be abused. */
 const MAX_ACCURACY_ALLOWANCE_M = 150;
 /** Above this GPS uncertainty we do not trust the reading enough to save it on the site. */
-const MAX_CAPTURE_ACCURACY_M = 200;
+const MAX_CAPTURE_ACCURACY_M = 100;
 
-function geofenceAllowanceMeters(accuracy: number | null | undefined): number {
+function geofenceAllowanceMeters(unit: FoUnit | null, accuracy: number | null | undefined): number {
   const acc = typeof accuracy === "number" && Number.isFinite(accuracy) ? Math.max(0, accuracy) : 0;
-  return SITE_GEOFENCE_METERS + Math.min(acc, MAX_ACCURACY_ALLOWANCE_M);
+  return siteRadius(unit) + Math.min(acc, MAX_ACCURACY_ALLOWANCE_M);
 }
 
 type RouteCoord = {
@@ -216,14 +227,21 @@ async function loadFoUnits(candidateId: string): Promise<FoUnit[]> {
   }
   const { fetchActiveClientIds } = await import("@/lib/active-clients");
   const activeIds = await fetchActiveClientIds();
-  const units = toFoUnits(rows).filter((unit) => activeIds.has(unit.unit_id));
+  const [radii] = await Promise.all([
+    supabase.from("units" as never).select("id, geofence_radius_m").not("geofence_radius_m", "is", null).limit(1000),
+    loadVisitRule(),
+  ]);
+  const own = new Map(((radii.data ?? []) as unknown as { id: string; geofence_radius_m: number }[]).map((r) => [r.id, r.geofence_radius_m]));
+  const units = toFoUnits(rows)
+    .filter((unit) => activeIds.has(unit.unit_id))
+    .map((unit) => ({ ...unit, radius_m: own.get(unit.unit_id) ?? null }));
   writeUnitsSnapshot(candidateId, units);
   return units;
 }
 
-type UnitRow = { id: string; name: string; code: string | null; client_address: string | null; latitude: number | null; longitude: number | null; customers: { name: string | null } | null };
-const UNIT_COLUMNS = "id, name, code, client_address, latitude, longitude, customers(name)";
-const toFoUnit = (r: UnitRow): FoUnit => ({ unit_id: r.id, unit_name: r.name, unit_code: r.code, customer_name: r.customers?.name ?? null, branch_name: null, address: r.client_address, latitude: r.latitude, longitude: r.longitude });
+type UnitRow = { id: string; name: string; code: string | null; client_address: string | null; latitude: number | null; longitude: number | null; geofence_radius_m?: number | null; customers: { name: string | null } | null };
+const UNIT_COLUMNS = "id, name, code, client_address, latitude, longitude, geofence_radius_m, customers(name)";
+const toFoUnit = (r: UnitRow): FoUnit => ({ unit_id: r.id, unit_name: r.name, unit_code: r.code, customer_name: r.customers?.name ?? null, branch_name: null, address: r.client_address, latitude: r.latitude, longitude: r.longitude, radius_m: r.geofence_radius_m ?? null });
 
 /** A site outside the officer's mapped list (requested visit, or picked from "Other client sites"). */
 async function loadUnitById(unitId: string): Promise<FoUnit | null> {
@@ -796,7 +814,7 @@ function VisitSteps({ step }: { step: number }) {
 function siteReach(unit: FoUnit | null, pos: Geo | null) {
   const geo = unitGeo(unit);
   const distance = pos && geo ? distanceMeters(pos, geo) : null;
-  const atSite = distance != null && distance <= geofenceAllowanceMeters(pos?.accuracy);
+  const atSite = distance != null && distance <= geofenceAllowanceMeters(unit, pos?.accuracy);
   return { geo, distance, atSite, blocked: !!geo && distance != null && !atSite };
 }
 
@@ -813,7 +831,7 @@ async function checkInAtSite(params: {
   const geo = unitGeo(unit);
   if (geo) {
     const d = distanceMeters(pos, geo);
-    if (d == null || d > geofenceAllowanceMeters(pos.accuracy)) {
+    if (d == null || d > geofenceAllowanceMeters(unit, pos.accuracy)) {
       throw new Error(
         `You are ${d == null ? "away from" : formatDistance(d) + " away from"} ${unit.unit_name}. Check in only after you reach the site.`,
       );
@@ -1186,7 +1204,7 @@ function TravelCard({
       </div>
       {blocked && distance != null && (
         <p className="text-[12px] text-muted-foreground">
-          Check-in opens when you are within about {SITE_GEOFENCE_METERS} m of the site (now {formatDistance(distance)}).
+          Check-in opens when you are within {siteRadius(unit)} m of the site (now {formatDistance(distance)}).
         </p>
       )}
     </section>
@@ -1245,11 +1263,43 @@ function CheckOutDialog({
   const [signature, setSignature] = useState<string>("");
   const [showSignature, setShowSignature] = useState(false);
   const [clientPhoto, setClientPhoto] = useState<string>("");
+  const [photoPlace, setPhotoPlace] = useState<string | null>(null);
+  const [takingPhoto, setTakingPhoto] = useState(false);
+  const { distance, blocked } = siteReach(unit, pos);
+  const tooFar = blocked && visitRule.finishAtSite;
+  const meQ = useQuery({
+    queryKey: ["fo-visit-me", candidateId],
+    staleTime: 10 * 60_000,
+    queryFn: async () => {
+      const { data } = await supabase.from("candidates" as never).select("full_name, employee_code").eq("id", candidateId).maybeSingle();
+      const r = data as { full_name?: string; employee_code?: string } | null;
+      return [r?.full_name, r?.employee_code].filter(Boolean).join(" · ") || "Field officer";
+    },
+  });
+  const takePhoto = async () => {
+    if (!pos) {
+      toast.error("Waiting for your location. Turn on GPS and try again.");
+      return;
+    }
+    setTakingPhoto(true);
+    try {
+      const shot = await captureVisitPhoto({ name: meQ.data ?? "Field officer", site: unit?.unit_name ?? "Client site", geo: pos });
+      if (shot) {
+        setClientPhoto(shot.dataUrl);
+        setPhotoPlace(shot.place);
+      }
+    } catch (err) {
+      toast.error(errorText(err, "The photo could not be taken"));
+    } finally {
+      setTakingPhoto(false);
+    }
+  };
 
   const missing: string[] = [];
   if (!rating) missing.push("how it went");
   if (!outcome) missing.push("outcome");
   if (!notes.trim()) missing.push("what happened");
+  if (!clientPhoto && visitRule.photoRequired) missing.push("a photo at the site");
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -1269,8 +1319,11 @@ function CheckOutDialog({
       }
       await completeVisit({
         id: visit.id,
-        lat: unit?.latitude != null ? Number(unit.latitude) : pos.lat,
-        lng: unit?.longitude != null ? Number(unit.longitude) : pos.lng,
+        // Where the officer really is, so a finish away from the site can be seen.
+        lat: pos.lat,
+        lng: pos.lng,
+        accuracy: pos.accuracy,
+        place: photoPlace,
         visitNotes: notes.trim(),
         customerRating: rating,
         clientSignatureUrl: sigPath,
@@ -1359,7 +1412,7 @@ function CheckOutDialog({
           </div>
 
           <div>
-            <span className={label}>Photo <span className="font-normal text-muted-foreground">(optional)</span></span>
+            <span className={label}>Photo at the site {visitRule.photoRequired ? "*" : <span className="font-normal text-muted-foreground">(optional)</span>}</span>
             {clientPhoto ? (
               <div className="relative">
                 <img src={clientPhoto} alt="Visit" className="w-full rounded-lg border border-border object-cover" />
@@ -1375,13 +1428,11 @@ function CheckOutDialog({
             ) : (
               <button
                 type="button"
-                onClick={async () => {
-                  const url = await capturePhoto();
-                  if (url) setClientPhoto(url);
-                }}
+                disabled={takingPhoto}
+                onClick={() => void takePhoto()}
                 className="flex h-24 w-full items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-secondary/30 text-sm font-semibold text-muted-foreground"
               >
-                <Camera className="h-4 w-4" /> {isNativePlatform() ? "Open camera" : "Add a photo"}
+                {takingPhoto ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />} Take photo — name, place and time are added
               </button>
             )}
           </div>
@@ -1399,6 +1450,11 @@ function CheckOutDialog({
             )}
           </div>
 
+          {tooFar && distance != null && (
+            <div className="rounded-lg border border-rose-300/60 bg-rose-50 p-2 text-[12px] font-semibold text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200">
+              You are {formatDistance(distance)} from the site. Finish the visit within {siteRadius(unit)} m of it.
+            </div>
+          )}
           {missing.length > 0 && (
             <div className="rounded-lg border border-amber-300/60 bg-amber-50 p-2 text-[11px] font-semibold text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
               Still needed: {missing.join(", ")}
@@ -1410,7 +1466,7 @@ function CheckOutDialog({
           <Button variant="ghost" onClick={onClose} disabled={mutation.isPending}>
             Not yet
           </Button>
-          <Button onClick={() => mutation.mutate()} disabled={mutation.isPending || missing.length > 0 || !pos}>
+          <Button onClick={() => mutation.mutate()} disabled={mutation.isPending || missing.length > 0 || !pos || tooFar}>
             {mutation.isPending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
             Save & finish visit
           </Button>

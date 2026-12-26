@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { FieldSenseAdminGuard } from "@/components/FieldSenseAdminGuard";
 import { useQuery } from "@tanstack/react-query";
@@ -15,6 +16,7 @@ import { PageHeader, PageStat } from "@/components/PageHeader";
 import { OfficerDayMap } from "@/components/OfficerDayMap";
 import { OfficerDayTimeline, type DayPunch } from "@/components/radar/OfficerDayTimeline";
 import { RadarStatusPill, siteLabel } from "@/components/radar/RadarOfficerBoard";
+import { DayProofsDialog } from "@/components/DayProofsDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fetchPlansForDate, type FieldVisit } from "@/lib/field-visits";
@@ -70,6 +72,7 @@ function OfficerViewPage() {
   const { date: rawDate, from } = Route.useSearch();
   const navigate = useNavigate();
   const today = indiaDate();
+  const [preview, setPreview] = useState<{ kind?: "start" | "end" | "visit"; id?: string } | null>(null);
   const day = rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate <= today ? rawDate : today;
   const isToday = day === today;
 
@@ -265,7 +268,14 @@ function OfficerViewPage() {
             <h2 className="text-lg font-medium leading-tight text-foreground">
               {isToday ? "Today" : fmtDate(day)}
             </h2>
-            {!loading && <RadarStatusPill status={status} />}
+            <span className="flex items-center gap-2">
+              {!loading && <RadarStatusPill status={status} />}
+              {!loading && (d?.punch || visits.length > 0) && (
+                <Button size="sm" className="rounded-full" onClick={() => setPreview({})}>
+                  Preview day
+                </Button>
+              )}
+            </span>
           </div>
           {dayQ.error ? (
             <p className="text-sm text-destructive">
@@ -280,6 +290,7 @@ function OfficerViewPage() {
               plans={d?.plans ?? []}
               siteName={siteName}
               isToday={isToday}
+              onPreview={setPreview}
             />
           )}
         </section>
@@ -287,6 +298,7 @@ function OfficerViewPage() {
           <OfficerDayMap candidateId={id} date={day} />
         </div>
       </div>
+      {preview && <DayProofsDialog candidateId={id} date={day} startAt={preview} onClose={() => setPreview(null)} />}
     </div>
   );
 }

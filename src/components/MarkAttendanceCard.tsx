@@ -385,7 +385,7 @@ export function MarkAttendanceCard({
                   ? { lat: punch.check_in_lat, lng: punch.check_in_lng }
                   : null;
               const d = ref && here ? distanceMeters(here, ref) : null;
-              const within = d != null && d <= proximityThresholdM;
+              const within = d != null && d <= (u.radiusM ?? proximityThresholdM);
               return (
                 <li
                   key={u.id}
@@ -404,7 +404,7 @@ export function MarkAttendanceCard({
                           : "bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:text-amber-400",
                       )}
                     >
-                      {attendancePositionStatus(d, punch?.last_accuracy ?? punch?.check_in_accuracy ?? 0, proximityThresholdM) === "uncertain"
+                      {attendancePositionStatus(d, punch?.last_accuracy ?? punch?.check_in_accuracy ?? 0, u.radiusM ?? proximityThresholdM) === "uncertain"
                         ? t("locationUncertain")
                         : t("distanceAway", { distance: formatDistance(d) })}
                     </span>
