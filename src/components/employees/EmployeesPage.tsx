@@ -1,3 +1,4 @@
+import { firstActiveFieldOfficer } from "@/lib/site-field-officer";
 import { grantableRoles } from "@/lib/role-keys";
 import { WhyHint } from "@/components/WhyHint";
 import { AddPersonDialog, type AddPersonPrefill } from "@/components/employees/AddPersonDialog";
@@ -3848,19 +3849,10 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         try {
           const { data: cu } = await supabase
             .from("candidate_units" as never)
-            .select("candidate_id, candidates:candidate_id(role_key,status)")
+            .select("candidate_id")
             .eq("unit_id", c.unit_id);
-          const first = (
-            cu as unknown as Array<{
-              candidate_id: string;
-              candidates: { role_key?: string; status?: string } | null;
-            }> | null
-          )?.find(
-            (r) =>
-              r.candidates?.role_key === "field_officer" &&
-              ["active", "approved"].includes(String(r.candidates?.status ?? "")),
-          );
-          foCandidateId = first?.candidate_id ?? null;
+          const officer = await firstActiveFieldOfficer(((cu ?? []) as unknown as { candidate_id: string }[]).map((r) => r.candidate_id));
+          foCandidateId = officer?.id ?? null;
         } catch {
           /* ignore */
         }

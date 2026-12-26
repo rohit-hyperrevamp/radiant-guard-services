@@ -202,11 +202,11 @@ export async function fetchOtherSitesWorked(
   const [y, m] = periodEnd.split("-").map(Number);
   const monthStart = `${y}-${String(m).padStart(2, "0")}-01`;
   const monthEnd = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
-  type Row = { candidate_id: string; unit_id: string; units: { code: string | null } | null };
+  type Row = { candidate_id: string; unit_id: string };
   const rows = await fetchInChunks<Row>(candidateIds, (chunk, from, to) =>
     supabase
       .from("attendance_entries")
-      .select("candidate_id, unit_id, units!inner(code)")
+      .select("candidate_id, unit_id")
       .in("candidate_id", chunk)
       .neq("unit_id", unitId)
       .gte("entry_date", monthStart)
@@ -214,10 +214,20 @@ export async function fetchOtherSitesWorked(
       .order("id")
       .range(from, to) as never,
   ).catch(() => [] as Row[]);
+  // attendance_entries has no database link to units, so the site codes are a second read.
+  const unitIds = [...new Set(rows.map((r) => r.unit_id))];
+  const codes = new Map(
+    (unitIds.length
+      ? await fetchInChunks<{ id: string; code: string | null }>(unitIds, (chunk, from, to) =>
+          supabase.from("units").select("id, code").in("id", chunk).order("id").range(from, to) as never,
+        ).catch(() => [])
+      : []
+    ).map((u) => [u.id, u.code]),
+  );
   const sets = new Map<string, Set<string>>();
   for (const r of rows) {
     const s = sets.get(r.candidate_id) ?? new Set<string>();
-    s.add(r.units?.code || r.unit_id);
+    s.add(codes.get(r.unit_id) || "another site");
     sets.set(r.candidate_id, s);
   }
   for (const [k, s] of sets) out.set(k, Array.from(s).sort());

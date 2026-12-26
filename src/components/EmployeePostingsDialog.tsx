@@ -119,7 +119,7 @@ export function EmployeePostingsDialog({ candidateId, open, onOpenChange }: Prop
     let cancelled = false;
     setLoading(true);
     (async () => {
-      const [{ data: c }, { data: links }] = await Promise.all([
+      const [{ data: c, error: cErr }, { data: links, error: lErr }] = await Promise.all([
         supabase
           .from("candidates" as never)
           .select("id,full_name,employee_code,role_key,designation_id,non_billable,unit_id")
@@ -127,13 +127,25 @@ export function EmployeePostingsDialog({ candidateId, open, onOpenChange }: Prop
           .maybeSingle(),
         supabase
           .from("candidate_units" as never)
-          .select("id,unit_id,designation_id,is_primary,sort_order,is_reliever,units(code,name)")
+          .select("id,unit_id,designation_id,is_primary,sort_order,is_reliever")
           .eq("candidate_id", candidateId)
           .eq("is_reliever", false)
           .order("is_primary", { ascending: false })
           .order("sort_order"),
       ]);
       if (cancelled) return;
+      // Never open an empty form over real postings: saving it would add them a second time.
+      if (cErr || lErr) {
+        toast.error("The postings could not be loaded. Close and open this again.");
+        onOpenChange(false);
+        return;
+      }
+      const unitIds = [...new Set(((links ?? []) as unknown as { unit_id: string }[]).map((l) => l.unit_id))];
+      const { data: siteRows } = unitIds.length
+        ? await supabase.from("units" as never).select("id,code,name").in("id", unitIds)
+        : { data: [] };
+      if (cancelled) return;
+      const sites = new Map(((siteRows ?? []) as unknown as { id: string; code: string; name: string }[]).map((u) => [u.id, u]));
       const e = c as unknown as Employee | null;
       setEmp(e);
       setNonBillable(Boolean(e?.non_billable));
@@ -143,14 +155,13 @@ export function EmployeePostingsDialog({ candidateId, open, onOpenChange }: Prop
         id: string;
         unit_id: string;
         designation_id: string | null;
-        units: { code: string; name: string } | null;
       }>)
         .filter((l) => l.unit_id !== RADIANT_HOME_UNIT_ID)
         .map((l) => ({
           id: l.id,
           unit_id: l.unit_id,
           designation_id: l.designation_id,
-          unit_label: l.units ? `${l.units.code} · ${l.units.name}` : l.unit_id,
+          unit_label: sites.has(l.unit_id) ? `${sites.get(l.unit_id)!.code} · ${sites.get(l.unit_id)!.name}` : "Site not visible to you",
         }));
       setPostings(rows);
       setOriginal(rows);

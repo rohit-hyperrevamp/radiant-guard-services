@@ -1,3 +1,4 @@
+import { firstActiveFieldOfficer } from "@/lib/site-field-officer";
 import { todayIST } from "@/lib/contract-renewals";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
@@ -86,18 +87,10 @@ async function resolveSupervisorName(candidateId: string, unitId: string): Promi
   // Fall back to any active field officer mapped to the unit.
   const { data: cu } = await supabase
     .from("candidate_units" as never)
-    .select("candidate_id, candidates:candidate_id(full_name,role_key,status)")
+    .select("candidate_id")
     .eq("unit_id", unitId);
-  const rows =
-    (cu as unknown as Array<{
-      candidates: { full_name?: string; role_key?: string; status?: string } | null;
-    }> | null) ?? [];
-  const fo = rows.find(
-    (r) =>
-      r.candidates?.role_key === "field_officer" &&
-      ["active", "approved"].includes(String(r.candidates?.status ?? "")),
-  );
-  return (fo?.candidates?.full_name ?? "").trim();
+  const fo = await firstActiveFieldOfficer(((cu ?? []) as unknown as { candidate_id: string }[]).map((r) => r.candidate_id));
+  return (fo?.full_name ?? "").trim();
 }
 
 async function loadSignatory(): Promise<{ name: string; designation: string }> {
