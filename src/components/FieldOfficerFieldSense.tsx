@@ -934,7 +934,7 @@ function SiteChooser({
               {u.unit_code && <span className="ml-1 font-mono text-[11px] text-muted-foreground">{u.unit_code}</span>}
             </span>
             <span className="block truncate text-[12px] text-muted-foreground">
-              {[u.customer_name, u.address].filter(Boolean).join(" · ") || "—"}
+              {[u.customer_name, u.address].filter(Boolean).join(" · ")}
             </span>
             {!other && (
               <span className="block truncate text-[11px] text-muted-foreground">
@@ -1108,14 +1108,14 @@ function PlanVisitDialog({
         </div>
         <DialogFooter className="gap-2 sm:gap-2">
           {canCheckInHere && (
-            <Button variant="outline" disabled={busy} onClick={() => onCheckInNow(purpose)}>
+            <Button disabled={busy} onClick={() => onCheckInNow(purpose)}>
               {checkingIn && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
               {geo ? "I'm here — check in" : "Check in here"}
             </Button>
           )}
-          <Button disabled={busy || !canAct} onClick={() => onPlan(purpose, note)}>
+          <Button variant={canCheckInHere ? "outline" : "default"} disabled={busy || !canAct} onClick={() => onPlan(purpose, note)}>
             {planning ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Navigation className="mr-1.5 h-4 w-4" />}
-            I want to meet — show route
+            {canCheckInHere ? "Show route" : "I want to meet — show route"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1337,7 +1337,7 @@ function CheckOutDialog({
       } catch { /* noop */ }
     },
     onSuccess: () => {
-      toast.success("Visit finished — feedback saved");
+      toast.success(`Meeting complete${unit?.unit_name ? ` — ${unit.unit_name}` : ""}`, { description: "Choose your next client when you are ready." });
       onDone();
     },
     onError: (err) => {
@@ -1419,7 +1419,7 @@ function CheckOutDialog({
                 <button
                   type="button"
                   onClick={() => setClientPhoto("")}
-                  className="absolute right-2 top-2 rounded-full bg-black/60 p-1 text-white"
+                  className="absolute right-2 top-2 grid !h-9 !min-h-0 w-9 place-items-center rounded-full bg-black/60 text-white"
                   aria-label="Remove photo"
                 >
                   <X className="h-3.5 w-3.5" />

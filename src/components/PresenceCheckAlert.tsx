@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellRing, Camera, CheckCircle2, Loader2, MapPin, VolumeX } from "lucide-react";
 import { useTopAlert } from "@/hooks/use-top-alert";
@@ -199,13 +200,14 @@ function PresenceCheckAlertInner({ candidateId, name }: { candidateId: string; n
 function Overlay({ children }: { children: React.ReactNode }) {
   const { t } = useDutyLanguage();
   const top = useTopAlert();
-  return (
+  // On the page itself, above the menu, the duty button and notices: nothing may sit on top of the alarm.
+  return createPortal(
     <div
       {...top}
       role="alertdialog"
       aria-modal="true"
       aria-label={t("presenceCheck")}
-      className="fixed inset-0 z-[200] flex flex-col items-center justify-center gap-4 bg-background px-6 text-center text-foreground"
+      className="pointer-events-auto fixed inset-0 z-[2147482000] flex flex-col items-center justify-center gap-4 bg-background px-6 text-center text-foreground"
       style={{
         ...top.style,
         paddingTop: "var(--safe-top)",
@@ -214,7 +216,8 @@ function Overlay({ children }: { children: React.ReactNode }) {
     >
       {children}
       <DutyLanguageSwitch />
-    </div>
+    </div>,
+    document.body,
   );
 }
 

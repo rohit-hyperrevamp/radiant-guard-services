@@ -32,7 +32,7 @@ describe("day proofs", () => {
   it("a claimed bad GPS never stretches the limit beyond 150 m", () => {
     expect(proofVerdict(p({ distance_m: 460, accuracy: 9000 })).tone).toBe("warn");
   });
-  it("a random check keeps the server's own answer", () => {
+  it("a presence check keeps the server's own answer", () => {
     expect(proofVerdict(p({ kind: "check", status: "outside", distance_m: 305 })).tone).toBe(
       "warn",
     );
@@ -40,6 +40,7 @@ describe("day proofs", () => {
   });
   it("office network and unpinned sites are said plainly", () => {
     expect(proofVerdict(p({ via_network: true, lat: null })).text).toBe("On the office network");
+    expect(proofVerdict(p({ site: null, distance_m: null })).text).toBe("May work from anywhere");
     expect(proofVerdict(p({ distance_m: null })).text).toBe("Site has no saved location");
   });
   it("sums the day in one line", () => {
@@ -50,6 +51,6 @@ describe("day proofs", () => {
         p({ kind: "check", status: "missed" }),
         p({ kind: "end" }),
       ]),
-    ).toBe("Duty started · 1 of 2 random checks passed · Duty ended");
+    ).toBe("Duty started · 1 of 2 presence checks passed · Duty ended");
   });
 });

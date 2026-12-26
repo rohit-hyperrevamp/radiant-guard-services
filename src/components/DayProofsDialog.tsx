@@ -33,7 +33,7 @@ const TONE = {
 
 /**
  * One preview for a whole day: every photo with the name, time, place and distance below it. Used by Radar,
- * Staff Attendance and Random checks so the same proof always looks the same.
+ * Staff Attendance and Presence checks so the same proof always looks the same.
  */
 export function DayProofsDialog({
   candidateId,

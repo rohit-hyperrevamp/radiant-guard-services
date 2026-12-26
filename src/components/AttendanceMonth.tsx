@@ -261,7 +261,7 @@ export function AttendanceDayDialog({
   day: AttendanceDay | null;
   onClose: () => void;
   personName?: string;
-  /** Opens every record of the day (random checks and client visits too). */
+  /** Opens every record of the day (presence checks and client visits too). */
   onPreview?: (date: string) => void;
 }) {
   const dist = day

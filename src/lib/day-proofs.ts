@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { visitOutcomeLabel, visitPurposeLabel } from "@/lib/field-visits";
 
-/** Everything a person proved on one day: start of duty, random checks, client visits, end of duty (`day_proofs`). */
+/** Everything a person proved on one day: start of duty, presence checks, client visits, end of duty (`day_proofs`). */
 export type DayProof = {
   kind: "start" | "check" | "visit" | "end";
   id: string;
@@ -54,7 +54,7 @@ export async function proofUrl(bucket: string, path: string | null): Promise<str
 export function proofTitle(p: DayProof, checkNo?: number): string {
   if (p.kind === "start") return "Started duty";
   if (p.kind === "end") return "Ended duty";
-  if (p.kind === "check") return `Random check${checkNo ? ` ${checkNo}` : ""}`;
+  if (p.kind === "check") return `Presence check${checkNo ? ` ${checkNo}` : ""}`;
   return "Client visit";
 }
 
@@ -64,6 +64,7 @@ export function proofVerdict(p: DayProof): { tone: "ok" | "warn" | "none"; text:
   if (p.kind === "check" && p.status === "pending") return { tone: "none", text: "Ringing now" };
   if (p.via_network) return { tone: "ok", text: "On the office network" };
   if (p.lat == null || p.lng == null) return { tone: "none", text: "No location saved" };
+  if (!p.site) return { tone: "none", text: "May work from anywhere" };
   if (p.distance_m == null) return { tone: "none", text: "Site has no saved location" };
   const away =
     p.distance_m >= 1000 ? `${(p.distance_m / 1000).toFixed(1)} km` : `${p.distance_m} m`;
@@ -82,7 +83,7 @@ export function proofSummary(items: DayProof[]): string {
   const visits = items.filter((i) => i.kind === "visit");
   return [
     items.some((i) => i.kind === "start") ? "Duty started" : null,
-    checks.length ? `${passed} of ${checks.length} random checks passed` : null,
+    checks.length ? `${passed} of ${checks.length} presence checks passed` : null,
     visits.length ? `${visits.length} client visit${visits.length === 1 ? "" : "s"}` : null,
     items.some((i) => i.kind === "end") ? "Duty ended" : null,
   ]

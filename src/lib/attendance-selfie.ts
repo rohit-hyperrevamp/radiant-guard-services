@@ -8,7 +8,8 @@ export async function reversePlace(lat: number, lng: number): Promise<string | n
   try {
     const res = await fetch(
       `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=17&addressdetails=1`,
-      { headers: { "Accept-Language": "en" } },
+      // The place name is a nicety: never keep someone waiting for it on a weak network.
+      { headers: { "Accept-Language": "en" }, signal: AbortSignal.timeout(5000) },
     );
     if (!res.ok) return null;
     const j = (await res.json()) as { display_name?: string };

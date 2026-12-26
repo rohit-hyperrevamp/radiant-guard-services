@@ -69,7 +69,15 @@ export async function getCurrentPosition(options?: { fresh?: boolean }): Promise
     throw new Error("Location is not available on this device.");
   }
   if (options?.fresh) {
-    const pos = await freshBrowserPosition(navigator.geolocation);
+    const geo = navigator.geolocation;
+    const pos = await freshBrowserPosition(geo).catch(
+      (error: unknown) =>
+        // A still device that is already being followed (Radar) may send no new reading: its own reading of
+        // the last 20 seconds is as good. Anything else keeps the first error.
+        new Promise<GeolocationPosition>((resolve, reject) =>
+          geo.getCurrentPosition(resolve, () => reject(error), { enableHighAccuracy: true, timeout: 3_000, maximumAge: 20_000 }),
+        ),
+    );
     return {
       lat: Number(pos.coords.latitude.toFixed(7)),
       lng: Number(pos.coords.longitude.toFixed(7)),

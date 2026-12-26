@@ -86,7 +86,7 @@ export function SiteLocationsSection({
         <div>
           <h2 className="text-sm font-semibold text-foreground">Site location and distance</h2>
           <p className="text-xs text-muted-foreground">
-            Duty, random checks and client visits are measured from this pin. A site without a pin
+            Duty, presence checks and client visits are measured from this pin. A site without a pin
             takes the first precise position from a phone there — check those and save them.
           </p>
         </div>
