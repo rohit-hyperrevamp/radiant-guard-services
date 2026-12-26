@@ -577,10 +577,10 @@ function EditButton({ edit, onAsk, onEdit }: { edit: EditStatus | undefined; onA
 
 
 type TableRow = { name: string; b: number | null; s: number | null; note?: string; why?: Why | null };
-const GRID = "grid grid-cols-[minmax(0,1fr)_7.5rem_7.5rem] items-center gap-3 px-4 sm:grid-cols-[minmax(0,1fr)_10rem_10rem]";
+const GRID = "grid grid-cols-[minmax(0,1fr)_5.25rem_5.25rem] items-center gap-2 px-3 sm:gap-3 sm:px-4 sm:grid-cols-[minmax(0,1fr)_10rem_10rem]";
 const money = (v: number | null) => (v === null ? <span className="text-muted-foreground/60">—</span> : inr(v));
 const SectionRow = ({ title }: { title: string }) => (
-  <div className={cn(GRID, "pb-0.5 pt-3")}>
+  <div className="px-3 pb-0.5 pt-3 sm:px-4">
     <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{title}</div>
   </div>
 );
@@ -588,7 +588,7 @@ const LineRow = ({ r }: { r: TableRow }) => {
   const differs = r.b !== null && r.s !== null && Math.abs(r.b - r.s) >= 0.5;
   return (
     <div className={cn(GRID, "py-1.5 text-sm transition-colors hover:bg-muted/30")}>
-      <div className="min-w-0 truncate">{r.name}{r.note ? <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{r.note}</span> : null}</div>
+      <div className="min-w-0 break-words sm:truncate">{r.name}{r.note ? <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{r.note}</span> : null}</div>
       <div className="text-right tabular-nums">{money(r.b)}</div>
       <div className={cn("text-right tabular-nums", differs && "font-medium text-amber-700 dark:text-amber-300")} title={differs && !r.why ? "Salary differs from billing" : undefined}>{r.why ? <WhyHint why={r.why} className="mr-1.5" /> : null}{money(r.s)}</div>
     </div>

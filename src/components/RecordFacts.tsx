@@ -13,7 +13,7 @@ export function RecordHeader({ icon: Icon, eyebrow, title, code, codeLabel, meta
 }) {
   const rest = (meta ?? []).filter((m): m is string => !!m && !!m.trim());
   return (
-    <header className={cn("flex items-center gap-3",
+    <header className={cn("flex items-center gap-3 max-sm:flex-wrap max-sm:gap-y-2",
       onBack && "sticky top-0 z-10 border-b border-border/70 bg-card/80 px-5 py-3 backdrop-blur-xl supports-[backdrop-filter]:bg-card/65 sm:px-6 sm:pr-16")}>
       {onBack ? (
         <>
@@ -26,7 +26,7 @@ export function RecordHeader({ icon: Icon, eyebrow, title, code, codeLabel, meta
       <span className="hidden h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-accent/25 to-accent/5 text-accent ring-1 ring-accent/20 sm:grid">
         <Icon className="h-[18px] w-[18px]" />
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 max-sm:min-w-[60%]">
         <h2 className="truncate text-[17px] font-semibold leading-snug tracking-tight" title={title}>{title}</h2>
         <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
           <span className="font-semibold uppercase tracking-[0.12em] text-accent">{eyebrow}</span>
@@ -34,7 +34,7 @@ export function RecordHeader({ icon: Icon, eyebrow, title, code, codeLabel, meta
           {rest.map((m, i) => <span key={`${m}-${i}`} className="inline-flex min-w-0 items-center gap-1.5"><Dot /><span className="truncate">{m}</span></span>)}
         </div>
       </div>
-      {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex shrink-0 items-center gap-2 empty:hidden max-sm:w-full">{actions}</div> : null}
     </header>
   );
 }
