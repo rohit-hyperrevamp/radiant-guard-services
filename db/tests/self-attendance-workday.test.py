@@ -89,7 +89,8 @@ BEGIN
    + (public.staff_attendance_day(_date => past, _group => 'staff', _search => 'workday rollback', _filter => 'off')->>'filteredTotal')::int <> 2 THEN RAISE EXCEPTION 'Unmarked past staff must be absent (or off)'; END IF;
   IF (res->>'total')::int < 4 OR (res->>'present')::int < 2 OR (res->>'late')::int < 1 THEN RAISE EXCEPTION 'Headline counts lost fixtures: %', res - 'rows'; END IF;
   SELECT r INTO row_data FROM jsonb_array_elements(res->'rows') r WHERE r->>'full_name' = 'Workday rollback office_present';
-  IF (row_data->>'hours')::numeric <> 10 OR (row_data->>'ot_hours')::numeric <> 2 THEN RAISE EXCEPTION 'Hours/OT wrong: %', row_data; END IF;
+  -- Office hours (21-Dec): overtime = time after 18:00, so 09:00–19:00 is 1 hour.
+  IF (row_data->>'hours')::numeric <> 10 OR (row_data->>'ot_hours')::numeric <> 1 THEN RAISE EXCEPTION 'Hours/OT wrong: %', row_data; END IF;
   IF (public.staff_attendance_day(_date => past, _group => 'guards', _search => 'workday rollback')->>'filteredTotal')::int <> 1 THEN RAISE EXCEPTION 'Guard group wrong'; END IF;
   IF (public.staff_attendance_day(_date => past, _group => 'all', _search => 'workday rollback')->>'filteredTotal')::int <> 5 THEN RAISE EXCEPTION 'Everyone group wrong'; END IF;
   IF (public.staff_attendance_day(_date => past, _group => 'staff', _department => '00000000-0000-0000-0000-000000000000', _search => 'workday rollback')->>'filteredTotal')::int <> 0 THEN RAISE EXCEPTION 'Department filter ignored'; END IF;
@@ -98,8 +99,8 @@ BEGIN
 
   m := public.attendance_person_month((SELECT id FROM wd_fixture WHERE kind = 'office_present'), past);
   SELECT d INTO row_data FROM jsonb_array_elements(m->'days') d WHERE (d->>'date')::date = past;
-  IF row_data->>'status' <> 'present' OR (row_data->>'ot_hours')::numeric <> 2 THEN RAISE EXCEPTION 'Month day wrong: %', row_data; END IF;
-  IF (m->'summary'->>'present')::numeric < 1 OR (m->'summary'->>'ot_hours')::numeric < 2 THEN RAISE EXCEPTION 'Month summary wrong: %', m->'summary'; END IF;
+  IF row_data->>'status' <> 'present' OR (row_data->>'ot_hours')::numeric <> 1 THEN RAISE EXCEPTION 'Month day wrong: %', row_data; END IF;
+  IF (m->'summary'->>'present')::numeric < 1 OR (m->'summary'->>'ot_hours')::numeric < 1 THEN RAISE EXCEPTION 'Month summary wrong: %', m->'summary'; END IF;
   RAISE NOTICE 'PASS super admin register + month';
 END $$;
 RESET ROLE;
