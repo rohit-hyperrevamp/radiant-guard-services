@@ -49,7 +49,8 @@ describe("saved period prefetch", () => {
     expect(mocks.fetchForIds).not.toHaveBeenCalled();
     // A later refetch reads fresh.
     await fetchSavedPeriods(manyIds, 2026, 10);
-    expect(mocks.fetchForIds).toHaveBeenCalledTimes(1);
+    expect(mocks.fetchAllPages).toHaveBeenCalledTimes(2);
+    expect(mocks.fetchForIds).not.toHaveBeenCalled();
   });
 
   it("ignores the prefetch for a small id list (chunked reads)", async () => {

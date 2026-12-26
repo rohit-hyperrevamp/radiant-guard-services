@@ -1,6 +1,10 @@
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages, fetchForIds } from "@/lib/supabase-batch";
+import { oneRead } from "@/lib/one-read";
 import { dashboardFinanceRows, financeRowIsCurrent, splitSavedRegisterTotals, type FinanceRosterUnit, type SavedFinanceRow } from "@/lib/finance-totals";
+
+/** Above this many sites of one window, the whole window is read in one answer. */
+const ONE_READ_FROM = 150;
 
 type Periods = Map<string, { start: string; end: string }>;
 
@@ -19,11 +23,17 @@ export async function readSavedFinanceRows(periods: Periods, db = supabase): Pro
     groups.set(key, g);
   }
   const table = () => db.from("finance_period_totals" as never).select("*");
-  const parts = await Promise.all([...groups.values()].map((g) => fetchForIds<SavedFinanceRow>(g.ids, {
+  const paged = (g: { start: string; end: string; ids: string[] }) => fetchForIds<SavedFinanceRow>(g.ids, {
     chunk: (chunk, from, to) => table().eq("period_start" as never, g.start as never).eq("period_end" as never, g.end as never).in("unit_id" as never, chunk as never).order("unit_id" as never).range(from, to) as never,
     scan: (from, to) => table().eq("period_start" as never, g.start as never).eq("period_end" as never, g.end as never).order("unit_id" as never).range(from, to) as never,
     idOf: (row) => row.unit_id,
-  })));
+  });
+  const parts = await Promise.all([...groups.values()].map(async (g) => {
+    if (g.ids.length <= ONE_READ_FROM) return paged(g);
+    const wanted = new Set(g.ids);
+    const rows = await oneRead<SavedFinanceRow>(db, "register_finance_totals", { _start: g.start, _end: g.end }, () => paged(g));
+    return rows.filter((row) => wanted.has(String(row.unit_id)));
+  }));
   return parts.flat();
 }
 

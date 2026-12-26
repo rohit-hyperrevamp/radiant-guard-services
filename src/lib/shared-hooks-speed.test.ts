@@ -49,14 +49,23 @@ beforeEach(() => {
 describe("useRegisterPeriods saved sheet dates", () => {
   const sheets = ids(1200).map((unit_id) => ({ unit_id, period_start: "2026-10-26", period_end: "2026-11-25" }));
 
-  it("many sites: one month-filtered scan narrowed to the ids (same rows as id chunks)", async () => {
+  it("many sites: the month in one answer, narrowed to the ids", async () => {
     handler = () => sheets;
+    const rows = await fetchSavedPeriods(ids(700), 2026, 10);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ kind: "rpc", name: "register_sheet_periods", args: { _from: "2026-11-01", _to: "2026-11-30" } });
+    expect(rows).toEqual(sheets.slice(0, 700));
+  });
+
+  it("many sites without that function: one month-filtered scan narrowed to the ids (same rows as id chunks)", async () => {
+    handler = (c) => { if (c.kind === "rpc") throw new Error("missing"); return sheets; };
     const want = ids(700);
     const rows = await fetchSavedPeriods(want, 2026, 10);
-    expect(calls).toHaveLength(2); // 1,200 rows → two 1,000-row pages, no id chunks
-    expect(calls.every((c) => opsOf(c, "in").length === 0)).toBe(true);
-    expect(opsOf(calls[0], "gte")[0]).toEqual(["gte", "period_end", "2026-11-01"]);
-    expect(opsOf(calls[0], "lte")[0]).toEqual(["lte", "period_end", "2026-11-30"]);
+    const pages = calls.filter((c) => c.kind === "from");
+    expect(pages).toHaveLength(2); // 1,200 rows → two 1,000-row pages, no id chunks
+    expect(pages.every((c) => opsOf(c, "in").length === 0)).toBe(true);
+    expect(opsOf(pages[0], "gte")[0]).toEqual(["gte", "period_end", "2026-11-01"]);
+    expect(opsOf(pages[0], "lte")[0]).toEqual(["lte", "period_end", "2026-11-30"]);
     expect(rows).toEqual(sheets.slice(0, 700));
   });
 

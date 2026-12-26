@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { supabaseSessionReady, useHasSupabaseSession } from "@/lib/supabase-ready";
 import { fetchAllPages, fetchForIds, runBulk } from "@/lib/supabase-batch";
+import { oneRead } from "@/lib/one-read";
 import { payrollPeriodForMonth, type PayrollWindow } from "@/lib/payroll-period";
 import { resolveSavedAttendancePeriod, type SavedAttendancePeriod } from "@/lib/saved-attendance-period";
 import { fetchPeriodStatusesForUnitPeriods, PERIOD_STATUS_QK } from "@/lib/period-status";
@@ -31,6 +32,14 @@ function monthBounds(year: number, monthIdx: number) {
   return { month, from: `${month}-01`, to: payrollPeriodForMonth(year, monthIdx).end };
 }
 
+/** Every sheet date of the month in one answer. */
+function scanSavedPeriods(year: number, monthIdx: number): Promise<SavedAttendancePeriod[]> {
+  const { from, to } = monthBounds(year, monthIdx);
+  const base = savedPeriodsBase(year, monthIdx);
+  return runBulk(() => oneRead<SavedAttendancePeriod>(supabase, "register_sheet_periods", { _from: from, _to: to },
+    () => fetchAllPages<SavedAttendancePeriod>((a, b) => base().order("id").range(a, b))));
+}
+
 function savedPeriodsBase(year: number, monthIdx: number) {
   const { from, to } = monthBounds(year, monthIdx);
   return () => supabase.from("attendance_sheets" as never).select("unit_id, period_start, period_end")
@@ -46,10 +55,7 @@ export function prefetchSavedPeriods(year: number, monthIdx: number): void {
   const { month } = monthBounds(year, monthIdx);
   const existing = prefetchedScans.get(month);
   if (existing && Date.now() - existing.at < SAVED_PERIODS_PREFETCH_MS) return;
-  const base = savedPeriodsBase(year, monthIdx);
-  const promise = supabaseSessionReady().then(() =>
-    runBulk(() => fetchAllPages<SavedAttendancePeriod>((a, b) => base().order("id").range(a, b))),
-  );
+  const promise = supabaseSessionReady().then(() => scanSavedPeriods(year, monthIdx));
   const entry = { at: Date.now(), promise };
   prefetchedScans.set(month, entry);
   promise.catch(() => {
@@ -75,6 +81,10 @@ export function fetchSavedPeriods(ids: string[], year: number, monthIdx: number)
       const wanted = new Set(unique);
       return prefetched.promise.then((rows) => rows.filter((row) => wanted.has(String(row.unit_id ?? ""))));
     }
+  }
+  if (unique.length > SAVED_PERIODS_SCAN_THRESHOLD) {
+    const wanted = new Set(unique);
+    return scanSavedPeriods(year, monthIdx).then((rows) => rows.filter((row) => wanted.has(String(row.unit_id ?? ""))));
   }
   return fetchForIds<SavedAttendancePeriod>(ids, {
     chunk: (chunk, a, b) => base().in("unit_id", chunk).order("id").range(a, b),
@@ -120,6 +130,13 @@ export function unitsOutsideContract(
  * contract already reaches into the viewed window.
  */
 async function fetchLateStartContractSpans(ids: string[], after: string): Promise<ContractSpan[]> {
+  const wanted = new Set(ids);
+  // Not inside runBulk: the paged fallback takes its own pool slots.
+  const spans = await oneRead<ContractSpan>(supabase, "register_contract_spans", { _after: after }, () => pagedLateStartSpans(ids, after));
+  return spans.filter((s) => wanted.has(String(s.unit_id ?? "")));
+}
+
+async function pagedLateStartSpans(ids: string[], after: string): Promise<ContractSpan[]> {
   const wanted = new Set(ids);
   const late = await fetchAllPages<{ unit_id: string | null }>((a, b) =>
     supabase.from("client_contracts").select("unit_id").eq("record_type", "client")
