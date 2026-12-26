@@ -118,7 +118,7 @@ function BreakdownCard({
           <ArrowChip to="/admin/attendance" label="Open attendance" />
         </div>
       </div>
-      <div className="relative mt-auto space-y-3 pt-5">
+      <div className={cn("relative space-y-3 pt-5", rows.length > 1 && "mt-auto")}>
         {loading ? (
           <div role="status" aria-label="Counting sites" className="space-y-3">
             {[0, 1, 2].map((i) => <div key={i} className="h-[70px] animate-pulse rounded-[var(--r-inner)] bg-secondary/60" />)}

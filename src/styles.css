@@ -3,6 +3,8 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+/* Laptop-height screens: the greeting, menu rows and top charts shrink so the work list starts higher. */
+@custom-variant short (@media (min-width: 1024px) and (max-height: 1000px));
 
 /*
  * Radiant design system (v4), matched to the "Fingoals" reference.

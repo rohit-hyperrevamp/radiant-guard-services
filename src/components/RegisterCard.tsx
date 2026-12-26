@@ -108,7 +108,7 @@ export function RegisterCard({
   }
 
   return (
-    <section className={cn("min-w-0 rounded-[var(--r-card)] bg-card p-4 sm:p-6", className)}>
+    <section className={cn("min-w-0 rounded-[var(--r-card)] bg-card p-4 sm:p-6 short:p-5", className)}>
       {(title || subtitle || actions) && (
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -118,15 +118,15 @@ export function RegisterCard({
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
-      {tabs && <div className="mt-4">{tabs}</div>}
-      {filters && <div className="mt-4">{filters}</div>}
+      {tabs && <div className="mt-4 short:mt-3">{tabs}</div>}
+      {filters && <div className="mt-4 short:mt-2.5">{filters}</div>}
       {(search || count != null) && (
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="mt-4 flex flex-wrap items-center gap-2 short:mt-2.5">
           {search}
           {count != null && <span className="ml-auto text-[13px] tabular-nums text-muted-foreground">{count}</span>}
         </div>
       )}
-      <div className="register-list mt-4 min-w-0 overflow-x-auto rounded-[var(--r-card)] border border-border bg-muted">{children}</div>
+      <div className="register-list mt-4 min-w-0 short:mt-3 overflow-x-auto rounded-[var(--r-card)] border border-border bg-muted">{children}</div>
     </section>
   );
 }

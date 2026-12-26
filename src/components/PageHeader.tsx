@@ -293,7 +293,7 @@ function InsightBand({ kpis, compact = false }: { kpis: ReactNode; compact?: boo
     </Lead>
   );
   const hero = radial ? (
-    <div className={cn("page-hero flex min-w-0 items-stretch gap-4 p-4 sm:p-6", compact ? "min-h-[150px]" : "min-h-[176px] lg:col-span-5")}>
+    <div className={cn("page-hero flex min-w-0 items-stretch gap-4 p-4 sm:p-6", compact ? "min-h-[150px]" : "min-h-[176px] lg:col-span-5 short:min-h-[148px] short:p-4")}>
       <div className="relative flex min-w-0 flex-1 flex-col">
         {leadBlock}
         {legend}
@@ -302,18 +302,18 @@ function InsightBand({ kpis, compact = false }: { kpis: ReactNode; compact?: boo
         <SignatureChart
           viz={identity.viz}
           series={chartSeries}
-          className={identity.viz === "dial" ? "w-[150px] sm:w-[190px]" : identity.viz === "orbit" ? "!mx-0 w-[112px] sm:w-[136px]" : "!mx-0"}
+          className={identity.viz === "dial" ? "w-[150px] sm:w-[190px] short:w-[160px]" : identity.viz === "orbit" ? "!mx-0 w-[112px] sm:w-[136px]" : "!mx-0"}
         />
       </div>
     </div>
   ) : (
-    <div className={cn("page-hero flex min-w-0 flex-col p-4 sm:p-6", compact ? "min-h-[150px]" : "min-h-[176px] lg:col-span-5")}>
+    <div className={cn("page-hero flex min-w-0 flex-col p-4 sm:p-6", compact ? "min-h-[150px]" : "min-h-[176px] lg:col-span-5 short:min-h-[148px] short:p-4")}>
       <div className="relative flex items-start justify-between gap-3">
         {leadBlock}
         {legend}
       </div>
-      <div className="relative mt-auto pt-4">
-        <SignatureChart viz={identity.viz} series={chartSeries} className={compact ? "max-h-[70px]" : ""} />
+      <div className="relative mt-auto pt-4 short:pt-2">
+        <SignatureChart viz={identity.viz} series={chartSeries} className={compact ? "max-h-[70px]" : "short:max-h-[64px]"} />
       </div>
     </div>
   );
@@ -329,7 +329,7 @@ function InsightBand({ kpis, compact = false }: { kpis: ReactNode; compact?: boo
   }
 
   const tiles = rest.length + others.length;
-  const cols = tiles <= 2 ? "sm:grid-cols-2" : tiles === 3 ? "sm:grid-cols-3" : tiles === 4 ? "sm:grid-cols-2" : "sm:grid-cols-3";
+  const cols = tiles <= 2 ? "sm:grid-cols-2" : tiles === 3 ? "sm:grid-cols-3" : tiles === 4 ? "sm:grid-cols-2 short:xl:grid-cols-4" : "sm:grid-cols-3";
   return (
     <div className="relative mt-3 grid grid-cols-1 gap-3 sm:mt-5 lg:grid-cols-12">
       {hero}
@@ -349,7 +349,7 @@ function BandStat({ s, max, color, of }: { s: StatProps; max: number; color: str
     <Wrapper
       {...(s.onClick ? { type: "button", onClick: s.onClick } : {})}
       className={cn(
-        "dashboard-summary-tile tile group relative flex !min-h-[96px] w-full min-w-0 flex-col gap-3 overflow-hidden !p-4 text-left transition-all duration-200 sm:!p-5",
+        "dashboard-summary-tile tile group relative flex !min-h-[96px] w-full min-w-0 flex-col gap-3 overflow-hidden !p-4 text-left transition-all duration-200 sm:!p-5 short:!p-4",
         s.onClick && "cursor-pointer hover:-translate-y-0.5",
         s.active && "ring-2 ring-[var(--page,var(--accent))]",
       )}

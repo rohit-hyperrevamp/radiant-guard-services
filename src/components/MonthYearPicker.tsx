@@ -53,7 +53,7 @@ export function MonthYearPicker({
     <div
       data-month-picker
       className={cn(
-        "grid h-11 w-full max-w-[300px] shrink-0 grid-cols-[auto_minmax(76px,1fr)_auto_auto_auto] items-center gap-0.5 max-sm:!gap-0.5 rounded-full bg-card px-1.5 sm:inline-flex sm:w-auto sm:gap-1 sm:px-2",
+        "grid h-11 w-full max-w-[300px] shrink-0 sm:max-w-none grid-cols-[auto_minmax(76px,1fr)_auto_auto_auto] items-center gap-0.5 max-sm:!gap-0.5 rounded-full bg-card px-1.5 sm:inline-flex sm:w-auto sm:gap-1 sm:px-2",
         className,
       )}
     >
@@ -69,7 +69,7 @@ export function MonthYearPicker({
       <CalendarDays className="ml-0.5 hidden h-3.5 w-3.5 shrink-0 text-muted-foreground sm:block" />
 
       <Select value={String(monthIdx)} onValueChange={(v) => emit(year, Number(v))}>
-        <SelectTrigger className="h-8 min-w-[76px] whitespace-nowrap rounded-md border-0 bg-transparent px-1.5 text-sm font-semibold shadow-none hover:bg-muted focus:ring-0 sm:w-auto sm:min-w-[124px] sm:px-2">
+        <SelectTrigger className="h-8 min-w-[76px] whitespace-nowrap rounded-md border-0 bg-transparent px-1.5 text-sm font-semibold shadow-none hover:bg-muted focus:ring-0 sm:w-auto sm:min-w-[108px] sm:px-2">
           <SelectValue>
             <span className="sm:hidden">{MONTH_LABELS[monthIdx]?.slice(0, 3)}</span>
             <span className="hidden sm:inline">{MONTH_LABELS[monthIdx]}</span>
@@ -87,7 +87,7 @@ export function MonthYearPicker({
       <div className="h-5 w-px bg-border/70" />
 
       <Select value={String(year)} onValueChange={(v) => emit(Number(v), monthIdx)}>
-        <SelectTrigger className="h-8 w-auto min-w-[78px] whitespace-nowrap rounded-md border-0 bg-transparent px-1.5 text-sm font-semibold tabular-nums shadow-none hover:bg-muted focus:ring-0 sm:w-[86px] sm:px-2">
+        <SelectTrigger className="h-8 w-auto min-w-[78px] whitespace-nowrap rounded-md border-0 bg-transparent px-1.5 text-sm font-semibold tabular-nums shadow-none hover:bg-muted focus:ring-0 sm:w-[78px] sm:px-2">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

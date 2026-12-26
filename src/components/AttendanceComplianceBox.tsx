@@ -215,18 +215,18 @@ export function AttendanceComplianceBox({
               <div className="dashboard-tile-title font-display text-[13px] font-medium leading-tight text-foreground sm:text-[14px]">
                 Compliance
               </div>
-              <div className="mt-0.5 truncate text-[11.5px] text-muted-foreground">
+              <div className="mt-0.5 truncate text-[11.5px] leading-tight text-muted-foreground short:whitespace-normal">
                 all people / more than {COMPLIANCE_DUTY_LIMIT} duties
               </div>
             </div>
             <span
-              className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ring-1 ring-inset sm:h-9 sm:w-9 ${ACCENT_CHIP[count > 0 ? "rose" : "emerald"]}`}
+              className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ring-1 ring-inset sm:h-9 sm:w-9 short:hidden ${ACCENT_CHIP[count > 0 ? "rose" : "emerald"]}`}
             >
               <ShieldAlert className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </span>
           </div>
           <div className="mt-auto flex items-end justify-between gap-2">
-            <span className="font-display text-[22px] font-medium leading-none tabular-nums text-foreground sm:text-[32px]">
+            <span className="font-display text-[22px] font-medium whitespace-nowrap leading-none tabular-nums text-foreground sm:text-[32px] short:text-[24px]">
               {tileLoading ? (
                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
               ) : tileError ? (
@@ -236,7 +236,7 @@ export function AttendanceComplianceBox({
               )}
             </span>
             <span className="flex items-center gap-0.5 text-[11px] font-medium text-muted-foreground">
-              look up <ChevronRight className="h-3.5 w-3.5" />
+              <span className="short:hidden">look up</span> <ChevronRight className="h-3.5 w-3.5" />
             </span>
           </div>
         </button>
