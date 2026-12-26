@@ -23,7 +23,9 @@
   .frame { position: relative; background: #000; box-shadow: 0 30px 80px rgba(0,0,0,.55), inset 0 0 0 2px #3f3f46; transform-origin: top center; }
   .frame iframe { display: block; border: 0; background: #fff; }
   .ios { padding: 14px; border-radius: 58px; }
-  .ios iframe { border-radius: 46px; }
+  /* A real iPhone keeps its clock and camera strip above the app; the app starts under it. */
+  .ios .status { height: 54px; border-radius: 46px 46px 0 0; background: #0e0e0f; }
+  .ios iframe { border-radius: 0 0 46px 46px; }
   .ios .island { position: absolute; top: 24px; left: 50%; width: 120px; height: 34px; margin-left: -60px; border-radius: 20px; background: #000; z-index: 2; pointer-events: none; }
   .android { padding: 10px; border-radius: 40px; }
   .android iframe { border-radius: 32px; }
@@ -47,7 +49,7 @@
 <div class="quick" id="quick"></div>
 <div class="stage">
   <div class="device"><div class="frame android" id="fa"><div class="cam"></div><iframe id="a" title="Android" width="412" height="915"></iframe></div><div class="label">Android · 412 × 915</div></div>
-  <div class="device"><div class="frame ios" id="fi"><div class="island"></div><iframe id="i" title="iPhone" width="393" height="852"></iframe></div><div class="label">iPhone · 393 × 852</div></div>
+  <div class="device"><div class="frame ios" id="fi"><div class="island"></div><div class="status" id="is"></div><iframe id="i" title="iPhone" width="393" height="798"></iframe></div><div class="label">iPhone · 393 × 852</div></div>
 </div>
 <div class="note">Both phones use your own sign-in on this site. Each phone can be used on its own; "Open in both" sends the same page to both.</div>
 <script>
@@ -73,6 +75,7 @@
     if (!d || !t) return;
     const root = d.documentElement;
     const set = () => { if (root.classList.contains("dark") !== (t === "dark")) root.classList.toggle("dark", t === "dark"); root.style.backgroundColor = t === "dark" ? "#0e0e0f" : "#f1f1f1"; };
+    if (frame === i) document.getElementById("is").style.background = t === "dark" ? "#0e0e0f" : "#f1f1f1";
     set();
     if (!root.__previewObs) { root.__previewObs = new MutationObserver(() => { const tt = wanted(frame); if (tt && root.classList.contains("dark") !== (tt === "dark")) root.classList.toggle("dark", tt === "dark"); }); root.__previewObs.observe(root, { attributes: true, attributeFilter: ["class"] }); }
   };

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { RelieverNotCome, useMyRelieverWait } from "@/components/duty/RelieverWait";
 import { Link } from "@tanstack/react-router";
 import {
@@ -179,10 +179,13 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
 
   // ---- "Are you still working?" (persisted per person + work day) ----
   const swKey = punch?.punch_date ? stillWorkingKey(candidateId, punch.punch_date) : null;
-  const [sw, setSw] = useState<StillWorkingState>({});
+  const [swSaved, setSwSaved] = useState<{ key: string | null; state: StillWorkingState }>({ key: null, state: {} });
+  // The saved answer is read in the same moment as the punch. Reading it a moment later made the question open
+  // again on every page load and wiped the "Continue" already given.
+  const sw = useMemo(() => (swSaved.key === swKey ? swSaved.state : swKey ? readStillWorking(swKey) : {}), [swKey, swSaved]);
+  const setSw = (state: StillWorkingState) => setSwSaved({ key: swKey, state });
   useEffect(() => {
     if (!swKey) return;
-    setSw(readStillWorking(swKey));
     const onStorage = (e: StorageEvent) => {
       if (e.key === swKey) setSw(readStillWorking(swKey));
     };
@@ -269,9 +272,13 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
               <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
             </span>
             <span className="tabular-nums">
-              {compact ? formatClock(worked).slice(0, 5) : formatClock(worked)}
+              {compact || mobile ? formatClock(worked).slice(0, 5) : formatClock(worked)}
             </span>
-            {otLabel && !compact && (
+            {/* Phones: only "OT" — the full time opened with a tap; the long text pushed the photo off the bar. */}
+            {otLabel && !compact && mobile && (
+              <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">OT</span>
+            )}
+            {otLabel && !compact && !mobile && (
               <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-amber-800 dark:text-amber-300">
                 +{formatHoursMinutes(overtime, lang)} OT
               </span>

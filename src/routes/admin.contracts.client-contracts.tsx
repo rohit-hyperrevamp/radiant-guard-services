@@ -602,7 +602,7 @@ function ClientContractsPage() {
           </>
         }
       />
-      <SalesViewToggle active="contracts" />
+      <div className="max-sm:pt-2"><SalesViewToggle active="contracts" /></div>
 
       <ContractExportDialog
         open={exportOpen}
@@ -713,7 +713,7 @@ function ClientContractsPage() {
         <InsightStrip
           items={[
             {
-              label: renewalDays != null ? `Ending ≤ ${renewalDays} days` : "Agreement renewals ≤ 6 months",
+              label: renewalDays != null ? `Ending ≤ ${renewalDays} days` : "Renewals in 6 months",
               value: isLoading ? "—" : (renewalDays != null ? renewalCountDays : renewalCount6m).toLocaleString("en-IN"),
               sub: renewalOnly
                 ? renewalDays != null

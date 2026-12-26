@@ -25,6 +25,7 @@ import { DutyLanguageSwitch } from "@/components/duty/DutyLanguageSwitch";
 import { RelieverNotCome } from "@/components/duty/RelieverWait";
 import { useDutyLanguage } from "@/lib/duty-language";
 import { useSelfPunch, type AllowedUnit } from "@/lib/use-self-punch";
+import { officeOvertimeMs } from "@/lib/office-hours";
 import { useNow } from "@/lib/my-workday";
 import { formatClock, formatHoursMinutes, overtimeMs, workedMs } from "@/lib/workday";
 
@@ -209,7 +210,10 @@ export function MarkAttendanceCard({
   // Ticks every second while on duty; elapsed time always comes from the saved punch.
   const now = useNow(state === "in", sp.workday?.skewMs ?? 0);
   const worked = workedMs(punch?.check_in_at, punch?.check_out_at, now);
-  const overtime = overtimeMs(worked, sp.shiftHours);
+  // Office staff: overtime is the time after the office end, the same figure the top bar shows.
+  const overtime = sp.officeEnd
+    ? officeOvertimeMs(punch?.check_in_at, punch?.check_out_at, now, sp.officeEnd)
+    : overtimeMs(worked, sp.shiftHours);
   const duration = punch?.check_in_at ? (state === "in" ? formatClock(worked) : formatHoursMinutes(worked, lang)) : "";
   const overtimeText = formatHoursMinutes(overtime, lang);
   // Phones / the app (owner 16-Dec): the floating button is the attendance punch — tap, selfie + location, done.
@@ -271,8 +275,8 @@ export function MarkAttendanceCard({
         compact ? "p-3.5 sm:p-4" : "p-4 sm:p-6",
       )}
     >
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
-        <div className="flex min-w-0 items-start gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div className="flex min-w-[13rem] flex-1 items-start gap-3">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
             <Fingerprint className="h-5 w-5" />
           </span>
@@ -300,7 +304,7 @@ export function MarkAttendanceCard({
       </div>
       {gpsWarning && mobileApp && gpsWarning}
 
-      <div className={cn("mt-3 grid gap-2 sm:mt-4 sm:gap-3", simple ? "grid-cols-3" : "grid-cols-2")}>
+      <div className={cn("mt-3 grid gap-2 sm:mt-4 sm:gap-3", simple ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2")}>
         <div className="rounded-xl border border-border/50 bg-background/40 p-2.5">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             {t(punch && punch.punch_date !== istDateOf() ? "dutyStartedYesterday" : "dutyStarted")}
