@@ -650,7 +650,7 @@ export const PAGE_HELP: Record<string, CardHelp> = {
     fix: "No approver set means the step has nobody. Ask the Super Admin to set one.",
   },
   "/admin/hr/recruitment/documents": {
-    title: "Joining & exit documents",
+    title: "Employee documents",
     shows: "People with papers or details still missing.",
     from: "The list of documents Radiant asks for, compared with what was received.",
     covers: "Active people, or people leaving if you choose exits.",

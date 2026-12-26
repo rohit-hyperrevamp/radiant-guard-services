@@ -166,7 +166,7 @@ const recruitmentChildren: LeafItem[] = [
   { to: "/admin/hr/recruitment/candidates", label: "Applicants", icon: Users, sub: "candidates" },
   { to: "/admin/hr/recruitment/interviews", label: "Interviews", icon: Clock, sub: "interviews" },
   { to: "/admin/hr/recruitment/onboarding", label: "Offer approvals", icon: BadgeCheck, sub: "onboarding" },
-  { to: "/admin/hr/recruitment/documents", label: "Joining & exit documents", icon: FileText, sub: "dashboard" },
+  { to: "/admin/hr/recruitment/documents", label: "Employee documents", icon: FileText, sub: "dashboard" },
 ];
 
 
@@ -187,22 +187,22 @@ const assetsChildren: LeafItem[] = [
   { to: "/admin/assets/expense-manager", label: "Asset Expenses", icon: Receipt, sub: "expense_manager" },
 ];
 
+// Names are the page titles, daily jobs first (Access Control uses the same names).
 const inventoryChildren: LeafItem[] = [
-  { to: "/admin/inventory", label: "Uniform Command Center", icon: LayoutDashboard },
+  { to: "/admin/inventory", label: "Uniform overview", icon: LayoutDashboard },
+  { to: "/admin/inventory/issuances", label: "Give to guard", icon: UserPlus, sub: "issuances" },
+  { to: "/admin/inventory/demands", label: "Requests", icon: Inbox, sub: "demands" },
+  { to: "/admin/inventory/transfers", label: "Transfers", icon: Boxes, sub: "transfers" },
+  { to: "/admin/inventory/stock", label: "Stock", icon: Wallet, sub: "stock_report" },
+  { to: "/admin/inventory/purchase-orders", label: "Purchase orders", icon: FileText, sub: "purchase_orders" },
+  { to: "/admin/inventory/goods-receipts", label: "Deliveries", icon: ClipboardList, sub: "goods_receipts" },
+  { to: "/admin/inventory/collections", label: "Collections", icon: Inbox, sub: "collections" },
+  { to: "/admin/inventory/stock-ledger", label: "Who got what", icon: Banknote, sub: "stock_ledger" },
+  { to: "/admin/inventory/distribution", label: "State-wise distribution", icon: MapIcon, sub: "distribution" },
   { to: "/admin/inventory/items", label: "Products", icon: PackageOpen, sub: "item_master" },
   { to: "/admin/inventory/vendors", label: "Vendors", icon: ShoppingBag, sub: "vendors" },
+  { to: "/admin/inventory/rate-cards", label: "Vendor price lists", icon: FileText, sub: "rate_cards" },
   { to: "/admin/inventory/warehouses", label: "Warehouses", icon: Warehouse, sub: "warehouses" },
-  { to: "/admin/inventory/purchase-orders", label: "Purchase Orders", icon: FileText, sub: "purchase_orders" },
-  { to: "/admin/inventory/demands", label: "Demands", icon: Inbox, sub: "demands" },
-  { to: "/admin/inventory/goods-receipts", label: "Delivery Challans", icon: ClipboardList, sub: "goods_receipts" },
-  { to: "/admin/inventory/transfers", label: "Transfers", icon: Boxes, sub: "transfers" },
-  { to: "/admin/inventory/issuances", label: "Issuances", icon: UserPlus, sub: "issuances" },
-  { to: "/admin/inventory/collections", label: "Collections", icon: Inbox, sub: "collections" },
-
-  { to: "/admin/inventory/stock", label: "Stock Report", icon: Wallet, sub: "stock_report" },
-  { to: "/admin/inventory/stock-ledger", label: "Stock Ledger", icon: Banknote, sub: "stock_ledger" },
-  { to: "/admin/inventory/distribution", label: "State-wise distribution", icon: MapIcon, sub: "distribution" },
-  { to: "/admin/inventory/rate-cards", label: "Vendor Rate Cards", icon: FileText, sub: "rate_cards" },
   { to: "/admin/inventory/caps", label: "Uniform Cap", icon: Gauge, adminOnly: true },
 ];
 
@@ -233,7 +233,7 @@ const controlCenterRadarChildren: LeafItem[] = [
 
 /** Sidebar categories — shared by the desktop sidebar and the phone "More" sheet. */
 const NAV_SECTIONS: Array<{ label: string; keys: string[] }> = [
-  { label: "Menu", keys: ["dashboard", "morning-brief", "tasks", "my-attendance", "my-inventory", "training"] },
+  { label: "Menu", keys: ["dashboard", "morning-brief", "tasks", "approvals"] },
   { label: "Operations", keys: ["inventory", "vehicles", "assets", "live-staff"] },
   { label: "HR", keys: ["employees", "recruitment", "attendance", "payroll"] },
   // Organizations live with Sales (owner 15-Dec): new organisations are created from a deal.
@@ -243,6 +243,8 @@ const NAV_SECTIONS: Array<{ label: string; keys: string[] }> = [
   { label: "Legal", keys: ["case-desk"] },
   { label: "Compliance", keys: ["compliance"] },
   { label: "Admin", keys: ["control"] },
+  // Personal pages come last, so the work menus start higher (attendance also has its button in the top bar).
+  { label: "For me", keys: ["my-attendance", "my-inventory", "training"] },
 ];
 
 function maskPhone(phone: string) {
@@ -556,6 +558,7 @@ function AdminLayout() {
       { key: "assets", label: "Assets", module: "assets", icon: Package, to: "/admin/assets", children: assetsChildren, activePrefixes: ["/admin/assets"] },
       
       { key: "tasks", label: "Tasks", icon: ListTodo, to: "/admin/tasks", activePrefixes: ["/admin/tasks"] },
+      { key: "approvals", label: "Approvals", icon: BadgeCheck, to: "/admin/approvals", activePrefixes: ["/admin/approvals"] },
       { key: "case-desk", label: "Case Desk", module: "legal_cases", icon: Scale, to: "/admin/cases", activePrefixes: ["/admin/cases"] },
       { key: "morning-brief", label: "Morning Brief", module: "dashboard", icon: Sunrise, to: "/admin/morning-brief", activePrefixes: ["/admin/morning-brief"] },
       { key: "live-staff", label: "Staff Attendance", module: "dashboard", icon: Activity, to: "/admin/live-staff", activePrefixes: ["/admin/live-staff"] },
@@ -672,7 +675,10 @@ function AdminLayout() {
         // Staff Attendance (live board of everyone) follows the "Live now" dashboard switch, so teams that
         // only need their own attendance (HR, Finance) do not get it — Access Control decides.
         if (g.key === "morning-brief") return canWidgetGranted("morning_brief") || canWidget("my_brief");
-        if (g.key === "live-staff") return isSuperAdmin || canWidget("live_people");
+        // Same check as the page itself, so the menu never leads to "Access denied".
+        if (g.key === "live-staff") return isSuperAdmin || (canWidget("live_people") && canSub("dashboard", "w_attendance_today"));
+        // Office staff: decisions waiting on me and requests I sent. Field officers keep their short menu.
+        if (g.key === "approvals") return !isFieldOfficer;
         if (g.key === "compliance") {
           if (isFieldOfficer || (roleKey && OPERATIONS_ROLES.has(roleKey))) return false;
           // Compliance registers are built from the payroll ledger (salary money): follow Payroll access
@@ -896,13 +902,14 @@ function AdminLayout() {
         data-collapsed={collapsed ? "true" : "false"}
       >
         {!collapsed && (
-          <div className="px-7 pb-5 pt-4">
-            <div className="font-display text-[28px] font-medium leading-[1.12] tracking-[-0.02em] text-foreground">
+          // On laptop-height screens the greeting is one line, so the work menus fit without scrolling.
+          <div className="px-7 pb-5 pt-4 short:pb-2 short:pr-3">
+            <div className="font-display text-[28px] font-medium leading-[1.12] tracking-[-0.02em] text-foreground short:truncate short:text-[16px]">
               Welcome Back,
-              <br />
+              <br className="short:hidden" />{" "}
               {(me.fullName || "there").split(" ")[0]}!
             </div>
-            <div className="mt-2 text-[13px] text-muted-foreground">Your operations at a glance</div>
+            <div className="mt-2 text-[13px] text-muted-foreground short:hidden">Your operations at a glance</div>
           </div>
         )}
         <nav ref={sideNavRef} className={cn("scrollbar-hide flex-1 overflow-y-auto pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent)]", collapsed ? "px-3" : "px-5")}>
@@ -910,7 +917,7 @@ function AdminLayout() {
             const sections = NAV_SECTIONS;
             const used = new Set<string>();
             return (
-              <div className={collapsed ? "space-y-1.5" : "space-y-3"}>
+              <div className={collapsed ? "space-y-1.5" : "space-y-3 short:space-y-1.5"}>
                 {sections.map((s) => {
                   const items = visibleGroups.filter((g) => s.keys.includes(g.key));
                   if (items.length === 0) return null;
@@ -1257,7 +1264,7 @@ function SidebarGroup({
   }, [groupActive]);
 
   const itemBase =
-    "group relative flex w-full items-center gap-3 rounded-full px-4 py-[11px] text-[14px] font-normal transition-colors";
+    "group relative flex w-full items-center gap-3 rounded-full px-4 py-[11px] text-[14px] font-normal transition-colors short:py-[7px]";
   const itemIdle = "text-foreground/80 hover:bg-secondary hover:text-foreground";
   const itemActive = "bg-ink text-ink-foreground";
 

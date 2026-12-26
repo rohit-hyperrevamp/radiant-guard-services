@@ -185,7 +185,7 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "vendors",           label: "Vendors",           path: "/admin/inventory/vendors",         icon: ShoppingBag },
       { key: "warehouses",        label: "Warehouses",        path: "/admin/inventory/warehouses",      icon: Warehouse },
       { key: "purchase_orders",   label: "Purchase Orders",   path: "/admin/inventory/purchase-orders", icon: FileText },
-      { key: "goods_receipts",    label: "Delivery Challans", path: "/admin/inventory/goods-receipts",  icon: ClipboardList },
+      { key: "goods_receipts",    label: "Deliveries",        path: "/admin/inventory/goods-receipts",  icon: ClipboardList },
       { key: "demands",           label: "Requests",          path: "/admin/inventory/demands",         icon: ClipboardList },
       { key: "transfers",         label: "Transfers",         path: "/admin/inventory/transfers",       icon: Boxes },
       { key: "issuances",         label: "Give to guard",     path: "/admin/inventory/issuances",       icon: UserPlus },
@@ -194,10 +194,10 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "my_inventory",      label: "My Uniform",        path: "/admin/my-inventory",              icon: PackageOpen },
       { key: "field_dashboard",   label: "Field Dashboard",   path: "/admin/field-dashboard",           icon: LayoutDashboard },
 
-      { key: "stock_report",      label: "Stock Report",      path: "/admin/inventory/stock",           icon: Wallet },
+      { key: "stock_report",      label: "Stock",             path: "/admin/inventory/stock",           icon: Wallet },
       { key: "stock_ledger",      label: "Who got what",      path: "/admin/inventory/stock-ledger",    icon: Wallet },
       { key: "distribution",      label: "State-wise distribution", path: "/admin/inventory/distribution", icon: Wallet },
-      { key: "rate_cards",        label: "Vendor Rate Cards", path: "/admin/inventory/rate-cards",      icon: FileText },
+      { key: "rate_cards",        label: "Vendor price lists", path: "/admin/inventory/rate-cards",      icon: FileText },
       // Explicit grant only (no row = hidden): purchase prices, cost, margin and the money page.
       { key: "view_costs",        label: "Money — costs, purchase prices & margin (explicit grant only)", path: "/admin/inventory/money", icon: Wallet },
     ],

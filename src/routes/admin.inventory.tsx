@@ -22,7 +22,7 @@ function InventoryDashboard() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Uniform Command Center"
+        title="Uniform overview"
         description="Order, send, hand over and take back uniforms."
         crumbs={[{ label: "Uniform Manager" }]}
       />
