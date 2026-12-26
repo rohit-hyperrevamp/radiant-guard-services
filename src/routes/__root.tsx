@@ -8,7 +8,7 @@ import {
   useRouter,
   useRouterState,
 } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState, type JSX } from "react";
 
 import appCss from "../styles.css?url";
 import mobileAppCss from "../styles/mobile-app.css?url";
@@ -24,7 +24,6 @@ import { Button } from "@/components/ui/button";
 import { ConfirmProvider } from "@/components/ConfirmProvider";
 import { Toaster } from "@/components/ui/sonner";
 import { FileViewerProvider } from "@/components/FileViewer";
-import { ExportChooser } from "@/components/ExportChooser";
 import { ExportProgressHost } from "@/components/ExportProgress";
 import { LanguageProvider } from "@/lib/i18n";
 import { initNative } from "@/lib/native";
@@ -37,7 +36,6 @@ import { changedTables, frameBatch, labelTable } from "@/lib/dom-batch";
 import { watchEmployment } from "@/lib/employment-watch";
 
 import { NativeAppLock } from "@/components/NativeAppLock";
-import { ImpersonationBanner } from "@/components/ImpersonationControls";
 import { OfflineWait, useErrorRecovery } from "@/components/ErrorRecovery";
 import { startSmoothScroll } from "@/lib/smooth-scroll";
 import { onPerfChange, PERF_BOOT, watchDevicePerf } from "@/lib/device-perf";
@@ -66,6 +64,19 @@ function NotFoundComponent() {
   );
 }
 
+// Not needed to draw the first screen: they load right after it, so everyone's first download stays small
+// (the "View as user" banner alone brought zod, the select menu and the date library).
+// A part that fails to load (offline, older release) must not break the page around it.
+const nothing: () => { default: () => JSX.Element | null } = () => ({ default: () => null });
+const ImpersonationBanner = lazy(() => import("@/components/ImpersonationControls").then((m) => ({ default: m.ImpersonationBanner }), nothing));
+const ExportChooser = lazy(() => import("@/components/ExportChooser").then((m) => ({ default: m.ExportChooser }), nothing));
+
+function LateParts() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  return ready ? <Suspense fallback={null}><ExportChooser /></Suspense> : null;
+}
+
 function ErrorComponent({ error, reset }: import("@tanstack/react-router").ErrorComponentProps) {
   const recovery = useErrorRecovery(error, reset);
   const reloading = recovery !== "show";
@@ -83,7 +94,7 @@ function ErrorComponent({ error, reset }: import("@tanstack/react-router").Error
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 pt-12">
       {/* Keep "Back to my view" reachable when an admin's View-as page crashes. */}
-      <ImpersonationBanner />
+      <Suspense fallback={null}><ImpersonationBanner /></Suspense>
       <div role="alert" className="max-w-md text-center">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
           This page didn't load
@@ -507,7 +518,7 @@ function StaffRoot() {
            {cacheReady ? <Outlet /> : <div className="min-h-screen bg-background" />}
           </FileViewerProvider>
           <NativeAppLock />
-          <ExportChooser />
+          <LateParts />
           <ExportProgressHost />
           <Toaster richColors position="top-center" />
         </ConfirmProvider>
