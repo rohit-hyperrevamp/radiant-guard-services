@@ -981,7 +981,9 @@ html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="
 
 /* The month never breaks into single letters: beside extra buttons the stepper takes its own row. */
 html[data-mobile-app] [data-month-picker] :is(button, span) { white-space: nowrap; }
-html[data-mobile-app] [data-period-controls] > [data-month-picker] { flex-basis: 208px !important; min-width: 200px; }
+html[data-mobile-app] [data-period-controls] > [data-month-picker] { flex-basis: 222px !important; min-width: 222px; }
+html[data-mobile-app] [data-period-controls] { column-gap: 6px !important; }
+html[data-mobile-app] [data-period-controls] > [data-slot="button"]:not(:first-child) { padding-inline: 9px !important; }
 
 /* The money line of a list row is the figure alone, never cut: its small print is in the opened row. */
 html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="support"][data-m3-money] {
@@ -1073,6 +1075,8 @@ html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="
   vertical-align: -3px;
 }
 html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="headline"] > :is(div, span):has(> svg):not([data-m3-lead]) > span { display: inline !important; }
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="headline"] > :is(div, span):has(> svg):has(> .flex-1):not([data-m3-lead]) { display: flex !important; flex-wrap: nowrap !important; align-items: center !important; gap: 0; }
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="headline"] > :is(div, span):has(> svg):not([data-m3-lead]) > .flex-1 { display: block !important; }
 /* The detail line ends in "…" instead of being cut through a letter. */
 html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m3="support"]:not([data-smart-secondary="true"]) {
   display: block !important;
@@ -1086,3 +1090,7 @@ html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody tr td[data-m
 html[data-mobile-app] button[role="checkbox"] { position: relative; min-height: 0 !important; border: 1.5px solid color-mix(in oklab, var(--foreground) 28%, transparent) !important; border-radius: 7px !important; }
 html[data-mobile-app] button[role="checkbox"][data-state="checked"] { border-color: var(--accent) !important; }
 html[data-mobile-app] button[role="checkbox"]::after { content: ""; position: absolute; inset: -10px; }
+
+/* Month and year share the picker equally, so neither is cut on the smallest phones. */
+html[data-mobile-app] [data-period-controls] > [data-month-picker] [role="combobox"]:not(#_) { flex: 1 1 66px !important; min-width: 66px !important; padding-inline: 6px !important; }
+html[data-mobile-app] [data-period-controls] > [data-month-picker] [role="combobox"] > span { overflow: visible; text-overflow: clip; }
