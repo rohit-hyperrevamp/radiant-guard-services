@@ -113,7 +113,7 @@ export function haptic(kind: HapticKind) {
 /** Bars and floating buttons never scroll, so a finger landing there is always a press: feel it at once. */
 const INSTANT = 'nav[data-bottom-nav], [data-m3-fab], [data-fab-items], header[data-m3-appbar], [data-haptic="now"]';
 /** Longest wait on a button inside a page: by then a finger that means to scroll has already moved. */
-const HOLD_MS = 70;
+const HOLD_MS = 50;
 const MOVED_PX = 8;
 
 /**
