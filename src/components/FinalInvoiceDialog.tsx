@@ -1,6 +1,6 @@
 import { dateRangeLabel } from "@/lib/date-range-label";
 import { TaxInvoiceSheet, type TaxInvoiceData } from "@/components/TaxInvoiceSheet";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -92,6 +92,7 @@ export function FinalInvoiceDialog({
   targets,
   onDone,
   preview,
+  check,
 }: {
   open: boolean;
   onOpenChange: (next: boolean) => void;
@@ -99,6 +100,8 @@ export function FinalInvoiceDialog({
   onDone?: () => void;
   /** The document as it will print (owner 23-Dec: Generate shows the preview first, then issues it). */
   preview?: TaxInvoiceData | null;
+  /** "Check before you generate": warnings only, never blocks Generate. */
+  check?: ReactNode;
 }) {
   const qc = useQueryClient();
   // Default to today's date in India: the UTC date is yesterday before 05:30 IST.
@@ -303,6 +306,7 @@ export function FinalInvoiceDialog({
         </DialogHeader>
 
         <div className="min-w-0 space-y-4">
+          {check}
           {preview ? (
             <div className="min-w-0 overflow-x-auto rounded-xl border-2 border-dashed border-primary/40 p-2">
               <div className="px-1 pb-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">Preview — the document that will be issued (number given on Generate)</div>

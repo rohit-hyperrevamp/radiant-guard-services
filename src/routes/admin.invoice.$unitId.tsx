@@ -64,6 +64,8 @@ import { useCurrentPermissions } from "@/lib/rbac";
 import { PERIOD_STATUS_QK } from "@/lib/period-status";
 import { INVOICE_SYNC_TOLERANCE } from "@/lib/finance-totals";
 import { FINAL_INVOICE_QK, reopenFinalInvoice, useFinalInvoicesForUnits, unitPeriodKey } from "@/lib/final-invoice";
+import { PreApprovalCheck } from "@/components/month-check/PreApprovalCheck";
+import { checkInvoiceLines, type CheckInvoice } from "@/lib/pre-approval-check";
 import { FinalInvoiceDialog, type FinalInvoiceTarget } from "@/components/FinalInvoiceDialog";
 import { InvoicePaymentsCard } from "@/components/InvoicePayments";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -617,6 +619,18 @@ function PayrollUnitPage() {
       return t > 0 ? [{ ...base, taxableValue: t, partKey: p.key, partLabel: p.label }] : [];
     });
   }, [unitId, unit, unitState, start, end, splitActive, pendingParts, taxableValue, activePart, data, invoiceSplit, exactDayRate, extraCharges]);
+  // "Check before you generate": the priced lines of the invoices about to be issued, only while the dialog is open.
+  const invoiceCheck = useMemo<CheckInvoice | null>(() => {
+    if (!finalDialogOpen || !data) return null;
+    const engine = invoiceUnitTaxable(data, { unitId, unitCode: unit?.code, customerName: unit?.customer_name, invoiceSplit, exactDayRate }, extraCharges);
+    const fixedAmount = billingMode === "lumpsum" || billingMode === "man_months";
+    const targets = generateTargets.map((t) => {
+      const part = t.partKey ?? "main";
+      return { part, label: t.partLabel ?? "", amount: t.taxableValue, extras: (splitActive ? engine.parts.find((p) => p.part === part) : engine.parts[0])?.extras ?? 0 };
+    });
+    return { targets, lines: targets.flatMap((t) => checkInvoiceLines(invoicePartRows(data.rows, invoiceSplit, t.part, billingMode), t.part, invoiceMathFor, fixedAmount)) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finalDialogOpen, data, generateTargets, invoiceSplit, extraCharges, billingMode, exactDayRate, splitActive, unitId, unit?.code, unit?.customer_name]);
   const tax = taxSplit(taxableValue, isIntraState, gstOption);
   const cgstAmount = tax.cgst;
   const sgstAmount = tax.sgst;
@@ -1566,6 +1580,9 @@ function PayrollUnitPage() {
         onOpenChange={setFinalDialogOpen}
         targets={generateTargets}
         preview={invoiceSheetData}
+        check={invoiceCheck && (
+          <PreApprovalCheck unitId={unitId} start={start} end={end} stage="invoice" invoice={invoiceCheck} version={invoiceCheck.targets.map((t) => `${t.part}:${t.amount}`).join("|")} />
+        )}
       />
       <ArrearsBeforeFinalDialog
         open={arrearsGateOpen}

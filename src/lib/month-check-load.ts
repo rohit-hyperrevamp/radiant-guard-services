@@ -4,7 +4,7 @@
  */
 import { supabase } from "@/integrations/supabase/client";
 import { computeDashboardUnitFinance } from "@/lib/dashboard-finance";
-import { computePayrollUnitsTotals } from "@/lib/payroll-engine";
+import { computePayrollUnitsTotals, type PayrollUnitRow } from "@/lib/payroll-engine";
 import { computeAttendanceTotals, type AttendanceEntryLike } from "@/lib/payroll-calc";
 import { dropDaysAfterLeaving } from "@/lib/attendance-roster-eligibility";
 import { attendanceEntryLineKey } from "@/lib/attendance-fetch";
@@ -44,7 +44,7 @@ function markedDuties(entries: Entry[], periodDates: string[], codes: Parameters
 }
 
 /** Attendance, payroll and invoice of these sites as they stand today. Sites without a contract are absent. */
-export async function loadSiteMoney(periods: Periods, db: Db = supabase, context?: FinanceSharedContext | null): Promise<Map<string, SiteMoney>> {
+export async function loadSiteMoney(periods: Periods, db: Db = supabase, context?: FinanceSharedContext | null, onPayrollRows?: (unitId: string, rows: PayrollUnitRow[]) => void): Promise<Map<string, SiteMoney>> {
   const out = new Map<string, SiteMoney>();
   if (!periods.size) return out;
   type People = Map<string, { name: string; duties: number }>;
@@ -77,6 +77,7 @@ export async function loadSiteMoney(periods: Periods, db: Db = supabase, context
     }),
     computePayrollUnitsTotals(periods, db, context, undefined, {
       onRows: (unitId, rows, blocked) => {
+        onPayrollRows?.(unitId, rows);
         const people: People = new Map();
         const unpaid: SiteMoney["unpaid"] = [];
         let duties = 0;

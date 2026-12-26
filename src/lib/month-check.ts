@@ -55,7 +55,7 @@ export type CheckSite = {
   issued: IssuedInvoice[];
 };
 
-export type FixPage = "attendance" | "payroll" | "invoice" | "client";
+export type FixPage = "attendance" | "payroll" | "invoice" | "client" | "employees";
 export type DifferenceKind =
   | "closed_not_invoiced" | "no_contract" | "no_rate" | "left_out" | "payroll_blocked"
   | "payroll_duties" | "invoice_duties" | "issued_amount" | "part_not_invoiced";
