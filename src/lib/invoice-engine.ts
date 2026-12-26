@@ -139,13 +139,6 @@ function cleanLedgerName(raw: string | null | undefined): string {
   return s;
 }
 
-/** Dated rates store wages only; Extra Duty settings always come from the contract line. */
-function contractOtFields(r: Row): Row {
-  const out: Row = {};
-  for (const k of ["ot_basis", "ot_formula", "ot_multiplier", "ot_hourly_rate", "ot_hourly_esic", "ot_esi", "invoice_ed_rate_formula", "invoice_ed_per_hour", "invoice_ed_label", "invoice_day_rate_formula"]) if (k in r) out[k] = r[k];
-  return out;
-}
-
 export function invoicePeriodDates(start: string, end: string): string[] {
   const out: string[] = [];
   const [ys, ms, ds] = start.split("-").map(Number);
@@ -424,7 +417,8 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
     const did = String(r.designation_id ?? "");
     const segs = rawSegments.get(String(r.id));
     if (!did || !segs) continue;
-    const likes = hydrate(segs.map((sg) => toResourceLike({ ...r, ...sg.values, ...contractOtFields(r) }, did)));
+    // Each window carries its own Extra Duty settings (rate-revisions `copyDatedOt`: dated, else the role's), as payroll pays.
+    const likes = hydrate(segs.map((sg) => toResourceLike({ ...r, ...sg.values }, did)));
     rateWindowsByShiftKey.set(shiftKey(did, r.shift_hours as number | null | undefined), segs.map((sg, i) => ({ from: sg.from, to: sg.to, resource: likes[i] })));
   }
   const shiftForDesignationDefault = new Map<string, number>();
