@@ -493,7 +493,7 @@ function CharterDialog({
         <div className="max-h-[60vh] overflow-y-auto px-5 pb-5 pt-3">
           {filtered.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-              No units match this search.
+              No sites match this search.
             </div>
           ) : (
             <div className="space-y-2">

@@ -1953,7 +1953,7 @@ function TodayStrip({ card, loading }: { card: NonNullable<Awaited<ReturnType<ty
   const jobs: { label: string; hint: string; to: string; search?: Record<string, unknown>; icon: React.ComponentType<{ className?: string }>; show: boolean }[] = [
     { label: "Order from vendor", hint: "New purchase order", to: "/admin/inventory/purchase-orders", search: { new: "1" }, icon: ShoppingCart, show: canSub("inventory", "purchase_orders", "edit") },
     { label: "Receive delivery", hint: "Goods arrived from vendor", to: "/admin/inventory/purchase-orders", icon: PackageOpen, show: canSub("inventory", "purchase_orders") },
-    { label: "Send to field officer / branch", hint: "Send stock out", to: "/admin/inventory/transfers", search: { new: "1" }, icon: Truck, show: canSub("inventory", "transfers", "edit") },
+    { label: "Send stock out", hint: "To a field officer or branch", to: "/admin/inventory/transfers", search: { new: "1" }, icon: Truck, show: canSub("inventory", "transfers", "edit") },
     { label: "Give to guard", hint: "Hand over with guard's code", to: "/admin/inventory/issuances", icon: UserPlus, show: canSub("inventory", "issuances", "edit") },
     { label: "Ask for stock", hint: "Request from HQ", to: "/admin/inventory/demands", search: { new: "1" }, icon: Zap, show: canSub("inventory", "demands") },
     { label: "Requests", hint: "Waiting with you", to: "/admin/inventory/demands", icon: ClipboardList, show: canSub("inventory", "demands") },

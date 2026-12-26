@@ -5,7 +5,7 @@ import { evaluateExpression, validateExpression } from "@/lib/formula-engine";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useMemo, useState } from "react";
 import { RecordViewButton } from "@/components/RecordViewButton";
-import { TrendingUp, Download, Edit2, Plus, Trash2, ChevronLeft } from "lucide-react";
+import { Download, Edit2, Plus, Trash2, ChevronLeft } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages, fetchInChunks } from "@/lib/supabase-batch";
@@ -290,7 +290,7 @@ function AdditionList() {
                     <td data-label="Employee" className="px-5 py-3">
                       <RegisterNameCell name={emp?.full_name ?? "—"} secondary={emp?.employee_code} />
                     </td>
-                    <td data-label="Type" className="px-5 py-3"><span className="inline-flex items-center gap-1.5"><TrendingUp className="h-3.5 w-3.5 text-muted-foreground" />{type?.name ?? "—"}</span></td>
+                    <td data-label="Type" className="px-5 py-3">{type?.name ?? "—"}</td>
                     <td data-label="Date" className="px-5 py-3 text-muted-foreground">{i.addition_date}</td>
                     <td data-label="Addition name" className="px-5 py-3">{i.addition_name}</td>
                     <td data-label="Amount" className="px-5 py-3 text-right tabular-nums">{fmtINR(Number(i.amount))}</td>

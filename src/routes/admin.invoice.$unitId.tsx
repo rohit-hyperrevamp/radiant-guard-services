@@ -1121,7 +1121,7 @@ function PayrollUnitPage() {
     return (
       <div className="space-y-4 p-4 sm:p-0" role="status">
         <Link to="/admin/invoice" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
-          <ChevronLeft className="h-4 w-4" /> Back to invoice units
+          <ChevronLeft className="h-4 w-4" /> Back to invoice list
         </Link>
         <p className="text-sm text-muted-foreground">
           {sheetError ? "Attendance status could not be checked. Please try again." : "Checking attendance approval…"}
@@ -1136,7 +1136,7 @@ function PayrollUnitPage() {
       <div className="space-y-4 p-4 sm:p-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link to="/admin/invoice" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
-            <ChevronLeft className="h-4 w-4" /> Back to invoice units
+            <ChevronLeft className="h-4 w-4" /> Back to invoice list
           </Link>
         </div>
         <div className="rounded-3xl border border-amber-500/30 bg-amber-500/10 p-8 text-amber-900 dark:text-amber-300 shadow-sm">
@@ -1164,7 +1164,7 @@ function PayrollUnitPage() {
           to="/admin/invoice"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
         >
-          <ChevronLeft className="h-4 w-4" /> Back to invoice units
+          <ChevronLeft className="h-4 w-4" /> Back to invoice list
         </Link>
         <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>button]:w-full max-sm:[&>button]:min-w-0">
           <input

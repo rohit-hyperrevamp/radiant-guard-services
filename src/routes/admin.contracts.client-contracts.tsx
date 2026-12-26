@@ -808,7 +808,7 @@ function ClientContractsPage() {
               options={units
                 .filter((u) => orgFilter.length === 0 || (u.customerId != null && orgFilter.includes(u.customerId)))
                 .map((u) => ({ value: u.id, label: `${u.code} – ${u.name}` }))}
-              allLabel="All units"
+              allLabel="All sites"
             />
             <MultiSelectFilter
               selected={stateFilter}

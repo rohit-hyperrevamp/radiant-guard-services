@@ -71,9 +71,9 @@ export function FieldOfficerOrgChart({ units }: { units: Unit[] }) {
       <h2 className="text-base font-semibold text-foreground">Field officers and guards</h2>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Field officers" value={tree.list.length} />
-        <Stat label="Units" value={units.length} />
+        <Stat label="Sites" value={units.length} />
         <Stat label="Guards posted" value={tree.totalGuards} />
-        <Stat label="Units without a field officer" value={tree.unassigned.length} />
+        <Stat label="Sites without a field officer" value={tree.unassigned.length} />
       </div>
       {q.error ? <p className="text-sm text-destructive">Could not load the field officer chart.</p> : null}
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">

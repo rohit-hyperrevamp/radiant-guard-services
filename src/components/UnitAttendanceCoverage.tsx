@@ -109,9 +109,9 @@ export function UnitAttendanceCoverage() {
         </div>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Tile label="Total units" value={total} sub="With an active contract" active={show === "all"} onClick={() => { setShow("all"); setPage(0); }} />
-        <Tile label="With attendance" value={withAtt.length} sub={`${pct(withAtt.length)}% of units`} active={show === "with"} onClick={() => { setShow("with"); setPage(0); }} />
-        <Tile label="No attendance" value={without.length} sub={`${pct(without.length)}% of units`} active={show === "none"} onClick={() => { setShow("none"); setPage(0); }} />
+        <Tile label="Total sites" value={total} sub="With an active contract" active={show === "all"} onClick={() => { setShow("all"); setPage(0); }} />
+        <Tile label="With attendance" value={withAtt.length} sub={`${pct(withAtt.length)}% of sites`} active={show === "with"} onClick={() => { setShow("with"); setPage(0); }} />
+        <Tile label="No attendance" value={without.length} sub={`${pct(without.length)}% of sites`} active={show === "none"} onClick={() => { setShow("none"); setPage(0); }} />
       </div>
       {q.error ? <p className="text-sm text-destructive">Could not load coverage.</p> : null}
       <FieldOfficerOrgChart units={rows} />

@@ -273,7 +273,7 @@ function AttendanceUnitsPage() {
           </div>
         ) : error ? (
           <div className="rounded-[var(--r-card)] bg-card px-5 py-12 text-center text-sm text-destructive">
-            {errorText(error, "Could not load attendance units right now.")}
+            {errorText(error, "Could not load the sites right now.")}
           </div>
         ) : (
           <AttendanceCharter
@@ -350,7 +350,7 @@ function AttendanceUnitsPage() {
                     allLabel={`All states (${stateOptions.length})`}
                   />
                   <LabeledMultiSelectFilter
-                    label="Unit"
+                    label="Site"
                     selected={unitFilter}
                     onChange={setUnitFilter}
                     options={unitOptions
@@ -359,7 +359,7 @@ function AttendanceUnitsPage() {
                         value: u.id,
                         label: `${u.name || u.code}${u.customer_name ? ` · ${u.customer_name}` : ""}`,
                       }))}
-                    allLabel={`All units (${unitOptions.length.toLocaleString("en-IN")})`}
+                    allLabel={`All sites (${unitOptions.length.toLocaleString("en-IN")})`}
                   />
                 </div>
                 {anyFilter && (
@@ -367,7 +367,7 @@ function AttendanceUnitsPage() {
                     <span>
                       Filtered to{" "}
                       <span className="font-bold text-foreground">{listedCount}</span> of{" "}
-                      {windowUnits.length} units
+                      {windowUnits.length} sites
                     </span>
                     <Button
                       variant="ghost"

@@ -269,14 +269,14 @@ function PayrollUnitsPage() {
                 allLabel={`All organizations (${organizations.length})`}
               />
               <LabeledMultiSelectFilter
-                label="Unit"
+                label="Site"
                 selected={unitFilter}
                 onChange={setUnitFilter}
                 options={unitOptions.map((u) => ({
                   value: u.id,
                   label: `${u.name || u.code}${u.customer_name ? ` · ${u.customer_name}` : ""}`,
                 }))}
-                allLabel={`All units (${unitOptions.length.toLocaleString("en-IN")})`}
+                allLabel={`All sites (${unitOptions.length.toLocaleString("en-IN")})`}
               />
             </>
           }

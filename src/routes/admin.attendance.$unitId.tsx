@@ -5359,7 +5359,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                 ? `Invoice ${invoiceLock} is generated for this period. If the client sent corrected attendance, use “Client sent a correction” above. To open everything instead, use Reopen with a reason.`
               : payrollProcessed
                 ? "Payroll for this period is processed — start an amendment to correct it; the paid sheet is kept as a version."
-                : "To change it, use Reopen above and give a reason."}
+                : "To change it, use the reopen button above and give a reason."}
           </span>
         </div>
       )}
@@ -5712,12 +5712,12 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           )}
         </div>
         <div className="hidden rounded-md border border-dashed border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground sm:block">
-          Click or drag to mark attendance. Add another designation below when needed.
+          {editable ? "Click or drag to mark attendance. Add another designation below when needed." : "This sheet is locked, so marks cannot be changed."}
         </div>
       </div>
 
-      {/* Add line item panel */}
-      <div className="hidden rounded-xl border border-border/70 bg-card p-3 print:hidden sm:block">
+      {/* Add line item panel: only while the sheet can be changed, so a locked sheet starts with the muster. */}
+      <div className={cn("hidden rounded-xl border border-border/70 bg-card p-3 print:hidden", editable && "sm:block")}>
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex w-full min-w-0 flex-col gap-1 sm:w-auto">
             <label className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">

@@ -1119,7 +1119,7 @@ export function FinanceCharter({
       targets = targets.filter((u) => !sep.has(u.id));
     }
     if (targets.length === 0) {
-      toast.error("No units in the current filter.");
+      toast.error("No sites in this list.");
       return;
     }
     setMisBusy(true);
@@ -1275,7 +1275,7 @@ export function FinanceCharter({
       }
 
       if (sourceRows.length === 0) {
-        toast.error("No billable attendance for the filtered units in this period.");
+        toast.error("No billable attendance for these sites in this period.");
         return false;
       }
       const sheet = buildMisSheet({ template, sourceRows, unitValues });
@@ -1440,7 +1440,7 @@ export function FinanceCharter({
         subtitle={
           mode === "invoice"
             ? `${fmtCount(orgCount)} organizations · ${fmtCount(listedCount)} sites · ${fmtCount(employeeCount)} employees deployed`
-            : "Period-to-date payroll by unit. Open any unit for the full payroll register."
+            : "Period-to-date payroll by site. Open any site for the full payroll register."
         }
         actions={
           <>
@@ -1581,7 +1581,7 @@ export function FinanceCharter({
         </div>
       ) : rows.length === 0 ? (
         <div className="px-5 py-10 text-center text-sm text-muted-foreground">
-          No units match this search.
+          No sites match this search.
         </div>
       ) : (
         <div ref={recordsRef} tabIndex={-1} aria-label={mode === "invoice" ? "Invoice records" : "Payroll records"} className="scroll-mt-20 outline-none">
