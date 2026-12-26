@@ -36,6 +36,9 @@ export function isStatutoryOnlyChange(input: {
   deductionsAfter: Line[];
   employerBefore: Line[];
   employerAfter: Line[];
+  /** Additions on the paid payslip / now: one entered or changed since is a difference to settle, not a wage change. */
+  additionsBefore?: Line[];
+  additionsAfter?: Line[];
 }): boolean {
   if (Math.abs((input.paidDaysBefore || 0) - (input.paidDaysAfter || 0)) > 0.005) return false;
   const all = () => true;
@@ -44,6 +47,7 @@ export function isStatutoryOnlyChange(input: {
   if (!sameMaps(sumBy(input.earningsBefore, all), sumBy(input.earningsAfter, all))) return false;
   if (!sameMaps(sumBy(input.deductionsBefore, other), sumBy(input.deductionsAfter, other))) return false;
   if (!sameMaps(sumBy(input.employerBefore, other), sumBy(input.employerAfter, other))) return false;
+  if (!sameMaps(sumBy(input.additionsBefore ?? [], all), sumBy(input.additionsAfter ?? [], all))) return true;
   const statBefore = [...input.deductionsBefore, ...input.employerBefore];
   const statAfter = [...input.deductionsAfter, ...input.employerAfter];
   return !sameMaps(sumBy(statBefore, statutory), sumBy(statAfter, statutory));

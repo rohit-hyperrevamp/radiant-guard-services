@@ -585,6 +585,28 @@ export function zeroEsiAboveCeiling<T extends { name: string; amount: number | s
   return items.map((i) => (ESI_NAME_RE.test(i.name) && !(i as T & { noEsiCeiling?: boolean }).noEsiCeiling ? { ...i, amount: 0 } : i));
 }
 
+/**
+ * An ESIC line whose own formula stops at a wage limit (`if(gross > 21000, 0, gross * 0.0075)`): charged on `part`
+ * of the month's pay, does it stop on the whole month's pay? Both are read by the formula itself, so no limit is
+ * assumed; a formula that cannot be read from pay items alone (duty counts etc.) answers false.
+ */
+export function esiFormulaStopsForMonth(line: { name: string; formulaMode?: string | null; formulaExpression?: string | null }, part: { name: string; amount: number }[], month: { name: string; amount: number }[]): boolean {
+  if (!ESI_NAME_RE.test(line.name) || !/\bif\s*\(/i.test(line.formulaExpression ?? "")) return false;
+  const cfg = parseFormulaConfig(line.formulaMode, line.formulaExpression);
+  const chargedOn = (items: { name: string; amount: number }[]) => {
+    const sum = (keep: (name: string) => boolean) => round2(items.filter((i) => keep(i.name)).reduce((n, i) => n + (Number(i.amount) || 0), 0));
+    const ctx: FormulaContext = {};
+    const taken = exactFormulaKeys(items.map((i) => i.name));
+    items.forEach((i) => addFormulaContextAliases(ctx, Number(i.amount) || 0, i.name, taken));
+    const isEd = (n: string) => EXTRA_DUTY_COMPONENT_RE.test(n), isPh = (n: string) => n === "Paid Holiday";
+    Object.assign(ctx, { gross: sum((n) => !isEd(n) && !isPh(n)), earned_gross: sum(() => true), ed_amount: sum(isEd), ph_amount: sum(isPh) });
+    const r = evaluateFormula(cfg, ctx);
+    return r.error ? null : r.amount;
+  };
+  const here = chargedOn(part), whole = chargedOn(month);
+  return here != null && whole != null && here > 0 && whole <= 0;
+}
+
 function applyEsiRule(
   items: WageComponent[],
   share: number,
