@@ -75,6 +75,27 @@ export async function printHtml(html: string): Promise<void> {
   }
 }
 
+/**
+ * A part of the page as a document of its own, with the app's styles. Printing the app page itself gave a grey, shifted
+ * sheet cut off at the screen's height. Buttons lose their frame; rows marked `data-open-slot` (nobody posted) are left out.
+ */
+export function pageElementHtml(source: HTMLElement, title: string, size: string): string {
+  const copy = source.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll("[data-open-slot], [data-print-hide]").forEach((e) => e.remove());
+  copy.removeAttribute("id");
+  const css = Array.from(document.styleSheets).map((sheet) => {
+    try { return Array.from(sheet.cssRules).map((r) => r.cssText).join("\n"); } catch { return ""; } // another site's sheet
+  }).join("\n").replace(/<\/style/gi, "");
+  return `<!doctype html><html><head><title>${escapeHtml(title)}</title><style>${css}</style><style>
+    @page { size: ${size}; margin: 8mm; }
+    html, body { background: #fff !important; height: auto !important; min-height: 0 !important; overflow: visible !important; margin: 0 !important; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body > div { display: block !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; }
+    body > div * { overflow: visible !important; }
+    table { width: 100% !important; min-width: 0 !important; } tr { break-inside: avoid; } button { border: 0 !important; background: none !important; }
+  </style></head><body>${copy.outerHTML}</body></html>`;
+}
+
 /** Print with the progress card. `build` returns the complete HTML document, or `false` for nothing to print. */
 export const printDocument = (
   title: string,

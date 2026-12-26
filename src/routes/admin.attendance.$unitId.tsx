@@ -6,6 +6,7 @@ import { WhyHint } from "@/components/WhyHint";
 import { whyBeforeJoining, whyNotOnContract } from "@/lib/why";
 import { dateRangeLabel } from "@/lib/date-range-label";
 import { PERIOD_STATUS_QK } from "@/lib/period-status";
+import { pageElementHtml, printDocument } from "@/lib/print-document";
 import { PeriodStepBar } from "@/components/PeriodStepBar";
 import { codesWithPhValue, topUpBaseFor, topUpWithRoles, type TopUpCode, type TopUpEntry, type TopUpRole } from "@/lib/weekly-off-top-up";
 import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
@@ -3930,7 +3931,9 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           placement: "end",
           icon: "print",
           run: () => {
-            window.setTimeout(() => window.print(), 300);
+            const sheet = document.getElementById("form-xvi-print");
+            if (!sheet) return;
+            void printDocument("Muster roll", () => pageElementHtml(sheet, `Muster roll ${unit?.code ?? ""} ${periodStart} to ${periodEnd}`, "A4 landscape"));
           },
         },
       ],
@@ -4237,7 +4240,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                     mr.emp.doj || null,
                   );
                   return [
-                    <tr key={mr.key + "-att"} className={cn(offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) ? "bg-red-50 dark:bg-red-500/10" : nameMismatchByCandidate.has(mr.candidateId) ? "bg-amber-50 dark:bg-amber-500/10" : backOfficeBilledIds.has(mr.candidateId) && "bg-sky-50 dark:bg-sky-500/10")}>
+                    <tr key={mr.key + "-att"} data-open-slot={mr.vacant ? "" : undefined} className={cn(offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) ? "bg-red-50 dark:bg-red-500/10" : nameMismatchByCandidate.has(mr.candidateId) ? "bg-amber-50 dark:bg-amber-500/10" : backOfficeBilledIds.has(mr.candidateId) && "bg-sky-50 dark:bg-sky-500/10")}>
                       <td className={cn(cellBase, "p-1 font-medium", offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-red-100 dark:bg-red-500/20")} rowSpan={2}>
                         {idx + 1}
                       </td>
@@ -4548,7 +4551,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                         ) : null}
                       </td>
                     </tr>,
-                    <tr key={mr.key + "-ot"} className={cn(nameMismatchByCandidate.has(mr.candidateId) && !offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-amber-50 dark:bg-amber-500/10")}>
+                    <tr key={mr.key + "-ot"} data-open-slot={mr.vacant ? "" : undefined} className={cn(nameMismatchByCandidate.has(mr.candidateId) && !offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-amber-50 dark:bg-amber-500/10")}>
                       {periodCells.map((cell) => {
                         const date = cell.date;
                         const isFuture = date > todayStr;
@@ -4739,22 +4742,6 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
 
   return (
     <div className="space-y-3 px-0 py-2 sm:space-y-4 sm:px-6 sm:py-6">
-      <style>{`
-        @media print {
-          @page { size: A4 landscape; margin: 8mm; }
-          body * { visibility: hidden !important; }
-          #form-xvi-print, #form-xvi-print * { visibility: visible !important; }
-          #form-xvi-print {
-            position: absolute !important;
-            left: 0; top: 0;
-            width: 100% !important;
-            padding: 0 !important;
-            margin: 0 !important;
-            box-shadow: none !important;
-            border: 0 !important;
-          }
-        }
-      `}</style>
       <PeriodStepBar unitId={unitId} start={periodStart} end={periodEnd} current="attendance" />
       <div className="mobile-glass-surface rounded-xl border border-border/60 bg-card/80 p-2.5 shadow-sm sm:rounded-2xl sm:p-4 print:hidden">
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 sm:flex sm:flex-wrap sm:justify-between">

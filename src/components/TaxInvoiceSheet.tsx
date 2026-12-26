@@ -112,9 +112,10 @@ export function TaxInvoiceSheet({ data }: { data: TaxInvoiceData }) {
         body{margin:16px;color:#111;font-size:11px;}
         table{width:100%;border-collapse:collapse;}
         td,th{border:1px solid #999;padding:4px 6px;vertical-align:top;}
-        .right{text-align:right;}
-        .center{text-align:center;}
-        .b{font-weight:700;}
+        .right,.text-right{text-align:right;}
+        .center,.text-center{text-align:center;}
+        .float-right{float:right;}
+        .b,.font-bold,.font-semibold{font-weight:700;}
         .muted{color:#555;}
         img{max-height:56px;}
         @page{size:A4;margin:10mm;}

@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dismissExport, exportJobs } from "./export-progress";
-import { escapeHtml, printDocument } from "./print-document";
+import { pageElementHtml, escapeHtml, printDocument } from "./print-document";
 
 type Printed = { html: string; title: string; pageTitle: string };
 let printed: Printed[] = [];
@@ -89,5 +89,19 @@ describe("every document print", () => {
     const source = readFileSync(file, "utf8");
     expect(source).toMatch(/\b(printDocument|printHtml)\(/);
     expect(source).not.toMatch(/window\.open\(""|\.print\(\)/);
+  });
+});
+
+describe("a part of the page as its own document", () => {
+  it("leaves out empty deployment rows and prints on white paper of the chosen size", () => {
+    const box = document.createElement("div");
+    box.id = "sheet";
+    box.innerHTML = "<table><tbody><tr><td>Sample Guard</td></tr><tr data-open-slot=''><td>Add deployment</td></tr></tbody></table>";
+    const html = pageElementHtml(box, "Muster <1>", "A4 landscape");
+    expect(html).toContain("Sample Guard");
+    expect(html).not.toContain("Add deployment");
+    expect(html).toContain("size: A4 landscape");
+    expect(html).toContain("<title>Muster &lt;1&gt;</title>");
+    expect(box.querySelectorAll("tr")).toHaveLength(2); // the page itself is untouched
   });
 });
