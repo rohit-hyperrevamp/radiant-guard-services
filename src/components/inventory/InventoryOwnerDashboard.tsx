@@ -1257,7 +1257,7 @@ export function InventoryOwnerDashboard() {
                   subtitle={canCosts ? "Value on hand at purchase cost" : "Pieces on hand"}
                   icon={Boxes}
                   right={
-                    <Link to="/admin/inventory/stock" className="flex items-center gap-1 text-[13px] text-accent hover:underline">
+                    <Link to="/admin/inventory/stock" className="flex min-h-9 items-center gap-1 text-[13px] text-accent hover:underline">
                       View stock <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   }
@@ -1286,7 +1286,7 @@ export function InventoryOwnerDashboard() {
                     subtitle={`${periodOrders.toLocaleString("en-IN")} POs · ${inr(periodSpend)}`}
                     icon={ShoppingCart}
                     right={
-                      <Link to="/admin/inventory/purchase-orders" className="flex items-center gap-1 text-[13px] text-accent hover:underline">
+                      <Link to="/admin/inventory/purchase-orders" className="flex min-h-9 items-center gap-1 text-[13px] text-accent hover:underline">
                         Orders <ArrowRight className="h-3.5 w-3.5" />
                       </Link>
                     }
@@ -1362,7 +1362,7 @@ export function InventoryOwnerDashboard() {
               right={
                 <Link
                   to="/admin/inventory/stock"
-                  className="flex items-center gap-1 text-[13px] text-accent hover:underline"
+                  className="flex min-h-9 items-center gap-1 text-[13px] text-accent hover:underline"
                 >
                   View stock <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
@@ -1413,7 +1413,7 @@ export function InventoryOwnerDashboard() {
               right={
                 <Link
                   to="/admin/inventory/caps"
-                  className="flex items-center gap-1 text-[13px] text-accent hover:underline"
+                  className="flex min-h-9 items-center gap-1 text-[13px] text-accent hover:underline"
                 >
                   Manage caps <ArrowRight className="h-3.5 w-3.5" />
                 </Link>

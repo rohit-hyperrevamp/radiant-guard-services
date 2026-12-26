@@ -60,13 +60,13 @@ export function TeamOverview({ team, stages, monthLabel }: { team: "hr" | "finan
             key={t.key}
             to={t.to as never}
             className={cn(
-              "group flex min-h-[132px] min-w-0 flex-col rounded-[var(--r-card)] p-4 transition-transform active:scale-[0.98]",
+              "group flex min-h-[132px] min-w-0 flex-col rounded-[var(--r-card)] p-3 sm:p-4 transition-transform active:scale-[0.98]",
               i === 0 ? "bg-ink text-ink-foreground" : "bg-card text-foreground shadow-sm ring-1 ring-border/50",
             )}
           >
             <div className="flex items-center justify-between gap-2 text-sm font-medium">
-              <span className="flex min-w-0 items-center gap-2"><t.icon className="h-4 w-4 shrink-0 opacity-80" /><span className="truncate">{t.label}</span><CardInfo k={TILE_HELP[t.key]} className="ml-0" /></span>
-              <ArrowUpRight className="h-4 w-4 shrink-0 opacity-50 transition-opacity group-hover:opacity-100" />
+              <span className="flex min-w-0 items-center gap-1.5 sm:gap-2"><t.icon className="h-4 w-4 shrink-0 opacity-80" /><span className="truncate">{t.label}</span><CardInfo k={TILE_HELP[t.key]} className="ml-0" /></span>
+              <ArrowUpRight className="hidden h-4 w-4 shrink-0 opacity-50 sm:block transition-opacity group-hover:opacity-100" />
             </div>
             <div className="mt-auto flex items-end justify-between gap-2 pt-3">
               <div className="min-w-0">

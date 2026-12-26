@@ -61,7 +61,7 @@ export function MonthYearPicker({
         type="button"
         aria-label="Previous month"
         onClick={() => emit(year, monthIdx - 1)}
-        className="grid h-8 w-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        className="grid h-8 w-8 min-w-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
         <ChevronLeft className="h-4 w-4" />
       </button>
@@ -103,7 +103,7 @@ export function MonthYearPicker({
         type="button"
         aria-label="Next month"
         onClick={() => emit(year, monthIdx + 1)}
-        className="grid h-8 w-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        className="grid h-8 w-8 min-w-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
         <ChevronRight className="h-4 w-4" />
       </button>
