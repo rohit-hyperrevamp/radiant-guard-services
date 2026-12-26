@@ -304,7 +304,7 @@ const DialogContent = React.forwardRef<
             // otherwise the confirmed action re-clicks a button that no longer exists.
             const t = e.target as HTMLElement | null;
             // The export progress card (Retry / Close) floats above every dialog.
-            if (t?.closest?.("[role='alertdialog'], [data-export-progress]")) e.preventDefault();
+            if (t?.closest?.("[role='alertdialog'], [data-export-progress], [data-top-alert]")) e.preventDefault();
             props.onInteractOutside?.(e);
           }}
         >

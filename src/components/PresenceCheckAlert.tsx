@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellRing, Camera, CheckCircle2, Loader2, MapPin, VolumeX } from "lucide-react";
+import { useTopAlert } from "@/hooks/use-top-alert";
 import { Button } from "@/components/ui/button";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { getCurrentPosition } from "@/lib/self-attendance";
@@ -197,13 +198,16 @@ function PresenceCheckAlertInner({ candidateId, name }: { candidateId: string; n
 
 function Overlay({ children }: { children: React.ReactNode }) {
   const { t } = useDutyLanguage();
+  const top = useTopAlert();
   return (
     <div
+      {...top}
       role="alertdialog"
       aria-modal="true"
       aria-label={t("presenceCheck")}
       className="fixed inset-0 z-[200] flex flex-col items-center justify-center gap-4 bg-background px-6 text-center text-foreground"
       style={{
+        ...top.style,
         paddingTop: "env(safe-area-inset-top)",
         paddingBottom: "env(safe-area-inset-bottom)",
       }}

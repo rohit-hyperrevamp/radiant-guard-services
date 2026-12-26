@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BellRing, Clock, Loader2, LogIn, LogOut, MapPin, Moon, Sun, Trophy, X } from "lucide-react";
 import { toast } from "sonner";
+import { useTopAlert } from "@/hooks/use-top-alert";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Confetti } from "@/components/celebration/Confetti";
@@ -23,11 +24,12 @@ import {
  */
 function Shell({ children, confetti, onClose }: { children: React.ReactNode; confetti?: boolean; onClose: () => void }) {
   const { t } = useDutyLanguage();
+  const top = useTopAlert();
   // Portal to <body>: the companion lives inside the top bar, whose stacking context would put the
   // dock and the floating button above a full-screen layer.
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div className="modal-scrim fixed inset-0 z-[165] flex flex-col overflow-y-auto p-3 sm:p-6" role="dialog" aria-modal="true">
+    <div {...top} className="modal-scrim fixed inset-0 z-[165] flex flex-col overflow-y-auto p-3 sm:p-6" role="dialog" aria-modal="true">
       {confetti && <Confetti />}
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ type: "spring", stiffness: 260, damping: 26 }}

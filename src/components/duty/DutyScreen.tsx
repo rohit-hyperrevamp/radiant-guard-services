@@ -4,6 +4,7 @@ import { Confetti } from "@/components/celebration/Confetti";
 import { CardGeometry } from "@/components/Gauge";
 import { createPortal } from "react-dom";
 import { Building2, CalendarDays, Clock, Loader2, MapPin, Navigation, PartyPopper, ShieldCheck, UserRound, X } from "lucide-react";
+import { useTopAlert } from "@/hooks/use-top-alert";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { DutyLanguageSwitch } from "@/components/duty/DutyLanguageSwitch";
@@ -18,6 +19,7 @@ export function DutyScreen({
   onAccept?: () => void; onDecline?: (reason: string, note: string) => void; onLater?: () => void; onClose?: () => void;
 }) {
   const { lang, t, choice } = useDutyLanguage();
+  const top = useTopAlert();
   const dates = dutyDatesLabel(duty.duty_date, duty.end_date, lang);
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState("");
@@ -31,7 +33,7 @@ export function DutyScreen({
 
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div className="modal-scrim fixed inset-0 z-[160] flex flex-col overflow-y-auto p-3 sm:p-6"
+    <div {...top} className="modal-scrim fixed inset-0 z-[160] flex flex-col overflow-y-auto p-3 sm:p-6"
       role="alertdialog" aria-modal="true" aria-labelledby="duty-screen-title">
       {celebrate && <Confetti />}
       <motion.div
