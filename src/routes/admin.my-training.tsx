@@ -193,7 +193,7 @@ function MyTrainingPage() {
   const goTo = (i: number) => { const m = visibleModules[i]; if (m) setSelectedId(m.id); };
 
   return (
-    <div className="flex h-[calc(100dvh-4rem)] min-h-0 w-full flex-col gap-3 overflow-hidden px-3 pb-2 pt-3 sm:h-[calc(100dvh-5rem)] sm:px-5 sm:pb-4 sm:pt-4 lg:gap-4 lg:px-6">
+    <div className="flex h-[calc(100dvh-4rem)] min-h-0 w-full flex-col gap-3 overflow-hidden px-0 pb-2 pt-3 sm:h-[calc(100dvh-5rem)] sm:px-5 sm:pb-4 sm:pt-4 lg:gap-4 lg:px-6">
       <div className={cn(selected && !selectedVideo && "hidden lg:block")}>
         <PageHeader
           title={category?.name ?? "Training"}
