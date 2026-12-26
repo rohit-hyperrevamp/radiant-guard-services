@@ -101,13 +101,14 @@ export function AttendanceStatusPill({ status, label }: { status: AttendanceDay[
   return <span className={cn("inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-medium", s.cls)}>{label ?? (word ? t(word) : s.label)}</span>;
 }
 
+// Made once: building a date formatter for every day of the month took a slow phone a fifth of a second.
+const DAY = new Intl.DateTimeFormat("en-IN", { day: "2-digit" });
+const LONG_DAY = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const WEEKDAY: Partial<Record<DutyLang, Intl.DateTimeFormat>> = {};
 function dayLabel(date: string, lang: DutyLang = "en") {
   const d = new Date(`${date}T00:00:00`);
-  return {
-    day: d.toLocaleDateString("en-IN", { day: "2-digit" }),
-    weekday: d.toLocaleDateString(`${lang}-IN`, { weekday: "short" }),
-    long: d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
-  };
+  const weekday = (WEEKDAY[lang] ??= new Intl.DateTimeFormat(`${lang}-IN`, { weekday: "short" }));
+  return { day: DAY.format(d), weekday: weekday.format(d), long: LONG_DAY.format(d) };
 }
 
 /** Month arrows + label. */

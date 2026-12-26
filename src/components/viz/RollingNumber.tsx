@@ -5,7 +5,8 @@ import { isLite } from "@/lib/device-perf";
  * Rolls the first number inside a formatted value up from zero ("₹14.36Cr", "1,580", "42%",
  * "-₹59.9K"), keeping its prefix, suffix, decimals and Indian digit grouping. Re-rolls from the
  * previous value when it changes. Text that isn't a plain number is shown as is.
- * Honours prefers-reduced-motion; weak devices show the number at once.
+ * Honours prefers-reduced-motion; phones and weak devices show the number at once (a page of counting
+ * tiles is what made opening a page jerk there).
  */
 const NUM = /-?\d[\d,]*(?:\.\d+)?/;
 
@@ -30,7 +31,7 @@ function fmt(n: number, decimals: number, grouped: boolean) {
   return f.format(n);
 }
 
-const reduced = () => typeof window !== "undefined" && (isLite() || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+const reduced = () => typeof window !== "undefined" && (isLite() || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || !!window.matchMedia?.("(pointer: coarse) and (max-width: 1023px)").matches);
 
 export function useRollingText(text: string, duration = 900): string {
   const target = parse(text);

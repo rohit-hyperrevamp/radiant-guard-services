@@ -3,6 +3,9 @@ import { CalendarDays, Check, CheckCheck, ChevronLeft, ChevronRight, Clock3, Lis
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+const WEEKDAY = new Intl.DateTimeFormat("en-IN", { weekday: "short" });
+const LONG_DAY = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long" });
+
 /**
  * Phone attendance, one day at a time (owner 16-Dec): a date strip, then one card per person with big
  * one-tap codes. Every tap goes through the sheet's own `applyCodeToCells` (same caps, rules and save as the
@@ -59,9 +62,9 @@ export function selectionCells(
 function dayParts(date: string) {
   const d = new Date(`${date}T12:00:00`);
   return {
-    weekday: d.toLocaleDateString("en-IN", { weekday: "short" }),
+    weekday: WEEKDAY.format(d),
     day: d.getDate(),
-    long: d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" }),
+    long: LONG_DAY.format(d),
   };
 }
 

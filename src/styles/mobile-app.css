@@ -146,6 +146,7 @@ html[data-m3-sheet-open] [data-m3-fab] {
 /* Extended FAB                                                        */
 /* ------------------------------------------------------------------ */
 [data-m3-fab] {
+  contain: layout style; /* its shrinking while scrolling never re-lays the page */
   right: max(16px, var(--safe-right));
   bottom: calc(80px + var(--safe-bottom) + 16px);
   max-width: calc(100vw - 32px);

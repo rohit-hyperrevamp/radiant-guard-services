@@ -53,7 +53,7 @@ export function setHapticsOn(on: boolean) {
   }
 }
 
-type Cap = { isNativePlatform?: () => boolean; isPluginAvailable?: (name: string) => boolean };
+type Cap = { isNativePlatform?: () => boolean; getPlatform?: () => string; isPluginAvailable?: (name: string) => boolean };
 const cap = () => (window as unknown as { Capacitor?: Cap }).Capacitor;
 /** The app installed on this phone has the vibration part. */
 const nativeReady = () => !!cap()?.isNativePlatform?.() && cap()?.isPluginAvailable?.("Haptics") !== false;
@@ -63,6 +63,35 @@ export function hapticsAvailable(): boolean {
   if (typeof window === "undefined") return false;
   if (nativeReady()) return true;
   return typeof navigator.vibrate === "function" && window.matchMedia("(pointer: coarse)").matches;
+}
+
+type Native = typeof import("@capacitor/haptics");
+let native: Native | null = null;
+let loading: Promise<Native> | null = null;
+const loadNative = () => (loading ??= import("@capacitor/haptics").then((m) => (native = m)));
+const isAndroidApp = () => cap()?.getPlatform?.() === "android";
+
+/** Android's own "light" and "selection" effects run 50-100 ms, which feels late and long. A crisp tap is this short (ms). */
+export const ANDROID_TAP_MS = { tap: 14, select: 10, strong: 28 } as const;
+
+function play({ Haptics, ImpactStyle, NotificationType }: Native, kind: HapticKind): Promise<void> {
+  if (kind === "tap" || kind === "select" || kind === "strong") {
+    if (isAndroidApp()) return Haptics.vibrate({ duration: ANDROID_TAP_MS[kind] });
+    // iPhone: one call each. selectionStart ran when the finger landed (warmUp), so the motor is already awake.
+    if (kind === "select") return Haptics.selectionChanged();
+    return Haptics.impact({ style: kind === "strong" ? ImpactStyle.Medium : ImpactStyle.Light });
+  }
+  return Haptics.notification({
+    type: kind === "success" ? NotificationType.Success : kind === "warning" ? NotificationType.Warning : NotificationType.Error,
+  });
+}
+
+/** iPhone: wake the vibration motor as the finger lands; waking it at the tap itself is what made it late. */
+let warmed = 0;
+function warmUp() {
+  if (!native || isAndroidApp() || !readHapticsOn() || Date.now() - warmed < 700) return;
+  warmed = Date.now();
+  void native.Haptics.selectionStart().catch(() => undefined);
 }
 
 let last = 0;
@@ -77,33 +106,76 @@ export function haptic(kind: HapticKind) {
     navigator.vibrate(WEB_PATTERN[kind]);
     return;
   }
-  void import("@capacitor/haptics")
-    .then(({ Haptics, ImpactStyle, NotificationType }) => {
-      if (kind === "tap") return Haptics.impact({ style: ImpactStyle.Light });
-      if (kind === "strong") return Haptics.impact({ style: ImpactStyle.Medium });
-      if (kind === "select") return Haptics.selectionStart().then(() => Haptics.selectionChanged()).then(() => Haptics.selectionEnd());
-      return Haptics.notification({
-        type: kind === "success" ? NotificationType.Success : kind === "warning" ? NotificationType.Warning : NotificationType.Error,
-      });
-    })
-    .catch(() => undefined); // an older installed app without the vibration part
+  const done = native ? play(native, kind) : loadNative().then((m) => play(m, kind));
+  void done.catch(() => undefined); // an older installed app without the vibration part
 }
 
-/** Every real finger tap in the app. Scrolling never counts: the browser sends no click for it. */
+/** Bars and floating buttons never scroll, so a finger landing there is always a press: feel it at once. */
+const INSTANT = 'nav[data-bottom-nav], [data-m3-fab], [data-fab-items], header[data-m3-appbar], [data-haptic="now"]';
+/** Longest wait on a button inside a page: by then a finger that means to scroll has already moved. */
+const HOLD_MS = 70;
+const MOVED_PX = 8;
+
+/**
+ * Every real finger press in the app, felt while the finger is still on the glass — not after the page has
+ * handled the click (owner 27-Dec: it came late). Scrolling never counts: the finger moves first.
+ */
 export function startTapHaptics(): () => void {
   if (!hapticsAvailable()) return () => undefined;
+  if (nativeReady()) void loadNative().catch(() => undefined); // before the first tap, so that one is not late
+  let press: { kind: HapticKind; x: number; y: number; timer: number } | null = null;
   let touched = 0;
-  const onTouch = () => { touched = Date.now(); };
+  let felt = false;
+  const drop = () => {
+    if (press) window.clearTimeout(press.timer);
+    press = null;
+  };
+  const feel = () => {
+    if (!press) return;
+    const { kind } = press;
+    drop();
+    felt = true;
+    haptic(kind);
+  };
+  const onStart = (e: TouchEvent) => {
+    drop();
+    touched = Date.now();
+    felt = false;
+    if (e.touches.length !== 1) return;
+    const target = e.target instanceof Element ? e.target : null;
+    const kind = hapticFor(target);
+    if (!kind) return;
+    press = { kind, x: e.touches[0].clientX, y: e.touches[0].clientY, timer: 0 };
+    if (target!.closest(INSTANT)) return feel();
+    warmUp();
+    press.timer = window.setTimeout(feel, HOLD_MS);
+  };
+  const onMove = (e: TouchEvent) => {
+    const f = e.touches[0];
+    if (press && f && Math.hypot(f.clientX - press.x, f.clientY - press.y) > MOVED_PX) drop();
+  };
+  const onEnd = () => {
+    touched = Date.now();
+    feel();
+  };
+  // Whatever only shows itself as a click (a list row that opens on tap) still gets its vibration.
   const onClick = (e: MouseEvent) => {
-    if (!e.isTrusted || Date.now() - touched > 1_500) return;
+    if (felt || !e.isTrusted || Date.now() - touched > 1_500) return;
     const kind = hapticFor(e.target instanceof Element ? e.target : null);
     if (kind) haptic(kind);
   };
-  document.addEventListener("touchend", onTouch, { capture: true, passive: true });
-  document.addEventListener("click", onClick, { capture: true, passive: true });
-  if (nativeReady()) void import("@capacitor/haptics"); // loaded before the first tap, so that one is not late
+  const quiet = { capture: true, passive: true } as const;
+  document.addEventListener("touchstart", onStart, quiet);
+  document.addEventListener("touchmove", onMove, quiet);
+  document.addEventListener("touchend", onEnd, quiet);
+  document.addEventListener("touchcancel", drop, quiet);
+  document.addEventListener("click", onClick, quiet);
   return () => {
-    document.removeEventListener("touchend", onTouch, true);
+    drop();
+    document.removeEventListener("touchstart", onStart, true);
+    document.removeEventListener("touchmove", onMove, true);
+    document.removeEventListener("touchend", onEnd, true);
+    document.removeEventListener("touchcancel", drop, true);
     document.removeEventListener("click", onClick, true);
   };
 }

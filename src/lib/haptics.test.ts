@@ -49,4 +49,33 @@ describe("device rules", () => {
     pointer(true); setHapticsOn(false); haptic("error"); expect(vibrate).not.toHaveBeenCalled();
     setHapticsOn(true); const stop = startTapHaptics(); (el("<button data-t>Go</button>") as HTMLElement).click(); expect(vibrate).not.toHaveBeenCalled(); stop();
   });
+
+  describe("the vibration comes with the press, not after it", () => {
+    const finger = (type: string, on: Element, x = 10, y = 10) => {
+      const e = new Event(type, { bubbles: true }) as Event & { touches: unknown[] };
+      e.touches = type === "touchend" ? [] : [{ clientX: x, clientY: y }];
+      on.dispatchEvent(e);
+    };
+    let stop = () => {};
+    beforeEach(() => { pointer(true); stop = startTapHaptics(); });
+    afterEach(() => stop());
+
+    it("bottom bar: as the finger lands, once", () => {
+      const b = el('<nav data-bottom-nav><a href="/x" data-t>Home</a></nav>')!;
+      finger("touchstart", b); expect(vibrate).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(90); finger("touchend", b); expect(vibrate).toHaveBeenCalledTimes(1);
+    });
+    it("button in a page: as the finger lifts, or after a moment's hold", () => {
+      const b = el("<button data-t>Save</button>")!;
+      finger("touchstart", b); expect(vibrate).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(30); finger("touchend", b); expect(vibrate).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(500); finger("touchstart", b); vi.advanceTimersByTime(80); expect(vibrate).toHaveBeenCalledTimes(2);
+      finger("touchend", b); expect(vibrate).toHaveBeenCalledTimes(2);
+    });
+    it("scrolling that starts on a button stays quiet", () => {
+      const b = el("<button data-t>Row</button>")!;
+      finger("touchstart", b); finger("touchmove", b, 10, 40); vi.advanceTimersByTime(200); finger("touchend", b, 10, 200);
+      expect(vibrate).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -283,7 +283,7 @@ html[data-mobile-app][data-has-fab] main[data-admin-scroll] {
   inset: -3px;
   border-radius: 12px;
   border: 2px solid color-mix(in oklab, var(--accent) 45%, transparent);
-  animation: notice-ping 1.8s ease-out infinite;
+  animation: notice-ping 1.8s ease-out 3; /* never endless: it kept phones redrawing while scrolling */
 }
 .notice-glass__timer {
   position: absolute;

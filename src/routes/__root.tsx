@@ -40,6 +40,7 @@ import { NativeAppLock } from "@/components/NativeAppLock";
 import { OfflineWait, useErrorRecovery } from "@/components/ErrorRecovery";
 import { startSmoothScroll } from "@/lib/smooth-scroll";
 import { onPerfChange, PERF_BOOT, watchDevicePerf } from "@/lib/device-perf";
+import { watchFrames } from "@/lib/frame-watch";
 import { isClientPortalPath } from "@/lib/client-portal-path";
 
 
@@ -207,6 +208,7 @@ function StaffRoot() {
 
   // Weak device / slow internet flags (set before first paint by PERF_BOOT) follow the connection.
   useEffect(() => watchDevicePerf(), []);
+  useEffect(() => watchFrames(), []);
 
   // Smooth wheel scrolling on computers; phones keep native momentum.
   useEffect(() => {

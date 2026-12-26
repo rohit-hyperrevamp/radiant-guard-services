@@ -145,31 +145,38 @@ export function pickFab(fabs: FabEntry[]): FabEntry | null {
 /* Scroll helpers (document scroller only; inner carousels are ignored). */
 /* ------------------------------------------------------------------ */
 
+/** One listener and one position read per frame for everybody: reading it on every scroll event made phones redo styles each time. */
+const scrollReaders = new Set<(y: number) => void>();
+let scrollFrame = 0;
+function readScroll() {
+  scrollFrame = 0;
+  const y = window.scrollY;
+  scrollReaders.forEach((read) => read(y));
+}
+const onPageScroll = () => { if (!scrollFrame) scrollFrame = requestAnimationFrame(readScroll); };
+export function onScrollFrame(read: (y: number) => void): () => void {
+  if (scrollReaders.size === 0) window.addEventListener("scroll", onPageScroll, { passive: true });
+  scrollReaders.add(read);
+  return () => {
+    scrollReaders.delete(read);
+    if (scrollReaders.size > 0) return;
+    window.removeEventListener("scroll", onPageScroll);
+    cancelAnimationFrame(scrollFrame);
+    scrollFrame = 0;
+  };
+}
+
 /** "down" while the page is being scrolled down past 24px, else "up". */
 export function useScrollDirection(enabled: boolean): "up" | "down" {
   const [dir, setDir] = useState<"up" | "down">("up");
   useEffect(() => {
     if (!enabled) return;
     let last = window.scrollY;
-    let frame = 0;
-    const onScroll = (e: Event) => {
-      const t = e.target;
-      if (t !== document && t !== document.documentElement && t !== document.body && t !== window)
-        return;
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        const y = window.scrollY;
-        if (Math.abs(y - last) < 6) return;
-        setDir(y > last && y > 24 ? "down" : "up");
-        last = y;
-      });
-    };
-    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", onScroll, { capture: true });
-    };
+    return onScrollFrame((y) => {
+      if (Math.abs(y - last) < 6) return;
+      setDir(y > last && y > 24 ? "down" : "up");
+      last = y;
+    });
   }, [enabled]);
   return dir;
 }
@@ -179,10 +186,8 @@ export function useScrolled(enabled: boolean, threshold = 4): boolean {
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     if (!enabled) return;
-    const onScroll = () => setScrolled(window.scrollY > threshold);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    setScrolled(window.scrollY > threshold);
+    return onScrollFrame((y) => setScrolled(y > threshold));
   }, [enabled, threshold]);
   return scrolled;
 }

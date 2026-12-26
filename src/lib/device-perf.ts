@@ -10,6 +10,8 @@ export type DeviceFacts = {
   memory?: number;
   cores?: number;
   coarsePointer?: boolean;
+  /** This phone was seen dropping frames while scrolling (frame-watch.ts). */
+  jerky?: boolean;
 };
 export type NetFacts = { saveData?: boolean; effectiveType?: string };
 
@@ -19,9 +21,28 @@ const CHANGE_EVENT = "radiant:perf-change";
 export function decideLite(d: DeviceFacts, choice: EffectsChoice = "auto"): boolean {
   if (choice === "light") return true;
   if (choice === "full") return false;
+  if (d.jerky) return true;
   const m = d.memory || Infinity;
   const c = d.cores || Infinity;
   return m <= 2 || (m <= 4 && !!d.coarsePointer) || c <= 2 || (m <= 4 && c <= 4);
+}
+
+/**
+ * Live blur (glass) redraws everything behind it on every scrolled frame. iPhones do that in hardware; Android
+ * phones drop frames, so there the same surfaces are solid. "Full" in Profile keeps the glass.
+ */
+export function decideNoBlur(d: { lite: boolean; android: boolean; coarsePointer: boolean }, choice: EffectsChoice = "auto"): boolean {
+  return d.lite || (choice !== "full" && d.android && d.coarsePointer);
+}
+
+/** Set by frame-watch.ts; holds until this moment (ms), then the phone is judged again. */
+export const JERKY_KEY = "radiant.effects.jerkyUntil";
+export function readJerky(now = Date.now()): boolean {
+  try {
+    return Number(window.localStorage.getItem(JERKY_KEY)) > now;
+  } catch {
+    return false;
+  }
 }
 
 export function decideSlowNet(n: NetFacts | null | undefined): boolean {
@@ -29,7 +50,7 @@ export function decideSlowNet(n: NetFacts | null | undefined): boolean {
 }
 
 /** The same two rules as plain script text (test `device-perf` runs both side by side). */
-export const PERF_BOOT = `(function(){try{var r=document.documentElement,n=navigator,e=null;try{e=localStorage.getItem("${EFFECTS_KEY}");}catch(x){}var m=n.deviceMemory||1/0,c=n.hardwareConcurrency||1/0,p=!!(window.matchMedia&&matchMedia("(pointer: coarse)").matches);if(e==="light"||(e!=="full"&&(m<=2||(m<=4&&p)||c<=2||(m<=4&&c<=4))))r.setAttribute("data-perf","lite");var k=n.connection;if(k&&(k.saveData||/^(slow-2g|2g|3g)$/.test(k.effectiveType||"")))r.setAttribute("data-net","slow");}catch(x){}})();`;
+export const PERF_BOOT = `(function(){try{var r=document.documentElement,n=navigator,e=null;try{e=localStorage.getItem("${EFFECTS_KEY}");}catch(x){}var m=n.deviceMemory||1/0,c=n.hardwareConcurrency||1/0,p=!!(window.matchMedia&&matchMedia("(pointer: coarse)").matches);var j=0;try{j=+localStorage.getItem("${JERKY_KEY}")>Date.now();}catch(x){}var l=e==="light"||(e!=="full"&&(j||m<=2||(m<=4&&p)||c<=2||(m<=4&&c<=4)));if(l)r.setAttribute("data-perf","lite");if(l||(e!=="full"&&p&&/Android/i.test(n.userAgent)))r.setAttribute("data-blur","off");var k=n.connection;if(k&&(k.saveData||/^(slow-2g|2g|3g)$/.test(k.effectiveType||"")))r.setAttribute("data-net","slow");}catch(x){}})();`;
 
 type Connection = NetFacts & {
   addEventListener?: (type: "change", cb: () => void) => void;
@@ -57,15 +78,19 @@ function setFlag(name: string, value: string | null) {
 export function applyDevicePerf(): void {
   if (typeof document === "undefined") return;
   const nav = navigator as Navigator & { deviceMemory?: number };
+  const choice = readEffectsChoice();
+  const coarsePointer = !!window.matchMedia?.("(pointer: coarse)").matches;
   const lite = decideLite(
     {
       memory: nav.deviceMemory,
       cores: nav.hardwareConcurrency,
-      coarsePointer: !!window.matchMedia?.("(pointer: coarse)").matches,
+      coarsePointer,
+      jerky: readJerky(),
     },
-    readEffectsChoice(),
+    choice,
   );
   setFlag("data-perf", lite ? "lite" : null);
+  setFlag("data-blur", decideNoBlur({ lite, android: /Android/i.test(nav.userAgent), coarsePointer }, choice) ? "off" : null);
   setFlag("data-net", decideSlowNet(connection()) ? "slow" : null);
 }
 

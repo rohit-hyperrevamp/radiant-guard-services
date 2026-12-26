@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { rollIfPlain } from "@/components/viz/RollingNumber";
+import { dropTile, fitTile } from "@/lib/tile-fit";
 
 /** Fit the complete value to the space remaining beside icons and labels. */
 export function TileNumber({
@@ -21,31 +22,7 @@ export function TileNumber({
     const box = container.current;
     const content = text.current;
     if (!box || !content) return;
-    let active = true;
-    const fit = () => {
-      if (!active || box.clientWidth === 0) return;
-      const base = parseFloat(getComputedStyle(box).fontSize);
-      content.style.setProperty("font-size", `${base}px`, "important");
-      content.style.whiteSpace = "";
-      content.style.width = "";
-      const natural = content.getBoundingClientRect().width;
-      // A label is read: below 11px it goes onto two lines instead of shrinking (when its words fit).
-      if (variant === "label" && natural > box.clientWidth && (base * box.clientWidth) / natural < 11) {
-        content.style.setProperty("font-size", `${Math.min(base, 11)}px`, "important");
-        content.style.whiteSpace = "normal";
-        content.style.width = "100%";
-        if (content.scrollWidth <= box.clientWidth) return;
-        content.style.setProperty("font-size", `${base}px`, "important");
-        content.style.whiteSpace = "";
-        content.style.width = "";
-      }
-      if (natural > box.clientWidth)
-        content.style.setProperty(
-          "font-size",
-          `${(base * (box.clientWidth - 1)) / natural}px`,
-          "important",
-        );
-    };
+    const fit = () => fitTile({ box, content, label: variant === "label" });
     fit();
     let lastWidth = box.clientWidth;
     const observer = new ResizeObserver(() => {
@@ -56,9 +33,9 @@ export function TileNumber({
     });
     observer.observe(box);
     window.addEventListener("resize", fit);
-    document.fonts.ready.then(fit);
+    if (document.fonts && document.fonts.status !== "loaded") void document.fonts.ready.then(fit);
     return () => {
-      active = false;
+      dropTile(box);
       observer.disconnect();
       window.removeEventListener("resize", fit);
     };
