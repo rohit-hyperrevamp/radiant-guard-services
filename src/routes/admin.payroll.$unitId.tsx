@@ -1501,7 +1501,6 @@ function PayrollUnitPage() {
               )}
               <Button
                 size="sm"
-                className="bg-violet-600 hover:bg-violet-700"
                 onClick={() => setProcessOpen(true)}
                 disabled={processRun.isPending || isLoading || hasPayrollExceptions || rows.length === 0}
               >
@@ -1701,7 +1700,6 @@ function PayrollUnitPage() {
           <div className="flex justify-end gap-2 pt-1">
             <Button variant="ghost" onClick={() => setProcessOpen(false)}>Cancel</Button>
             <Button
-              className="bg-violet-600 hover:bg-violet-700"
               onClick={() => processRun.mutate()}
               disabled={processRun.isPending || hasPayrollExceptions}
             >

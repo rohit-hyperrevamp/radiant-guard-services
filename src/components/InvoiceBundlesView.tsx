@@ -232,9 +232,9 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
           </div>
         </div>
         {openClient ? (
-          <div className="relative">
+          <div className="relative max-md:w-full">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search state, site or CLI code" className="h-9 w-60 pl-8" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="State, site or CLI code" className="h-9 pl-8 max-md:w-full max-md:pl-10 md:w-60" />
           </div>
         ) : null}
         {openClient ? (
@@ -257,10 +257,10 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
       {openClient && !loading && facets.length ? (
         <div className="flex flex-wrap items-center gap-2 rounded-[var(--r-card)] bg-card px-4 py-3">
           {facets.map((f) => (
-            <div key={f.key} className="flex flex-wrap items-center gap-1.5" role="group" aria-label={f.label}>
+            <div key={f.key} className="flex items-center gap-1.5 max-md:w-full max-md:overflow-x-auto max-md:[scrollbar-width:none] md:flex-wrap" role="group" aria-label={f.label}>
               {["", ...f.values].map((v) => (
                 <button key={v || "all"} type="button" aria-pressed={facet[f.key] === v} onClick={() => setFacet((x) => ({ ...x, [f.key]: v }))}
-                  className={cn("h-8 rounded-full px-3 text-xs font-medium transition", facet[f.key] === v ? "bg-foreground text-background" : "bg-muted text-muted-foreground hover:text-foreground")}>
+                  className={cn("h-8 shrink-0 whitespace-nowrap rounded-full px-3 text-xs font-medium transition", facet[f.key] === v ? "bg-foreground text-background" : "bg-muted text-muted-foreground hover:text-foreground")}>
                   {v ? facetLabel(f.key, v) : f.all}
                 </button>
               ))}
