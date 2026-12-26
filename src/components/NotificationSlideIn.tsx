@@ -73,7 +73,7 @@ export function NotificationSlideIn() {
   return (
     <>
       {cards.length > 0 && createPortal(
-        <div className="pointer-events-none fixed inset-x-3 top-[calc(var(--safe-top)+0.75rem)] z-[130] flex flex-col items-end sm:inset-x-auto sm:right-5 sm:top-[92px] sm:w-[19rem]"
+        <div className="pointer-events-none fixed inset-x-3 top-[calc(var(--safe-top)+4.25rem)] z-[130] flex flex-col items-end sm:inset-x-auto sm:right-5 sm:top-[92px] sm:w-[19rem]"
           aria-live="polite" data-notification-slide-ins>
           {groups.map((g) => (
             <SlideCard key={g.key} n={g.first} count={g.items.length}
