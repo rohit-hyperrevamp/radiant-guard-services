@@ -110,6 +110,8 @@ export function SmartListLayout() {
           });
         }
         const hidden = headings.map((_, index) => index).filter((index) => !visible.has(index));
+        // The opened row repeats the money line, whose small print (paid by, rate) has no room in the list.
+        const opened = phone ? headings.map((_, index) => index).filter((index) => hidden.includes(index) || (visible.has(index) && MONEY.test(headings[index]) && index !== headlineIndex)) : hidden;
         const roleOf = (index: number) =>
           isActionCol(index) ? "actions" : index === headlineIndex ? "headline" : index === statusIndex ? "status" : "support";
         Array.from(header.cells).forEach((cell, index) => cell.setAttribute("data-smart-secondary", String(hidden.includes(index))));
@@ -120,6 +122,7 @@ export function SmartListLayout() {
             if (/actions?/i.test(headings[index]) && !cell.dataset.col) cell.dataset.col = "actions";
             if (phone) cell.dataset.m3 = roleOf(index);
             else delete cell.dataset.m3;
+            cell.toggleAttribute("data-m3-money", phone && cell.dataset.m3 === "support" && MONEY.test(headings[index]) && !hidden.includes(index));
           });
           if (phone) {
             const headline = row.cells[headlineIndex];
@@ -158,7 +161,7 @@ export function SmartListLayout() {
               copy.querySelectorAll('[aria-hidden="true"], [data-smart-details-host], [data-m3-lead], button').forEach((node) => node.remove());
               return joinedText(copy) || "—";
             };
-            next.push({ host, title: text(primary), fields: hidden.map((index) => ({ label: headings[index], value: text(row.cells[index]), press: Array.from(row.cells[index]?.querySelectorAll<HTMLElement>('button:not([role="switch"]):not([role="checkbox"])') ?? []).filter((el) => (el.textContent ?? "").trim() && !(el as HTMLButtonElement).disabled) })) });
+            next.push({ host, title: text(primary), fields: opened.map((index) => ({ label: headings[index], value: text(row.cells[index]), press: Array.from(row.cells[index]?.querySelectorAll<HTMLElement>('button:not([role="switch"]):not([role="checkbox"])') ?? []).filter((el) => (el.textContent ?? "").trim() && !(el as HTMLButtonElement).disabled) })) });
           }
         });
       });

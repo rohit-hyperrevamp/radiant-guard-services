@@ -720,7 +720,7 @@ function GuardStep({
 // ------------------------------------------------------- step 4: waiting --
 
 const PREVIEW_BATCH: HandoverBatch = {
-  batch_id: "preview", guard_id: "preview", guard_name: "Ramesh Kumar", holder_type: "field_officer", holder_id: "preview",
+  batch_id: "preview", guard_id: "preview", guard_name: "Sample Guard", holder_type: "field_officer", holder_id: "preview",
   holder_name: "My stock", status: "waiting", created_at: new Date(0).toISOString(), code_shown: true,
   lines: [
     { kind: "issue", item_id: "a", item_name: "Full Shirt", colour: "Black", size_value: "40", qty: 2, reason: "", issue_price: null },
