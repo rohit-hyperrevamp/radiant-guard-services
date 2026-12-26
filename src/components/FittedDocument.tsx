@@ -14,7 +14,10 @@ export function FittedDocument({ children, fitHeight = false }: { children: Reac
       const height = inner.offsetHeight;
       if (!width || !outer.clientWidth) return;
       const availableHeight = fitHeight ? outer.parentElement?.clientHeight : undefined;
-      setScale(Math.min(1, outer.clientWidth / width, availableHeight && height ? availableHeight / height : 1));
+      const next = Math.min(1, outer.clientWidth / width, availableHeight && height ? availableHeight / height : 1);
+      // The paper's own width moves by a few pixels with each zoom step, so a tiny "grow" would undo the
+      // last "shrink" for ever (the page shook on a third of phone widths). Shrink at once, grow only by 1%+.
+      setScale((now) => (next < now || next === 1 || next - now > now * 0.01 ? next : now));
     };
     const observer = new ResizeObserver(resize);
     observer.observe(outer);

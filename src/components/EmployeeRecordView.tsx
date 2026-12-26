@@ -267,10 +267,11 @@ export function EmployeeRecordView({
                   data-force-enabled="true" disabled={review.busy} onClick={() => setSendingBack(true)}>
                   <Undo2 className="h-4 w-4" /> Send back
                 </Button>
-                <Button className="h-auto min-h-9 min-w-0 gap-1 !whitespace-normal bg-emerald-600 text-left text-white hover:bg-emerald-700" data-force-enabled="true" disabled={review.busy}
+                <Button className="gap-1 bg-emerald-600 text-white hover:bg-emerald-700" data-force-enabled="true" disabled={review.busy}
                   onClick={() => review.onApprove(r)}>
                   {review.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                  {review.approveLabel?.(r) ?? "Approve"}
+                  <span className="sm:hidden">Approve</span>
+                  <span className="hidden sm:inline">{review.approveLabel?.(r) ?? "Approve"}</span>
                 </Button>
               </>
             )
