@@ -2,7 +2,7 @@ import { FormField } from "@/components/FormField";
 import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, FileText, NotebookPen, Plus, Wrench } from "lucide-react";
+import { Gauge, Download, FileText, NotebookPen, Plus, Wrench } from "lucide-react";
 import { downloadCsv } from "@/lib/csv-export";
 import { proofExportChoice } from "@/lib/transport-history-pdf";
 import { toast } from "sonner";
@@ -173,7 +173,7 @@ function ServiceHistoryPage() {
                       <td data-label="Next due" className="px-4 py-3 whitespace-nowrap tabular-nums">{[r.next_due_km != null ? `${r.next_due_km.toLocaleString("en-IN")} km` : "", r.next_due_date ? fmtDate(r.next_due_date) : ""].filter(Boolean).join(" · ") || "—"}</td>
                       <td data-label="Actions" data-col="actions" className="px-4 py-3">
                         <div className="flex items-center justify-end gap-1">
-                          <Button size="sm" variant="outline" className="rounded-full" onClick={() => viewFile(r.odometer_photo_path, "odometer photo")}>Odometer photo</Button>
+                          <Button size="sm" variant="outline" className="rounded-full" onClick={() => viewFile(r.odometer_photo_path, "odometer photo")}><Gauge className="mr-1.5 h-4 w-4" />Odometer photo</Button>
                           <RowActionsMenu actions={[
                             { label: "View invoice", icon: FileText, hidden: !r.invoice_photo_path, onClick: () => viewFile(r.invoice_photo_path, "invoice") },
                             { label: "Add note", icon: NotebookPen, hidden: !canEdit, onClick: () => setNoting(r) },

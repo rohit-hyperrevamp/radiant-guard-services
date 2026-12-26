@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { useMobileApp } from "@/components/mobile/mobile-app";
 import { frameBatch } from "@/lib/dom-batch";
 
-type Detail = { label: string; value: string };
+type Detail = { label: string; value: string; press: HTMLElement[] };
 type RowDetails = { host: HTMLElement; title: string; fields: Detail[] };
 
 /** Adds progressive disclosure to existing directory tables without changing
@@ -76,10 +76,6 @@ export function SmartListLayout() {
           headings.forEach((label, index) => {
             if (isActionCol(index) || /status|^active$/i.test(label) || interactive(index)) visible.add(index);
           });
-          // A money list must show its money: the first amount column is a key field before any other.
-          const money = headings.findIndex((label) => /^(?:net |total )?(?:amount|total|pay|value|cost|owed)$/i.test(label));
-          if (money >= 0) visible.add(money);
-          if (!visible.has(0)) visible.add(0);
           const keyFields = () => Array.from(visible).filter((index) => !isActionCol(index)).length;
           headings.forEach((_, index) => { if (keyFields() < 3) visible.add(index); });
         } else {
@@ -90,7 +86,6 @@ export function SmartListLayout() {
           const budget = Math.max(3, Math.min(7, Math.floor((width - actionWidth) / 150) + 1));
           headings.forEach((_, index) => { if (visible.size < budget) visible.add(index); });
         }
-        const hidden = headings.map((_, index) => index).filter((index) => !visible.has(index));
         table.setAttribute("data-smart-stacked", String(phone || width < (visible.size - 1) * 115 + actionWidth));
         if (phone) table.setAttribute("data-m3-list", "true");
         else table.removeAttribute("data-m3-list");
@@ -103,6 +98,18 @@ export function SmartListLayout() {
           visibleFields.find((index) => index !== statusIndex && nameLike.test(headings[index])) ??
           visibleFields.find((index) => index !== statusIndex && !idLike.test(headings[index])) ??
           visibleFields[0] ?? 0;
+        if (phone) {
+          // A phone row has ONE detail line (mobile-app.css): the money when the list has any, else the
+          // first detail. Every other column goes to the opened row, so nothing is out of reach.
+          const line = headings.findIndex((label, index) => index !== headlineIndex && index !== statusIndex && MONEY.test(label));
+          const first = visibleFields.find((index) => index !== headlineIndex && index !== statusIndex);
+          const key = line >= 0 ? line : first;
+          visible.clear();
+          headings.forEach((_, index) => {
+            if (isActionCol(index) || index === headlineIndex || index === statusIndex || index === key) visible.add(index);
+          });
+        }
+        const hidden = headings.map((_, index) => index).filter((index) => !visible.has(index));
         const roleOf = (index: number) =>
           isActionCol(index) ? "actions" : index === headlineIndex ? "headline" : index === statusIndex ? "status" : "support";
         Array.from(header.cells).forEach((cell, index) => cell.setAttribute("data-smart-secondary", String(hidden.includes(index))));
@@ -145,10 +152,13 @@ export function SmartListLayout() {
             const text = (cell: HTMLTableCellElement | undefined) => {
               if (!cell) return "—";
               const copy = cell.cloneNode(true) as HTMLElement;
+              cell.querySelectorAll('[role="switch"]').forEach((node, k) => {
+                copy.querySelectorAll('[role="switch"]')[k]?.replaceWith(node.getAttribute("aria-checked") === "true" ? "On" : "Off");
+              });
               copy.querySelectorAll('[aria-hidden="true"], [data-smart-details-host], button').forEach((node) => node.remove());
               return joinedText(copy) || "—";
             };
-            next.push({ host, title: text(primary), fields: hidden.map((index) => ({ label: headings[index], value: text(row.cells[index]) })) });
+            next.push({ host, title: text(primary), fields: hidden.map((index) => ({ label: headings[index], value: text(row.cells[index]), press: Array.from(row.cells[index]?.querySelectorAll<HTMLElement>('button:not([role="switch"]):not([role="checkbox"])') ?? []).filter((el) => (el.textContent ?? "").trim() && !(el as HTMLButtonElement).disabled) })) });
           }
         });
       });
@@ -199,11 +209,12 @@ export function SmartListLayout() {
     <Dialog open={Boolean(selected)} onOpenChange={(open) => { if (!open) setSelected(null); }}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader><DialogTitle className="min-w-0 break-words">{selected?.title}</DialogTitle></DialogHeader>
-        <dl className="grid gap-3 sm:grid-cols-2">{selected?.fields.map((field, index) => <div key={`${field.label}-${index}`} className="min-w-0 border-b border-border py-2"><dt className="text-xs text-muted-foreground">{field.label}</dt><dd className="mt-1 break-words text-sm font-medium">{field.value}</dd></div>)}</dl>
+        <dl className="grid gap-3 sm:grid-cols-2">{selected?.fields.map((field, index) => <div key={`${field.label}-${index}`} className="min-w-0 border-b border-border py-2"><dt className="text-xs text-muted-foreground">{field.label}</dt><dd className="mt-1 break-words text-sm font-medium">{(field.value !== "—" || !field.press.length) && field.value}{field.press.map((el, k) => <Button key={k} size="sm" variant="outline" className="mr-2 mt-1 rounded-full" data-no-confirm="true" onClick={() => { setSelected(null); el.click(); }}>{el.textContent?.trim()}</Button>)}</dd></div>)}</dl>
       </DialogContent>
     </Dialog>
   </>;
 }
+const MONEY = /^(?:net |total )?(?:amount|total|pay|value|cost|owed)$/i;
 const BLOCK = 'div, p, li, br, td, span.block, span[class*="flex-col"] > *';
 /** A cell's words with a dot between its separate lines, so "26 Dec" and "10:30" never read as one word. */
 export function joinedText(cell: HTMLElement): string {
