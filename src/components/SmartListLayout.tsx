@@ -76,6 +76,10 @@ export function SmartListLayout() {
           headings.forEach((label, index) => {
             if (isActionCol(index) || /status|^active$/i.test(label) || interactive(index)) visible.add(index);
           });
+          // A money list must show its money: the first amount column is a key field before any other.
+          const money = headings.findIndex((label) => /^(?:net |total )?(?:amount|total|pay|value|cost|owed)$/i.test(label));
+          if (money >= 0) visible.add(money);
+          if (!visible.has(0)) visible.add(0);
           const keyFields = () => Array.from(visible).filter((index) => !isActionCol(index)).length;
           headings.forEach((_, index) => { if (keyFields() < 3) visible.add(index); });
         } else {
@@ -142,7 +146,7 @@ export function SmartListLayout() {
               if (!cell) return "—";
               const copy = cell.cloneNode(true) as HTMLElement;
               copy.querySelectorAll('[aria-hidden="true"], [data-smart-details-host], button').forEach((node) => node.remove());
-              return copy.textContent?.trim() || "—";
+              return joinedText(copy) || "—";
             };
             next.push({ host, title: text(primary), fields: hidden.map((index) => ({ label: headings[index], value: text(row.cells[index]) })) });
           }
@@ -200,6 +204,20 @@ export function SmartListLayout() {
     </Dialog>
   </>;
 }
+const BLOCK = 'div, p, li, br, td, span.block, span[class*="flex-col"] > *';
+/** A cell's words with a dot between its separate lines, so "26 Dec" and "10:30" never read as one word. */
+export function joinedText(cell: HTMLElement): string {
+  const lines: { block: Element | null; text: string }[] = [];
+  const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const block = walk.currentNode.parentElement?.closest(BLOCK) ?? null;
+    const last = lines[lines.length - 1];
+    if (last && last.block === block) last.text += walk.currentNode.textContent ?? "";
+    else lines.push({ block, text: walk.currentNode.textContent ?? "" });
+  }
+  return lines.map((line) => line.text.replace(/\s+/g, " ").trim()).filter(Boolean).join(" · ");
+}
+
 const DESTRUCTIVE = /delete|remove|deactivate|disable|archive|reject|cancel|block/i;
 
 /** The row's main tap target on phones: View/Open, else the name link, else Edit, else the details button. */
