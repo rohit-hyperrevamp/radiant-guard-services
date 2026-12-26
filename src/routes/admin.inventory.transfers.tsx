@@ -579,7 +579,7 @@ function SendStockDialog({ open, onOpenChange, places, items, onSent }: {
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!send.isPending) onOpenChange(o); }}>
-      <DialogContent className="flex max-h-[94dvh] w-[calc(100vw-1rem)] max-w-lg flex-col gap-0 overflow-visible p-0">
+      <DialogContent className="flex max-h-[94dvh] w-[calc(100vw-1rem)] max-w-lg flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="border-b border-border px-5 pb-3 pt-5">
           <DialogTitle>Send stock</DialogTitle>
           <DialogDescription>Step {step} of 4 · {stepTitles[step - 1]}</DialogDescription>
@@ -773,7 +773,7 @@ function ReceiveDialog({ transfer, onClose, itemMap, placeName }: {
 
   return (
     <Dialog open={!!transfer} onOpenChange={(o) => { if (!o && !receive.isPending) onClose(); }}>
-      <DialogContent className="flex max-h-[94dvh] w-[calc(100vw-1rem)] max-w-lg flex-col gap-0 overflow-visible p-0">
+      <DialogContent className="flex max-h-[94dvh] w-[calc(100vw-1rem)] max-w-lg flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="border-b border-border px-5 pb-3 pt-5">
           <DialogTitle>Receive {transfer?.transfer_number}</DialogTitle>
           <DialogDescription>

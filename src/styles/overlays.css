@@ -355,3 +355,12 @@ html[data-perf="lite"] .qs-step { animation: none; }
   .qs-body, #quick-search-window[data-slot="dialog-content"] { transition: none !important; }
   .qs-step { animation: none; }
 }
+
+/* The sticky bars of a pop-up reach both edges: the "children never wider than the pop-up" rule
+   (styles.css) had cut them short on the right, so fields showed beside the buttons. */
+[data-slot="dialog-content"]:has(input, textarea, [role="combobox"]) > :is([data-slot="dialog-header"], [data-slot="dialog-footer"]) {
+  max-width: none;
+}
+@media (max-width: 639px) {
+  [data-slot="dialog-content"] > [data-slot="dialog-footer"] { max-width: none; }
+}

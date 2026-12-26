@@ -149,6 +149,8 @@ const SelectContent = React.forwardRef<
         )}
         position={position}
         collisionPadding={12}
+        // A pop-up that hides what sticks out would cut the list: keep the list inside it (it scrolls) instead.
+        collisionBoundary={container && getComputedStyle(container).overflowY === "hidden" ? container : undefined}
         {...props}
         onKeyDownCapture={(event) => {
           props.onKeyDownCapture?.(event);
