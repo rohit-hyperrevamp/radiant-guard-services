@@ -920,7 +920,7 @@ function AdminLayout() {
             <div className="font-display text-[28px] font-medium leading-[1.12] tracking-[-0.02em] text-foreground short:truncate short:text-[16px]">
               Welcome Back,
               <br className="short:hidden" />{" "}
-              {(me.fullName || "there").split(" ")[0]}!
+              <span className={me.fullName ? undefined : "invisible"}>{(me.fullName || "there").split(" ")[0]}!</span>
             </div>
             <div className="mt-2 text-[13px] text-muted-foreground short:hidden">Your operations at a glance</div>
           </div>

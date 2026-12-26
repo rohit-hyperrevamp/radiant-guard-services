@@ -129,8 +129,8 @@ export function PageSkeleton() {
 /** Before the app itself has loaded: the same frame it will have (menu, top bar, dock), so nothing moves later. */
 export function FrameSkeleton() {
   return (
-    <div className="relative min-h-[100dvh]" role="status" aria-label="Loading">
-      <div aria-hidden className="pointer-events-none fixed inset-0 app-canvas" />
+    <div className="relative min-h-[100dvh] max-lg:bg-background" role="status" aria-label="Loading">
+      <div aria-hidden className="pointer-events-none fixed inset-0 hidden app-canvas lg:block" />
       <div aria-hidden className="fixed inset-x-0 top-0 hidden h-[84px] items-center justify-between bg-frame px-7 lg:flex">
         <Skeleton className="h-10 w-44" />
         <Skeleton className="h-11 w-64 rounded-full" />

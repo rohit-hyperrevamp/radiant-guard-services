@@ -8,6 +8,8 @@ const MAX_WAIT_MS = 2_500;
 /** The page counts as settled after this long with no first-time read running. */
 const CALM_MS = 120;
 const TICK_MS = 40;
+/** On the very first page the loading picture is already on screen: carry on without fading it in again. */
+let firstPage = true;
 
 /**
  * Opens a page in one go. The page mounts at once (so its reads start straight away) but stays behind one
@@ -21,6 +23,8 @@ export function SettleGate({ children }: { children: ReactNode }) {
   busyRef.current = routeBusy;
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const [carryOn] = useState(firstPage);
+  useEffect(() => { firstPage = false; }, []);
 
   useEffect(() => {
     if (open) return;
@@ -45,7 +49,7 @@ export function SettleGate({ children }: { children: ReactNode }) {
         {children}
       </div>
       {!open && (
-        <div className="settle-skeleton absolute inset-x-0 top-0" role="status" aria-label="Loading">
+        <div className={`${carryOn ? "" : "settle-skeleton "}absolute inset-x-0 top-0`} role="status" aria-label="Loading">
           <PageSkeleton />
         </div>
       )}

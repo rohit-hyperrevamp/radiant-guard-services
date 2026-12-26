@@ -528,6 +528,8 @@
      fixed (dock, floating button, boards, pop-ups) must be portalled to <body>, as it is today.
      `backwards` (not `both`): the page must not keep a filter/transform layer
      after the animation ends, or every later scroll frame re-composites it. */
+  /* Every step of opening shows the same still picture: its tiles never play the entrance motion. */
+  [data-page-skeleton] > *, [data-page-skeleton] > .grid > * { animation: none !important; opacity: 1 !important; transform: none !important; }
   /* The loading picture waits a moment, so pages that open at once never flash it. */
   .settle-skeleton { animation: page-fade .2s ease-out .14s backwards; }
   .page-enter { animation: page-in var(--motion-page) var(--ease-out) backwards; }
