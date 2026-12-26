@@ -69,8 +69,10 @@ export const Route = createFileRoute("/admin/cases")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  validateSearch: (s: Record<string, unknown>): { view?: "upcoming"; case?: string } => ({
-    view: s.view === "upcoming" ? ("upcoming" as const) : undefined,
+  validateSearch: (s: Record<string, unknown>): { view?: "upcoming" | "notices"; case?: string; new?: true } => ({
+    view: s.view === "upcoming" || s.view === "notices" ? s.view : undefined,
+    // Dashboard "New case": the form is already open.
+    new: s.new === true || s.new === "true" ? true : undefined,
     case: typeof s.case === "string" ? s.case : undefined,
   }),
   component: CaseDesk,
@@ -241,9 +243,14 @@ function CaseDesk() {
   const [attention, setAttention] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const search = Route.useSearch();
+  // A link that names what to show opens that tab, whatever was open last time.
+  useEffect(() => {
+    if (search.view === "notices") setTab("notices");
+    else if (search.view === "upcoming" || search.new) setTab("cases");
+  }, [search.view, search.new, setTab]);
   const [upcoming, setUpcoming] = useState(search.view === "upcoming");
   const [sort, setSort] = useState(search.view === "upcoming" ? "hearing" : "updated");
-  const [editing, setEditing] = useState<Partial<Case> | null>(null);
+  const [editing, setEditing] = useState<Partial<Case> | null>(search.new && canEdit ? { status: "open", priority: "medium" } : null);
   const [openId, setOpenId] = useState<string | null>(search.case ?? null);
   const lk = useLookups();
   const [noticeF, setNoticeF] = useSessionState("admin.cases:notice", "all");

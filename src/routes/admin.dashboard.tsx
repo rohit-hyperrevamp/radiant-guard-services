@@ -3,6 +3,7 @@ import { WorkTeamMap } from '@/components/WorkTeamMap';
 import { OfflineWait, RecoveryLoader, useErrorRecovery } from "@/components/ErrorRecovery";
 import { DASHBOARD_RENEWAL_DAYS } from "@/lib/contract-renewals";
 import { DepartmentTeamCard } from '@/components/DepartmentTeamCard';
+import { LiveStaffLink } from "@/components/dashboard/LiveStaffLink";
 import { AttendanceTodayCard } from "@/components/AttendanceTodayCard";
 import { readDashboardFinance } from "@/lib/finance-summary-read";
 import { MorningBriefCard } from "@/components/MorningBrief";
@@ -126,6 +127,7 @@ import { PendingTracker } from "@/components/PendingTracker";
 import { AbsencesCard } from "@/components/duty/AbsencesCard";
 import { RelieverWaitsCard } from "@/components/duty/RelieverWait";
 import { MyPendingItems } from "@/components/MyPendingItems";
+import { DailyJobs } from "@/components/dashboard/DailyJobs";
 import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
 import { OpenPositionsCard } from "@/components/recruitment/OpenPositionsCard";
 import { HireRequestCard } from "@/components/recruitment/HireRequestCard";
@@ -797,7 +799,7 @@ function DashboardPage() {
                 label="Team live now"
                 value={teamLive.live}
                 accent="emerald"
-                to="/admin/live-staff"
+                to={canSub("dashboard", "w_attendance_today") ? "/admin/live-staff" : undefined}
                 sub={`of ${teamLive.total} teammates using the system`}
                 viz={<SlitBar value={teamLive.live} max={Math.max(1, teamLive.total)} segments={28} height={10} />}
               />
@@ -812,7 +814,7 @@ function DashboardPage() {
                 label="Team started duty"
                 value={teamLive.checkedIn}
                 accent="sky"
-                to="/admin/live-staff"
+                to={canSub("dashboard", "w_attendance_today") ? "/admin/live-staff" : undefined}
                 sub={`of ${teamLive.total} teammates today`}
                 viz={<SlitStack segments={28} height={10} series={[{ label: "Started duty", value: teamLive.checkedIn, color: PAGE }, { label: "Not started", value: Math.max(0, teamLive.total - teamLive.checkedIn), color: "color-mix(in oklab, var(--foreground) 9%, transparent)" }]} />}
               />
@@ -1102,6 +1104,9 @@ function DashboardPage() {
     return <div className="p-6 text-sm text-destructive">Dashboard counts could not be verified. Please try again.</div>;
   }
 
+  // The jobs this role does every day, one press away (order by role, visibility by Access Control).
+  const jobs = <DailyJobs />;
+
   if (showPayrollDashboard) {
     // Lifecycle counts only — the zero placeholder must never paint as real 0s.
     const rc = lifecycleCounts?.runCounts;
@@ -1113,6 +1118,7 @@ function DashboardPage() {
             description="Payroll status for the selected payroll window — open, ready for your approval, approved and processed."
             crumbs={[{ label: "Dashboard" }]}
           />
+          {jobs}
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 pb-0.5">
             <PayrollWindowPeriodPicker
               options={periodSelection.options}
@@ -1222,6 +1228,7 @@ function DashboardPage() {
             description="Vehicles, drivers and assets in one view — vehicles in use, running spend, insurance / PUC renewals, asset value and loans."
             crumbs={[{ label: "Dashboard" }]}
           />
+          <div className="mb-4">{jobs}</div>
           <TransportFleetAssetsTiles />
           <div className="my-4"><MyPendingAndInterviews /></div>
           {canWidget("transport") && <div className="my-4"><TransportSummaryCard /></div>}
@@ -1263,6 +1270,7 @@ function DashboardPage() {
               description="Your sites with an active contract — which have attendance and which have none."
               crumbs={[{ label: "Dashboard" }]}
             />
+            {jobs}
             <UnitAttendanceCoverage />
             <MyPendingAndInterviews />
             <DepartmentTeamCard />
@@ -1466,6 +1474,7 @@ function DashboardPage() {
             </div>
           </div>
 
+          {jobs}
           {teamOverview && <TeamOverview team={teamOverview} stages={data && lifecycleCounts ? { sheet: can("attendance") ? data.sheetCounts : null, run: can("payroll") ? data.runCounts : null, invoice: can("invoice") ? data.invoiceCounts : null } : null} monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`} />}
           {!opsFocus && !teamOverview && (
             <DashboardBento
@@ -1949,7 +1958,7 @@ function LivePeopleCard({
         </div>
         <div className="text-[11px] leading-snug text-muted-foreground">On duty right now</div>
       </Link>
-      <Link to="/admin/live-staff" search={{ status: "all" }} className={box}>
+      <LiveStaffLink status="all" className={box}>
         <div className="text-xs text-muted-foreground">
           {team.teamOnly ? "My team live" : "Radiant staff live"}
         </div>
@@ -1964,7 +1973,7 @@ function LivePeopleCard({
         ) : (
           <div className="text-[11px] leading-snug text-muted-foreground">Using the system right now</div>
         )}
-      </Link>
+      </LiveStaffLink>
     </section>
   );
 }
@@ -2010,7 +2019,8 @@ function Shell({
   accent = "indigo",
 }: {
   children: React.ReactNode;
-  to: string;
+  /** Left out when the person may not open that page: the figure shows, the tile is not a link. */
+  to?: string;
   search?: Record<string, unknown>;
   accent?: Accent;
 }) {
@@ -2020,13 +2030,10 @@ function Shell({
   void accent;
   const surface =
     tone === "ink" ? "glass-ink" : tone === "brand" ? "glass-brand" : "tile";
-  return (
-    <Link
-      to={to}
-      search={scopedSearch as never}
-      style={tone === "glass" ? undefined : HERO_VARS}
-      className={`dashboard-summary-tile group relative flex h-full min-h-[124px] min-w-0 flex-col overflow-hidden ${surface} p-3 transition-all duration-200 hover:-translate-y-0.5 sm:min-h-[172px] sm:p-5`}
-    >
+  const style = tone === "glass" ? undefined : HERO_VARS;
+  const box = `dashboard-summary-tile group relative flex h-full min-h-[124px] min-w-0 flex-col overflow-hidden ${surface} p-3 sm:min-h-[172px] sm:p-5`;
+  const inner = (
+    <>
       {tone !== "glass" && (
         // Soft 3D shapes, as on the reference's dark and blue cards.
         <span aria-hidden className="pointer-events-none absolute inset-0">
@@ -2035,6 +2042,12 @@ function Shell({
         </span>
       )}
       {children}
+    </>
+  );
+  if (!to) return <div style={style} className={box}>{inner}</div>;
+  return (
+    <Link to={to} search={scopedSearch as never} style={style} className={`${box} transition-all duration-200 hover:-translate-y-0.5`}>
+      {inner}
     </Link>
   );
 }
@@ -2130,7 +2143,7 @@ function MetricTile({
   /** null = still loading or unavailable → shows "—", never a false 0. */
   value: number | null;
   accent?: Accent;
-  to: string;
+  to?: string;
   search?: Record<string, unknown>;
   sub?: string;
 }) {

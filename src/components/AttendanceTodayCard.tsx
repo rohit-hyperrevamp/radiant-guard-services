@@ -1,3 +1,4 @@
+import { LiveStaffLink, useCanOpenLiveStaff } from "@/components/dashboard/LiveStaffLink";
 import { Link } from "@tanstack/react-router";
 import { CardInfo } from "@/components/WhyHint";
 import { ArrowUpRight } from "lucide-react";
@@ -13,6 +14,7 @@ import { cn } from "@/lib/utils";
  * bars (each opens Live staff filtered to that status).
  */
 export function AttendanceTodayCard({ className }: { className?: string } = {}) {
+  const canOpen = useCanOpenLiveStaff();
   const { canWidget } = useCurrentPermissions();
   const q = useAttendancePeople();
   if (!canWidget("attendance_today")) return null;
@@ -48,19 +50,20 @@ export function AttendanceTodayCard({ className }: { className?: string } = {}) 
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">Live across the people you can see</p>
         </div>
-        <Link
-          to="/admin/live-staff"
-          search={{ status: "present" }}
-          aria-label="Open live staff"
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-foreground ring-1 ring-border transition-transform hover:-translate-y-0.5"
-        >
-          <ArrowUpRight className="h-4 w-4" />
-        </Link>
+        {canOpen && (
+          <Link
+            to="/admin/live-staff"
+            search={{ status: "present" }}
+            aria-label="Open live staff"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-foreground ring-1 ring-border transition-transform hover:-translate-y-0.5"
+          >
+            <ArrowUpRight className="h-4 w-4" />
+          </Link>
+        )}
       </div>
       <div className="relative mt-4 grid min-w-0 items-stretch gap-3 sm:gap-4 @lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <Link
-          to="/admin/live-staff"
-          search={{ status: "present" }}
+        <LiveStaffLink
+          status="present"
           className="flex min-w-0 flex-col gap-3 rounded-[var(--r-inner)] bg-secondary/60 p-3.5 transition-colors hover:bg-secondary"
         >
           <div className="flex items-end justify-between gap-3">
@@ -85,13 +88,12 @@ export function AttendanceTodayCard({ className }: { className?: string } = {}) 
               { label: "Not present", value: q.data ? Math.max(0, total - presentN) : 0, color: "color-mix(in oklab, var(--foreground) 9%, transparent)" },
             ]}
           />
-        </Link>
+        </LiveStaffLink>
         <ul className="grid min-w-0 grid-cols-1 gap-2">
           {rows.map((r) => (
             <li key={r.filter} className="min-w-0">
-              <Link
-                to="/admin/live-staff"
-                search={{ status: r.filter }}
+              <LiveStaffLink
+                status={r.filter}
                 className="flex h-full flex-col justify-center rounded-[var(--r-inner)] bg-secondary/60 px-3.5 py-2.5 transition-colors hover:bg-secondary"
               >
                 <div className="flex items-baseline justify-between gap-3">
@@ -111,7 +113,7 @@ export function AttendanceTodayCard({ className }: { className?: string } = {}) 
                     <span className="w-12 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">{share(r.value)}</span>
                   </div>
                 )}
-              </Link>
+              </LiveStaffLink>
             </li>
           ))}
         </ul>

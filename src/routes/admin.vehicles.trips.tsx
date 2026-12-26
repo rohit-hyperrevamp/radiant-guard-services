@@ -35,7 +35,11 @@ import {
 import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/vehicles/trips")({
-  validateSearch: (search: Record<string, unknown>): { trip?: string } => (typeof search.trip === "string" && search.trip ? { trip: search.trip } : {}),
+  validateSearch: (search: Record<string, unknown>): { trip?: string; new?: true } => ({
+    ...(typeof search.trip === "string" && search.trip ? { trip: search.trip } : {}),
+    // Dashboard "Book trip": the form is already open.
+    ...(search.new === true || search.new === "true" ? { new: true as const } : {}),
+  }),
   head: () => ({ meta: [{ title: "Trips | Radiant Guard Services" }, { name: "description", content: "Book trips, see who is free and follow every trip." }] }),
   component: TripsPage,
 });
@@ -93,7 +97,7 @@ function TripsPage() {
   const perms = useCurrentPermissions();
   const canEdit = perms.canSub("vehicles", "trips", "edit");
   const qc = useQueryClient();
-  const { trip: focusTrip } = Route.useSearch();
+  const { trip: focusTrip, new: openNew } = Route.useSearch();
   const today = indiaToday();
   // Names come from every vehicle (history of removed ones too); pickers offer only those in use.
   const vehiclesQ = useVehicleOptions({ includeRemoved: true });
@@ -107,7 +111,7 @@ function TripsPage() {
   const [to, setTo] = useSessionState("admin.vehicles.trips:to", "");
   const [search, setSearch] = useSessionState("admin.vehicles.trips:search", "");
   const deferred = useDeferredValue(search);
-  const [booking, setBooking] = useState<Partial<Trip> | null>(null);
+  const [booking, setBooking] = useState<Partial<Trip> | null>(openNew && canEdit ? {} : null);
   const [cancelling, setCancelling] = useState<Trip | null>(null);
 
   const tripsQ = useQuery({
