@@ -106,7 +106,7 @@ export function PostingOrderDialog({
   const rendered = useMemo(() => {
     if (!data?.candidate) return { doc: "", email: "", wa: "", subject: "" };
     const base = (html: boolean) =>
-      withPostingPlaceholders(buildPlaceholderMap(data.candidate, html), posting);
+      withPostingPlaceholders(buildPlaceholderMap(data.candidate, html), posting, html);
     const config = parsePostingOrderConfig(data.doc?.body ?? "");
     const docBody = config.document;
     const emailBody = config.emailBody;

@@ -286,8 +286,13 @@ function CandidateDetailsPage() {
       const [formResult, cardResult] = await Promise.all([
         ensureFormViiForCandidate(id, { force: true }),
         ensureIdCardForCandidate(id, { force: true }),
-      ]);
-      if (formResult === "no-template" || cardResult === "no-template") {
+      ]).catch((e) => {
+        console.error("Company documents not refreshed", e);
+        return ["failed", "failed"] as const;
+      });
+      if (formResult === "failed") {
+        toast.warning("Saved, but the ID card and Form VII could not be refreshed");
+      } else if (formResult === "no-template" || cardResult === "no-template") {
         toast.warning("Profile saved, but an active company-document template is missing");
       } else {
         toast.success("Saved — company documents updated automatically");

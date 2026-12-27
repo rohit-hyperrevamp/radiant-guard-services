@@ -91,13 +91,12 @@ export function CandidateCompanyDocuments({
   useEffect(() => {
     if (isLoading || autoTried.current) return;
     const hasForm = docs.some((d) => d.doc_type === "form_vii");
-    const hasCard = docs.some((d) => d.doc_type === "id_card");
-    if (hasForm && hasCard) return;
+    // The ID card is a saved picture of the record: it is checked each time, so a new photo, name or role shows.
     autoTried.current = true;
     void (async () => {
       try {
         const a = hasForm ? "exists" : await ensureFormViiForCandidate(candidateId);
-        const b = hasCard ? "exists" : await ensureIdCardForCandidate(candidateId);
+        const b = await ensureIdCardForCandidate(candidateId, { force: true });
         if (a === "created" || b === "created") void qc.invalidateQueries({ queryKey: QK });
       } catch {
         /* surfaced via the manual Generate button */

@@ -225,8 +225,9 @@ export const COMPANY_CONTACT = {
 export function withPostingPlaceholders(
   map: Record<string, string>,
   posting: Partial<PostingDetails>,
+  html = false,
 ): Record<string, string> {
-  const v = (s: string | undefined) => (s && s.trim() ? s.trim() : "_______");
+  const v = (s: string | undefined) => (s && s.trim() ? (html ? esc(s.trim()) : s.trim()) : "_______");
   return {
     ...map,
     posting_order_no: v(posting.posting_order_no),
@@ -277,7 +278,7 @@ export function buildPlaceholderMap(c: CandidateForRender, html = false): Record
     .filter((x) => x && x.trim())
     .join(", ");
   const n1 = c.nominees?.[0];
-  return {
+  const map: Record<string, string> = {
     employee_name: c.full_name || "_______",
     employee_code: c.employee_code || c.candidate_code || "_______",
     candidate_code: c.candidate_code || "_______",
@@ -314,6 +315,12 @@ export function buildPlaceholderMap(c: CandidateForRender, html = false): Record
     company_stamp: absoluteAssetUrl(COMPANY_STAMP_URL),
 
   };
+  return html ? escapeValues(map, ["nominee_table", "esic_family_table"]) : map;
+}
+
+/** Typed text (names, addresses …) is shown as text in an HTML document, never run as markup. */
+function escapeValues(map: Record<string, string>, readyHtml: string[] = []): Record<string, string> {
+  return Object.fromEntries(Object.entries(map).map(([k, v]) => [k, readyHtml.includes(k) ? v : esc(v)]));
 }
 
 export function renderTemplate(body: string, map: Record<string, string>): string {
@@ -458,48 +465,40 @@ export async function ensureDocForCandidate(
   const template = await fetchActiveTemplate(docType);
   if (!template) return "no-template";
 
-  const { data: existing } = await supabase
+  const { data: existing, error: existingError } = await supabase
     .from("employee_signed_documents")
-    .select("id")
+    .select("id,rendered_body,employee_signature_data")
     .eq("candidate_id", candidateId)
     .eq("doc_type", docType)
     .eq("version", template.version)
     .maybeSingle();
+  if (existingError) throw existingError;
   if (existing && !opts.force) return "exists";
 
-  // Drop stale copies from older template versions (and the current one when
-  // regenerating) so the employee always holds exactly one copy rendered
-  // from the current master layout.
-  let del = supabase
-    .from("employee_signed_documents")
-    .delete()
-    .eq("candidate_id", candidateId)
-    .eq("doc_type", docType);
-  if (!opts.force) del = del.neq("version", template.version);
-  await del;
-
   const candidate = await fetchCandidateForRender(candidateId);
-  let rendered = renderTemplate(template.body, buildPlaceholderMap(candidate, isHtmlBody(template.body)));
-
   // ID cards are stored as a structured spec; bake the employee photo and the
   // company stamp into it so the rendered card never carries raw placeholders.
-  if (docType === "id_card") {
-    const spec = parseIdCardSpec(rendered);
-    if (spec) {
-      spec.front.photoUrl = candidate.photo_url || "";
-      spec.front.stampUrl = absoluteAssetUrl(COMPANY_STAMP_URL);
-      // Structured cards are persisted snapshots. Always overwrite profile-backed
-      // fields from the freshly fetched candidate so an older rendered value can
-      // never survive a forced regeneration.
-      spec.front.fields = spec.front.fields.map((field) => {
-        const normalizedLabel = field.label.trim().toLowerCase().replace(/[^a-z]/g, "");
-        if (normalizedLabel === "bg" || normalizedLabel === "bloodgroup") {
-          return { ...field, value: candidate.blood_group || "—" };
-        }
-        return field;
-      });
-      rendered = serializeIdCardSpec(spec);
-    }
+  const cardSpec = docType === "id_card" ? parseIdCardSpec(template.body) : null;
+  let rendered: string;
+  if (!cardSpec) {
+    rendered = renderTemplate(template.body, buildPlaceholderMap(candidate, isHtmlBody(template.body)));
+  } else {
+    // Values are filled into the parsed card, so a quote in a name cannot break it.
+    const values = buildPlaceholderMap(candidate);
+    const spec = JSON.parse(JSON.stringify(cardSpec), (_k, v) => (typeof v === "string" ? renderTemplate(v, values) : v)) as IdCardSpec;
+    spec.front.photoUrl = candidate.photo_url || "";
+    spec.front.stampUrl = absoluteAssetUrl(COMPANY_STAMP_URL);
+    // Structured cards are persisted snapshots. Always overwrite profile-backed
+    // fields from the freshly fetched candidate so an older rendered value can
+    // never survive a forced regeneration.
+    spec.front.fields = spec.front.fields.map((field) => {
+      const normalizedLabel = field.label.trim().toLowerCase().replace(/[^a-z]/g, "");
+      if (normalizedLabel === "bg" || normalizedLabel === "bloodgroup") {
+        return { ...field, value: candidate.blood_group || "—" };
+      }
+      return field;
+    });
+    rendered = serializeIdCardSpec(spec);
   }
 
   // Employee signature captured during onboarding + company stamp/signature.
@@ -510,7 +509,7 @@ export async function ensureDocForCandidate(
     .maybeSingle();
   const employeeSignature = ((sigRow as any)?.signature_url as string) || "";
 
-  const { error } = await supabase.from("employee_signed_documents").insert({
+  const copy = {
     candidate_id: candidateId,
     template_id: template.id,
     doc_type: docType,
@@ -519,8 +518,26 @@ export async function ensureDocForCandidate(
     employee_signature_data: employeeSignature,
     company_signature_data: absoluteAssetUrl(COMPANY_STAMP_URL),
     signed_at: new Date().toISOString(),
-  } as any);
-  if (error) throw error;
+  };
+  // The copy is replaced in place: the record keeps one row per version and never goes missing half-way.
+  if (existing) {
+    if (existing.rendered_body === rendered && (existing.employee_signature_data ?? "") === employeeSignature) return "exists";
+    const { data: changed, error } = await supabase.from("employee_signed_documents").update(copy as any).eq("id", existing.id).select("id");
+    if (error) throw error;
+    if (!changed?.length) throw new Error("You do not have permission to refresh this document");
+  } else {
+    const { error } = await supabase.from("employee_signed_documents").insert(copy as any);
+    if (error) throw error;
+  }
+  // Copies of older template versions go, so the employee holds exactly one.
+  const { error: staleError } = await supabase
+    .from("employee_signed_documents")
+    .delete()
+    .eq("candidate_id", candidateId)
+    .eq("doc_type", docType)
+    .is("issued_at", null)
+    .neq("version", template.version);
+  if (staleError) console.warn("Old document copies not removed", staleError.message);
   return "created";
 }
 
@@ -544,16 +561,16 @@ export async function ensureIdCardForCandidate(
  * employee (HR approval, rehire enablement, guard issuance acknowledgement).
  * Never throws — document generation must not block the activation itself.
  */
-export function autoAttachFormVii(candidateId: string): void {
+export function autoAttachFormVii(candidateId: string, opts: { force?: boolean } = {}): void {
   if (!candidateId) return;
   void (async () => {
     try {
-      await ensureFormViiForCandidate(candidateId);
+      await ensureFormViiForCandidate(candidateId, opts);
     } catch (e) {
       console.error("Form VII auto-attach failed", candidateId, e);
     }
     try {
-      await ensureIdCardForCandidate(candidateId);
+      await ensureIdCardForCandidate(candidateId, opts);
     } catch (e) {
       console.error("ID card auto-attach failed", candidateId, e);
     }
@@ -1704,7 +1721,7 @@ function inr(n: number): string {
 }
 
 export function buildWageSlipPlaceholderMap(d: WageSlipData): Record<string, string> {
-  return {
+  return escapeValues({
     issue_date: fmtDate(new Date().toISOString()),
     period: d.period || "_______",
     company_name: "Radiant Guard Services Pvt. Ltd.",
@@ -1728,7 +1745,7 @@ export function buildWageSlipPlaceholderMap(d: WageSlipData): Record<string, str
     net_wages: inr(d.netWages),
     company_stamp: absoluteAssetUrl(COMPANY_STAMP_URL),
     company_logo: absoluteAssetUrl(COMPANY_LOGO_URL),
-  };
+  });
 }
 
 /** Fetch the active wage slip template body, falling back to the built-in default. */

@@ -107,7 +107,7 @@ async function loadSignatory(): Promise<{ name: string; designation: string }> {
 
 export type AutoPostingOrderResult =
   | { sent: true; to: string }
-  | { sent: false; reason: string };
+  | { sent: false; reason: string; waiting?: boolean };
 
 /**
  * Builds and emails a posting order automatically when a guard is mapped to a
@@ -122,9 +122,12 @@ export async function autoIssuePostingOrder(opts: {
   try {
     const { data: roleRow } = await supabase
       .from("candidates")
-      .select("role_key")
+      .select("role_key,status")
       .eq("id", candidateId)
       .maybeSingle();
+    // A joiner still being typed or waiting for approval has no posting yet; the order goes out on approval.
+    if (!["approved", "active"].includes(String((roleRow as { status?: string } | null)?.status ?? "")))
+      return { sent: false, reason: "the joiner is not approved yet", waiting: true };
     const roleKey = String((roleRow as { role_key?: string } | null)?.role_key ?? "").toLowerCase();
     if (!isGuardRole(roleKey)) {
       return { sent: false, reason: "posting orders are only issued to security guards" };
@@ -182,7 +185,7 @@ export async function autoIssuePostingOrder(opts: {
     };
 
     const base = (html: boolean) =>
-      withPostingPlaceholders(buildPlaceholderMap(candidate, html), posting);
+      withPostingPlaceholders(buildPlaceholderMap(candidate, html), posting, html);
 
     const emailHtml = renderTemplate(config.emailBody, base(isHtmlBody(config.emailBody)));
     const docHtml = config.document
