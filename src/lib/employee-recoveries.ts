@@ -114,7 +114,7 @@ const fmtDay = (iso: string) => {
     : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
 };
 const inr = (n: number) =>
-  `₹${(Math.round(n * 100) / 100).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  `₹${(Math.round(n * 100) / 100).toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 })}`;
 
 /** Plain-words origin of a debt: the uniform hand-over (number, items), the site's uniform fee, or the Deductions page. */
 export function recoverySource(d: Pick<RecoverableDeduction, "source_kind" | "description" | "deduction_date" | "deduction_name">): string {
@@ -136,11 +136,12 @@ export function recoveryDue(d: RecoverableDeduction, recovered: number, partsDon
   const per = round2(total / instalments);
   const outstanding = round2(total - (Number(recovered) || 0));
   if (!(outstanding > 0.004)) return null;
-  // The last part takes the paise left over by rounding.
-  const due = outstanding - per < 0.01 ? outstanding : per;
+  // The last part takes the paise left over by rounding (each part is off by at most half a paisa).
+  const paise = Math.min(per / 2, instalments * 0.005 + 0.001);
+  const due = outstanding - per <= paise ? outstanding : per;
   // Parts are counted from the payslips that really took one, so a changed plan (3 parts → 2) or a
   // month the payslip limit cut short still reads "part 2 of 3", never restarting at 1.
-  const left = Math.max(1, Math.ceil(outstanding / (per || outstanding) - 1e-6));
+  const left = Math.max(1, Math.ceil((outstanding - paise) / (per || outstanding) - 1e-6));
   const done = partsDone ?? Math.floor(round2(recovered) / (per || 1) + 1e-6);
   const instalment = partsDone != null ? done + 1 : Math.min(instalments, done + 1);
   const ofParts = partsDone != null ? done + left : instalments;
@@ -160,10 +161,14 @@ export function recoveryDue(d: RecoverableDeduction, recovered: number, partsDon
   };
 }
 
-/** Payslip line name: the item, with "part k of n" for instalment plans. */
+/** Payslip line name: the item, with "part k of n" for instalment plans. A last part cut short by the
+ *  payslip limit is not the last one, so it reads "part k" only. */
 export function recoveryLineName(
-  r: Pick<DueRecovery, "name" | "instalment" | "instalments">,
+  r: Pick<DueRecovery, "name" | "instalment" | "instalments"> & { due?: number },
+  taken?: number,
 ): string {
+  if (r.instalments > 1 && r.instalment >= r.instalments && taken != null && r.due != null && taken < r.due - 0.004)
+    return `${r.name} — part ${r.instalment}`;
   return r.instalments > 1 ? `${r.name} — part ${r.instalment} of ${r.instalments}` : r.name;
 }
 
@@ -198,7 +203,7 @@ export function applyRecoveries<W extends PayslipTotals>(
     if (!(room > 0.004)) break;
     const take = round2(Math.min(r.due, room));
     if (!(take > 0)) continue;
-    lines.push({ name: recoveryLineName(r), amount: take });
+    lines.push({ name: recoveryLineName(r, take), amount: take });
     applied.push({ id: r.id, amount: take });
     room = round2(room - take);
   }

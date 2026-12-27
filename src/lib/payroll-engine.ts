@@ -1311,7 +1311,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
         return {
           kind: "recovery" as const,
           candidateId: r.id,
-          line: recoveryLineName(d),
+          line: recoveryLineName(d, x.amount),
           amount: x.amount,
           source: `${d.source}${x.amount < d.due - 0.004 ? " · cut to fit the 50% payslip limit" : ""} · ${after > 0.004 ? `₹${after.toLocaleString("en-IN")} still to recover` : "fully recovered with this payslip"}`,
         };
