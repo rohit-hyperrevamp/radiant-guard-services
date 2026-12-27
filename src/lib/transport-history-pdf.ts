@@ -21,7 +21,7 @@ const MUTED: RGB = [118, 118, 118];
 const SOFT: RGB = [243, 243, 243];
 
 // jsPDF's built-in fonts have no ₹ sign; "Rs" keeps amounts readable everywhere.
-const rs = (n: number) => `Rs ${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const rs = (n: number) => `Rs ${n.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
 const km = (n: number) => `${n.toLocaleString("en-IN", { maximumFractionDigits: 1 })} km`;
 const dateLabel = (d: string) =>
   new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });

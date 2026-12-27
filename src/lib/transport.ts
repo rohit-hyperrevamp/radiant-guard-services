@@ -244,7 +244,9 @@ export function indiaToday(now = new Date()): string {
 }
 
 export function rupees(v: number | null | undefined): string {
-  return `₹${Math.round(money(v)).toLocaleString("en-IN")}`;
+  // Exact to the paisa (₹850.50), without ".00" on whole rupees.
+  const n = Math.round(money(v) * 100) / 100;
+  return `₹${n.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
 }
 
 // ------------------------------------------------------------ private files
