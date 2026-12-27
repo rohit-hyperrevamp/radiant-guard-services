@@ -1811,14 +1811,15 @@ function ReadinessCard({
       label: "Attendance",
       doneLabel: "Approved",
       done: sheet.approved,
-      open: sheet.open,
+      // Sheets sent for approval are not ready yet; leaving them out showed 100% while some still waited.
+      open: sheet.open + sheet.pending,
       to: "/admin/attendance",
     });
   if (run)
     rows.push({
       label: "Payroll",
       doneLabel: "Ready",
-      done: run.pending,
+      done: run.pending + run.processed,
       open: run.open,
       to: "/admin/payroll",
     });
@@ -1826,7 +1827,7 @@ function ReadinessCard({
     rows.push({
       label: "Invoices",
       doneLabel: "Ready",
-      done: invoice.pending,
+      done: invoice.pending + invoice.processed,
       open: invoice.open,
       to: "/admin/invoice",
     });

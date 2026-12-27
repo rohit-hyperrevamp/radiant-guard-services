@@ -47,7 +47,7 @@ export function MapKindFilter({
             )}
           >
             {k !== "all" && <span className={cn("rmap-legend-dot", `rmap-legend-${k}`)} aria-hidden />}
-            {k === "all" ? "Everyone" : `${MAP_KIND_LABEL[k]}s`}
+            {k === "all" ? "Everyone" : k === "staff" ? MAP_KIND_LABEL[k] : `${MAP_KIND_LABEL[k]}s`}
             <span className={cn("tabular-nums", on ? "opacity-70" : "opacity-60")}>{n}</span>
           </button>
         );

@@ -943,8 +943,8 @@ function FieldOfficerDashboard() {
               </Button>
             ) : null}
           </div>
-          {/* 2 tiles + the follow-up pair (2 wide) + Tasks: 5 columns on desktop, every row closed. */}
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+          {/* 2 tiles + the follow-up pair (2 wide), then Tasks across: a fifth column left Tasks too narrow for its words. */}
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <PastelTile
               palette="rose"
               label="Pending onboarding"
@@ -983,7 +983,7 @@ function FieldOfficerDashboard() {
                 />
               </DeferredMount>
             </div>
-            <div className="col-span-2 min-w-0 lg:col-span-1">
+            <div className="col-span-2 min-w-0 lg:col-span-4">
               <TasksSummaryTile summary={taskSummary.data ?? null} />
             </div>
           </div>
