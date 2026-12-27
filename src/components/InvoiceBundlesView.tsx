@@ -892,8 +892,8 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
         )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Close</Button>
-          {mode === "issued" && canReopen && issuedId && sites[0] && periods.get(sites[0].unitId) ? (
-            <ReopenRequest target="invoice" unitId={sites[0].unitId} start={periods.get(sites[0].unitId)!.start} end={periods.get(sites[0].unitId)!.end}
+          {mode === "issued" && canReopen && issuedId && ids[0] && periods.get(ids[0]) ? (
+            <ReopenRequest target="invoice" unitId={ids[0]} start={periods.get(ids[0])!.start} end={periods.get(ids[0])!.end}
               invoiceNo={invoiceNo} finalInvoiceId={issuedId} onDone={onClose} />
           ) : null}
           {mode === "generate" ? (
