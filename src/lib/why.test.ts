@@ -53,6 +53,8 @@ describe("why: totals and buttons", () => {
     expect(whyCannotGenerate(ok)).toBeNull();
     expect(whyCannotGenerate({ ...ok, loading: true, attendance: null })).toBeNull();
     expect(whyCannotGenerate({ ...ok, attendance: "submitted" })?.fix).toContain("approver");
+    expect(whyCannotGenerate({ ...ok, amendment: "open" })?.tone).toBe("stop");
+    expect(whyCannotGenerate({ ...ok, amendment: "approved" })).toBeNull();
     expect(whyCannotGenerate({ ...ok, unbilled: 2 })?.title).toContain("no rate");
   });
   it("payroll buttons", () => {
