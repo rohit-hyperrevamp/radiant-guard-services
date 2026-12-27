@@ -338,7 +338,7 @@ function CollectionsPanel({ me }: { me: Candidate }) {
         const note = {
           type: "employee_offboarded",
           title: `Employee offboarded · ${payload.guard.full_name}`,
-          message: `${payload.guard.full_name}'s items were collected and the exit is complete. They can no longer log in to Radiant.`,
+          message: `${payload.guard.full_name}'s exit is complete. ${payload.notes?.some((n) => n.collected < n.held) ? "Some uniform was not returned — see the exit record." : "Their items were collected."} They can no longer log in to Radiant.`,
           link: "/admin/employees",
           entityType: "candidate",
           entityId: payload.guard.id,
@@ -758,7 +758,7 @@ function CollectDialog({ open, onOpenChange, guard, unit, balances, itemMap, onC
                     )}
                     {st.collected === false && (
                       <Input
-                        placeholder="Reason for not collecting (mandatory)"
+                        placeholder="Why not collected? (required)"
                         value={st.reason}
                         className="mt-2 h-9 rounded-md text-sm"
                         onChange={(e) => setDocState((s) => ({ ...s, [d.key]: { ...s[d.key], reason: e.target.value } }))}
@@ -790,7 +790,7 @@ function CollectDialog({ open, onOpenChange, guard, unit, balances, itemMap, onC
               const short = (checked ? val : 0) < max;
               return (
                 <div key={key} className={`rounded-lg border border-border/60 bg-card px-3 py-2 transition ${checked ? "ring-1 ring-emerald-500/25" : "opacity-70"}`}>
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                     <Checkbox
                       checked={checked}
                       onCheckedChange={(next) => {
@@ -808,8 +808,8 @@ function CollectDialog({ open, onOpenChange, guard, unit, balances, itemMap, onC
                         {item?.item_code ?? ""}{b.size_value ? ` · Size ${b.size_value}` : ""} · Held: {max}
                       </div>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <Button type="button" size="sm" variant="outline" disabled={!checked} className="h-8 w-8 rounded-md p-0" onClick={() => setQtyMap((m) => ({ ...m, [key]: Math.max(0, (m[key] ?? 0) - 1) }))}>−</Button>
+                    <div className="ml-auto flex shrink-0 items-center gap-1">
+                      <Button type="button" size="sm" variant="outline" disabled={!checked} className="h-8 w-8 shrink-0 rounded-md p-0" onClick={() => setQtyMap((m) => ({ ...m, [key]: Math.max(0, (m[key] ?? 0) - 1) }))}>−</Button>
                       <Input
                         type="number"
                         min={0}
@@ -821,9 +821,9 @@ function CollectDialog({ open, onOpenChange, guard, unit, balances, itemMap, onC
                           setQtyMap((m) => ({ ...m, [key]: n }));
                           setCheckedMap((m) => ({ ...m, [key]: n > 0 }));
                         }}
-                        className="h-8 w-16 rounded-md text-center"
+                        className="h-8 w-16 shrink-0 rounded-md text-center"
                       />
-                      <Button type="button" size="sm" variant="outline" disabled={!checked} className="h-8 w-8 rounded-md p-0" onClick={() => setQtyMap((m) => ({ ...m, [key]: Math.min(max, (m[key] ?? 0) + 1) }))}>+</Button>
+                      <Button type="button" size="sm" variant="outline" disabled={!checked} className="h-8 w-8 shrink-0 rounded-md p-0" onClick={() => setQtyMap((m) => ({ ...m, [key]: Math.min(max, (m[key] ?? 0) + 1) }))}>+</Button>
                       <span className="ml-1 text-[11px] text-muted-foreground">/ {max}</span>
                     </div>
                   </div>
@@ -858,7 +858,7 @@ function CollectDialog({ open, onOpenChange, guard, unit, balances, itemMap, onC
                   )}
                   {isOffboarding && short && (
                     <Input
-                      placeholder="Reason for not collecting this item (mandatory)"
+                      placeholder="Why not collected? (required)"
                       value={reasonMap[key] ?? ""}
                       className="mt-2 h-9 rounded-md text-sm"
                       onChange={(e) => setReasonMap((m) => ({ ...m, [key]: e.target.value }))}
@@ -877,7 +877,7 @@ function CollectDialog({ open, onOpenChange, guard, unit, balances, itemMap, onC
           </Button>
           <Button type="button" onClick={handleConfirm} disabled={submitting || !canSubmit} className="h-9 rounded-md">
             <PackageCheck className="mr-1.5 h-4 w-4" />
-            {submitting ? "Saving…" : isOffboarding ? "Confirm exit collection" : `Mark recovered (${totalSelected})`}
+            {submitting ? "Saving…" : isOffboarding ? "Confirm" : `Mark recovered (${totalSelected})`}
           </Button>
         </DialogFooter>
       </DialogContent>
