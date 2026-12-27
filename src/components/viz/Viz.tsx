@@ -365,11 +365,8 @@ export function PillBars({
   className,
   height = 140,
   showLabels = true,
-  wide = false,
 }: {
   series: VizSeries[];
-  /** Columns share the whole width of the card instead of staying narrow pills. */
-  wide?: boolean;
   stacked?: boolean;
   className?: string;
   height?: number;
@@ -393,7 +390,7 @@ export function PillBars({
           <div key={`${s.label}-${i}`} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5" title={`${s.label}: ${s.value}`}>
             {!chipInside && chip}
             <div
-              className={cn("viz-grow relative w-full overflow-hidden rounded-[var(--r-inner)] transition-[height] duration-700", !wide && "max-w-[56px]", i % 2 === 1 && "stripes")}
+              className={cn("viz-grow relative w-full overflow-hidden rounded-[var(--r-inner)] transition-[height] duration-700", i % 2 === 1 && "stripes")}
               style={{
                 ...seq(i, n, 360),
                 height: `${pct}%`,
@@ -511,9 +508,9 @@ export function SignatureChart({ viz, series, className, fit }: { viz: Signature
     case "waves":
       return <WaveChart series={series} fit={fit} className={className} />;
     case "iso":
-      return <PillBars series={series} className={className} showLabels={false} height={fit?.h ?? 110} wide={!!fit} />;
+      return <PillBars series={series} className={className} showLabels={false} height={fit?.h ?? 110} />;
     case "cubes":
-      return <PillBars series={series} className={className} showLabels={false} height={fit?.h ?? 110} wide={!!fit} />;
+      return <PillBars series={series} className={className} showLabels={false} height={fit?.h ?? 110} />;
     case "orbit":
       return <OrbitRings series={series} className={cn("mx-auto max-w-[150px]", className)} />;
     case "dial": {

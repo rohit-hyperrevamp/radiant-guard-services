@@ -431,7 +431,11 @@ function AdminLayout() {
     // Re-read the verified login snapshot at effect execution time. An effect
     // queued by the pre-RBAC render must not redirect a restored administrator
     // to the employee dashboard after the correct dashboard navigation.
-    if (readStoredAuthUser()?.role === "super_admin") return;
+    if (readStoredAuthUser()?.role === "super_admin") {
+      // A Super Admin left on the personal page (old bookmark, sign-in hand-off) goes back to the main dashboard.
+      if (pathname === "/admin/employee-dashboard") navigate({ to: "/admin/dashboard", replace: true });
+      return;
+    }
     if (pathname === "/admin/hr/recruitment/interviews" || /^\/admin\/hr\/recruitment\/candidates\/[^/]+$/.test(pathname)) return;
     // Recover managers stranded by old personal-dashboard bookmarks/fallbacks.
     if (!isGuardRole && !isFieldOfficerRole(roleKey) && !hasSecondary && pathname === "/admin/employee-dashboard") {
