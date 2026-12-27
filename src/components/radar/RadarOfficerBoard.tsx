@@ -386,13 +386,14 @@ export function RadarManagerOverview({ moreTools }: { moreTools: React.ReactNode
                   </div>
                 </td>
                 <td className="whitespace-nowrap px-5 py-3" data-label="Visits">
-                  <div className="font-medium tabular-nums">
+                  <span className="font-medium tabular-nums">
                     {r.done} done{r.open ? ` · ${r.open} open` : ""}
-                  </div>
-                  <div className="text-[12px] text-muted-foreground">
+                  </span>
+                  <span className="text-[12px] text-muted-foreground">
+                    {" · "}
                     {r.meetings} meeting{r.meetings === 1 ? "" : "s"}
                     {r.planned ? ` · ${r.planned} planned` : ""}
-                  </div>
+                  </span>
                 </td>
                 <td className="max-w-[260px] px-5 py-3" data-label="Sites">
                   <span className="line-clamp-2 text-[13px]">
