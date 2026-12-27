@@ -9,6 +9,9 @@ import {
   type LayoutRow, type PayLayoutData, type PayLayoutKey, type PayPerson, type PaySite,
 } from "@/lib/pay-layouts";
 
+/** Real bold on paper: the app-wide weight cap thins <b> and <strong>. */
+const B = ({ children }: { children?: React.ReactNode }) => <span style={{ fontWeight: 700 }}>{children}</span>;
+
 /** Printable payslips and wage registers in the payroll team's own format (A4, thin black grid, Arial). */
 
 const FONT = "Arimo, Arial, Helvetica, sans-serif";
@@ -104,8 +107,8 @@ function SlipTop({ d }: { d: PayLayoutData }) {
   const s = d.site;
   return (
     <>
-      <tr><td style={cell} colSpan={6}><b>Form XIX</b></td><td style={right} colSpan={6}><b>[See Rule 78(1) (b)]</b></td></tr>
-      <tr><td style={cell} colSpan={6}><b>WAGE SLIP</b></td><td style={right} colSpan={6}><b>The Contract Labour ( Regulation &amp; Abolition ) Act, 1971</b></td></tr>
+      <tr><td style={cell} colSpan={6}><B>Form XIX</B></td><td style={right} colSpan={6}><B>[See Rule 78(1) (b)]</B></td></tr>
+      <tr><td style={cell} colSpan={6}><B>WAGE SLIP</B></td><td style={right} colSpan={6}><B>The Contract Labour ( Regulation &amp; Abolition ) Act, 1971</B></td></tr>
       <tr style={{ verticalAlign: "top" }}>
         <td style={{ ...cell, height: "66pt", verticalAlign: "top", paddingTop: "3pt" }} colSpan={6}>Name of the contractor<div style={{ marginTop: "3pt" }}>M/s {s.company}<br />{s.companyAddress}</div></td>
         <td style={{ ...cell, verticalAlign: "top", paddingTop: "3pt" }} colSpan={6}>Name of establishment in under which the contract is carried on<div style={{ marginTop: "3pt" }}>{s.siteName}<br />{s.siteAddress}</div></td>
@@ -119,16 +122,16 @@ function SlipTop({ d }: { d: PayLayoutData }) {
 function SlipMoney({ r, d }: { r: LayoutRow; d: PayLayoutData }) {
   return (
     <>
-      <tr><td style={mid} colSpan={6}><b>Earnings</b></td><td style={mid} colSpan={6}><b>Deductions</b></td></tr>
+      <tr><td style={mid} colSpan={6}><B>Earnings</B></td><td style={mid} colSpan={6}><B>Deductions</B></td></tr>
       {lines(r, d).map((l, i) => (
         <tr key={i}>
           <td style={cell} colSpan={4}>{l.e?.[0]}</td><td style={right} colSpan={2}>{l.e ? money(l.e[2]) : ""}</td>
           <td style={cell} colSpan={4}>{l.d?.[0]}</td><td style={right} colSpan={2}>{l.d ? money(l.d[1]) : ""}</td>
         </tr>
       ))}
-      <tr><td style={cell} colSpan={4}><b>Gross Wages Payable</b></td><td style={right} colSpan={2}><b>Rs. {money(r.gross)}</b></td><td style={cell} colSpan={4}><b>Total Deductions</b></td><td style={right} colSpan={2}><b>Rs. {money(r.totalDed)}</b></td></tr>
-      <tr><td style={cell} colSpan={4}><b>In Words</b></td><td style={cell} colSpan={2} /><td style={cell} colSpan={4}><b>Actual Wages Paid</b></td><td style={right} colSpan={2}><b>Rs. {money(r.net)}</b></td></tr>
-      <tr><td style={cell} colSpan={12}><b>{words(r.net)}</b></td></tr>
+      <tr><td style={cell} colSpan={4}><B>Gross Wages Payable</B></td><td style={right} colSpan={2}><B>Rs. {money(r.gross)}</B></td><td style={cell} colSpan={4}><B>Total Deductions</B></td><td style={right} colSpan={2}><B>Rs. {money(r.totalDed)}</B></td></tr>
+      <tr><td style={cell} colSpan={4}><B>In Words</B></td><td style={cell} colSpan={2} /><td style={cell} colSpan={4}><B>Actual Wages Paid</B></td><td style={right} colSpan={2}><B>Rs. {money(r.net)}</B></td></tr>
+      <tr><td style={cell} colSpan={12}><B>{words(r.net)}</B></td></tr>
     </>
   );
 }
@@ -149,7 +152,7 @@ function FormXix({ r, d }: { r: LayoutRow; d: PayLayoutData }) {
           {i === 0 && <td style={{ ...cell, verticalAlign: "top", paddingTop: "4pt", lineHeight: 1.6 }} colSpan={6} rowSpan={5}>Name and address of the principal employer<br />{s.principalName}<br />{s.principalAddress}</td>}
         </tr>
       ))}
-      <tr><td style={cell} colSpan={2}>ESIC No</td><td style={cell} colSpan={4}>{p.esi}</td><td style={cell} colSpan={3}><b>For the week/fortnight/month</b></td><td style={cell} colSpan={3}><b>{wageMonth(d.end)}</b></td></tr>
+      <tr><td style={cell} colSpan={2}>ESIC No</td><td style={cell} colSpan={4}>{p.esi}</td><td style={cell} colSpan={3}><B>For the week/fortnight/month</B></td><td style={cell} colSpan={3}><B>{wageMonth(d.end)}</B></td></tr>
       <Four a="EPF No" b={p.pf} c="UAN" e={p.uan} />
       <tr><td style={cell} colSpan={2}>Duty</td><td style={cell} colSpan={2}>{r.duties}</td><td style={cell} colSpan={2}>Overtime</td><td style={cell} colSpan={2}>{r.otDays}</td><td style={cell} colSpan={2}>Reliever</td><td style={cell} colSpan={2}>{r.relieverDays}</td></tr>
       <SlipMoney r={r} d={d} />
@@ -330,11 +333,11 @@ function FormB({ list, from, page, d }: { list: LayoutRow[]; from: number; page:
       <div style={{ textAlign: "center", fontWeight: 700, paddingBottom: "10pt" }}><div style={{ fontSize: "12pt" }}>FORM B</div><div>Wage Register</div></div>
       {page === 1 && (
         <table style={{ ...table, marginBottom: "12pt" }}><tbody>
-          <tr><td style={{ ...mid, height: "12pt" }} colSpan={rates.length + 1}><b>Rate of Minimum Wages for {wageMonth(d.end)}</b></td></tr>
+          <tr><td style={{ ...mid, height: "12pt" }} colSpan={rates.length + 1}><B>Rate of Minimum Wages for {wageMonth(d.end)}</B></td></tr>
           <tr><td style={{ ...mid, width: "8%", height: "12pt" }} />{rates.map((x) => <td key={x.designation} style={{ ...mid, height: "12pt" }}>{x.designation}</td>)}</tr>
-          <tr><td style={{ ...mid, height: "12pt" }}><b>Minimum Basic</b></td>{rates.map((x) => <td key={x.designation} style={{ ...mid, height: "12pt" }}>{x.basic ? x.basic.toFixed(2) : ""}</td>)}</tr>
-          <tr><td style={{ ...mid, height: "12pt" }}><b>DA</b></td>{rates.map((x) => <td key={x.designation} style={{ ...mid, height: "12pt" }}>{x.da ? x.da.toFixed(2) : ""}</td>)}</tr>
-          <tr><td style={{ ...mid, height: "12pt" }}><b>OverTime</b></td>{rates.map((x) => <td key={x.designation} style={{ ...mid, height: "12pt" }} />)}</tr>
+          <tr><td style={{ ...mid, height: "12pt" }}><B>Minimum Basic</B></td>{rates.map((x) => <td key={x.designation} style={{ ...mid, height: "12pt" }}>{x.basic ? x.basic.toFixed(2) : ""}</td>)}</tr>
+          <tr><td style={{ ...mid, height: "12pt" }}><B>DA</B></td>{rates.map((x) => <td key={x.designation} style={{ ...mid, height: "12pt" }}>{x.da ? x.da.toFixed(2) : ""}</td>)}</tr>
+          <tr><td style={{ ...mid, height: "12pt" }}><B>OverTime</B></td>{rates.map((x) => <td key={x.designation} style={{ ...mid, height: "12pt" }} />)}</tr>
         </tbody></table>
       )}
       <div style={{ display: "flex", justifyContent: "space-between", padding: "0 3pt 8pt" }}><span>Name Of The Establishment : {s.company}</span><span>Name Of The Owner : {s.clientCode} - {s.clientName}</span><span>LIN</span></div>
@@ -424,8 +427,8 @@ function FormTWages({ list, from, d }: { list: LayoutRow[]; from: number; d: Pay
         <tbody>{list.map((r, i) => (
           <tr key={r.id}>
             <td style={v}>{from + i + 1}</td><td style={v}>{r.code}</td><td style={v}>{r.name}</td>
-            {d.earnCols.map((c) => <td key={c.key} style={v}>{plain(amountOf(r.earned, c))}</td>)}<td style={v}>{plain(r.overtime)}</td><td style={v}><b>{plain(r.gross)}</b></td>
-            {d.dedCols.map((c) => <td key={c.key} style={v}>{plain(amountOf(r.ded, c))}</td>)}<td style={v}>{plain(r.totalDed)}</td><td style={v}><b>{plain(r.net)}</b></td>
+            {d.earnCols.map((c) => <td key={c.key} style={v}>{plain(amountOf(r.earned, c))}</td>)}<td style={v}>{plain(r.overtime)}</td><td style={v}><B>{plain(r.gross)}</B></td>
+            {d.dedCols.map((c) => <td key={c.key} style={v}>{plain(amountOf(r.ded, c))}</td>)}<td style={v}>{plain(r.totalDed)}</td><td style={v}><B>{plain(r.net)}</B></td>
             <td style={{ ...v, fontSize: "5pt", overflowWrap: "anywhere" }}>{r.person.account}</td><td style={v} />
           </tr>
         ))}</tbody>
