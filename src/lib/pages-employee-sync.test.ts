@@ -55,6 +55,19 @@ describe("pages employee sync plan", () => {
     expect(plan.create.map((p) => p.code)).toEqual(["50001"]);
     expect(plan.skipped).toHaveLength(0);
   });
+  it("adds a new joiner Pages has verified but not switched on yet", () => {
+    const plan = planPagesSync([pe({ pid: 7, code: "50746", mobile: "9000000007", active: false, joiner: true })], [], []);
+    expect(plan.create.map((p) => p.code)).toEqual(["50746"]);
+  });
+  it("reports a joiner who already has an old record instead of adding them twice", () => {
+    const plan = planPagesSync(
+      [pe({ pid: 8, code: "50750", mobile: "9000000008", active: false, joiner: true })],
+      [],
+      [our({ id: "old", code: "48390", pid: 32906, mobile: "9000000008", status: "inactive" })],
+    );
+    expect(plan.create).toHaveLength(0);
+    expect(plan.skipped.map((x) => x.why)).toEqual(["Rejoined in Pages with a new ID (was 48390)"]);
+  });
   it("skips two new Pages employees sharing one mobile", () => {
     const plan = planPagesSync([pe({ pid: 1, code: "1" }), pe({ pid: 2, code: "2" })], [], []);
     expect(plan.create).toHaveLength(0);

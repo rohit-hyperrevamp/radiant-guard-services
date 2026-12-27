@@ -22,6 +22,8 @@ export type PagesEmployee = {
   dob?: string | null;
   doj?: string | null;
   active: boolean;
+  /** Just joined: Pages has verified them but not switched them on yet (isActive off, no exit). */
+  joiner?: boolean;
   cli?: string | null;
   desig?: string | null;
   uan?: string | null;
@@ -109,7 +111,7 @@ export function planPagesSync(
   const pagesByPid = new Map(pages.map((p) => [p.pid, p]));
   const newMobiles = new Map<string, number>();
   for (const p of pages)
-    if (!find(p.pid, p.code, p.mobile) && p.active) {
+    if (!find(p.pid, p.code, p.mobile) && (p.active || p.joiner)) {
       const m = mobile10(p.mobile);
       newMobiles.set(m, (newMobiles.get(m) ?? 0) + 1);
     }
@@ -117,7 +119,7 @@ export function planPagesSync(
   for (const p of pages) {
     const o = find(p.pid, p.code, p.mobile);
     if (!o) {
-      if (!p.active) continue;
+      if (!p.active && !p.joiner) continue;
       const m = mobile10(p.mobile);
       if (m.length !== 10)
         plan.skipped.push({
@@ -141,6 +143,11 @@ export function planPagesSync(
           why: "Mobile shared with another new Pages employee",
         });
       else plan.create.push(p);
+      continue;
+    }
+    // Same mobile, new Pages ID: the person came back. HR decides which record carries the new ID.
+    if (p.joiner && o.code !== p.code && o.pid !== p.pid) {
+      plan.skipped.push({ kind: "reactivate", code: p.code, name: p.name, why: `Rejoined in Pages with a new ID (was ${o.code})` });
       continue;
     }
     if (p.active && !isActive(o)) {

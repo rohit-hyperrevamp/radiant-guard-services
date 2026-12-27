@@ -111,6 +111,7 @@ async function signIn(email: string, password: string): Promise<PagesClient> {
 
 async function readPages(get: PagesClient, userId: string) {
   const employees: PagesEmployee[] = [];
+  const joinedSince = new Date(Date.now() - 45 * 86400_000).toISOString().slice(0, 10);
   for (let page = 1, last = 1; page <= last; page++) {
     const j = await get(`/api/employees?per_page=500&page=${page}&paginate=true&user_id=${userId}`);
     last = Number(j.last_page ?? 1);
@@ -125,6 +126,7 @@ async function readPages(get: PagesClient, userId: string) {
         dob: e.dob ?? null,
         doj: e.doj ?? null,
         active: !!e.isActive && !e.is_terminated,
+        joiner: !e.isActive && !!e.isVerified && !e.is_terminated && !e.is_archived && istDate(e.doj) >= joinedSince,
         cli: e.unit?.client_id ?? null,
         desig: e.employee_designation?.name ?? e.designation ?? null,
         uan: e.UAN ?? null,
@@ -153,6 +155,9 @@ async function readPages(get: PagesClient, userId: string) {
       });
     if (!rows.length || istDate(rows[rows.length - 1].date) < cutoff) break;
   }
+  // Switched off because they left again is not a new joiner.
+  const left = new Set(exits.filter((x) => x.status === "terminated").map((x) => x.pid));
+  for (const e of employees) if (left.has(e.pid)) e.joiner = false;
   return { employees, exits };
 }
 
