@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const PREFIX = "radiant.height.";
 
@@ -14,9 +14,13 @@ export function readKeptHeight(key: string, fallback: number): number {
 /**
  * How tall a card was the last time it was seen on this device (a number only, no content), so its
  * place can be kept while its data loads and the cards below never move. Put `ref` on the real card.
+ * `gone` = the card has nothing to show now, so no place is kept next time.
  */
-export function useKeptHeight(key: string, fallback: number) {
+export function useKeptHeight(key: string, fallback: number, gone = false) {
   const [height] = useState(() => readKeptHeight(key, fallback));
+  useEffect(() => {
+    if (gone) try { localStorage.removeItem(PREFIX + key); } catch { /* private window */ }
+  }, [gone, key]);
   const ref = useCallback((el: HTMLElement | null) => {
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => {

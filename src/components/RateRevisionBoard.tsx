@@ -23,7 +23,7 @@ import { useCurrentPermissions } from "@/lib/rbac";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { logActivity } from "@/lib/activity-log";
 import { cn } from "@/lib/utils";
-import { HOLDS_PAGE } from "@/components/SettleGate";
+import { useKeptHeight } from "@/lib/kept-height";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as unknown as { from: (t: string) => any; rpc: (fn: string, args?: Record<string, unknown>) => any };
@@ -35,7 +35,6 @@ export function RateRevisionBoard({ openArrears }: { openArrears?: string | null
   const session = useHasSupabaseSession();
   const q = useQuery({
     queryKey: [BOARD_QK],
-    meta: HOLDS_PAGE,
     enabled: session,
     refetchInterval: () => pollMs(60_000),
     queryFn: async (): Promise<{ revisions: BoardRevision[]; arrears: BoardArrears[] }> => {
@@ -56,10 +55,14 @@ export function RateRevisionBoard({ openArrears }: { openArrears?: string | null
     document.getElementById("rate-revision-board")?.scrollIntoView({ behavior: "smooth", block: "start" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openArrears, !!q.data]);
-  if (!revisions.length && !arrears.length) return null;
+  const empty = !revisions.length && !arrears.length;
+  const kept = useKeptHeight("rate-revisions", 0, !!q.data && empty);
+  // Its place is kept only where it was showing last time; most people have nothing here.
+  if (q.isLoading && kept.height) return <section aria-busy="true" style={{ height: kept.height }} className="rounded-3xl border border-border bg-card shadow-sm" />;
+  if (empty) return null;
 
   return (
-    <section id="rate-revision-board" data-testid="rate-revision-board" className="rounded-3xl border border-border bg-card p-4 shadow-sm sm:p-5">
+    <section ref={kept.ref} id="rate-revision-board" data-testid="rate-revision-board" className="rounded-3xl border border-border bg-card p-4 shadow-sm sm:p-5">
       <div className="flex items-center gap-2">
         <span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-500/15 text-amber-600"><TrendingUp className="h-5 w-5" /></span>
         <div>

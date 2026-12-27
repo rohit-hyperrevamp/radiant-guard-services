@@ -5,10 +5,9 @@ import { PageSkeleton } from "@/components/Skeletons";
 
 /** The page shows itself after this long with whatever has arrived; the remaining figures fill their own places. */
 const MAX_WAIT_MS = 500;
-/** Longest wait for a read marked `meta: HOLDS_PAGE` (its card appears, disappears or grows near the top). */
-const MAX_HOLD_MS = 1_500;
-/** Give this as a query's `meta` only when its answer would push the cards below it around. */
-export const HOLDS_PAGE = { holdsPage: true } as const;
+/** Phone homes made of many small cards that show only when they have something: opened early they would keep jumping. */
+const MANY_CARDS_WAIT_MS = 2_500;
+const MANY_CARD_HOMES = new Set(["/admin/field-dashboard", "/admin/employee-dashboard"]);
 /** The page counts as settled after this long with no first-time read running. */
 const CALM_MS = 120;
 const TICK_MS = 40;
@@ -32,6 +31,7 @@ export function SettleGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (open) return;
     const start = performance.now();
+    const maxWait = MANY_CARD_HOMES.has(window.location.pathname) ? MANY_CARDS_WAIT_MS : MAX_WAIT_MS;
     let calmSince = start;
     const t = window.setInterval(() => {
       const now = performance.now();
@@ -39,9 +39,8 @@ export function SettleGate({ children }: { children: ReactNode }) {
         busyRef.current ||
         !!box.current?.querySelector("[data-page-skeleton]") ||
         qc.isFetching({ predicate: (q) => q.state.data === undefined && q.state.fetchFailureCount === 0 }) > 0;
-      const held = qc.isFetching({ predicate: (q) => q.meta?.holdsPage === true && q.state.data === undefined && q.state.fetchFailureCount === 0 }) > 0;
       if (busy) calmSince = now;
-      if (now - calmSince >= CALM_MS || now - start >= (held ? MAX_HOLD_MS : MAX_WAIT_MS)) { firstPage = false; setOpen(true); }
+      if (now - calmSince >= CALM_MS || now - start >= maxWait) { firstPage = false; setOpen(true); }
     }, TICK_MS);
     return () => window.clearInterval(t);
   }, [open, qc]);

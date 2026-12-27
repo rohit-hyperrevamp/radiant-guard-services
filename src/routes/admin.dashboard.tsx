@@ -1481,7 +1481,7 @@ function DashboardPage() {
           {!opsFocus && !teamOverview && (
             <DashboardBento
               monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`}
-              loading={!lifecycleCounts && !lifecycleQuery.isError && windowUnitIds.size > 0 && (can("attendance") || can("payroll") || can("invoice"))}
+              loading={!lifecycleCounts && !lifecycleQuery.isError && (windowUnitIds.size > 0 || charterUnitsQ.isLoading || periodSelection.isLoading) && (can("attendance") || can("payroll") || can("invoice"))}
               sheet={can("attendance") ? (lifecycleCounts?.sheetCounts ?? null) : null}
               run={can("payroll") ? (lifecycleCounts?.runCounts ?? null) : null}
               invoice={can("invoice") ? (lifecycleCounts?.invoiceCounts ?? null) : null}
