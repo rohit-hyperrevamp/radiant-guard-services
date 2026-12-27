@@ -58,3 +58,11 @@ CREATE POLICY "Field officers read recent leavers of their sites" ON public.cand
   USING (status = 'inactive' AND offboarded_at > now() - interval '90 days'
     AND (SELECT public.current_user_role_key()) = 'field_officer'
     AND unit_id IN (SELECT unnest((SELECT public.current_user_unit_ids()))));
+
+-- 7. Employment letters (offer, appointment, confirmation, relieving…) share one document type and every save keeps
+--    its own copy, but one copy per employee was allowed: the second letter failed with "duplicate key".
+--    Generated papers (ID card, Form VII) stay one per version.
+DROP INDEX IF EXISTS public.uq_esd_candidate_doc_version;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_esd_candidate_generated_doc
+  ON public.employee_signed_documents (candidate_id, doc_type, version)
+  WHERE doc_type <> 'appointment_letter';
