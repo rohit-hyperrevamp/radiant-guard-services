@@ -1,4 +1,4 @@
-import { fmtMargin, marginOnCost } from "@/lib/margin";
+import { fmtMargin, marginOnBill } from "@/lib/margin";
 import type * as React from "react";
 import { CardInfo } from "@/components/WhyHint";
 import { DASHBOARD_RENEWAL_DAYS } from "@/lib/contract-renewals";
@@ -269,7 +269,7 @@ function GaugeCard({
   const profit = finance ? finance.actualInvoice - finance.actualPayroll - finance.employer : 0;
   const value = finance
     ? showInvoice
-      ? marginOnCost(finance.actualInvoice, profit)
+      ? marginOnBill(finance.actualInvoice, profit)
       : finance.committedPayroll > 0
         ? (100 * finance.actualPayroll) / finance.committedPayroll
         : 0
@@ -329,7 +329,7 @@ function GaugeCard({
             {value == null ? "—" : showInvoice ? fmtMargin(value) : `${value.toFixed(1)}%`}
           </div>
           <div className="text-xs text-muted-foreground">
-            {showInvoice ? (finance && value == null ? "no invoice generated yet" : "profit on our cost") : "of committed payroll"}
+            {showInvoice ? (finance && value == null ? "no invoice generated yet" : "profit ÷ invoice") : "of committed payroll"}
           </div>
         </div>
       </div>

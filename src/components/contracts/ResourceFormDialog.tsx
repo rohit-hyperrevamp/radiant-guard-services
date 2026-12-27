@@ -1,4 +1,4 @@
-import { fmtMargin, marginOnCost } from "@/lib/margin";
+import { fmtMargin, marginOnBill } from "@/lib/margin";
 import { WhyHint } from "@/components/WhyHint";
 import { ESIC_RE, whyEsicLimit } from "@/lib/why";
 import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
@@ -2455,7 +2455,7 @@ export function ResourceFormDialog({
                 >
                   <div className="truncate text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{t.label}</div>
                   <div className="mt-0.5 text-base font-bold tabular-nums text-foreground">₹{fmtGrid(t.value)}</div>
-                  {t.margin && summaryFinal > 0 ? <div className="text-[10px] text-muted-foreground">{fmtMargin(marginOnCost(summaryFinal, t.value))} on cost{summaryReliever > 0 ? " · reliever is cost" : ""}</div> : null}
+                  {t.margin && summaryFinal > 0 ? <div className="text-[10px] text-muted-foreground">{fmtMargin(marginOnBill(summaryFinal, t.value))} of billing{summaryReliever > 0 ? " · reliever is cost" : ""}</div> : null}
                 </div>
               ))}
             </div>

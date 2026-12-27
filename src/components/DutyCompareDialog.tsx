@@ -1,4 +1,4 @@
-import { fmtMargin, marginOnCost } from "@/lib/margin";
+import { fmtMargin, marginOnBill } from "@/lib/margin";
 import { Fragment, useMemo, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -275,7 +275,7 @@ export function DutyCompareDialog({
               <b className="text-foreground">
                 {margin == null
                   ? "pending"
-                  : `${fmtMoney(margin)}${row.actualAmount ? ` (${fmtMargin(marginOnCost(row.actualAmount, margin))} on cost)` : ""}`}
+                  : `${fmtMoney(margin)}${row.actualAmount ? ` (${fmtMargin(marginOnBill(row.actualAmount, margin))} of the bill)` : ""}`}
               </b>
             </span>
             {failed && (

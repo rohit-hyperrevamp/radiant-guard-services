@@ -1,17 +1,16 @@
 /**
- * The one margin percentage (owner 27-Dec): profit ÷ OUR COST, so it reads like the management fee in
- * the contract (a 7% fee shows 7%), and anything billed but not spent raises it. Cost = invoice − profit
- * (earned pay + employer contributions + reliever). Every screen and export uses this — never profit ÷ invoice.
+ * The one profit margin (owner 27-Dec): profit ÷ what we BILL the client, before GST. Real bill and real
+ * cost, so a saving raises it and a loss lowers it. The contract's management fee (7% on our cost) is a
+ * price, not the margin: the same rupees read 6.54% here. Every screen and export uses this.
  */
-export function marginOnCost(invoice: number, profit: number): number | null {
-  const cost = invoice - profit;
-  if (!(invoice > 0) || !(cost > 0)) return null;
-  return (profit / cost) * 100;
+export function marginOnBill(invoice: number, profit: number): number | null {
+  if (!(invoice > 0)) return null;
+  return (profit / invoice) * 100;
 }
 
-/** "7%", "6.8%", "—": one decimal, none when it is a whole number. */
+/** Always two decimals ("6.54%"), so no two screens round it differently; "—" without an invoice. */
 export function fmtMargin(pct: number | null | undefined): string {
   if (pct == null || !Number.isFinite(pct)) return "—";
-  const n = Math.round(pct * 10) / 10;
-  return `${n === 0 ? 0 : n}%`;
+  const s = pct.toFixed(2);
+  return `${s === "-0.00" ? "0.00" : s}%`;
 }

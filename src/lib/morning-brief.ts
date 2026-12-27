@@ -4,6 +4,7 @@
  * totals, the pending feed, the payment board and the shortfall / renewal helpers decide every count.
  * Nothing here reads data; `use-morning-brief.ts` does.
  */
+import { fmtMargin } from "@/lib/margin";
 import { addDaysISO, contractEndsWithin } from "@/lib/contract-renewals";
 import type { ExpiringContract } from "@/lib/dashboard-master-counts";
 import { shortDutySites, type DutySiteRow } from "@/lib/duty-shortfall";
@@ -580,13 +581,12 @@ export function marginFalls(
     compared++;
     const fall = before.row.variance_pct - now.row.variance_pct;
     if (fall < MARGIN_FALL_POINTS) continue;
-    // The percentage is on our cost, and cost = invoice ÷ (1 + margin).
-    const lost = (fall / 100) * (now.row.invoice_amount / (1 + now.row.variance_pct / 100));
+    const lost = (fall / 100) * now.row.invoice_amount;
     falls.push({
       lost,
       line: {
         id: `margin:${id}`,
-        text: `${siteName(id)} margin fell from ${oneDp(before.row.variance_pct)}% to ${oneDp(now.row.variance_pct)}%`,
+        text: `${siteName(id)} margin fell from ${fmtMargin(before.row.variance_pct)} to ${fmtMargin(now.row.variance_pct)}`,
         detail: `${before.month.label} to ${now.month.label} · about ${inr(Math.round(lost * 100) / 100)} less profit`,
         figure: `−${oneDp(fall)} pts`,
         tone: now.row.variance_pct < 0 ? "bad" : "warn",

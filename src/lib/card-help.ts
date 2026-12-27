@@ -43,8 +43,8 @@ export const CARD_HELP = {
   },
   profit_margin: {
     title: "Profit Margin",
-    shows: "For every ₹100 we spend on pay and employer contributions, how much profit we earn. It reads like the management fee in the contract. A full dial means 20% or more.",
-    from: "(Invoice − pay earned − employer contributions) ÷ (pay earned + employer contributions).",
+    shows: "Out of every ₹100 billed, how much is left after pay and employer contributions. It is a little lower than the management fee, because the fee is counted on our cost: a 7% fee is 6.54% of the bill. A full dial means 20% or more.",
+    from: "(Invoice − pay earned − employer contributions) ÷ invoice, before GST.",
     covers: "Only client sites whose main invoice is already generated for the chosen month and window.",
     fix: "Open Client Profitability below to see which client brings it down. A dash means no invoice is generated yet.",
   },

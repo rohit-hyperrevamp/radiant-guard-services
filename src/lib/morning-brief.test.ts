@@ -284,8 +284,8 @@ describe("morning brief", () => {
     ]);
     const r = marginFalls(months, finance, name);
     expect(r).toMatchObject({ compared: 1, single: 1 });
-    expect(r.lines[0].text).toBe("Site a margin fell from 9.0% to 6.0%");
-    expect(r.lines[0].detail).toContain("₹28.30 less");
+    expect(r.lines[0].text).toBe("Site a margin fell from 9.00% to 6.00%");
+    expect(r.lines[0].detail).toContain("₹30.00 less");
   });
 
   it("agreements ending: 7, 30 and 60 days, each including the shorter ones", () => {

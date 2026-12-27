@@ -1,4 +1,4 @@
-import { fmtMargin, marginOnCost } from "@/lib/margin";
+import { fmtMargin, marginOnBill } from "@/lib/margin";
 import { CardInfo, WhyHint } from "@/components/WhyHint";
 import type { CardKey } from "@/lib/card-help";
 import { whyNoTotal } from "@/lib/why";
@@ -701,7 +701,7 @@ function InvoiceDonut({
           <div className="display-num text-[26px] leading-none text-foreground">
             {ready ? fmtMargin(margin) : "—"}
           </div>
-          <div className="mt-1 text-[11px] text-muted-foreground">margin on cost</div>
+          <div className="mt-1 text-[11px] text-muted-foreground">margin</div>
         </div>
       </div>
     </div>
@@ -789,7 +789,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
       earnedGross,
       employerContribution,
       profit,
-      margin: marginOnCost(invoice, profit),
+      margin: marginOnBill(invoice, profit),
       ready: ready.length,
       open: scopedRows.length - ready.length,
     };
@@ -803,7 +803,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
       : scopedRows;
     // Same margin the row displays (0 when there is no invoice).
     const marginOf = (r: UnitFinanceRow) =>
-      marginOnCost(r.actual_invoice, unitProfit(r)) ?? 0;
+      marginOnBill(r.actual_invoice, unitProfit(r)) ?? 0;
     const val = (r: UnitFinanceRow) => (marginSort ? marginOf(r) : unitProfit(r));
     const dir = marginSort === "asc" ? 1 : -1;
     return [...list].sort((a, b) => {
@@ -838,10 +838,10 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
           ? "Pending"
           : r.actual_employer_contribution.toFixed(2),
         Profitability: r.totals_pending ? "Pending" : unitProfit(r).toFixed(2),
-        "Margin (on cost)":
+        Margin:
           r.totals_pending || r.actual_invoice <= 0
             ? "—"
-            : fmtMargin(marginOnCost(r.actual_invoice, unitProfit(r))),
+            : fmtMargin(marginOnBill(r.actual_invoice, unitProfit(r))),
         Status: r.totals_pending ? "Awaiting updated totals" : "Included",
       })),
     );
@@ -940,7 +940,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
             {
               label: "Profit",
               value: totals.profit,
-              sub: `${totals.ready > 0 ? fmtMargin(totals.margin) : "—"} margin on cost`,
+              sub: `${totals.ready > 0 ? fmtMargin(totals.margin) : "—"} margin`,
               icon: PiggyBank,
               cls: totals.profit < 0 ? "text-destructive" : "text-success",
             },
@@ -1072,7 +1072,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
             )}
             {paged.pageRows.map((r) => {
               const profit = unitProfit(r);
-              const margin = marginOnCost(r.actual_invoice, profit) ?? 0;
+              const margin = marginOnBill(r.actual_invoice, profit) ?? 0;
               const client = (
                 <td className="px-5 py-3">
                   <div className="flex min-w-0 items-center gap-3">
@@ -1167,7 +1167,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
                       </span>
                       <span
                         className={cn(
-                          "w-12 text-right text-[13px] tabular-nums",
+                          "w-14 text-right text-[13px] tabular-nums",
                           margin < 0 ? "text-destructive" : "text-foreground",
                         )}
                       >
