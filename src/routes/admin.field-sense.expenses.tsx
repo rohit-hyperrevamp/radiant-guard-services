@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, MapPin, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchTrackDays } from "@/lib/field-track-km";
+import { fetchAllPages } from "@/lib/supabase-batch";
 import { PageHeader, PageInsights, PageStat } from "@/components/PageHeader";
 import { InsightStrip } from "@/components/viz/InsightStrip";
 import { RANGE_PRESETS, resolveRange, type RangePreset } from "@/lib/field-visits";
@@ -140,46 +142,31 @@ function ExpenseManagerPage() {
           .select("id, full_name, employee_code")
           .eq("role_key", "field_officer")
           .in("status", ["approved", "active"]),
-        supabase
+        fetchAllPages<PunchRow>((a, b) => supabase
           .from("self_attendance_punches" as never)
           .select("candidate_id, punch_date, distance_km, check_in_at, check_in_lat, check_in_lng, check_out_at, check_out_lat, check_out_lng")
           .gte("punch_date", resolved.start)
-          .lte("punch_date", resolved.end),
-        supabase
+          .lte("punch_date", resolved.end)
+          .order("id").range(a, b)),
+        fetchAllPages<VisitRow>((a, b) => supabase
           .from("field_visits" as never)
           .select("id, candidate_id, unit_id, visit_date, visit_seq, check_in_at, check_in_lat, check_in_lng, check_out_at")
           .gte("visit_date", resolved.start)
-          .lte("visit_date", resolved.end),
-        supabase
-          .from("field_track_points" as never)
-          .select("candidate_id, track_date, lat, lng, recorded_at")
-          .gte("track_date", resolved.start)
-          .lte("track_date", resolved.end)
-          .order("recorded_at", { ascending: true }),
-        supabase.from("units" as never).select("id, name, latitude, longitude").eq("status", "active"),
+          .lte("visit_date", resolved.end)
+          .order("id").range(a, b)),
+        fetchTrackDays(resolved.start, resolved.end),
+        fetchAllPages<UnitRow>((a, b) => supabase.from("units" as never).select("id, name, latitude, longitude").eq("status", "active").order("id").range(a, b)),
       ]);
 
       const fos = (foRes.data ?? []) as unknown as FoRow[];
-      const punches = (punchRes.data ?? []) as unknown as PunchRow[];
-      const visits = (visitRes.data ?? []) as unknown as VisitRow[];
-      const tracks = (trackRes.data ?? []) as unknown as TrackRow[];
-      const units = (unitRes.data ?? []) as unknown as UnitRow[];
+      const punches = punchRes;
+      const visits = visitRes;
+      const units = unitRes;
       const unitById = new Map(units.map((u) => [u.id, u]));
 
       // Raw ping km per candidate|day
       const rawKmMap = new Map<string, number>();
-      const grouped = new Map<string, Array<{ lat: number; lng: number }>>();
-      for (const p of tracks) {
-        const key = `${p.candidate_id}|${p.track_date}`;
-        const arr = grouped.get(key) ?? [];
-        arr.push({ lat: Number(p.lat), lng: Number(p.lng) });
-        grouped.set(key, arr);
-      }
-      for (const [key, pts] of grouped) {
-        let m = 0;
-        for (let i = 1; i < pts.length; i += 1) m += haversineM(pts[i - 1], pts[i]);
-        rawKmMap.set(key, m / 1000);
-      }
+      for (const t of trackRes) rawKmMap.set(`${t.candidate_id}|${t.track_date}`, t.km);
 
       // Waypoint km per candidate|day (punch-in → visits(chrono) → punch-out)
       const wpKmMap = new Map<string, number>();

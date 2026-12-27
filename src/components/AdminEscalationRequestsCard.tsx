@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Clock, Radio, Send, Zap } from "lucide-react";
 import { pollMs } from "@/lib/device-perf";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllPages } from "@/lib/supabase-batch";
 import { listRecentRequestsAdmin, type FieldVisitRequest, type FieldVisitRequestPriority, type FieldVisitRequestStatus } from "@/lib/field-visit-requests";
 import { cn } from "@/lib/utils";
 
@@ -14,7 +15,8 @@ type Meta = {
 async function loadMeta(): Promise<Meta> {
   const [candRes, unitRes, custRes] = await Promise.all([
     supabase.from("candidates" as never).select("id, full_name, employee_code").eq("role_key", "field_officer"),
-    supabase.from("units" as never).select("id, name, customer_id"),
+    fetchAllPages<{ id: string; name: string; customer_id: string | null }>((from, to) =>
+      supabase.from("units" as never).select("id, name, customer_id").order("id").range(from, to)),
     supabase.from("customers" as never).select("id, name"),
   ]);
   const cust = new Map(
@@ -26,7 +28,7 @@ async function loadMeta(): Promise<Meta> {
     ),
   );
   const unitById = new Map(
-    ((unitRes.data ?? []) as unknown as Array<{ id: string; name: string; customer_id: string | null }>).map((u) => [
+    unitRes.map((u) => [
       u.id,
       { name: u.name, customer_name: u.customer_id ? cust.get(u.customer_id) ?? null : null },
     ]),

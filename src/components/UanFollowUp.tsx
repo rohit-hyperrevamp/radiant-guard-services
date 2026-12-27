@@ -14,7 +14,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { fetchAllPages } from "@/lib/supabase-batch";
 import { cn } from "@/lib/utils";
+
+/** The pop-up lists the newest of them; the number on the tile counts everyone. */
+const MAX_SHOWN = 500;
 
 type MissingUan = {
   id: string;
@@ -24,12 +28,11 @@ type MissingUan = {
   unit_id: string | null;
   preferred_joining_date: string | null;
   created_at: string;
-  compliance: Record<string, unknown> | null;
+  uan_missing_since: string | null;
 };
 
 function dayAge(row: MissingUan) {
-  const c = row.compliance ?? {};
-  const source = String(c.uan_missing_since ?? row.preferred_joining_date ?? row.created_at).slice(
+  const source = String(row.uan_missing_since ?? row.preferred_joining_date ?? row.created_at).slice(
     0,
     10,
   );
@@ -56,38 +59,36 @@ export function UanFollowUp({
   const scoped = Boolean(fieldOfficerUserId || fieldOfficerCandidateId);
   const q = useQuery({
     queryKey: ["uan-follow-up", fieldOfficerUserId ?? "hr", fieldOfficerCandidateId ?? "all"],
-    // Reads every active employee's compliance JSON: UAN gaps change on
-    // profile edits, not minute to minute, so refresh every 5 minutes.
+    // UAN gaps change on profile edits, not minute to minute, so refresh every 5 minutes.
     staleTime: 5 * 60_000,
     refetchInterval: () => pollMs(5 * 60_000),
     queryFn: async () => {
-      let query = supabase
-        .from("candidates")
-        .select(
-          "id,full_name,employee_code,candidate_code,unit_id,preferred_joining_date,created_at,compliance",
-        )
-        .eq("is_enabled", true)
-        .in("status", ["active", "approved"]);
-      if (scoped) {
-        const filters = [
-          fieldOfficerUserId ? `created_by.eq.${fieldOfficerUserId}` : "",
-          fieldOfficerCandidateId ? `reports_to.eq.${fieldOfficerCandidateId}` : "",
-        ].filter(Boolean);
-        if (filters.length) query = query.or(filters.join(","));
-      }
-      const { data, error } = await query.order("created_at", { ascending: false });
-      if (error) throw error;
-      const rows = (data ?? []) as MissingUan[];
-      const missing = rows.filter((r) => !/^1\d{11}$/.test(String(r.compliance?.uan ?? "").trim()));
+      const filters = [
+        fieldOfficerUserId ? `created_by.eq.${fieldOfficerUserId}` : "",
+        fieldOfficerCandidateId ? `reports_to.eq.${fieldOfficerCandidateId}` : "",
+      ].filter(Boolean);
+      // The database picks who has no valid UAN, page by page: one request returns at most 1,000 people, so a single
+      // read counted only the newest thousand employees (and downloaded everyone's compliance record to do it).
+      const missing = await fetchAllPages<MissingUan>((from, to) => {
+        let query = supabase
+          .from("candidates")
+          .select("id,full_name,employee_code,candidate_code,unit_id,preferred_joining_date,created_at,uan_missing_since:compliance->>uan_missing_since")
+          .eq("is_enabled", true)
+          .in("status", ["active", "approved"])
+          .or('compliance->>uan.is.null,compliance->>uan.not.match."^ *1[0-9]{11} *$"');
+        if (scoped && filters.length) query = query.or(filters.join(","));
+        return query.order("created_at", { ascending: false }).order("id").range(from, to);
+      });
       const unitIds = Array.from(
         new Set(missing.map((r) => r.unit_id).filter(Boolean)),
       ) as string[];
       const names = new Map<string, string>();
-      if (unitIds.length) {
+      // In parts: hundreds of site ids do not fit in one request address.
+      for (let i = 0; i < unitIds.length; i += 150) {
         const { data: units } = await supabase
           .from("units")
           .select("id,name,code")
-          .in("id", unitIds);
+          .in("id", unitIds.slice(i, i + 150));
         for (const unit of units ?? []) names.set(unit.id, `${unit.name} · ${unit.code}`);
       }
       return missing.map((row) => ({
@@ -130,7 +131,7 @@ export function UanFollowUp({
             </div>
         <div className="mt-auto flex min-w-0 items-end justify-between gap-3">
               <TileNumber className="display-num text-[28px] sm:text-[38px] xl:text-[42px] text-foreground">
-            {q.isLoading ? "—" : rows.length}
+            {q.isLoading || (q.isError && !q.data) ? "—" : rows.length.toLocaleString("en-IN")}
           </TileNumber>
             </div>
       </Button>
@@ -143,12 +144,15 @@ export function UanFollowUp({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
-            {rows.length === 0 ? (
+            {rows.length > MAX_SHOWN && (
+              <p className="text-xs text-muted-foreground">Showing the newest {MAX_SHOWN} of {rows.length.toLocaleString("en-IN")}.</p>
+            )}
+            {rows.length === 0 ? (q.isError || q.isLoading) ? null : (
               <div className="py-10 text-center text-sm text-muted-foreground">
                 All UANs are complete.
               </div>
             ) : (
-              rows.map((row) => {
+              rows.slice(0, MAX_SHOWN).map((row) => {
                 const tone =
                   row.days >= 7
                     ? "border-destructive/30 bg-destructive/5 text-destructive"
