@@ -4,6 +4,7 @@
  * reads the same "closing soon", "overdue", month and financial-year figures.
  * Loan repayment maths mirrors `asset_record_loan_payment` in the database.
  */
+import { formatMoney } from "@/lib/format";
 
 export type LoanLike = {
   sanctioned_amount: number | null;
@@ -203,4 +204,4 @@ export function propertyLabel(p: { house_number?: string | null; name?: string |
 }
 
 export const rupee = (n: number | null | undefined) =>
-  n == null || !Number.isFinite(Number(n)) ? "—" : `₹${Math.round(Number(n)).toLocaleString("en-IN")}`;
+  formatMoney(n == null ? null : Number(n));

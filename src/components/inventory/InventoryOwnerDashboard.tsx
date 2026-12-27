@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/format";
 import { TileNumber } from "@/components/TileNumber";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -193,12 +194,11 @@ function rangeWindow(
 }
 
 const inr = (n: number) =>
-  "₹" +
-  (Math.abs(n) >= 1e7
-    ? (n / 1e7).toFixed(2) + " Cr"
+  Math.abs(n) >= 1e7
+    ? `₹${(n / 1e7).toFixed(2)} Cr`
     : Math.abs(n) >= 1e5
-      ? (n / 1e5).toFixed(2) + " L"
-      : n.toLocaleString("en-IN", { maximumFractionDigits: 0 }));
+      ? `₹${(n / 1e5).toFixed(2)} L`
+      : formatMoney(n);
 
 export function InventoryOwnerDashboard() {
   const scope = useUserBranchScope();

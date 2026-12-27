@@ -1,6 +1,7 @@
 // Transport (vehicles, drivers, trips, fuel & expenses, FASTag) — shared
 // labels, pure rules and the private-file helpers. One place for names so the
 // nav, page titles, dashboard and driver app always say the same thing.
+import { formatMoney } from "@/lib/format";
 import { supabase } from "@/integrations/supabase/client";
 import { errorText } from "@/lib/form-copy";
 
@@ -245,8 +246,7 @@ export function indiaToday(now = new Date()): string {
 
 export function rupees(v: number | null | undefined): string {
   // Exact to the paisa (₹850.50), without ".00" on whole rupees.
-  const n = Math.round(money(v) * 100) / 100;
-  return `₹${n.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
+  return formatMoney(money(v));
 }
 
 // ------------------------------------------------------------ private files

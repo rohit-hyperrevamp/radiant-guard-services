@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/format";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
@@ -33,7 +34,7 @@ function statusFor(value: number, min: number, max: number): Status {
 }
 
 function inr(n: number) {
-  return `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+  return formatMoney(Number(n || 0));
 }
 
 function statusBadge(s: Status) {
