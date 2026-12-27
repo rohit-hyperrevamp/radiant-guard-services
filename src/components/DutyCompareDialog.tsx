@@ -298,9 +298,9 @@ export function DutyCompareDialog({
                   <thead>
                     <tr className="border-b border-border/60 text-[10px] uppercase tracking-wide text-muted-foreground">
                       <th className="px-3 py-2 text-left font-medium">Employee</th>
-                      {isAll && <th className="px-2 py-2 text-left font-medium">Designation</th>}
+                      {isAll && <th className="px-2 py-2 text-left font-medium max-sm:hidden">Designation</th>}
                       <th className="px-2 py-2 text-right font-medium">Duties</th>
-                      <th className="px-2 py-2 text-right font-medium">Standard</th>
+                      <th className="px-2 py-2 text-right font-medium max-sm:hidden">Standard</th>
                       <th className="px-2 py-2 text-right font-medium">Difference</th>
                       <th className="px-3 py-2 text-right font-medium">Bill</th>
                     </tr>
@@ -312,16 +312,17 @@ export function DutyCompareDialog({
                           {p.name}
                         </td>
                         {isAll && (
-                          <td data-label="Designation" className="px-2 py-1.5 text-muted-foreground">
+                          <td data-label="Designation" className="px-2 py-1.5 text-muted-foreground max-sm:hidden">
                             {p.designationName}
                           </td>
                         )}
                         <td data-label="Duties" className="px-2 py-1.5 text-right">
                           {n(p.billedDays)}
+                          {p.std ? <span className="text-muted-foreground sm:hidden">/{n(p.std)}</span> : null}
                         </td>
                         <td
                           data-label="Standard"
-                          className="px-2 py-1.5 text-right text-muted-foreground"
+                          className="px-2 py-1.5 text-right text-muted-foreground max-sm:hidden"
                         >
                           {p.std ? n(p.std) : "—"}
                         </td>
@@ -386,7 +387,10 @@ function BreakdownTable({
     items.reduce((s, r) => s + (f(r) ?? 0), 0);
   const totalStd = sum(rows, (r) => r.standard);
   const totalAct = pending ? null : sum(rows, (r) => r.actual);
-  const cell = "px-3 py-2 text-right tabular-nums whitespace-nowrap";
+  // On a phone each line is its name with the three amounts below it: side by side they do not fit.
+  const line = "max-sm:grid max-sm:grid-cols-3";
+  const first = "max-sm:col-span-3 max-sm:!pb-0";
+  const cell = "px-3 py-2 text-right tabular-nums whitespace-nowrap max-sm:!px-2 max-sm:text-[12px]";
   const money = (v: number | null) => (v == null ? <Pending loading={loading} /> : fmtMoney(v));
   const diff = (a: number | null, s: number) =>
     a == null ? (
@@ -402,22 +406,22 @@ function BreakdownTable({
     );
   return (
     <div className="rounded-2xl border border-border/60">
-      <table className="w-full table-fixed text-sm" data-breakdown>
-        <colgroup>
+      <table className="w-full table-fixed text-sm max-sm:block" data-breakdown>
+        <colgroup className="max-sm:hidden">
           <col />
           <col className="w-[22%]" />
           <col className="w-[22%]" />
           <col className="w-[18%]" />
         </colgroup>
-        <thead>
-          <tr className="bg-muted/50 text-[11px] uppercase tracking-wide text-muted-foreground">
-            <th className="px-3 py-2 text-left font-semibold">Bill line</th>
-            <th className="px-3 py-2 text-right font-semibold text-sky-600">Standard</th>
-            <th className="px-3 py-2 text-right font-semibold text-emerald-600">Actual</th>
-            <th className="px-3 py-2 text-right font-semibold">Difference</th>
+        <thead className="max-sm:block">
+          <tr className="bg-muted/50 max-sm:grid max-sm:grid-cols-3 text-[11px] uppercase tracking-wide text-muted-foreground">
+            <th className="px-3 py-2 text-left font-semibold max-sm:hidden">Bill line</th>
+            <th className="px-3 py-2 text-right font-semibold text-sky-600 max-sm:!px-2">Standard</th>
+            <th className="px-3 py-2 text-right font-semibold text-emerald-600 max-sm:!px-2">Actual</th>
+            <th className="px-3 py-2 text-right font-semibold max-sm:!px-2">Difference</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="max-sm:block">
           {groups.map((g) => {
             const gs = sum(g.items, (r) => r.standard);
             const ga = pending ? null : sum(g.items, (r) => r.actual);
@@ -426,8 +430,8 @@ function BreakdownTable({
             return (
               <Fragment key={g.section}>
                 {!single && (
-                  <tr className="border-t border-border/60 bg-muted/20">
-                    <td className="truncate px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <tr className={cn(line, "border-t border-border/60 bg-muted/20")}>
+                    <td className={cn(first, "truncate px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground max-sm:!px-2")}>
                       {SECTION_LABEL[g.section]}
                     </td>
                     <td className={cn(cell, "py-1.5 text-xs font-semibold")}>{fmtMoney(gs)}</td>
@@ -436,8 +440,8 @@ function BreakdownTable({
                   </tr>
                 )}
                 {g.items.map((r) => (
-                  <tr key={r.key} className="border-t border-border/40">
-                    <td className={cn("truncate px-3 py-2", !single && "pl-6")} title={r.name}>
+                  <tr key={r.key} className={cn(line, "border-t border-border/40")}>
+                    <td className={cn(first, "truncate px-3 py-2 max-sm:!px-2", !single && "pl-6")} title={r.name}>
                       {single ? <span className="font-medium">{r.name}</span> : r.name}
                       {r.section === "other" && (
                         <span className="ml-2 text-[11px] text-muted-foreground">
@@ -457,8 +461,8 @@ function BreakdownTable({
               </Fragment>
             );
           })}
-          <tr className="border-t-2 border-border bg-muted/40 font-semibold">
-            <td className="px-3 py-2.5">Total bill</td>
+          <tr className={cn(line, "border-t-2 border-border bg-muted/40 font-semibold")}>
+            <td className={cn(first, "px-3 py-2.5 max-sm:!px-2")}>Total bill</td>
             <td className={cn(cell, "text-sky-600")}>{fmtMoney(totalStd)}</td>
             <td className={cn(cell, "text-emerald-600")}>{money(totalAct)}</td>
             <td className={cell}>{diff(totalAct, totalStd)}</td>

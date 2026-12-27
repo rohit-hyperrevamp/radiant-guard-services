@@ -220,12 +220,16 @@ export function roleLineBreakdown(
     const atDayRate = c.actualDuties == null ? null : c.dayRate * c.actualDuties;
     const actShare = atDayRate == null || monthly <= 0 ? null : atDayRate / monthly;
     if (c.actualAmount != null) anyActual = true;
+    // Paise are handed out from the running total, so the lines add up to the bill exactly.
+    let run = 0;
+    const part = (l: BillingLine, share: number) => r2(r2((run + l.monthly) * share) - r2(run * share));
     for (const l of lines) {
       const key = `${l.section}|${l.name.toLowerCase()}`;
       const row = rows.get(key) ?? { key, name: l.name, section: l.section, standard: 0, actual: null };
-      row.standard = r2(row.standard + l.monthly * stdShare);
-      if (actShare != null) row.actual = r2((row.actual ?? 0) + l.monthly * actShare);
+      row.standard = r2(row.standard + part(l, stdShare));
+      if (actShare != null) row.actual = r2((row.actual ?? 0) + part(l, actShare));
       rows.set(key, row);
+      run += l.monthly;
     }
     if (c.actualAmount != null) {
       const split = lines.length && actShare != null ? r2(lines.reduce((s, l) => s + l.monthly * actShare, 0)) : 0;

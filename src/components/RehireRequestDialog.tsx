@@ -387,7 +387,7 @@ export function RehireRequestDialog({
           ) : (
             <Button disabled={mut.isPending} onClick={() => mut.mutate()}>
               {mut.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {missingCount === 0 ? "Send for approval" : "Upload & send for approval"}
+              {missingCount === 0 ? "Send for approval" : <>Upload &amp; send<span className="max-sm:hidden"> for approval</span></>}
             </Button>
           )}
         </DialogFooter>

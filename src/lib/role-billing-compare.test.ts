@@ -86,3 +86,18 @@ describe("line-by-line breakdown (owner 18-Dec)", () => {
     expect(rows).toEqual([{ key: "earning|basic", name: "Basic", section: "earning", standard: 78000, actual: null }]);
   });
 });
+
+describe("roleLineBreakdown to the paisa", () => {
+  it("lines add up to the bill when the shares do not divide evenly", () => {
+    const amounts = [12000, 3000, 800, 1200, 300, 300, 1800, 150, 12.5, 487.5, 900, 150, 1500, 200, 600, 450, 2150];
+    const monthly = amounts.reduce((s, a) => s + a, 0);
+    const compare = { standardAmount: monthly * 4, dayRate: monthly / 26, actualDuties: 88, actualAmount: Math.round((monthly / 26) * 88 * 100) / 100 };
+    const rows = roleLineBreakdown([
+      { compare: compare as never, lines: amounts.map((a, i) => ({ name: `L${i}`, section: "earning" as const, monthly: a })) },
+    ]);
+    const sum = (f: (r: (typeof rows)[number]) => number) => Math.round(rows.reduce((s, r) => s + f(r), 0) * 100) / 100;
+    expect(sum((r) => r.actual ?? 0)).toBe(compare.actualAmount);
+    expect(sum((r) => r.standard)).toBe(compare.standardAmount);
+    expect(rows.some((r) => r.section === "other")).toBe(false);
+  });
+});
