@@ -153,6 +153,7 @@ export function OffboardingRecordsSection({ details, hideHeader = false }: { det
                 </tr>
               </thead>
               <tbody>
+                {/* What the officer really took back (notes) wins over what HR asked for (returns). */}
                 {notes.map((n, i) => {
                   const ret = returns.find(
                     (r) => r.item_id === n.item_id && (r.size_value ?? "") === (n.size_value ?? ""),
@@ -162,7 +163,7 @@ export function OffboardingRecordsSection({ details, hideHeader = false }: { det
                       <td className="px-3 py-2 font-medium">{n.item_name ?? "—"}</td>
                       <td className="px-3 py-2">{n.size_value || "—"}</td>
                       <td className="px-3 py-2 text-right">{n.held ?? 0}</td>
-                      <td className="px-3 py-2 text-right">{ret?.qty_returned ?? n.collected ?? 0}</td>
+                      <td className="px-3 py-2 text-right">{n.collected ?? ret?.qty_returned ?? 0}</td>
                       <td className="px-3 py-2">{ret?.destination_label ?? "—"}</td>
                       <td className="px-3 py-2 text-muted-foreground">{n.reason || ret?.remarks || "—"}</td>
                     </tr>
@@ -175,7 +176,7 @@ export function OffboardingRecordsSection({ details, hideHeader = false }: { det
                       <td className="px-3 py-2 font-medium">{r.item_name ?? "—"}</td>
                       <td className="px-3 py-2">{r.size_value || "—"}</td>
                       <td className="px-3 py-2 text-right">{r.on_hand ?? "—"}</td>
-                      <td className="px-3 py-2 text-right">{r.qty_returned ?? 0}</td>
+                      <td className="px-3 py-2 text-right">{d.collection_status && d.collection_status !== "completed" ? 0 : (r.qty_returned ?? 0)}</td>
                       <td className="px-3 py-2">{r.destination_label ?? "—"}</td>
                       <td className="px-3 py-2 text-muted-foreground">{r.remarks || "—"}</td>
                     </tr>

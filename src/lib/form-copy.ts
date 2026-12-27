@@ -87,7 +87,14 @@ export function saveConfirmCopy(label: string, dialogTitle = ""): SaveConfirmCop
 }
 
 const TECHNICAL_HINT =
-  /(violates|constraint|syntax|relation\s|column\s|function\s|requires a where clause|pgrst|sqlstate|jwt|rls|row-level security|null value in|invalid input|permission denied|duplicate key|foreign key|deadlock|statement timeout|canceling statement|failed to fetch|networkerror|load failed|\b\d{5}\b)/i;
+  /(violates|constraint|syntax|relation\s|column\s|function\s|requires a where clause|pgrst|sqlstate|jwt|rls|row-level security|null value in|invalid input|permission denied|duplicate key|foreign key|deadlock|statement timeout|canceling statement|failed to fetch|networkerror|load failed)/i;
+
+/**
+ * A five-digit number is a database code only when the text calls it one. On its own it is an
+ * employee ID, an odometer reading or an amount ("End km cannot be less than start km (45210)"),
+ * and the person must see that message.
+ */
+const saysCode = (msg: string, codes: string) => new RegExp(`(?:sqlstate|code|error|status)\\W{0,4}(?:${codes})\\b|^(?:${codes})$`, "i").test(msg);
 
 /**
  * Turn a raw database / network error into plain language. Messages that are
@@ -101,28 +108,28 @@ export function plainDbError(raw: string | null | undefined, what = "record"): s
       ? msg
       : `A ${what} with the same ID or name already exists.`;
   }
-  if (/permission denied|row-level security|rls|not allowed|42501/i.test(msg)) {
+  if (/permission denied|row-level security|\brls\b|not allowed/i.test(msg) || saysCode(msg, "42501")) {
     return `You do not have permission to save this ${what}. Ask an administrator for access.`;
   }
-  if (/foreign key|23503/i.test(msg)) {
+  if (/foreign key/i.test(msg) || saysCode(msg, "23503")) {
     return `This ${what} refers to something that no longer exists. Refresh the page and try again.`;
   }
-  if (/null value in|not-null|23502/i.test(msg)) {
+  if (/null value in|not-null/i.test(msg) || saysCode(msg, "23502")) {
     return `Some required details are missing. Check the highlighted fields and try again.`;
   }
-  if (/out of range|22003/i.test(msg)) {
+  if (/out of range/i.test(msg) || saysCode(msg, "22003")) {
     return `A number entered is too large. Check the figures and try again.`;
   }
-  if (/check constraint|invalid input|22P02|23514/i.test(msg)) {
+  if (/check constraint|invalid input/i.test(msg) || saysCode(msg, "22P02|23514")) {
     return `One of the values entered is not valid. Check the form and try again.`;
   }
   if (/failed to fetch|networkerror|load failed|network/i.test(msg)) {
     return "Could not reach the server. Check your connection and try again.";
   }
-  if (/timeout|canceling statement|57014/i.test(msg)) {
+  if (/timeout|canceling statement/i.test(msg) || saysCode(msg, "57014")) {
     return "The server took too long to respond. Please try again in a moment.";
   }
-  if (/jwt|session|401/i.test(msg)) {
+  if (/jwt|session/i.test(msg) || saysCode(msg, "401")) {
     return "Your session has expired. Log in to Radiant again, then retry.";
   }
   if (TECHNICAL_HINT.test(msg)) {

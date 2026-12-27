@@ -42,6 +42,12 @@ describe("plainDbError", () => {
     expect(plainDbError("Organisation ID already exists")).toBe("Organisation ID already exists");
     expect(plainDbError("You do not have permission to change clients")).toBe("You do not have permission to change clients");
   });
+  it("keeps the real reason when it carries an employee ID, odometer reading or amount", () => {
+    for (const m of ["End km cannot be less than start km (45210)", "Employee 42501 already has a login", "Serial WT-1 is with employee 57014", "Principal 95000.00 is more than the outstanding 90832.78 on this loan", "Site CLI4401 has no contract"])
+      expect(plainDbError(m)).toBe(m);
+    expect(plainDbError("ERROR: 42501")).toMatch(/permission/);
+    expect(plainDbError("SQLSTATE 57014")).toMatch(/too long/);
+  });
   it("has a fallback for empty input", () => {
     expect(plainDbError("", "client")).toMatch(/client/);
   });

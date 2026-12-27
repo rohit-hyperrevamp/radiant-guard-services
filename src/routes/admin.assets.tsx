@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/format";
 import { createFileRoute, Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -186,7 +187,7 @@ function AssetsDashboard() {
 
   const repaid = Math.max(0, totalSanctioned - totalOutstanding);
   const loading = assetsQ.isLoading || loansQ.isLoading;
-  const rupee = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+  const rupee = formatMoney;
   const closingSorted = closingSoon
     .slice()
     .sort((a, b) => diffDays(String(a.end_date)) - diffDays(String(b.end_date)));

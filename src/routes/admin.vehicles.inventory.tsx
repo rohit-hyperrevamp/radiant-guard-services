@@ -136,9 +136,17 @@ function useVehicles() {
     service_interval_km: p.service_interval_km > 0 ? Math.round(p.service_interval_km) : DEFAULT_SERVICE_INTERVAL_KM,
   });
 
+  // "MH12AB4321" and "mh12 ab-4321" are the same vehicle.
+  const plainNumber = (n: string) => n.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const refuseSameVehicle = (number: string, id?: string) => {
+    const same = items.find((i) => i.id !== id && plainNumber(i.vehicle_number) === plainNumber(number));
+    if (same) throw new Error(`${same.vehicle_number} is already in the vehicle list${same.enabled ? "" : " (removed from use)"}`);
+  };
+
   const addMut = useMutation({
     mutationFn: async ({ p, rc }: { p: Payload; rc?: File | null }) => {
       if (!p.vehicle_number.trim()) throw new Error("Vehicle number is required");
+      refuseSameVehicle(p.vehicle_number);
       const { data, error } = await supabase.from("vehicles" as never).insert(toRow(p) as never).select("id").single();
       if (error) throw error;
       await attachRc(String((data as unknown as { id: string }).id), rc);
@@ -149,6 +157,7 @@ function useVehicles() {
 
   const updateMut = useMutation({
     mutationFn: async ({ id, p, rc }: { id: string; p: Payload; rc?: File | null }) => {
+      refuseSameVehicle(p.vehicle_number, id);
       const { error } = await supabase.from("vehicles" as never).update(toRow(p) as never).eq("id", id);
       if (error) throw error;
       await attachRc(id, rc);

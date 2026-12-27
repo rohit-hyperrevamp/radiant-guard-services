@@ -1,6 +1,7 @@
 // Transport (vehicles, drivers, trips, fuel & expenses, FASTag) — shared
 // labels, pure rules and the private-file helpers. One place for names so the
 // nav, page titles, dashboard and driver app always say the same thing.
+import { formatMoney } from "@/lib/format";
 import { supabase } from "@/integrations/supabase/client";
 import { errorText } from "@/lib/form-copy";
 
@@ -244,7 +245,8 @@ export function indiaToday(now = new Date()): string {
 }
 
 export function rupees(v: number | null | undefined): string {
-  return `₹${Math.round(money(v)).toLocaleString("en-IN")}`;
+  // Exact to the paisa (₹850.50), without ".00" on whole rupees.
+  return formatMoney(money(v));
 }
 
 // ------------------------------------------------------------ private files
@@ -308,12 +310,15 @@ export function dataUrlToBlob(dataUrl: string): Blob {
 }
 
 /** Path already saved for a photo, so "Try again" re-sends the same proof and the database can spot the repeat. */
-const uploadedOnce = new WeakMap<Blob, string>();
-export async function uploadOwnProofOnce(file: Blob & { name?: string }, label: string): Promise<string> {
+const uploadedOnce = new WeakMap<Blob, Promise<string>>();
+export function uploadOwnProofOnce(file: Blob & { name?: string }, label: string): Promise<string> {
+  // The running upload is remembered too: a second tap while the first is still sending gets the same
+  // photo path, and the server refuses the same bill twice.
   const known = uploadedOnce.get(file);
   if (known) return known;
-  const path = await uploadTransportFile(file, label, { kind: "me" });
+  const path = uploadTransportFile(file, label, { kind: "me" });
   uploadedOnce.set(file, path);
+  path.catch(() => uploadedOnce.delete(file));
   return path;
 }
 

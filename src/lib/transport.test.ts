@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
 import {
+  rupees,
   expenseCategory,
   expiryState,
   isReimbursable,
@@ -106,5 +107,15 @@ describe("due dates", () => {
     expect(serviceDue(40000, 50000, "2027-03-01", "2026-12-12").state).toBe("ok");
     expect(serviceDue(40000, 50000, "2026-12-20", "2026-12-12").state).toBe("soon");
     expect(serviceDue(null, null, null, "2026-12-12").state).toBe("none");
+  });
+});
+
+describe("rupees", () => {
+  it("shows the exact amount, never a rounded one", () => {
+    expect(rupees(850.5)).toBe("₹850.50");
+    expect(rupees(2787.75)).toBe("₹2,787.75");
+    expect(rupees(60)).toBe("₹60");
+    expect(rupees(0.1 + 0.2)).toBe("₹0.30");
+    expect(rupees(null)).toBe("₹0");
   });
 });

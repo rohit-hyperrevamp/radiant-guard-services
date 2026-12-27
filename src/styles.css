@@ -2718,7 +2718,8 @@ table[data-smart-list] { display: table !important; width: 100% !important; min-
 :is(button, a)[data-icon-only="true"]:has(svg:is(.lucide-plus, .lucide-user-plus, .lucide-circle-plus)) { --row-action: var(--action-add); }
 [data-smart-list] td :is(button, a)[data-icon-only="true"] svg,
 .list-row :is(button, a)[data-icon-only="true"] svg { color: var(--action-icon) !important; width: 14px; height: 14px; }
-[data-smart-list] td :is(button, a):hover { filter: brightness(0.92); }
+/* Not on a name button: a filter would anchor its phone avatar to the button and push it onto the text. */
+[data-smart-list] td :is(button, a):not(:has([data-m3-lead])):hover { filter: brightness(0.92); }
 [data-smart-list] td :is(button, a)[aria-disabled="true"] { opacity: 0.4; }
 [data-smart-list] td :is(.inline-flex.rounded-full, .cell-pill, [data-slot="badge"]) { flex-wrap: nowrap !important; white-space: nowrap !important; }
 /* At tight widths, a flat compact row group is safer than tiny columns.
@@ -3119,7 +3120,8 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
 }
 /* Bordered / tinted blocks inside a card → the reference's soft grey inner block.
    Colour stays in the numbers and labels, not in boxes and borders. */
-:is(div, section, article, aside, li):is(.bg-card, [class*="bg-card/"]) :is(div, a, button).border[class*="rounded"]:not([class*="rounded-full"]):not([role="combobox"]):not([role="tab"]):not(.icon-chip-outline):not([class~="bg-accent"]):not([class~="bg-primary"]):not([class~="bg-ink"]):not([class~="bg-destructive"]):not([class~="bg-brand"]):not([class~="bg-foreground"]):not(:has(> table)) {
+/* A ticked box keeps its blue: painted grey, its white tick could not be seen. */
+:is(div, section, article, aside, li):is(.bg-card, [class*="bg-card/"]) :is(div, a, button).border[class*="rounded"]:not([class*="rounded-full"]):not([role="combobox"]):not([role="tab"]):not(.icon-chip-outline):not([class~="bg-accent"]):not([class~="bg-primary"]):not([class~="bg-ink"]):not([class~="bg-destructive"]):not([class~="bg-brand"]):not([class~="bg-foreground"]):not(:has(> table)):not(:where([data-slot="checkbox"][data-state="checked"])) {
   border-color: transparent;
   background-color: var(--muted);
   background-image: none;

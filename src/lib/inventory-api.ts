@@ -9,6 +9,7 @@
 // Purchase prices, cost and margin need the explicit Access Control switch
 // inventory::view_costs (`useCanViewCosts`); the database hides them otherwise.
 
+import { formatMoney } from "@/lib/format";
 import { todayIST } from "@/lib/contract-renewals";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -393,7 +394,7 @@ export function productName(name: string, colour?: string | null): string {
 }
 
 export function inr(n: number | null | undefined): string {
-  return `₹${Number(n ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+  return formatMoney(Number(n ?? 0));
 }
 
 // ------------------------------------------------------- distribution --

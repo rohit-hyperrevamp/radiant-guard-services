@@ -613,7 +613,7 @@ function AdminLayout() {
       const isInvAdmin = isSuperAdmin || roleKey === "inventory_manager" || roleKey === "inventory";
       const visibleInventoryChildren = inventoryChildren.filter((c) => c.to !== "/admin/inventory/collections" || isFO);
       if (isSuperAdmin) return visibleInventoryChildren.filter((c) => !c.adminOnly || isInvAdmin);
-      const list = inventoryChildren.filter((c) => {
+      const list = visibleInventoryChildren.filter((c) => {
         if (c.adminOnly) return isInvAdmin;
         // These are field-officer workflows — bypass sub-permission gating for FOs.
         if (isFO && [

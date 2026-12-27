@@ -10440,7 +10440,7 @@ function OffboardingDialog({
               </h3>
               <span className="text-[11px] text-muted-foreground">
                 {invReturns.filter((r) => r.qty_returned > 0).length} of {invReturns.length} items
-                collected
+                to collect
               </span>
             </div>
             {balancesQ.isLoading ? (

@@ -389,6 +389,12 @@ export function EmployeeDocumentsExportDialog({
             }
           }
           const returns = Array.isArray(off!.inventory_returns) ? off!.inventory_returns : [];
+          // What the officer really took back wins over what HR asked for.
+          const taken = (r: { item_id?: string; size_value?: string; qty_returned?: number }) => {
+            const note = (Array.isArray(off!.exit_asset_notes) ? off!.exit_asset_notes : []).find(
+              (n: { item_id?: string; size_value?: string }) => n?.item_id === r?.item_id && (n?.size_value ?? "") === (r?.size_value ?? ""));
+            return note?.collected ?? (off!.collection_status && off!.collection_status !== "completed" ? 0 : (r?.qty_returned ?? 0));
+          };
           if (returns.length) {
             y += 4;
             doc.setFont("helvetica", "bold");
@@ -398,7 +404,7 @@ export function EmployeeDocumentsExportDialog({
             for (const r of returns) {
               if (y > ph - M - 20) { newPage(subtitle, code); y = 100; }
               doc.text(
-                `• ${r?.item_name || "Item"}${r?.size_value ? ` (${r.size_value})` : ""} — qty ${r?.qty_returned ?? 0} → ${r?.destination_label || "—"}`,
+                `• ${r?.item_name || "Item"}${r?.size_value ? ` (${r.size_value})` : ""} — qty ${taken(r)} → ${r?.destination_label || "—"}`,
                 M,
                 y,
               );
