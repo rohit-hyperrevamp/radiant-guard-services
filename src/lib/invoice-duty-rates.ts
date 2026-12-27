@@ -117,13 +117,30 @@ export function invoiceDayFormulaRate(
 
 export function invoiceExtraDutyRate(
   components: { name?: unknown; amount?: unknown; includeInOt?: unknown }[],
-  contract?: { monthlyBilling?: number; billingDays?: number; edRateFormula?: string | null; hourlyEd?: HourlyEdBilling | null },
+  contract?: { monthlyBilling?: number; billingDays?: number; edRateFormula?: string | null; edFormulaFirst?: boolean; hourlyEd?: HourlyEdBilling | null },
 ): number | null {
+  // A formula dated with the rate decides the bill; the per-hour rate then only pays the guards.
+  if (contract?.edFormulaFirst) {
+    const dated = invoiceEdFormulaRate(contract.edRateFormula, components, contract);
+    if (dated != null) return dated;
+  }
   // Contract role set to "Custom per-hour rate": bill (ED wage + ESIC) per hour.
   const hourly = hourlyEdBillingRate(contract?.hourlyEd);
   if (hourly != null) return hourly * Math.max(1, contract?.hourlyEd?.shiftHours ?? 8);
   // Contract role's own invoice ED rate formula.
   return invoiceEdFormulaRate(contract?.edRateFormula, components, contract);
+}
+
+/**
+ * Clock hours one Extra Duty stands for on the invoice. When the dated formula sets the duty's price and the role also
+ * carries the client's per-hour OT rate, the two together say it (₹1,077.93 a duty at ₹134.74 an hour = 8 hours);
+ * otherwise an Extra Duty is the post's own shift.
+ */
+export function invoiceExtraDutyHours(edRate: number | null, hourlyEd: HourlyEdBilling | null | undefined, edFormulaFirst: boolean, shiftHours: number): number {
+  const hourly = edFormulaFirst ? hourlyEdBillingRate(hourlyEd) : null;
+  if (hourly == null || !(hourly > 0) || edRate == null) return shiftHours;
+  const hours = Math.round(edRate / hourly);
+  return hours >= 1 && hours <= 24 && Math.abs(edRate / hourly - hours) < 0.01 ? hours : shiftHours;
 }
 
 export function splitInvoiceDuties(args: {
@@ -132,6 +149,8 @@ export function splitInvoiceDuties(args: {
   regularRate: number;
   extraDutyRate: number;
   shiftHours?: number;
+  /** Clock hours of one Extra Duty when they differ from the shift (invoiceExtraDutyHours). */
+  extraDutyHours?: number;
   hourly?: boolean;
   extraDutyHourly?: boolean;
   exactExtraDutyRate?: boolean;
@@ -140,7 +159,7 @@ export function splitInvoiceDuties(args: {
   const edDays = Math.min(Math.max(0, roundDutyDays(args.otDays)), Math.max(0, roundDutyDays(args.billedDays)));
   const regularDays = Math.max(0, roundDutyDays(args.billedDays - edDays));
   const factor = args.hourly ? Math.max(1, args.shiftHours ?? 8) : 1;
-  const edFactor = args.extraDutyHourly ? Math.max(1, args.shiftHours ?? 8) : factor;
+  const edFactor = args.extraDutyHourly ? Math.max(1, args.extraDutyHours ?? args.shiftHours ?? 8) : factor;
   const exactEdRate = args.extraDutyRate / edFactor;
   const edRate = r2(exactEdRate);
   const regularQuantity = roundDutyDays(regularDays * factor);
@@ -185,11 +204,12 @@ type DutyBillingLine = { kind: string; rate: number; quantity: number; amount: n
  * The invoice "Rates shown as" switch (contract invoice_ed_unit): restate every duty line per hour or per day.
  * Display only - each line keeps its amount; quantity converts by the shift hours and the rate is amount / quantity.
  */
-export function restateBillingLinesUnit<L extends DutyBillingLine>(lines: L[], unit: "days" | "hours" | null | undefined, shiftHours: number): L[] {
-  if (!unit || !(shiftHours > 0)) return lines;
+export function restateBillingLinesUnit<L extends DutyBillingLine>(lines: L[], unit: "days" | "hours" | null | undefined, dutyHours: number, extraDutyHours = dutyHours): L[] {
+  if (!unit || !(dutyHours > 0)) return lines;
   const r2 = (n: number) => Math.round(n * 100) / 100;
   return lines.map((line) => {
     const isHours = line.unitLabel === "hrs";
+    const shiftHours = line.kind === "Extra Duty" ? extraDutyHours : dutyHours;
     if (unit === "hours" && !isHours) {
       const quantity = r2(line.quantity * shiftHours);
       return { ...line, quantity, rate: quantity > 0 ? r2(line.amount / quantity) : r2(line.rate / shiftHours), unitLabel: "hrs" };

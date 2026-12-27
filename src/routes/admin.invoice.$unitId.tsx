@@ -462,7 +462,9 @@ function PayrollUnitPage() {
     const all = data?.rows ?? [];
     const attendance = all.reduce((sum, r) => sum + Number((r as { payrollTotals?: { tDays?: number } }).payrollTotals?.tDays ?? r.totals.tDays ?? 0), 0);
     const billed = all.filter((r) => r.wages && r.resource).reduce((sum, r) => sum + Number(r.totals.tDays ?? 0), 0);
-    return { attendance: Math.round(attendance * 1000) / 1000, billed: Math.round(billed * 1000) / 1000 };
+    // The client's final OT replaces our count on the bill only: show our own duties beside it.
+    const ownOt = data?.clientOt ? data.clientOt.ours - data.clientOt.duties : 0;
+    return { attendance: Math.round((attendance + ownOt) * 1000) / 1000, billed: Math.round(billed * 1000) / 1000, ownOt };
   }, [data]);
   const shiftHoursByDesignation = data?.shiftHoursByDesignation ?? new Map<string, number>();
   const billingDayBaseByDesignation =
@@ -565,9 +567,10 @@ function PayrollUnitPage() {
           unitLabel: item.unitLabel, perHour: item.rate, contracted: 0, actual: 0,
         };
         existing.headcount += 1;
-        const days = item.unitLabel === "hrs" ? item.quantity / m.shiftHours : item.quantity;
+        const lineHours = item.kind === "Extra Duty" ? m.extraDutyHours : m.shiftHours;
+        const days = item.unitLabel === "hrs" ? item.quantity / lineHours : item.quantity;
         existing.billedDays = roundDutyDays(existing.billedDays + days);
-        existing.billedHours = Math.round((existing.billedHours + days * m.shiftHours) * 100) / 100;
+        existing.billedHours = Math.round((existing.billedHours + days * lineHours) * 100) / 100;
         existing.contracted = Math.round((existing.contracted + (item.kind === "Extra Duty" || item.kind === DOUBLE_SHIFT_LINE_KIND ? 0 : m.contracted)) * 100) / 100;
         existing.actual = Math.round((existing.actual + item.amount) * 100) / 100;
         if (invoiceSplit.edLines === false) {
@@ -1411,14 +1414,22 @@ function PayrollUnitPage() {
             <span
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold tabular-nums",
-                Math.abs(dutyCheck.attendance - dutyCheck.billed) < 0.001
+                Math.abs(dutyCheck.attendance - dutyCheck.ownOt - dutyCheck.billed) < 0.001
                   ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200"
                   : "bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-200",
               )}
               title="Total duties on the attendance sheet (present, holidays, weekly offs paid by contract, extra duty) against the duties priced on this invoice, all parts together."
             >
               Attendance {dutyCheck.attendance} duties · Invoice {dutyCheck.billed}
-              {Math.abs(dutyCheck.attendance - dutyCheck.billed) < 0.001 ? " ✓" : ` · ${Math.round((dutyCheck.attendance - dutyCheck.billed) * 1000) / 1000} not billed`}
+              {Math.abs(dutyCheck.attendance - dutyCheck.ownOt - dutyCheck.billed) < 0.001 ? " ✓" : ` · ${Math.round((dutyCheck.attendance - dutyCheck.ownOt - dutyCheck.billed) * 1000) / 1000} not billed`}
+            </span>
+          ) : null}
+          {data?.clientOt ? (
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full bg-sky-100 px-2.5 py-1 font-semibold tabular-nums text-sky-900 dark:bg-sky-500/20 dark:text-sky-200"
+              title={`${data.clientOt.source ?? "Client's final OT"}. Only the invoice follows it: attendance and guards' pay stay as saved.`}
+            >
+              OT as per client's final sheet: {formatDutyQty(data.clientOt.duties)} · our count {formatDutyQty(data.clientOt.ours)}
             </span>
           ) : null}
           {contractId && (billingMode === "man_days" || billingMode === "man_hours") ? (
@@ -1469,7 +1480,7 @@ function PayrollUnitPage() {
         {(() => {
           // Fixed 26 — Sunday top-up: Present days above the fixed days are billed as Extra Duty (owner 22-Dec).
           const over = rows.filter((r) => (r as { notCounted?: { days: number } | null }).notCounted?.days);
-          if (!over.length) return null;
+          if (!over.length || dutyCheck.ownOt) return null;
           const days = over.reduce((a, r) => a + ((r as { notCounted?: { days: number } | null }).notCounted?.days ?? 0), 0);
           return (
             <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">

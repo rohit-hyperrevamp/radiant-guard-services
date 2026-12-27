@@ -307,6 +307,8 @@ export type ContractResourceLike = {
   otHourlyEsic?: number | null;
   /** Invoice only: per-duty Extra Duty billing rate formula (see invoiceEdFormulaRate). Payroll ignores it. */
   invoiceEdRateFormula?: string | null;
+  /** The formula came dated with the rate: it prices the invoice before the per-hour rate. */
+  invoiceEdFormulaFirst?: boolean;
   /** Invoice only: agreed per-duty billing rate formula (see invoiceDayFormulaRate). Payroll ignores it. */
   invoiceDayRateFormula?: string | null;
   /** Invoice only: price this role's Extra Duty per hour on the invoice. */

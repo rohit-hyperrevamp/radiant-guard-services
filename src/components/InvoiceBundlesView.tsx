@@ -572,7 +572,7 @@ function guardMisInput(bundle: InvoiceBundle, built: BuiltBundle, invoiceNo: str
           const base = {
             candidateId: m.candidateId, employeeCode: m.employeeCode, name: m.name, joiningDate: m.joiningDate, isRegular: m.isRegular, designation: m.designation, shiftHours: m.shiftHours,
             contracted: m.contracted, perDay: m.perDay, billingDays: m.perDay > 0 ? Math.round((m.contracted / m.perDay) * 100) / 100 : null,
-            otHourly: Math.round(((m.extraDutyRate ?? m.perDay) / (m.shiftHours > 0 ? m.shiftHours : 8)) * 100) / 100,
+            otHourly: Math.round(((m.extraDutyRate ?? m.perDay) / (m.extraDutyHours > 0 ? m.extraDutyHours : 8)) * 100) / 100,
           };
           return zeroLine
             ? { ...base, zeroLine, workingDays: 0, edDays: 0, edAmount: 0, duties: 0, amount: 0 }

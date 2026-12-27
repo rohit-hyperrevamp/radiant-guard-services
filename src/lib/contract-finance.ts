@@ -305,12 +305,13 @@ export async function fetchUnitFinance(
       extraDutyBillRate: invoiceExtraDutyRate(Array.isArray(r.components) ? r.components : [], {
         monthlyBilling,
         edRateFormula: (r.invoice_ed_rate_formula as string | null | undefined) ?? null,
+        edFormulaFirst: (r as { invoice_ed_formula_first?: boolean }).invoice_ed_formula_first === true,
         // Contract "custom per-hour" Extra Duty bills (ED wage + ESIC) per hour.
         hourlyEd: r.ot_basis === "hourly"
           ? { rate: r.ot_hourly_rate as number | null, esic: r.ot_hourly_esic as number | null, shiftHours: Number(r.shift_hours) || 8 }
           : null,
       }),
-      extraDutyFormula: r.ot_basis !== "hourly" && /\bbilling_days\b/.test(String(r.invoice_ed_rate_formula ?? ""))
+      extraDutyFormula: (r.ot_basis !== "hourly" || (r as { invoice_ed_formula_first?: boolean }).invoice_ed_formula_first === true) && /\bbilling_days\b/.test(String(r.invoice_ed_rate_formula ?? ""))
         ? { expr: String(r.invoice_ed_rate_formula), components: Array.isArray(r.components) ? r.components : [] }
         : null,
       dayRateFormula: String(r.invoice_day_rate_formula ?? "").trim()

@@ -1,5 +1,6 @@
 import { countsAtThisSite } from "@/lib/ledger-site";
 import { dutyLimitFor } from "@/lib/duty-limit";
+import { applyClientFinalOt, clientFinalOtFor, type OtEntry } from "@/lib/client-final-ot";
 import { applyWeeklyOffTopUp, codesWithPhValue, notCountedByLine, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
 import { checkedQueryData } from "@/lib/finance-source";
 import { isPayrollReconciliationItem } from "@/lib/payroll-reconciliation";
@@ -38,7 +39,7 @@ import {
   roundGrossRupees,
 } from "@/lib/payroll-calc";
 import { resolveLwf, type LwfRow } from "@/lib/lwf-lookup";
-import { exactDayRateFor, invoiceDayFormulaRate, invoiceExtraDutyRate, invoiceDutyBillingLines, restateBillingLinesUnit, wholeExtraDutyDays, type ExtraDutyOrigin, doubleShiftDays, DOUBLE_SHIFT_LINE_KIND, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
+import { exactDayRateFor, invoiceDayFormulaRate, invoiceExtraDutyHours, invoiceExtraDutyRate, invoiceDutyBillingLines, restateBillingLinesUnit, wholeExtraDutyDays, type ExtraDutyOrigin, doubleShiftDays, DOUBLE_SHIFT_LINE_KIND, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
 import { fetchAttendanceEntriesForPeriod, fetchExtraDutyOrigins, withExtraDutyOrigins, type AttendanceEntryFetchRow } from "@/lib/attendance-fetch";
 import { normShift, shiftKey, isDutyHours } from "@/lib/shift-resources";
 import { applyRateRevisionsWith, fetchRevisions, rateSegmentsWith, type RateRevisionRow } from "@/lib/rate-revisions";
@@ -340,6 +341,15 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
     notCountedLine = notCountedByLine(topped.notCounted);
   }
 
+  // The client's final OT count for this period (contract data): invoice only, attendance and pay stay as saved.
+  const clientOtFinal = clientFinalOtFor(periodContract?.invoice_client_ot, periodDates[0]);
+  let clientOt: { duties: number; ours: number; source: string | null } | null = null;
+  if (clientOtFinal) {
+    const adj = applyClientFinalOt(entries as unknown as OtEntry[], clientOtFinal.duties);
+    if (adj.changed) entries.splice(0, entries.length, ...(adj.entries as unknown as typeof entries));
+    clientOt = { ...clientOtFinal, ours: adj.ours };
+  }
+
   const pdbMap = new Map<string, DayBase>(g.pdbs.map((p) => [String(p.id), toBase(p)]));
   const bdbMap = new Map<string, DayBase>(g.bdbs.map((p) => [String(p.id), toBase(p)]));
   const billingDayBaseByDesignation = new Map<string, DayBase>();
@@ -375,6 +385,7 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
     otHourlyRate: (r.ot_hourly_rate as number | null | undefined) ?? null,
     otHourlyEsic: (r.ot_hourly_esic as number | null | undefined) ?? null,
     invoiceEdRateFormula: (r.invoice_ed_rate_formula as string | null | undefined) ?? null,
+    invoiceEdFormulaFirst: r.invoice_ed_formula_first === true,
     invoiceEdPerHour: r.invoice_ed_per_hour === true,
     invoiceDayRateFormula: (r.invoice_day_rate_formula as string | null | undefined) ?? null,
     invoiceEdLabel: (r.invoice_ed_label as string | null | undefined) ?? null,
@@ -658,6 +669,7 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
   return {
     rows: invoiceRows,
     billingMode,
+    clientOt,
     shiftHoursByDesignation,
     billingDayBaseByDesignation,
     contractId: contractId ?? null,
@@ -766,14 +778,17 @@ function invoiceLineMathBase(r: InvoiceLineInput, ctx: InvoiceMathContext) {
     ? billingDays > 0 && shiftHours > 0 ? contracted / billingDays / shiftHours : 0
     : billingDays > 0 ? contracted / billingDays : 0;
   const rateComponents = (r.resource as { rawComponents?: { name?: unknown; amount?: unknown; includeInOt?: unknown }[] } | null)?.rawComponents ?? r.resource?.components ?? [];
+  const hourlyEd = r.resource?.otBasis === "hourly"
+    ? { rate: r.resource.otHourlyRate, esic: r.resource.otHourlyEsic, shiftHours }
+    : null;
   const extraDutyRate = invoiceExtraDutyRate(rateComponents, {
     monthlyBilling: contracted,
     billingDays,
     edRateFormula: r.resource?.invoiceEdRateFormula ?? null,
-    hourlyEd: r.resource?.otBasis === "hourly"
-      ? { rate: r.resource.otHourlyRate, esic: r.resource.otHourlyEsic, shiftHours }
-      : null,
+    edFormulaFirst: r.resource?.invoiceEdFormulaFirst === true,
+    hourlyEd,
   });
+  const extraDutyHours = invoiceExtraDutyHours(extraDutyRate, hourlyEd, r.resource?.invoiceEdFormulaFirst === true, shiftHours);
   const contractEdLines = (invoiceSplit.edLines === true || r.invoicePresentCap) && extraDutyRate == null && (r.totals.otDays ?? 0) > 0;
   const edRateForSplit = extraDutyRate ?? (contractEdLines ? exactDayRateFor(contracted, billingDays) : null);
   // A contract role with a genuine hourly ED rate (unless the contract shows it as days) or the role's
@@ -791,7 +806,7 @@ function invoiceLineMathBase(r: InvoiceLineInput, ctx: InvoiceMathContext) {
     ? Math.max(0, (r.totals.otDays ?? 0) - Math.min(r.totals.otDays ?? 0, r.wholeEdDays ?? 0))
     : r.totals.otDays ?? 0;
   const dutySplit = edRateForSplit != null && r.wages && r.resource && (billingMode === "man_days" || billsHourly)
-    ? splitInvoiceDuties({ billedDays, otDays: hourlyRateEdDays, regularRate: unitRate, extraDutyRate: edRateForSplit, shiftHours, hourly: billsHourly, extraDutyHourly: caretakerHourlyEd, exactExtraDutyRate: exactEdAmount })
+    ? splitInvoiceDuties({ billedDays, otDays: hourlyRateEdDays, regularRate: unitRate, extraDutyRate: edRateForSplit, shiftHours, extraDutyHours, hourly: billsHourly, extraDutyHourly: caretakerHourlyEd, exactExtraDutyRate: exactEdAmount })
     : null;
   const actual = dutySplit?.actual ?? (
     !r.wages || !r.resource
@@ -808,12 +823,14 @@ function invoiceLineMathBase(r: InvoiceLineInput, ctx: InvoiceMathContext) {
         : Math.round((exactDayRate ? exactRate * (billsHourly ? (r.totals.tDays ?? 0) * shiftHours : (r.totals.tDays ?? 0)) : unitRate * unitQuantity) * 100) / 100);
   return {
     extraDutyRate,
+    extraDutyHours,
     dutySplit,
     // The contract's "Rates shown as" switch restates every duty line per day / per hour (amounts unchanged).
     billingLines: restateBillingLinesUnit(
       invoiceDutyBillingLines({ dutySplit, edLines: invoiceSplit.edLines, unitRate, unitQuantity, actual, unitLabel, extraDutyUnitLabel: caretakerHourlyEd ? "hrs" : unitLabel }),
       billingMode === "man_days" || billsHourly ? invoiceSplit.edUnit ?? null : null,
       shiftHours,
+      extraDutyHours,
     ),
     contracted,
     payrollDays,
@@ -915,7 +932,7 @@ export async function loadInvoiceUnitData(unitId: string, start: string, end: st
   const attendedP = quiet(fetchAttendedCandidateIds(unitId, start, end, undefined, { entries: entriesP }));
   // WO-as-Present / exact-day-rate are read from this period's contract (the
   // one that prices the invoice), not whichever contract is active today.
-  const periodContractP = quiet(fetchPeriodContract<Row>(unitId, start, end, "id, payroll_window_id, billing_type_id, gst_option, wo_as_present, exact_day_rate, invoice_whole_ed_day_rate, invoice_main_fills_posts, invoice_main_fills_from, invoice_duty_limit"));
+  const periodContractP = quiet(fetchPeriodContract<Row>(unitId, start, end, "id, payroll_window_id, billing_type_id, gst_option, wo_as_present, exact_day_rate, invoice_whole_ed_day_rate, invoice_main_fills_posts, invoice_main_fills_from, invoice_duty_limit, invoice_client_ot"));
   const billingModeP = quiet(periodContractP.then(async (periodContract): Promise<InvoiceBillingMode> => {
     if (!periodContract?.billing_type_id) return "man_days";
     // billing_types is a master table: shared reference cache, matched by id.

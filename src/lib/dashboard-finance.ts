@@ -59,6 +59,8 @@ export type DashboardMisLine = {
   actual: number;
   maxWorkingDays: number | null;
   extraDutyRate: number | null;
+  /** Clock hours one Extra Duty stands for on this bill. */
+  extraDutyHours: number;
 };
 
 export type DashboardInvoicePart = {
@@ -137,6 +139,7 @@ export async function computeDashboardUnitFinance(
             actual: m.actual,
             maxWorkingDays: row.invoicePresentCap || m.dutySplit ? null : m.billingDays,
             extraDutyRate: m.extraDutyRate,
+            extraDutyHours: m.extraDutyHours,
           });
         }
         const t = taxable.parts.find((x) => x.part === part);
