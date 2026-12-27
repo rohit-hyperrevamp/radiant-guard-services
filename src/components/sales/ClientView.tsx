@@ -725,6 +725,8 @@ function RevisionJourney({ journey, drafts, onHistory, onAgain, onRevise, onSend
     : s === "refused" ? "Leadership did not allow this revision."
     : s === "drafting" ? (drafts ? `${drafts} designation${drafts === 1 ? "" : "s"} revised. When ready, send the revised rates to the client.` : "Leadership allowed it — press “Revise rates” and change the rate of each designation.")
     : s === "sent" ? `Emailed to ${journey.sent_to || "the client"}${journey.sent_at ? ` on ${fmtDate(journey.sent_at)}` : ""} (round ${journey.round}). Did the client accept the revised rates?`
+    : s === "changes" && /^Leadership sent it back/.test(journey.client_note ?? "") ? "Leadership sent the revised rates back — correct them, then send to leadership again (or to the client if the rates change)."
+    : s === "changes" && journey.client_note === "Request withdrawn" ? "Request withdrawn — change the rates if needed, then send to leadership again."
     : s === "changes" ? (journey.round > 0 ? "The client asked for changes — revise the rates as agreed, then send to leadership (or send to the client again)." : "Changes asked — revise the rates and send again.")
     : s === "accepted" ? "The client accepted. Send it to leadership for the final approval."
     : s === "submitted" ? "Waiting for leadership to approve the revised rates."

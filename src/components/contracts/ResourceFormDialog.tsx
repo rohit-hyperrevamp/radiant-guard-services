@@ -962,6 +962,8 @@ export function ResourceFormDialog({
   onChange,
   /** readOnly = view-only mode: all fields disabled, no Save button. */
   readOnly = false,
+  /** rateOnly = a revised rate: designation, service type and people stay the role's own. */
+  rateOnly = false,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -973,6 +975,7 @@ export function ResourceFormDialog({
   inline?: boolean;
   onChange?: (r: ContractResource) => void;
   readOnly?: boolean;
+  rateOnly?: boolean;
 }) {
   const isWages = variant === "wages";
   const isProposal = variant === "proposal";
@@ -1854,7 +1857,7 @@ export function ResourceFormDialog({
       toast.error("Select a designation");
       return;
     }
-    if (!isWages && !serviceTypeId) {
+    if (!isWages && !rateOnly && !serviceTypeId) {
       toast.error("Select a service type");
       return;
     }

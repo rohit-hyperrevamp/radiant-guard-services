@@ -12,6 +12,8 @@ describe("revisionStage", () => {
     expect(revisionStage("drafting", false)).toEqual({ label: "Enter the revised rates", action: "Open", tone: "waiting" });
     expect(revisionStage("submitted", true).tone).toBe("waiting");
     expect(revisionStage("asked", true).label).toBe("Waiting for leadership to allow");
+    expect(revisionStage("changes", true).label).toBe("Client asked for changes");
+    expect(revisionStage("changes", true, true).label).toBe("Leadership sent it back");
   });
 });
 

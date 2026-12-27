@@ -22,14 +22,25 @@ async function arrearsOf(user: Reader, revisionId: string) {
   if (!rev.effective_from) throw new Error("Send the revised rates to the client first");
   const [contract, drafts] = await Promise.all([
     supabaseAdmin.from("client_contracts").select("end_date").eq("id", rev.contract_id).maybeSingle(),
-    supabaseAdmin.from("contract_rate_revisions" as never).select("*, contract_resources!inner(designations(name))").eq("contract_id", rev.contract_id).eq("status", "new_rate"),
+    supabaseAdmin.from("contract_rate_revisions" as never).select("*, contract_resources!inner(designation_id)").eq("contract_id", rev.contract_id).eq("status", "new_rate"),
   ]);
   const failed = contract.error ?? drafts.error;
   if (failed) throw new Error(failed.message);
+  type Draft = { resource_id: string; contract_resources?: { designation_id: string | null } | null };
+  const rows = (drafts.data ?? []) as unknown as Draft[];
+  // designation_id has no foreign key on contract_resources (only the experience pair does), so an embedded
+  // designations(name) reads the pair and came back empty: arrears had no role name on the approval and invoice.
+  const ids = [...new Set(rows.map((r) => r.contract_resources?.designation_id).filter((x): x is string => !!x))];
+  const names = new Map<string, string>();
+  if (ids.length) {
+    const { data, error } = await supabaseAdmin.from("designations").select("id,name").in("id", ids);
+    if (error) throw new Error(error.message);
+    for (const d of data ?? []) names.set(d.id, d.name);
+  }
   return computeRevisionArrears({
     effectiveFrom: rev.effective_from,
     contractEnd: contract.data?.end_date ?? null,
-    drafts: ((drafts.data ?? []) as unknown as { resource_id: string; contract_resources?: { designations?: { name?: string } | null } | null }[]).map(({ contract_resources: role, ...rate }) => ({ resource_id: rate.resource_id, label: role?.designations?.name ?? "", rate })),
+    drafts: rows.map(({ contract_resources: role, ...rate }) => ({ resource_id: rate.resource_id, label: names.get(role?.designation_id ?? "") ?? "", rate })),
   }, supabaseAdmin as never, async (resource, from, to) => {
     const { data, error } = await user.rpc("rate_change_closed_info", { _resource_id: resource, _from: from, _to: to });
     if (error) throw new Error(error.message);

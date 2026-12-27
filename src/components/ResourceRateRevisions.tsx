@@ -50,6 +50,8 @@ type EditorProps = {
   onOpenChange: (o: boolean) => void;
   initial: ContractResource | null;
   onSubmit: (r: ContractResource) => void;
+  /** Only rates are saved here: a role without a service type must not be stopped for one. */
+  rateOnly?: boolean;
 };
 
 const sum = (arr: { amount?: unknown }[] | undefined) =>
@@ -541,7 +543,7 @@ export function ResourceRateRevisions({
       )}
 
       {editOpen && draftResource && (
-        <Editor open={editOpen} onOpenChange={setEditOpen} initial={draftResource} onSubmit={saveDraft} />
+        <Editor rateOnly open={editOpen} onOpenChange={setEditOpen} initial={draftResource} onSubmit={saveDraft} />
       )}
 
       <Dialog open={compareOpen} onOpenChange={(open) => { setCompareOpen(open); if (!open) setCompareRevId(null); }}>
@@ -621,7 +623,7 @@ export function ResourceRateRevisions({
       </Dialog>
 
       {editUpcoming && (
-        <Editor open onOpenChange={(o) => { if (!o) setEditUpcomingId(null); }} initial={revRes(resource, editUpcoming)} onSubmit={(r) => updateUpcoming(editUpcoming.id, editUpcoming.effective_from ?? "", editUpcoming.effective_to ?? "", r)} />
+        <Editor rateOnly open onOpenChange={(o) => { if (!o) setEditUpcomingId(null); }} initial={revRes(resource, editUpcoming)} onSubmit={(r) => updateUpcoming(editUpcoming.id, editUpcoming.effective_from ?? "", editUpcoming.effective_to ?? "", r)} />
       )}
 
       <Dialog open={!!datesUpcomingId} onOpenChange={(o) => { if (!o) setDatesUpcomingId(null); }}>

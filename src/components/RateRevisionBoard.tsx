@@ -76,7 +76,7 @@ export function RateRevisionBoard({ openArrears }: { openArrears?: string | null
           {revisions.length === 0 ? <p className="rounded-xl bg-muted/40 p-3 text-sm text-muted-foreground">No rate revision is open.</p> : (
             <ul className="divide-y divide-border rounded-2xl border border-border">
               {revisions.map((r) => {
-                const st = revisionStage(r.status, r.mine);
+                const st = revisionStage(r.status, r.mine, r.sent_back);
                 return (
                   <li key={r.id} className="flex items-center gap-3 px-3 py-2.5">
                     <div className="min-w-0 flex-1">

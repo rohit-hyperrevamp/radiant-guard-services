@@ -13,6 +13,8 @@ export type BoardRevision = {
   created_at: string;
   mine: boolean;
   by: string | null;
+  /** "changes" because leadership sent it back (not because the client asked). */
+  sent_back?: boolean;
 };
 export type BoardArrears = {
   unit_id: string;
@@ -30,7 +32,7 @@ export type BoardArrears = {
 export type Stage = { label: string; action: string; tone: "you" | "waiting" };
 
 /** Stage label + button text; "you" when the viewer started it and the next step is theirs. */
-export function revisionStage(status: BoardRevision["status"], mine: boolean): Stage {
+export function revisionStage(status: BoardRevision["status"], mine: boolean, sentBack = false): Stage {
   const yours = (label: string, action: string): Stage => (mine ? { label, action, tone: "you" } : { label, action: "Open", tone: "waiting" });
   switch (status) {
     case "asked":
@@ -40,7 +42,7 @@ export function revisionStage(status: BoardRevision["status"], mine: boolean): S
     case "sent":
       return yours("Waiting for the client's answer", "Client answered?");
     case "changes":
-      return yours("Client asked for changes", "Make changes");
+      return yours(sentBack ? "Leadership sent it back" : "Client asked for changes", "Make changes");
     case "accepted":
       return yours("Client accepted — send to leadership", "Send to leadership");
     case "submitted":

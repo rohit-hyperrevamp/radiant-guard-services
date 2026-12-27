@@ -420,7 +420,7 @@ function BulkRateRevisionPage() {
       )}
 
       {editOpen && template && (
-        <ResourceFormDialog open={editOpen} onOpenChange={setEditOpen} initial={template.resource} onSubmit={applyRevised} />
+        <ResourceFormDialog open={editOpen} onOpenChange={setEditOpen} initial={template.resource} onSubmit={applyRevised} rateOnly />
       )}
     </div>
   );
