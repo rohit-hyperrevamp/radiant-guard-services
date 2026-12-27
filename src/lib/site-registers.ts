@@ -139,6 +139,11 @@ export function musterGrid(dates: string[], marks: AttendanceMark[]) {
   return out;
 }
 
+/** Every earning on a payslip: the pay lines plus the one-off additions (incentive, arrears…), which are part of the gross. */
+export function payslipEarnings(earnings: unknown, additions: unknown): RegisterLine[] {
+  return [...((earnings ?? []) as RegisterLine[]), ...((additions ?? []) as RegisterLine[]).filter((a) => num(a.amount))];
+}
+
 const isBasic = (n: string) => /^\s*basic\b/i.test(n);
 const isDa = (n: string) => /^\s*(d\.?\s*a\.?|dearness|vda|spl\.?\s*allowance\s*\(da\)|special\s+allowance\s*\(da\))/i.test(n);
 const isOvertime = (n: string) => /extra\s*duty|over\s*time|\bot\b|\bed\b/i.test(n);

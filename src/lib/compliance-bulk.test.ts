@@ -25,6 +25,13 @@ describe('bulk compliance forms', () => {
     expect(map.get('r1:c1')?.gross).toBe(3);
   });
 
+  it('counts one-off additions as other cash, so the form lines add up to the gross', () => {
+    const snapshot = { payroll_run_id: 'r1', candidate_id: 'c1', version: 1, paid_days: 26, ed_days: 0, gross: 16500, net_pay: 16500,
+      earnings: [{ name: 'Basic', amount: 12000 }, { name: 'DA', amount: 3000 }], additions: [{ name: 'Incentive', amount: 1500 }, { name: 'Arrears', amount: 0 }], deductions: [] };
+    const f = bulkEmployeeFacts({ person: { id: 'c1' }, designation: 'Guard', employer: {} as never, unit, month: '2026-09', serial: 1, snapshot, canViewHidden: true });
+    expect([f.basic, f.da, f.allowances, f.gross]).toEqual(['12000', '3000', '1500', '16500']);
+  });
+
   it('turns a payslip into form figures with the register split', () => {
     const f = payrollAutofillFacts({ paidDays: 27, edDays: 0, gross: 25356, netPay: 22866,
       earnings: [{ name: 'Basic', amount: 11362 }, { name: 'DA', amount: 3900 }, { name: 'HRA', amount: 10094.1 }],
