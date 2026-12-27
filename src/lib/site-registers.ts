@@ -18,6 +18,16 @@ export type RegisterPayRow = {
   earnings: RegisterLine[];
   deductions: RegisterLine[];
   designation?: string | null;
+  /** Employer PF / ESIC… lines (billing add-ons left out). Only the payslip / wage-register layouts read these. */
+  employer?: RegisterLine[];
+  /** The post's standard monthly lines and total ("Payrate"), its fixed duties and duty length. */
+  rateLines?: RegisterLine[];
+  employerRates?: RegisterLine[];
+  rate?: number;
+  fixedDuties?: number;
+  shiftHours?: number | null;
+  /** Extra Duty days worked as a reliever (part of edDays). */
+  relieverDays?: number;
 };
 export type RegisterProfile = {
   father?: string | null;
@@ -83,12 +93,21 @@ export function periodDays(start: string, end: string): string[] {
 /** One person, several duty lines (roles/shifts) → one register row. */
 export function mergePayRows(rows: RegisterPayRow[]): RegisterPayRow[] {
   const by = new Map<string, RegisterPayRow>();
+  const mainDays = new Map<string, number>();
   for (const r of rows) {
     const p = by.get(r.candidateId);
     if (!p) {
-      by.set(r.candidateId, { ...r, earnings: [...r.earnings], deductions: [...r.deductions] });
+      by.set(r.candidateId, { ...r, earnings: [...r.earnings], deductions: [...r.deductions], employer: [...(r.employer ?? [])] });
+      mainDays.set(r.candidateId, num(r.paidDays));
       continue;
     }
+    // Two posts at one site: the standard rate shown is the post with the most duties.
+    if (num(r.paidDays) > (mainDays.get(r.candidateId) ?? 0)) {
+      mainDays.set(r.candidateId, num(r.paidDays));
+      Object.assign(p, { rateLines: r.rateLines, employerRates: r.employerRates, rate: r.rate, fixedDuties: r.fixedDuties, shiftHours: r.shiftHours });
+    }
+    p.relieverDays = num(p.relieverDays) + num(r.relieverDays);
+    p.employer = [...(p.employer ?? []), ...(r.employer ?? [])];
     p.paidDays += num(r.paidDays);
     p.edDays += num(r.edDays);
     p.gross += num(r.gross);

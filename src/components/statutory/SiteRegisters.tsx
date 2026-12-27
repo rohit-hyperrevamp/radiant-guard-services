@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, Printer } from "lucide-react";
+import { FileSpreadsheet, Loader2, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages, fetchInChunks } from "@/lib/supabase-batch";
@@ -8,6 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FittedDocument } from "@/components/FittedDocument";
 import { printStatutorySheets } from "@/components/statutory/print-forms";
+import { PayLayoutPages, loadPayLayoutContext } from "@/components/statutory/PayLayoutSheets";
+import { PAY_LAYOUTS, buildPayLayoutData, payLayoutSheets, payLayoutWorkbook, wageMonth, type ExcelLayoutKey, type PayLayoutKey } from "@/lib/pay-layouts";
+import { useCurrentPermissions } from "@/lib/rbac";
+import { saveWorkbook } from "@/lib/save-file";
 import {
   REGISTER_FORMS,
   dailyRate,
@@ -128,11 +132,32 @@ function Nil() {
   return <div style={{ border: "0.5pt solid #000", padding: "24pt", textAlign: "center", fontSize: "11pt", fontWeight: 700 }}>NIL</div>;
 }
 
+/** What the Excel file will hold, before it is downloaded. */
+function ExcelPreview({ sheet }: { sheet: ReturnType<typeof payLayoutSheets>[number] }) {
+  return (
+    <div className="w-max min-w-full rounded-md bg-card text-[11px]">
+      <table className="border-collapse">
+        <tbody>
+          {sheet.aoa.map((r, i) => (
+            <tr key={i} className={sheet.bold.has(i) ? "font-semibold" : undefined}>
+              {r.length === 1
+                ? <td data-wrap="true" colSpan={sheet.widths.length} className="whitespace-pre-line px-2 py-1">{r[0]}</td>
+                : r.map((c, j) => <td key={j} className={`whitespace-nowrap border border-border px-2 py-1 ${typeof c === "number" ? "text-right tabular-nums" : ""}`}>{c}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function SiteRegistersDialog({
   unitId,
   start,
   end,
   rows: rawRows,
+  slipRows,
+  approval,
   final,
   onClose,
 }: {
@@ -140,6 +165,9 @@ export function SiteRegistersDialog({
   start: string;
   end: string;
   rows: RegisterPayRow[];
+  /** What was first paid: payslips never change after a later correction. Default = rows. */
+  slipRows?: RegisterPayRow[];
+  approval?: { date: string; info: string };
   /** true = processed payroll snapshot; false = live figures, printed as DRAFT. */
   final: boolean;
   onClose: () => void;
@@ -159,11 +187,45 @@ export function SiteRegistersDialog({
   const grid = useMemo(() => (ctx ? musterGrid(dates, ctx.marks) : new Map()), [ctx, dates]);
   const draft = !final;
 
+  // Payslip and wage-register layouts in the payroll team's own format.
+  const { canExport, canExplicit } = useCurrentPermissions();
+  const showHidden = canExplicit("employees", "view_sensitive");
+  const [layout, setLayout] = useState<PayLayoutKey>("registers");
+  const layoutInfo = PAY_LAYOUTS.find((l) => l.key === layout)!;
+  const isSlip = ["payslip", "general", "compliance", "combined"].includes(layout);
+  const layoutRows = useMemo(() => mergePayRows(isSlip && slipRows ? slipRows : rawRows), [isSlip, slipRows, rawRows]);
+  const extraQ = useQuery({
+    queryKey: ["pay-layout-context", unitId, start, end, showHidden, layoutRows.map((r) => r.candidateId).join(",")],
+    enabled: layout !== "registers",
+    queryFn: () => loadPayLayoutContext(unitId, start, end, layoutRows.map((r) => r.candidateId), showHidden),
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const layoutData = useMemo(
+    () => (extraQ.data && ctx ? buildPayLayoutData({ site: { ...extraQ.data.site, approvedDate: approval?.date ?? "", approvalInfo: approval?.info ?? "" }, start, end, rows: layoutRows, people: extraQ.data.people, marks: ctx.marks }) : null),
+    [extraQ.data, ctx, approval?.date, approval?.info, start, end, layoutRows],
+  );
+  const ready = layout === "registers" ? !!ctx : !!layoutData;
+
+  async function downloadExcel() {
+    if (!layoutData) return;
+    setBusy(true);
+    try {
+      const XLSX = await import("xlsx-js-style");
+      const name = layoutInfo.label.replace(/ \(Excel\)| \/ MIS/g, "");
+      await saveWorkbook(XLSX, payLayoutWorkbook(XLSX, layout as ExcelLayoutKey, layoutData), `${name} ${layoutData.site.clientCode} ${wageMonth(end)}${draft ? " DRAFT" : ""}.xlsx`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not make the Excel file");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function print() {
     if (!sheets.current) return;
     setBusy(true);
     try {
-      await printStatutorySheets(sheets.current, `Registers ${ctx?.establishment.split(",")[0] ?? ""} ${start} to ${end}`, false);
+      await printStatutorySheets(sheets.current, `${layout === "registers" ? "Registers" : layoutInfo.label} ${ctx?.establishment.split(",")[0] ?? ""} ${start} to ${end}`, false);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not print");
     } finally {
@@ -388,33 +450,55 @@ export function SiteRegistersDialog({
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent size="document" className="flex h-[calc(100dvh-1.5rem)] flex-col overflow-hidden">
         <DialogHeader className="shrink-0 pr-10">
-          <DialogTitle>Monthly registers — {fmt(start)} to {fmt(end)}</DialogTitle>
+          <DialogTitle>Registers &amp; payslips — {fmt(start)} to {fmt(end)}</DialogTitle>
         </DialogHeader>
         <div className="flex shrink-0 flex-wrap items-center gap-2 text-[12px]">
           <span className={final ? "rounded-full bg-success/12 px-2 py-0.5 text-success" : "rounded-full bg-warning/15 px-2 py-0.5 text-warning"}>
             {final ? "From processed payroll" : "DRAFT — payroll not processed yet"}
           </span>
-          <span className="text-muted-foreground">{rows.length} employees · muster roll, register of wages, wage slips, overtime, fines, deductions for damage/loss, advances</span>
-          <label className="ml-auto flex items-center gap-1.5 text-muted-foreground">
-            Form numbers
-            <select className="rounded-md border border-border bg-background px-2 py-1 text-foreground" value={rules} onChange={(e) => setRulesPick(e.target.value as RuleSet)}>
-              <option value="central">Central CLRA rules (XVI, XVII, XIX…)</option>
-              <option value="maharashtra">Maharashtra rules (XII, XIII, XV…)</option>
+          <label className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+            Layout
+            <select aria-label="Layout" className="min-w-0 rounded-md border border-border bg-background px-2 py-1 text-foreground" value={layout} onChange={(e) => setLayout(e.target.value as PayLayoutKey)}>
+              <optgroup label="Print / PDF">{PAY_LAYOUTS.filter((l) => l.kind === "print").map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}</optgroup>
+              {canExport("payroll") && <optgroup label="Excel">{PAY_LAYOUTS.filter((l) => l.kind === "excel").map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}</optgroup>}
             </select>
           </label>
-          <Button size="sm" onClick={() => void print()} disabled={!ctx || busy || rows.length === 0}>
-            {busy ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Printer className="mr-1 h-3.5 w-3.5" />} Print / Save PDF
+          <span className="text-muted-foreground">{layoutRows.length} employees</span>
+          {layout === "registers" && (
+            <label className="flex items-center gap-1.5 text-muted-foreground">
+              Form numbers
+              <select className="rounded-md border border-border bg-background px-2 py-1 text-foreground" value={rules} onChange={(e) => setRulesPick(e.target.value as RuleSet)}>
+                <option value="central">Central CLRA rules (XVI, XVII, XIX…)</option>
+                <option value="maharashtra">Maharashtra rules (XII, XIII, XV…)</option>
+              </select>
+            </label>
+          )}
+          <Button size="sm" className="ml-auto" onClick={() => void (layoutInfo.kind === "excel" ? downloadExcel() : print())} disabled={!ready || busy || layoutRows.length === 0}>
+            {busy ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : layoutInfo.kind === "excel" ? <FileSpreadsheet className="mr-1 h-3.5 w-3.5" /> : <Printer className="mr-1 h-3.5 w-3.5" />}
+            {layoutInfo.kind === "excel" ? "Download Excel" : "Print / Save PDF"}
           </Button>
         </div>
+        {layout !== "registers" && layoutData && (layoutData.mismatched.length > 0 || !showHidden) && (
+          <p className="shrink-0 rounded-md bg-warning/12 px-3 py-1.5 text-[12px] text-foreground">
+            {layoutData.mismatched.length > 0 && <>Check before use: the pay lines do not add up to the total for {layoutData.mismatched.slice(0, 5).join(", ")}{layoutData.mismatched.length > 5 ? ` and ${layoutData.mismatched.length - 5} more` : ""}. </>}
+            {!showHidden && <>Bank, UAN and ESIC numbers are hidden because your access does not include hidden details.</>}
+          </p>
+        )}
         <div className="min-h-0 flex-1 overflow-auto rounded-lg bg-muted p-3">
-          {ctxQ.isLoading ? (
+          {ctxQ.isLoading || (layout !== "registers" && extraQ.isLoading) ? (
             <p className="p-6 text-sm text-muted-foreground">Loading attendance and employee details…</p>
+          ) : extraQ.isError && layout !== "registers" ? (
+            <p className="p-6 text-sm text-destructive">Could not load the details for this layout: {String((extraQ.error as Error)?.message ?? "")}</p>
           ) : ctxQ.isError ? (
             <p className="p-6 text-sm text-destructive">Could not load the site's details: {String((ctxQ.error as Error)?.message ?? "")}</p>
           ) : rows.length === 0 ? (
             <p className="p-6 text-sm text-muted-foreground">No one has payroll for this period.</p>
-          ) : (
+          ) : layout === "registers" ? (
             <FittedDocument>{content}</FittedDocument>
+          ) : layoutInfo.kind === "excel" ? (
+            layoutData && <ExcelPreview sheet={payLayoutSheets(layout as ExcelLayoutKey, layoutData)[0]} />
+          ) : (
+            layoutData && <FittedDocument><div ref={sheets} className="mx-auto flex w-max flex-col items-center gap-4"><PayLayoutPages layout={layout} d={layoutData} draft={draft} /></div></FittedDocument>
           )}
         </div>
       </DialogContent>

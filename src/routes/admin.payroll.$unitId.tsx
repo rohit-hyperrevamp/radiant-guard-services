@@ -747,14 +747,34 @@ function PayrollUnitPage() {
 
   // Monthly statutory registers: processed snapshot when payroll is processed, else live figures (DRAFT).
   const [registersOpen, setRegistersOpen] = useState(() => !!registersParam);
-  const registerRows = (): { rows: RegisterPayRow[]; final: boolean } => {
-    const designationOf = new Map(rows.map((r) => [r.id, r.designation as string]));
+  type LiveRow = (typeof rows)[number];
+  /** The post's standard rate, fixed duties and duty length, for the payslip / wage-register layouts. */
+  const rateFacts = (r: LiveRow | undefined): Partial<RegisterPayRow> =>
+    r?.wages
+      ? {
+          rate: Number(r.wages.contractGross) || 0,
+          rateLines: (r.resource?.components ?? []).map((c) => ({ name: c.name, amount: Number(c.amount) || 0 })),
+          employerRates: (r.resource?.employerContributions ?? []).map((c) => ({ name: c.name, amount: Number(c.amount) || 0 })),
+          fixedDuties: r.wages.baseDays,
+          shiftHours: r.shiftHours,
+        }
+      : {};
+  const employerLines = (list: unknown): RegisterPayRow["employer"] =>
+    ((list ?? []) as { name: string; amount: number; billing_add_on?: boolean }[]).filter((c) => !c.billing_add_on).map((c) => ({ name: c.name, amount: Number(c.amount) || 0 }));
+  const registerRows = (): { rows: RegisterPayRow[]; slipRows?: RegisterPayRow[]; final: boolean } => {
+    const live = new Map<string, LiveRow>();
+    const relieverDays = new Map<string, number>();
+    for (const r of rows) {
+      const p = live.get(r.id);
+      if (!p || (Number(r.totals?.tDays) || 0) > (Number(p.totals?.tDays) || 0)) live.set(r.id, r);
+      if (r.isReliever) relieverDays.set(r.id, (relieverDays.get(r.id) ?? 0) + (Number(r.totals?.otDays) || 0));
+    }
     const latest = snapshots.filter((s) => Number(s.version) === lastSnapshotVersion);
     if (isProcessed && !amendmentPending && latest.length) {
-      return {
-        final: true,
-        rows: latest.map((s) => ({
-          candidateId: String(s.candidate_id),
+      const fromSlip = (s: (typeof snapshots)[number]): RegisterPayRow => {
+        const id = String(s.candidate_id);
+        return {
+          candidateId: id,
           employeeCode: String(s.employee_code ?? ""),
           name: String(s.full_name ?? ""),
           paidDays: Number(s.paid_days) || 0,
@@ -763,24 +783,38 @@ function PayrollUnitPage() {
           netPay: Number(s.net_pay) || 0,
           earnings: (s.earnings ?? []) as RegisterPayRow["earnings"],
           deductions: (s.deductions ?? []) as RegisterPayRow["deductions"],
-          designation: designationOf.get(String(s.candidate_id)) ?? null,
-        })),
+          employer: employerLines(s.employer_contributions),
+          designation: live.get(id)?.designation ?? null,
+          relieverDays: relieverDays.get(id) ?? 0,
+          ...rateFacts(live.get(id)),
+        };
       };
+      // A payslip stays what was first paid; registers show the latest processed figures.
+      const first = new Map<string, (typeof snapshots)[number]>();
+      for (const s of [...snapshots].sort((a, b) => Number(a.version) - Number(b.version))) if (!first.has(s.candidate_id)) first.set(s.candidate_id, s);
+      return { final: true, rows: latest.map(fromSlip), slipRows: [...first.values()].map(fromSlip) };
     }
+    const byLine = new Map(rows.map((r) => [r.rowKey, r]));
     return {
       final: false,
-      rows: buildPayloadRows().map((r) => ({
-        candidateId: r.candidateId,
-        employeeCode: r.employeeCode,
-        name: r.name,
-        paidDays: r.paidDays,
-        edDays: r.edDays,
-        gross: r.gross,
-        netPay: r.netPay,
-        earnings: r.earnings,
-        deductions: r.deductions,
-        designation: designationOf.get(r.candidateId) ?? null,
-      })),
+      rows: buildPayloadRows().map((r) => {
+        const line = byLine.get(r.payrollLineKey);
+        return {
+          candidateId: r.candidateId,
+          employeeCode: r.employeeCode,
+          name: r.name,
+          paidDays: r.paidDays,
+          edDays: r.edDays,
+          gross: r.gross,
+          netPay: r.netPay,
+          earnings: r.earnings,
+          deductions: r.deductions,
+          employer: employerLines(r.employerContributions),
+          designation: line?.designation ?? null,
+          relieverDays: line?.isReliever ? r.edDays : 0,
+          ...rateFacts(line),
+        };
+      }),
     };
   };
 
@@ -1346,7 +1380,7 @@ function PayrollUnitPage() {
 
       {registersOpen && !isLoading && (() => {
         const reg = registerRows();
-        return <SiteRegistersDialog unitId={unitId} start={start} end={end} rows={reg.rows} final={reg.final} onClose={() => setRegistersOpen(false)} />;
+        return <SiteRegistersDialog unitId={unitId} start={start} end={end} rows={reg.rows} slipRows={reg.slipRows} approval={{ date: run?.approved_at ? run.approved_at.slice(0, 10) : "", info: runStatus === "approved" ? "Approved" : runStatus === "submitted" ? "Submitted, awaiting approval" : "Draft" }} final={reg.final} onClose={() => setRegistersOpen(false)} />;
       })()}
       <TempIdNotice unitId={unitId} periodStart={start} periodEnd={end} />
       <InvoiceAttendanceCard unitId={unitId} periodStart={start} periodEnd={end} />
@@ -1372,10 +1406,10 @@ function PayrollUnitPage() {
               variant="outline"
               size="sm"
               disabled={isLoading || rows.length === 0}
-              title="Muster roll, register of wages, wage slips, overtime, fines, deductions and advances for everyone on this payroll"
+              title="Payslips, salary and wage registers, Form B, Form T, muster roll, overtime, fines and advances: print, PDF or Excel"
               onClick={() => setRegistersOpen(true)}
             >
-              Monthly registers
+              Registers &amp; payslips
             </Button>
             <Button
               variant="outline"
