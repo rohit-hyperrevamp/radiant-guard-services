@@ -1,3 +1,4 @@
+import { oneRead } from "@/lib/one-read";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages } from "@/lib/supabase-batch";
@@ -71,11 +72,12 @@ export function useCandidateUnits() {
     enabled: hasSession,
     staleTime: 30_000,
     queryFn: async (): Promise<CandidateUnit[]> => {
-      return fetchAllPages<CandidateUnit>((from, to) => supabase
+      // One answer with the same rows and access rules; the paged read stays as the fallback.
+      return oneRead<CandidateUnit>(supabase, "candidate_unit_links", {}, () => fetchAllPages<CandidateUnit>((from, to) => supabase
         .from("candidate_units" as never)
         .select("candidate_id,unit_id,is_primary")
         .order("id")
-        .range(from, to));
+        .range(from, to)));
     },
   });
 }
