@@ -8,11 +8,27 @@ export function freshBrowserPosition(geolocation: Geolocation): Promise<Geolocat
       if (finished) return;
       finished = true;
       clearTimeout(timer);
+      clearTimeout(recent);
       if (watchId !== undefined) geolocation.clearWatch(watchId);
       if (best) resolve(best);
       else reject(new Error(error?.message || "Unable to get a fresh location. Enable precise location and try again."));
     };
     const timer = setTimeout(() => finish(), 15_000);
+    // A phone that stands still may send no new reading for a long time. After 3 seconds its own precise
+    // reading of the last 20 seconds is as good, so nobody stands in front of a waiting button.
+    const recent = setTimeout(() => {
+      geolocation.getCurrentPosition?.(
+        (position) => {
+          const { latitude, longitude, accuracy } = position.coords;
+          if (finished || Date.now() - position.timestamp > 20_000) return;
+          if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !(accuracy > 0 && accuracy <= 100)) return;
+          best = position;
+          finish();
+        },
+        () => {},
+        { enableHighAccuracy: true, maximumAge: 20_000, timeout: 10_000 },
+      );
+    }, 3_000);
     watchId = geolocation.watchPosition(
       (position) => {
         if (finished || Date.now() - position.timestamp > 15_000) return;

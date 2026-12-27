@@ -13,7 +13,12 @@ export function useTopAlert() {
     const root = document.documentElement;
     root.addEventListener("focusin", stop);
     root.addEventListener("focusout", stop);
-    return () => { root.removeEventListener("focusin", stop); root.removeEventListener("focusout", stop); };
+    // The pop-up also hides everything else from screen readers; the alert in front must stay readable.
+    const show = () => document.querySelectorAll("[data-top-alert][aria-hidden]").forEach((el) => el.removeAttribute("aria-hidden"));
+    show();
+    const seen = new MutationObserver(show);
+    for (const el of document.querySelectorAll("[data-top-alert]")) seen.observe(el, { attributes: true, attributeFilter: ["aria-hidden"] });
+    return () => { seen.disconnect(); root.removeEventListener("focusin", stop); root.removeEventListener("focusout", stop); };
   }, []);
   return { "data-top-alert": "", style: { pointerEvents: "auto" as const } };
 }

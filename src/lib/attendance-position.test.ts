@@ -39,4 +39,23 @@ describe("HO attendance position", () => {
     expect((await result).coords.accuracy).toBe(500);
     expect(clearWatch).toHaveBeenCalledWith(8);
   });
+  it("uses the phone's own precise reading of the last 20 seconds when it stands still, and nothing older or coarser", async () => {
+    vi.useFakeTimers();
+    const run = async (age: number, accuracy: number) => {
+      const clearWatch = vi.fn();
+      const getCurrentPosition = vi.fn((ok: PositionCallback) =>
+        ok({ timestamp: Date.now() - age, coords: { latitude: 18.46, longitude: 73.9, accuracy } } as GeolocationPosition));
+      const geo = { watchPosition: () => 9, clearWatch, getCurrentPosition } as unknown as Geolocation;
+      const got = freshBrowserPosition(geo).then((p) => p.coords.accuracy, () => "refused");
+      await vi.advanceTimersByTimeAsync(2_900);
+      expect(getCurrentPosition).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      const early = clearWatch.mock.calls.length > 0;
+      await vi.advanceTimersByTimeAsync(12_000);
+      return [early, await got];
+    };
+    expect(await run(10_000, 12)).toEqual([true, 12]);
+    expect(await run(25_000, 12)).toEqual([false, "refused"]);
+    expect(await run(10_000, 900)).toEqual([false, "refused"]);
+  });
 });
