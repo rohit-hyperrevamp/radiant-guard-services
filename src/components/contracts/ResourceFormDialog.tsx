@@ -1,3 +1,4 @@
+import { roleQuantity } from "@/lib/role-quantity";
 import { fmtMargin, marginOnBill } from "@/lib/margin";
 import { WhyHint } from "@/components/WhyHint";
 import { ESIC_RE, whyEsicLimit } from "@/lib/why";
@@ -1151,7 +1152,7 @@ export function ResourceFormDialog({
           designationId,
           roleKey: roleKey || null,
           serviceTypeId,
-          quantity: Number.parseInt(quantity, 10) || 1,
+          quantity: roleQuantity(quantity),
           shiftHours: normShift(Number.parseInt(shiftHours, 10)),
           components,
           payrollDayBaseId: payrollDayBaseId || null,
@@ -1862,8 +1863,8 @@ export function ResourceFormDialog({
       return;
     }
     const q = isWages ? 1 : parseInt(quantity, 10);
-    if (!q || q < 1) {
-      toast.error("Quantity must be at least 1");
+    if (!Number.isFinite(q) || q < 0) {
+      toast.error("Enter the agreed number of people (0 = rate only)");
       return;
     }
     const saved = salarySaved();
@@ -1913,7 +1914,7 @@ export function ResourceFormDialog({
       designationId,
       roleKey: roleKey || null,
       serviceTypeId,
-      quantity: isWages ? 1 : parseInt(quantity, 10) || 1,
+      quantity: isWages ? 1 : roleQuantity(quantity),
       shiftHours: normShift(Number.parseInt(shiftHours, 10)),
       components: saved.components,
       payrollDayBaseId: payrollDayBaseId || null,
@@ -2361,10 +2362,10 @@ export function ResourceFormDialog({
               />
             </Field>
 
-            <Field label="Agreed Deployment *">
+            <Field label="Agreed Deployment * (0 = rate only)">
               <Input
                 type="number"
-                min={1}
+                min={0}
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
               />

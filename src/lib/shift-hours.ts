@@ -1,3 +1,4 @@
+import { roleQuantity } from "@/lib/role-quantity";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchPostingShifts, normShift } from "@/lib/shift-resources";
 
@@ -77,7 +78,7 @@ export async function fetchShiftHoursMap(unitIds: string[]): Promise<ShiftHoursM
       offered.set(k, o);
     }
     const t = tally.get(unitId) ?? new Map<number, number>();
-    t.set(hours, (t.get(hours) ?? 0) + (Number(r.quantity) || 1));
+    t.set(hours, (t.get(hours) ?? 0) + roleQuantity(r.quantity));
     tally.set(unitId, t);
   }
 

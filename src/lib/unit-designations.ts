@@ -1,3 +1,4 @@
+import { roleQuantity } from "@/lib/role-quantity";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchContractSiteRoles } from "@/lib/contract-structure";
@@ -25,7 +26,7 @@ export async function fetchUnitDesignations(unitId: string): Promise<UnitDesigna
   for (const row of (resources.data ?? []) as Array<{ designation_id: string | null; quantity: number | null }>) {
     if (!row.designation_id) continue;
     if (!qty.has(row.designation_id)) ordered.push(row.designation_id);
-    qty.set(row.designation_id, (qty.get(row.designation_id) ?? 0) + Math.max(1, Number(row.quantity) || 1));
+    qty.set(row.designation_id, (qty.get(row.designation_id) ?? 0) + roleQuantity(row.quantity));
   }
   const { data: desigs, error: dErr } = await supabase
     .from("designations")

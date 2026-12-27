@@ -1,3 +1,4 @@
+import { roleQuantity } from "@/lib/role-quantity";
 import { normShift } from "@/lib/shift-resources";
 import { normalizeBaseComponents, normalizeFormulaLineBases } from "@/lib/base-components";
 import { payoutOf, salaryLinesFromJson as salaryLinesFromJsonOf, salaryLinesToJson, type PayoutCycle } from "@/lib/salary-structure";
@@ -164,7 +165,7 @@ export function cloneContractResource(resource: ContractResource): ContractResou
     designationId: resource.designationId,
     roleKey: resource.roleKey ?? null,
     serviceTypeId: resource.serviceTypeId,
-    quantity: Number(resource.quantity) || 1,
+    quantity: roleQuantity(resource.quantity),
     shiftHours: normShift(Number(Number(resource.shiftHours))),
     components: (resource.components ?? []).map((c) => ({
       ...c,
@@ -281,7 +282,7 @@ export function mapContractResourceRow(r: Record<string, unknown>): ContractReso
         designationId: r.designation_id ? String(r.designation_id) : "",
         roleKey: r.role_key ? String(r.role_key) : null,
         serviceTypeId: r.service_type_id ? String(r.service_type_id) : "",
-        quantity: Number(r.quantity ?? 1),
+        quantity: roleQuantity(r.quantity),
         shiftHours: normShift(Number(Number(r.shift_hours ?? 8))),
         components: Array.isArray(r.components)
           ? (r.components as ResourceComponent[])

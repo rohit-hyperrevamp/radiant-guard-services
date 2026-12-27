@@ -1,3 +1,4 @@
+import { roleQuantity } from "@/lib/role-quantity";
 import { undoPlan, undoStillFits, type UndoStep } from "@/lib/attendance-undo";
 import { searchCandidates } from "@/lib/employee-search";
 import { useSettled } from "@/lib/use-register-rows";
@@ -821,7 +822,7 @@ function MusterRollPage() {
           if (!qtyById.has(row.designation_id)) orderedIds.push(row.designation_id);
           qtyById.set(
             row.designation_id,
-            (qtyById.get(row.designation_id) ?? 0) + Math.max(1, Number(row.quantity) || 1),
+            (qtyById.get(row.designation_id) ?? 0) + roleQuantity(row.quantity),
           );
           if (row.payroll_day_base_id && !pdbIdByDesig.has(row.designation_id)) {
             pdbIdByDesig.set(row.designation_id, String(row.payroll_day_base_id));

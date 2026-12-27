@@ -1,3 +1,4 @@
+import { roleQuantity } from "@/lib/role-quantity";
 import { matchesSearch } from "@/lib/search-match";
 import { normShift } from "@/lib/shift-resources";
 import { normalizeFormulaLineBases } from "@/lib/base-components";
@@ -169,7 +170,7 @@ function BulkRateRevisionPage() {
             designationId: r.designation_id ? String(r.designation_id) : "",
             roleKey: r.role_key ? String(r.role_key) : null,
             serviceTypeId: r.service_type_id ? String(r.service_type_id) : "",
-            quantity: Number(r.quantity ?? 1),
+            quantity: roleQuantity(r.quantity),
             shiftHours: normShift(Number(Number(r.shift_hours ?? 8))),
             components: Array.isArray(r.components) ? (r.components as ResourceComponent[]) : [],
             payrollDayBaseId: r.payroll_day_base_id ? String(r.payroll_day_base_id) : null,

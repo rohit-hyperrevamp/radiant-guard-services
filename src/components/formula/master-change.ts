@@ -1,3 +1,4 @@
+import { roleQuantity } from "@/lib/role-quantity";
 import { normShift } from "@/lib/shift-resources";
 // "Apply a Control Center formula change to existing contracts" — the maths.
 //
@@ -116,7 +117,7 @@ export async function loadMasterUsage(m: MasterFormula): Promise<RoleUsage[]> {
       designationId: r.designation_id ? String(r.designation_id) : "",
       roleKey: r.role_key ? String(r.role_key) : null,
       serviceTypeId: r.service_type_id ? String(r.service_type_id) : "",
-      quantity: Number(r.quantity ?? 1),
+      quantity: roleQuantity(r.quantity),
       shiftHours: normShift(r.shift_hours ?? 8),
       components: Array.isArray(r.components) ? (r.components as ResourceComponent[]) : [],
       payrollDayBaseId: r.payroll_day_base_id ? String(r.payroll_day_base_id) : null,

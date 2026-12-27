@@ -9,6 +9,7 @@
 //    invoiced / payroll processed / pending rate) shown with the reason. Applying writes dated
 //    rate revisions in one database transaction (apply_master_formula_change).
 
+import { roleQuantity } from "@/lib/role-quantity";
 import { matchesSearch } from "@/lib/search-match";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -193,7 +194,7 @@ export function ApplyToContractsDialog({
   });
   const chosen = changing.filter((r) => selected.has(rid(r)) && !blockOf(rid(r)));
   const chosenSites = new Set(chosen.map((r) => r.u.unitId)).size;
-  const monthlyDelta = chosen.reduce((s, r) => s + (r.billingAfter - r.billingBefore) * (Number(r.u.resource.quantity) || 1), 0);
+  const monthlyDelta = chosen.reduce((s, r) => s + (r.billingAfter - r.billingBefore) * roleQuantity(r.u.resource.quantity), 0);
   const locked = changing.filter((r) => blockOf(rid(r)));
   const upToDate = rows.filter((r) => r.upToDate || r.lines.length === 0);
 

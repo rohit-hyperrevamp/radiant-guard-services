@@ -1,3 +1,4 @@
+import { roleQuantity } from "@/lib/role-quantity";
 import { normShift } from "@/lib/shift-resources";
 import { runExport } from "@/lib/export-progress";
 import { saveWorkbook } from "@/lib/save-file";
@@ -126,7 +127,7 @@ async function writeContractXlsx(contract: ClientContract): Promise<void> {
   };
   let totalBilling = 0;
   resources.forEach((r) => {
-    const qty = Number(r.quantity ?? 1) || 1;
+    const qty = roleQuantity(r.quantity);
     const t = billingOf(r);
     const ben = sumArr(r.benefits);
     const ded = sumArr(r.deductions);
@@ -177,7 +178,7 @@ async function writeContractXlsx(contract: ClientContract): Promise<void> {
     "Line Monthly Billing (× Qty)",
   ];
   const resHumanRows = resources.map((r, idx) => {
-    const qty = Number(r.quantity ?? 1) || 1;
+    const qty = roleQuantity(r.quantity);
     const t = billingOf(r);
     const wage = sumArr(r.components);
     const ben = sumArr(r.benefits);
@@ -226,7 +227,7 @@ async function writeContractXlsx(contract: ClientContract): Promise<void> {
   ];
   const breakdownRows: (string | number)[][] = [];
   resources.forEach((r, idx) => {
-    const qty = Number(r.quantity ?? 1) || 1;
+    const qty = roleQuantity(r.quantity);
     const desig = desigMap.get(String(r.designation_id ?? "")) ?? "";
     const pushSection = (section: string, items: unknown) => {
       if (!Array.isArray(items)) return;
@@ -280,7 +281,7 @@ async function writeContractXlsx(contract: ClientContract): Promise<void> {
     sort_order: Number(r.sort_order ?? idx),
     designation_id: r.designation_id ? String(r.designation_id) : "",
     service_type_id: r.service_type_id ? String(r.service_type_id) : "",
-    quantity: Number(r.quantity ?? 1),
+    quantity: roleQuantity(r.quantity),
     shift_hours: normShift(Number(Number(r.shift_hours ?? 8))),
     payroll_day_base_id: r.payroll_day_base_id ? String(r.payroll_day_base_id) : "",
     components_json: JSON.stringify(r.components ?? []),
@@ -494,7 +495,7 @@ export async function importContractFromXlsx(buf: ArrayBuffer): Promise<{
   const resources: ContractResource[] = resourceRows.map((r) => ({
     designationId: String(r.designation_id ?? ""),
     serviceTypeId: String(r.service_type_id ?? ""),
-    quantity: Number(r.quantity ?? 1) || 1,
+    quantity: roleQuantity(r.quantity),
     shiftHours: normShift(Number(Number(r.shift_hours ?? 8))),
     payrollDayBaseId: r.payroll_day_base_id ? String(r.payroll_day_base_id) : null,
     billingDayBaseId: r.billing_day_base_id ? String(r.billing_day_base_id) : null,
