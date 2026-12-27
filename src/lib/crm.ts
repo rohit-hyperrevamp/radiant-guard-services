@@ -365,6 +365,12 @@ export function inr(n: number | null | undefined): string {
   return "₹" + v.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 }
 
+/** Contract rates and money already received: exact to the paisa, paise shown only when there are any. */
+export function inrExact(n: number | null | undefined): string {
+  const v = Math.round((Number(n ?? 0) + Number.EPSILON) * 100) / 100;
+  return "₹" + v.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 });
+}
+
 export function leadProbability(lead: CrmLead, stages: CrmStage[]): number {
   if (lead.probability != null) return lead.probability;
   return stages.find((s) => s.key === lead.stage_key)?.probability ?? 0;

@@ -52,7 +52,7 @@ import { runExport } from "@/lib/export-progress";
 import { saveFile } from "@/lib/save-file";
 import { sendRateRevisionEmail } from "@/lib/rate-revision-email.functions";
 import { errorText } from "@/lib/form-copy";
-import { inr } from "@/lib/crm";
+import { inrExact as inr } from "@/lib/crm";
 import { cn } from "@/lib/utils";
 
 type Row = Record<string, unknown>;

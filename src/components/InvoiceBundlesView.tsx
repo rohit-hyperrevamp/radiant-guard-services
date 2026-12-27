@@ -802,7 +802,7 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
             {mode === "preview"
               ? "This month's attendance and invoice documents, then the invoice as it will look: every site on its own row, added up to one total. Nothing is issued and no invoice number is used."
               : mode === "generate"
-              ? "Check the document below — this is exactly how the invoice will print. Generate issues it on one invoice number and completes it; after that it changes only when a Super Admin agrees to reopen it."
+              ? "Check the document below — this is exactly how the invoice will print. Generate issues it on one invoice number and completes it; after that it changes only when leadership agrees to reopen it."
               : "Amounts are live (they follow any correction since issue). Print the invoice, download the site-wise annexure or the Tally file."}
           </DialogDescription>
         </DialogHeader>

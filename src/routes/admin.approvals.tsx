@@ -22,6 +22,7 @@ import { Link } from "@tanstack/react-router";
 import { PendingTracker, PENDING_QK, usePendingOverview, type PendingItem } from "@/components/PendingTracker";
 import { alreadyDecidedLine, approvalEventLabel, approvalStatusLabel, opensHere } from "@/lib/approval-view";
 import { fetchMasters, inr } from "@/lib/recruitment";
+import { inrExact } from "@/lib/crm";
 import { SensitiveValue } from "@/components/SensitiveValue";
 import { openFileInViewer } from "@/components/FileViewer";
 import { sensitiveFieldOf, SENSITIVE_GRANT_HOURS, type SensitiveField, type SensitiveKind } from "@/lib/sensitive";
@@ -437,7 +438,7 @@ function ReopenSummary({ payload: p, approved }: { payload: ReopenPayload; appro
       <div>
         <div className="font-medium">{p.unit_name ?? "—"} {p.unit_code ? <span className="text-muted-foreground">({p.unit_code})</span> : null}</div>
         <div className="text-xs text-muted-foreground">
-          {target === "payment" ? `${inr(Number(p.amount) || 0)}${p.tds ? ` + TDS ${inr(Number(p.tds))}` : ""} received on ${p.received_on ?? "—"} · invoice ${p.invoice_no ?? "—"}` : `${p.period_start ?? ""} to ${p.period_end ?? ""}`}
+          {target === "payment" ? `${inrExact(Number(p.amount) || 0)}${p.tds ? ` + TDS ${inrExact(Number(p.tds))}` : ""} received on ${p.received_on ?? "—"} · invoice ${p.invoice_no ?? "—"}` : `${p.period_start ?? ""} to ${p.period_end ?? ""}`}
         </div>
       </div>
       <div>
@@ -587,10 +588,10 @@ function DealSummary({ payload, entityId }: { payload: unknown; entityId: string
       <div className="font-medium">{p.company} · {p.lead_code} · proposal {p.quote_no} v{p.version}</div>
       <ul className="text-xs text-muted-foreground">
         {(p.lines ?? []).map((l, i) => (
-          <li key={i}>{l.quantity} × {l.designation}{l.site ? ` at ${l.site}` : ""} · {l.shift_hours} h · {inr(l.billing_rate)} per person / month</li>
+          <li key={i}>{l.quantity} × {l.designation}{l.site ? ` at ${l.site}` : ""} · {l.shift_hours} h · {inrExact(l.billing_rate)} per person / month</li>
         ))}
       </ul>
-      <div className="text-sm">Total <b>{inr(p.monthly_total ?? 0)}</b> per month · drafts {(p.contracts ?? []).map((c) => c.prospect_code).join(", ") || "—"}</div>
+      <div className="text-sm">Total <b>{inrExact(p.monthly_total ?? 0)}</b> per month · drafts {(p.contracts ?? []).map((c) => c.prospect_code).join(", ") || "—"}</div>
       <p className="text-xs text-muted-foreground">Approving makes the client, site and contract live, marks the deal Won and sends the job openings to recruitment.</p>
       {entityId && (
         <Link to="/admin/sales/prospects/$leadId" params={{ leadId: entityId }} className="text-sm font-medium text-accent hover:underline">
