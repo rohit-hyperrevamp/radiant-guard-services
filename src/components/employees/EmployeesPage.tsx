@@ -116,6 +116,7 @@ import { RehireReviewDialog } from "@/components/RehireReviewDialog";
 import { type RehireRequest } from "@/lib/workflows";
 import { fetchWorkflowByKey, fetchWorkflowSteps, REHIRE_WORKFLOW_KEY } from "@/lib/workflows";
 import { PageHeader, PageStat } from "@/components/PageHeader";
+import { oneRead } from "@/lib/one-read";
 import { EmployeeAvatar } from "@/components/EmployeeAvatar";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
@@ -1572,7 +1573,10 @@ function useCandidates(includeInactive: boolean, joinersOnly = false) {
   const working = useQuery({
     ...common,
     queryKey: joinersOnly ? QK_JOINERS : QK_WORKING,
-    queryFn: () => runWithQueryTimeout(joinersOnly ? "New joiners" : "Employees", (signal) => fetchCandidateSlice(false, signal, joinersOnly), 90_000),
+    queryFn: () => runWithQueryTimeout(joinersOnly ? "New joiners" : "Employees", (signal) => joinersOnly
+      ? fetchCandidateSlice(false, signal, true)
+      // The whole working list in one answer (same columns, order and access rules); paged if it cannot answer.
+      : oneRead<CandidateListItem>(supabase, "employee_working_rows", {}, () => fetchCandidateSlice(false, signal)), 90_000),
   });
   const inactive = useQuery({
     ...common,
@@ -4835,7 +4839,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                   { label: "Rejected", value: stats.candRejected },
                 ]
             ).map((item) => (
-              <PageStat key={item.label} label={item.label} value={item.value.toLocaleString("en-IN")} />
+              <PageStat key={item.label} label={item.label} value={candidatesQuery.isLoading ? "…" : item.value.toLocaleString("en-IN")} />
             ))}
           </>
         }
@@ -5009,12 +5013,12 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
               value={empStatusTab}
               onChange={(v) => setEmpStatusTab(v as EmployeeSection)}
               items={[
-                { value: "active", label: "Active", count: stats.empActive - stats.empTemporary - stats.empToComplete },
+                { value: "active", label: "Active", count: candidatesQuery.isLoading ? undefined : stats.empActive - stats.empTemporary - stats.empToComplete },
                 ...(temporaryPeople ? [
-                  { value: "temporary", label: "Temporary", count: stats.empTemporary },
-                  { value: "to_complete", label: "To complete", count: stats.empToComplete },
+                  { value: "temporary", label: "Temporary", count: candidatesQuery.isLoading ? undefined : stats.empTemporary },
+                  { value: "to_complete", label: "To complete", count: candidatesQuery.isLoading ? undefined : stats.empToComplete },
                 ] : []),
-                { value: "inactive", label: "Inactive", count: stats.empInactive },
+                { value: "inactive", label: "Inactive", count: candidatesQuery.isLoading ? undefined : stats.empInactive },
               ]}
             />
           ) : undefined

@@ -23,6 +23,7 @@ import { useCurrentPermissions } from "@/lib/rbac";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { logActivity } from "@/lib/activity-log";
 import { cn } from "@/lib/utils";
+import { HOLDS_PAGE } from "@/components/SettleGate";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as unknown as { from: (t: string) => any; rpc: (fn: string, args?: Record<string, unknown>) => any };
@@ -34,6 +35,7 @@ export function RateRevisionBoard({ openArrears }: { openArrears?: string | null
   const session = useHasSupabaseSession();
   const q = useQuery({
     queryKey: [BOARD_QK],
+    meta: HOLDS_PAGE,
     enabled: session,
     refetchInterval: () => pollMs(60_000),
     queryFn: async (): Promise<{ revisions: BoardRevision[]; arrears: BoardArrears[] }> => {

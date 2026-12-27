@@ -28,12 +28,18 @@ export async function readSavedFinanceRows(periods: Periods, db = supabase): Pro
     scan: (from, to) => table().eq("period_start" as never, g.start as never).eq("period_end" as never, g.end as never).order("unit_id" as never).range(from, to) as never,
     idOf: (row) => row.unit_id,
   });
-  const parts = await Promise.all([...groups.values()].map(async (g) => {
-    if (g.ids.length <= ONE_READ_FROM) return paged(g);
+  const all = [...groups.values()];
+  const small = all.filter((g) => g.ids.length <= ONE_READ_FROM);
+  // Many small windows travel together in one answer instead of one request each.
+  const joined = small.length > 1
+    ? oneRead<SavedFinanceRow>(db, "finance_totals_for_periods", { p_periods: small.flatMap((g) => g.ids.map((u) => ({ u, s: g.start, e: g.end }))) },
+      async () => (await Promise.all(small.map(paged))).flat())
+    : Promise.all(small.map(paged)).then((x) => x.flat());
+  const parts = await Promise.all([joined, ...all.filter((g) => g.ids.length > ONE_READ_FROM).map(async (g) => {
     const wanted = new Set(g.ids);
     const rows = await oneRead<SavedFinanceRow>(db, "register_finance_totals", { _start: g.start, _end: g.end }, () => paged(g));
     return rows.filter((row) => wanted.has(String(row.unit_id)));
-  }));
+  })]);
   return parts.flat();
 }
 
@@ -75,19 +81,15 @@ export async function readRegisterSavedTotals(periods: Periods, db = supabase) {
   return splitSavedRegisterTotals(periods, saved);
 }
 
-/**
- * Approved attendance for exactly the viewed windows (most sites share one or
- * two), never every sheet a site ever had: one small filtered read per window.
- */
+/** Approved attendance for the viewed windows only, never every sheet a site ever had. */
 async function readApprovedSheets(periods: Periods): Promise<Set<string>> {
-  const windows = new Map<string, { start: string; end: string }>();
-  for (const p of periods.values()) windows.set(`${p.start}|${p.end}`, p);
-  const parts = await Promise.all([...windows.values()].map((w) =>
-    fetchAllPages<{ unit_id: string; period_start: string; period_end: string }>((from, to) => supabase.from("attendance_sheets").select("unit_id, period_start, period_end")
-      .eq("period_start", w.start).eq("period_end", w.end).eq("status", "approved").order("id").range(from, to)),
-  ));
+  const windows = [...periods.values()];
+  if (!windows.length) return new Set();
+  // One read for all windows of the month; the exact site + period check is below.
+  const rows = await fetchAllPages<{ unit_id: string; period_start: string; period_end: string }>((from, to) => supabase.from("attendance_sheets").select("unit_id, period_start, period_end")
+    .in("period_start", [...new Set(windows.map((w) => w.start))]).in("period_end", [...new Set(windows.map((w) => w.end))]).eq("status", "approved").order("id").range(from, to));
   const out = new Set<string>();
-  for (const rows of parts) for (const r of rows) {
+  for (const r of rows) {
     const p = periods.get(r.unit_id);
     if (p && p.start === r.period_start && p.end === r.period_end) out.add(r.unit_id);
   }
