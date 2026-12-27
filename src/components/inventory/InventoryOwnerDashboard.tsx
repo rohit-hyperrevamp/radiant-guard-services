@@ -120,6 +120,10 @@ type Demand = {
   created_at: string;
 };
 
+/** Pieces we still hold: HQ, branches, field officers (same as the server's dashboard card) — not given out, damaged or scrapped. */
+const inOurStock = (b: { location_type: string }) => ["warehouse", "branch", "field_officer"].includes(b.location_type);
+/** Orders that were really placed: drafts, orders waiting for approval and cancelled ones are not spend. */
+const isPlacedPo = (p: { status: string }) => !["draft", "pending_approval", "cancelled"].includes(p.status);
 const OPEN_PO = ["draft", "pending_approval", "approved", "partial", "open", "partially_received"];
 
 type Range = "this_month" | "last_month" | "last_quarter" | "custom";
@@ -530,7 +534,8 @@ export function InventoryOwnerDashboard() {
   const notifications = useMemo(() => {
     const openPOsAll = pos.filter((p) => OPEN_PO.includes(p.status));
     const pendingDemands = demands.filter((d) => d.status === "open" || d.status === "on_the_way");
-    const pendingGRNs = grns.filter((g) => g.status === "received" || g.status === "draft");
+    // A delivery is added to stock the moment it is recorded; only an unsaved draft is unfinished.
+    const pendingGRNs = grns.filter((g) => g.status === "draft");
     const inTransit = transfers.filter((t) => ["in_transit", "dispatched"].includes(t.status));
     const pendingAck = issuances.filter((i) => i.status === "issued");
     return [
@@ -648,7 +653,7 @@ export function InventoryOwnerDashboard() {
   const stockValue = useMemo(() => {
     let v = 0;
     for (const b of balances) {
-      if (!balPasses(b)) continue;
+      if (!inOurStock(b) || !balPasses(b)) continue;
       const it = itemMap.get(b.item_id);
       if (!it) continue;
       v += Number(b.qty) * costOf(it.id);
@@ -787,18 +792,18 @@ export function InventoryOwnerDashboard() {
 
   const spendCur = useMemo(
     () =>
-      pos.filter((p) => inPeriod(p.po_date)).reduce((s, p) => s + Number(p.grand_total || 0), 0),
+      pos.filter((p) => isPlacedPo(p) && inPeriod(p.po_date)).reduce((s, p) => s + Number(p.grand_total || 0), 0),
     [pos, w],
   );
   const spendPrev = useMemo(
     () =>
       pos
-        .filter((p) => inPrevPeriod(p.po_date))
+        .filter((p) => isPlacedPo(p) && inPrevPeriod(p.po_date))
         .reduce((s, p) => s + Number(p.grand_total || 0), 0),
     [pos, w],
   );
-  const posInPeriod = useMemo(() => pos.filter((p) => inPeriod(p.po_date)).length, [pos, w]);
-  const posPrev = useMemo(() => pos.filter((p) => inPrevPeriod(p.po_date)).length, [pos, w]);
+  const posInPeriod = useMemo(() => pos.filter((p) => isPlacedPo(p) && inPeriod(p.po_date)).length, [pos, w]);
+  const posPrev = useMemo(() => pos.filter((p) => isPlacedPo(p) && inPrevPeriod(p.po_date)).length, [pos, w]);
   const grnsInPeriod = useMemo(
     () => grns.filter((g) => inPeriod(g.receipt_date)).length,
     [grns, w],
@@ -820,14 +825,14 @@ export function InventoryOwnerDashboard() {
         .sort((a, b) => String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")))[0]?.id ?? "",
     [whsRaw],
   );
-  const lowStock = useMemo(() => {
+  const { lowStock, stockTracked } = useMemo(() => {
     let lt = "warehouse";
     let lid = hqId;
     if (warehouseFilter.startsWith("branch:")) {
       lt = "branch";
       lid = warehouseFilter.slice(7);
     } else if (warehouseFilter !== "all") lid = warehouseFilter;
-    if (!lid) return [];
+    if (!lid) return { lowStock: [], stockTracked: 0 };
     const qtyAt = new Map<string, number>();
     for (const b of balances) {
       if (b.location_type !== lt || b.location_id !== lid) continue;
@@ -842,6 +847,7 @@ export function InventoryOwnerDashboard() {
       sizesByItem.set(sz.item_id, list);
     }
     const rows: { item: Item; size_value: string; qty: number; reorder: number }[] = [];
+    let tracked = 0;
     for (const item of items) {
       if (item.enabled === false || !itemPasses(item.id)) continue;
       const itemDefault = Number(item.default_reorder_level) || 0;
@@ -853,33 +859,16 @@ export function InventoryOwnerDashboard() {
           : [{ size: "", reorder: itemDefault }];
       for (const l of lines) {
         const qty = qtyAt.get(`${item.id}|${l.size}`) ?? 0;
+        if (l.reorder > 0) tracked += 1;
         if (l.reorder > 0 && qty <= l.reorder) rows.push({ item, size_value: l.size, qty, reorder: l.reorder });
       }
     }
-    return rows.sort((a, b) => a.qty / Math.max(1, a.reorder) - b.qty / Math.max(1, b.reorder));
+    rows.sort((a, b) => a.qty / Math.max(1, a.reorder) - b.qty / Math.max(1, b.reorder));
+    return { lowStock: rows, stockTracked: tracked };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [balances, sizes, items, hqId, categoryFilter, warehouseFilter]);
 
-  // Stock health (dashboard dial): reorder-tracked warehouse + branch lines, grouped exactly
-  // like lowStock above; healthy = above its reorder level.
-  const stockTracked = useMemo(() => {
-    const grouped = new Map<string, number>();
-    for (const b of balances) {
-      if (!balPasses(b)) continue;
-      if (b.location_type !== "warehouse" && b.location_type !== "branch") continue;
-      const key = `${b.item_id}|${b.size_value}`;
-      grouped.set(key, (grouped.get(key) ?? 0) + Number(b.qty ?? 0));
-    }
-    const sizeMap = new Map(sizes.map((s) => [`${s.item_id}|${s.size_value}`, s.reorder_level]));
-    let tracked = 0;
-    for (const [key] of grouped) {
-      const item = itemMap.get(key.split("|")[0]);
-      if (!item) continue;
-      const reorder = sizeMap.get(key) ?? item.default_reorder_level;
-      if (reorder > 0) tracked += 1;
-    }
-    return tracked;
-  }, [balances, sizes, itemMap, categoryFilter, warehouseFilter]);
+  // Stock health (dashboard dial): of the lines checked above, how many are over their reorder level.
   const healthyLines = Math.max(0, stockTracked - lowStock.length);
   const criticalLines = lowStock.filter((r) => r.qty / Math.max(1, r.reorder) < 0.25).length;
 
@@ -897,7 +886,7 @@ export function InventoryOwnerDashboard() {
       buckets.set(k, { date: k, spend: 0, orders: 0 });
     }
     for (const p of pos) {
-      if (!inPeriod(p.po_date)) continue;
+      if (!isPlacedPo(p) || !inPeriod(p.po_date)) continue;
       const k = String(p.po_date).slice(0, 10);
       const cur = buckets.get(k);
       if (cur) {
@@ -913,7 +902,7 @@ export function InventoryOwnerDashboard() {
   const catSplit = useMemo(() => {
     const tally = new Map<string, number>();
     for (const b of balances) {
-      if (!balPasses(b)) continue;
+      if (!inOurStock(b) || !balPasses(b)) continue;
       const it = itemMap.get(b.item_id);
       if (!it) continue;
       const cName = (it.category_id && catMap.get(it.category_id)) || "Uncategorised";
@@ -1123,7 +1112,7 @@ export function InventoryOwnerDashboard() {
                 title="Stock health"
                 subtitle={
                   stockTracked > 0
-                    ? "Warehouse + branch lines above their reorder level"
+                    ? "Products and sizes above their reorder level"
                     : "Set reorder levels on items to track stock health"
                 }
                 value={healthyLines}
