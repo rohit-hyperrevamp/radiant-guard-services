@@ -153,6 +153,10 @@ export const DUTY_WORDS = {
     en: "No site is mapped to you for attendance. Ask your admin to map your site.",
     hi: "हाज़िरी के लिए आपकी कोई साइट नहीं जुड़ी है। अपने ऑफ़िस से साइट जोड़ने को कहें।",
   },
+  noInternet: {
+    en: "No internet on your phone. Nothing was saved — turn on mobile data or Wi-Fi, then try again.",
+    hi: "फ़ोन में इंटरनेट नहीं है। कुछ भी सेव नहीं हुआ — मोबाइल डेटा या वाई-फ़ाई चालू करें, फिर दोबारा कोशिश करें।",
+  },
   closeVisitFirst: {
     en: "Complete your active client visit before ending duty.",
     hi: "ड्यूटी खत्म करने से पहले अपनी चालू क्लाइंट विज़िट पूरी करें।",

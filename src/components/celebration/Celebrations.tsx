@@ -13,6 +13,7 @@ import { DutyLanguageSwitch } from "@/components/duty/DutyLanguageSwitch";
 import { useDutyLanguage } from "@/lib/duty-language";
 import type { DutyLang } from "@/lib/duty-words";
 import { cn } from "@/lib/utils";
+import { istTodayAt } from "@/lib/office-hours";
 import { formatHoursMinutes, istTimeLabel } from "@/lib/workday";
 import {
   absenceToldText, CANT_COME_REASONS, loginCelebration, logoutCelebration, MY_SHIFT_START_KEY, sendCantCome, type CelebrationDetail,
@@ -78,7 +79,7 @@ export function LoginCelebration({ d, onClose }: { d: Extract<CelebrationDetail,
   const at = Date.parse(d.checkInAt) || Date.now();
   const { lang, t } = useDutyLanguage();
   const c = loginCelebration(d.firstName, at, lang);
-  const ends = at + (d.shiftHours || 8) * 3_600_000;
+  const ends = d.officeEnd ? istTodayAt(at, d.officeEnd) : at + (d.shiftHours || 8) * 3_600_000;
   useEffect(() => { const timer = setTimeout(onClose, 12_000); return () => clearTimeout(timer); }, [onClose]);
   return (
     <Shell confetti onClose={onClose}>
@@ -87,7 +88,7 @@ export function LoginCelebration({ d, onClose }: { d: Extract<CelebrationDetail,
         <p className="text-[15px] leading-relaxed text-foreground">{c.line}</p>
         <div className="grid grid-cols-2 gap-2">
           <Stat icon={LogIn} label={t("dutyStarted")} value={istTimeLabel(at)} />
-          <Stat icon={Clock} label={t("dutyEndsAt", { hours: d.shiftHours || 8 })} value={istTimeLabel(ends)} />
+          <Stat icon={Clock} label={d.officeEnd ? "Office ends" : t("dutyEndsAt", { hours: d.shiftHours || 8 })} value={istTimeLabel(ends)} />
         </div>
         {d.location && <p className="flex items-center gap-1.5 truncate text-sm text-muted-foreground"><MapPin className="h-4 w-4 shrink-0" /> {d.location}</p>}
         <Button size="lg" onClick={onClose} className="h-12 w-full rounded-full">{t("okay")}</Button>

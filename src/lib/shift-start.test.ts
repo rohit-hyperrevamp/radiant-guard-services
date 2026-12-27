@@ -31,6 +31,9 @@ describe("celebrations", () => {
   it("full shift = 1 duty, OT half shifts add 0.5", () => {
     expect(logoutCelebration("A", 8 * H, 8)).toMatchObject({ duties: 1, otDuties: 0, code: "P", celebrate: true });
     expect(logoutCelebration("A", 9.5 * H, 8)).toMatchObject({ duties: 1, otDuties: 0 });
+    // The muster marks 0.5 OT from 2 h after an 8-hour duty: the screen must say the same.
+    expect(logoutCelebration("A", 10 * H, 8)).toMatchObject({ duties: 1.5, otDuties: 0.5 });
+    expect(logoutCelebration("A", 14 * H, 12)).toMatchObject({ duties: 1, otDuties: 0 });
     expect(logoutCelebration("A", 12 * H, 8)).toMatchObject({ duties: 1.5, otDuties: 0.5 });
     expect(logoutCelebration("A", 16 * H, 8).line).toMatch(/Double duty/);
   });

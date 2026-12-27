@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { overtimeDaysForShift } from "@/lib/shift-hours";
 import { dutyText, type DutyKey, type DutyLang } from "@/lib/duty-words";
 
 /**
@@ -66,8 +67,8 @@ export function loginCelebration(firstName: string, nowMs: number, lang: DutyLan
 }
 
 /**
- * Log-out summary: same day rule as the database (full shift = 1 duty P, every further half shift = +0.5 OT
- * duty; half or more = HD; less = A). The line grows with overtime.
+ * Log-out summary: same day rule as the database (full shift = 1 duty P, the time after it as OT
+ * duties to the nearest half (`overtimeDaysForShift`); half or more = HD; less = A). The line grows with overtime.
  */
 export function logoutCelebration(firstName: string, workedMs: number, shiftHours: number, lang: DutyLang = "en"): {
   title: string; line: string; duties: number; otDuties: number; code: "P" | "HD" | "A"; celebrate: boolean; overtimeMs: number;
@@ -79,7 +80,7 @@ export function logoutCelebration(firstName: string, workedMs: number, shiftHour
     return { title: `${dutyText(lang, "seeYouTomorrow")}${who}`, line: dutyText(lang, code === "HD" ? "halfDayLine" : "shortDutyLine"), duties: code === "HD" ? 0.5 : 0, otDuties: 0, code, celebrate: false, overtimeMs: 0 };
   }
   const ot = workedMs - shift;
-  const otDuties = Math.floor(ot / (shift / 2)) * 0.5;
+  const otDuties = overtimeDaysForShift(workedMs / 3_600_000, shift / 3_600_000);
   const duties = 1 + otDuties;
   const otH = ot / 3_600_000;
   const line =
@@ -92,7 +93,7 @@ export function logoutCelebration(firstName: string, workedMs: number, shiftHour
 
 /* ---- celebration bus: the punch hook announces, the companion shows the full screen ---- */
 export type CelebrationDetail =
-  | { kind: "in"; firstName: string; checkInAt: string; location: string; shiftHours: number }
+  | { kind: "in"; firstName: string; checkInAt: string; location: string; shiftHours: number; /** Office staff: fixed office end time ("HH:MM"). */ officeEnd?: string | null }
   | { kind: "out"; firstName: string; checkInAt: string | null; checkOutAt: string; workedMs: number; shiftHours: number; location: string | null };
 const EVENT = "radiant:punch-celebrate";
 let listeners = 0;
