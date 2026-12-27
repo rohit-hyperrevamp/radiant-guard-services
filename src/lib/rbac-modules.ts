@@ -230,7 +230,8 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "process", label: "Process payroll & bank file (Edit) — plus Workflow processors", path: "/admin/payroll#process", icon: Wallet },
       { key: "reopen",  label: "Reopen approved payroll (Approve)",                         path: "/admin/payroll#reopen",  icon: Wallet },
       { key: "held_pay", label: "Allowance payable — bonus and other pay owed to employees later, all sites (View; Leadership only by default)", path: "/admin/payroll/held-pay", icon: Wallet },
-      { key: "owed_to_us", label: "Penalties & recoveries — uniform, advances, loans and fines employees owe, recovered from payslips (View; no row = Payroll view)", path: "/admin/payroll/owed-to-us", icon: Wallet },
+      // Hash path on purpose (like month_check): the page checks the switch itself; a real path would shut out roles that have other payroll switches.
+      { key: "owed_to_us", label: "Penalties & recoveries — uniform, advances, loans and fines employees owe, recovered from payslips (View; no row = Payroll view)", path: "/admin/payroll#owed-to-us", icon: Wallet },
     ],
   },
   {
