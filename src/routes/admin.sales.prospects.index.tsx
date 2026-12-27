@@ -277,7 +277,9 @@ function NewLeadDialog({ viewAll, meId, onClose, onCreated }: { viewAll: boolean
   const session = useHasSupabaseSession();
   const des = useQuery({ queryKey: QK.designations, queryFn: fetchDesignations, enabled: session, staleTime: 10 * 60_000 });
   const [f, setF] = useState({ company_name: "", contact_name: "", contact_phone: "", contact_email: "", city: "", state: "", address: "", source: "", notes: "" });
-  const [ownerId, setOwnerId] = useState<string | null>(meId);
+  // meId may arrive after the form opens (New client link): until someone is picked, the owner is the person adding it.
+  const [picked, setOwnerId] = useState<string | null>(null);
+  const ownerId = picked ?? meId;
   const [reqs, setReqs] = useState<Req[]>([blankReq()]);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const updReq = (i: number, p: Partial<Req>) => setReqs(reqs.map((r, j) => (j === i ? { ...r, ...p } : r)));

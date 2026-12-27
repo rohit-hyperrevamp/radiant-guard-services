@@ -1,3 +1,4 @@
+import { fmtDate } from "@/lib/crm";
 import { dutyLimitLabel } from "@/lib/duty-limit";
 import { ClientView, ContractEditAccess } from "@/components/sales/ClientView";
 import { ClientRecordDialog } from "@/components/ClientRecordView";
