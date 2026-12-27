@@ -12,7 +12,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 
 import { computeDashboardUnitFinance } from "./dashboard-finance";
 import { computePayrollUnitsTotals } from "./payroll-engine";
-import { additionsForPeriod, deductionsForPeriod, fetchAllRevisions, fetchBatchRevisions, loadInvoiceUnitsBulk } from "./invoice-engine-bulk";
+import { additionsForPeriod, deductionsForPeriod, fetchBatchRevisions, loadInvoiceUnitsBulk } from "./invoice-engine-bulk";
 import { computeInvoiceUnit } from "./invoice-engine";
 import { withPreview, type MusterEntry, type Preview } from "./attendance-correction";
 import {
@@ -206,9 +206,9 @@ describe("register shared finance context", () => {
         DB[table] = saved;
       }
     }
-    // Per batch, the shared inputs are never read again.
+    // Per batch, the shared inputs are never read again (rate changes are read per batch: only its own contracts').
     const perBatch = shared.reads.slice(ctxReads);
-    for (const t of ["additions", "deductions", "allowance_types", "cost_components", "public_holidays", "inv_settings", "contract_rate_revisions", "billing_day_bases"]) {
+    for (const t of ["additions", "deductions", "allowance_types", "cost_components", "public_holidays", "inv_settings", "billing_day_bases"]) {
       expect(perBatch.filter((x) => x === t)).toEqual([]);
     }
     const ownCount = (t: string) => own.reads.filter((x) => x === t).length;
@@ -279,7 +279,7 @@ describe("finance worker: a batch reads only its own contracts' rate revisions",
   const both = async (b: (typeof batches)[number], db: unknown, ctx?: Awaited<ReturnType<typeof loadFinanceSharedContext>>) =>
     stable({ inv: await computeDashboardUnitFinance(b, db as never, ctx), pay: await computePayrollUnitsTotals(b, db as never, ctx) });
 
-  it("gives exactly the invoice and payroll money of the full read", async () => {
+  it("gives the same invoice and payroll money with the register's shared reads and without them", async () => {
     const saved = DB.contract_rate_revisions;
     const withoutRates = await both(batches[0], fakeDb().db);
     DB.contract_rate_revisions = REVISIONS;
@@ -287,8 +287,7 @@ describe("finance worker: a batch reads only its own contracts' rate revisions",
       const twoSites = new Map([...batches[0], ...batches[1]]);
       for (const b of [...batches, twoSites]) {
         const full = fakeDb();
-        const ctx = await loadFinanceSharedContext({ minStart: "2026-08-26", maxEnd: "2026-09-30" }, full.db as never); // whole table
-        expect(ctx.revisions).toHaveLength(6);
+        const ctx = await loadFinanceSharedContext({ minStart: "2026-08-26", maxEnd: "2026-09-30" }, full.db as never);
         expect(await both(b, fakeDb().db)).toEqual(await both(b, full.db, ctx));
       }
       expect(await both(batches[0], fakeDb().db)).not.toEqual(withoutRates); // the revisions do price this month
@@ -302,9 +301,8 @@ describe("finance worker: a batch reads only its own contracts' rate revisions",
     DB.contract_rate_revisions = REVISIONS;
     try {
       const { db } = fakeDb();
-      const all = (await fetchAllRevisions(db as never))!;
       const own = (await fetchBatchRevisions(Promise.resolve({ contracts: [{ id: "k2" }, { id: "k1" }] }), db as never))!;
-      expect(own).toEqual(all.filter((r) => r.contract_id !== "k9"));
+      expect(own).toEqual(REVISIONS.filter((r) => r.contract_id !== "k9" && r.status !== "new_rate"));
       expect((await fetchBatchRevisions(Promise.resolve({ contracts: [{ id: "k2" }] }), db as never))!.map((r) => r.id)).toEqual(["a1", "a5"]);
       expect(await fetchBatchRevisions(Promise.resolve({ contracts: [] }), db as never)).toEqual([]);
     } finally {

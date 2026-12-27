@@ -27,7 +27,7 @@ import { readStat, sameKind } from "@/lib/stat-value";
 import { cn } from "@/lib/utils";
 import { useRouterState } from "@tanstack/react-router";
 import { pageIdentityFor } from "@/components/viz/page-identity";
-import { NEGATIVE, SignatureChart, SlitBar, isNegativeLabel, shade, type VizSeries } from "@/components/viz/Viz";
+import { FitBox, NEGATIVE, SignatureChart, SlitBar, isNegativeLabel, shade, type VizSeries } from "@/components/viz/Viz";
 import {
   ACCENT_CHIP,
   accentFromKey,
@@ -313,9 +313,9 @@ function InsightBand({ kpis, compact = false }: { kpis: ReactNode; compact?: boo
         {leadBlock}
         {legend}
       </div>
-      <div className="relative mt-auto pt-4 short:pt-2">
-        <SignatureChart viz={identity.viz} series={chartSeries} className={compact ? "max-h-[70px]" : "short:max-h-[64px]"} />
-      </div>
+      <FitBox className={cn("mt-4 flex-1 short:mt-2.5", compact ? "min-h-[70px]" : "min-h-[104px] short:min-h-[84px]")}>
+        {(fit) => <SignatureChart viz={identity.viz} series={chartSeries} fit={fit} />}
+      </FitBox>
     </div>
   );
 

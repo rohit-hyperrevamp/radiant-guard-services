@@ -221,29 +221,17 @@ export async function fetchContractResources(contractIds: string[], db = supabas
 export const revisionTouchesWindow = (r: Pick<RateRevisionRow, "effective_from" | "effective_to">, w: { minStart: string; maxEnd: string }) =>
   (!r.effective_from || r.effective_from <= w.maxEnd) && (!r.effective_to || r.effective_to >= w.minStart);
 
-/** Approved/expired rate revisions — all, or only those that can price a day of the window; the period helpers pick each line's own. */
-export async function fetchAllRevisions(db = supabase, window?: { minStart: string; maxEnd: string }): Promise<RateRevisionRow[] | null> {
-  return sharedRead(db, `contract_rate_revisions:approved,expired:${window ? `${window.minStart}:${window.maxEnd}` : "all"}`, () => fetchInChunks<RateRevisionRow>(["all"], (_c, a, b) => {
-    const q = db.from("contract_rate_revisions" as never).select("*").in("status", ["approved", "expired"]);
-    // Same rule as revisionTouchesWindow.
-    const own = window
-      ? q.or(`effective_from.is.null,effective_from.lte.${window.maxEnd}`).or(`effective_to.is.null,effective_to.gte.${window.minStart}`)
-      : q;
-    return own.order("id").range(a, b);
-  }));
-}
-
 /**
  * The rate revisions a batch of sites can use. A revision belongs to one contract line, and only
- * these sites' contracts are priced, so the finance worker (one 40-site batch a minute) reads only
- * theirs instead of the whole table each time. In the browser every batch of a register shares the
- * one full read, so that stays. Same rows for these contracts, in the same order (by id).
+ * these sites' contracts are priced, so only theirs are read, on the server and in the browser: the
+ * Invoice register used to download every client's rate history (seconds) to refresh a few sites.
+ * The invoice and the payroll calculation of one batch share one read.
  */
 export async function fetchBatchRevisions(inputs: PromiseLike<Pick<PeriodInputs, "contracts">>, db = supabase): Promise<RateRevisionRow[] | null> {
-  if (typeof window !== "undefined" || sharedReadsOnServer) return fetchAllRevisions(db);
-  const ids = (await inputs).contracts.map((c) => s(c.id));
-  const rows = await fetchInChunks<RateRevisionRow>(ids, (chunk, a, b) =>
-    db.from("contract_rate_revisions" as never).select("*").in("contract_id", chunk).in("status", ["approved", "expired"]).order("id").range(a, b));
+  const ids = Array.from(new Set((await inputs).contracts.map((c) => s(c.id)))).sort();
+  if (!ids.length) return [];
+  const rows = await sharedRead(db, `contract_rate_revisions:${ids.join(",")}`, () => fetchInChunks<RateRevisionRow>(ids, (chunk, a, b) =>
+    db.from("contract_rate_revisions" as never).select("*").in("contract_id", chunk).in("status", ["approved", "expired"]).order("id").range(a, b)));
   return rows.sort((a, b) => (s(a.id) < s(b.id) ? -1 : s(a.id) > s(b.id) ? 1 : 0));
 }
 
@@ -275,7 +263,7 @@ export async function loadInvoiceUnitsBulk(periods: Map<string, UnitPeriod>, db 
     sc
       ? contextDeductions(sc, INVOICE_DEDUCTION_FIELDS, minStart, maxEnd)
       : fetchInChunks<Row>(["x"], (_c, a, b) => db.from("deductions" as never).select(INVOICE_DEDUCTION_FIELDS.join(", ")).eq("status", "active").gte("deduction_date", minStart).lte("deduction_date", maxEnd).order("id").range(a, b)),
-    sc ? contextCopy(sc.revisions) : fetchBatchRevisions(inputsP, db),
+    fetchBatchRevisions(inputsP, db),
   ]);
   const { sites: unitRows, contracts, primary: primaryRows, scopes: scopeRows, extras: extraRows } = inputs;
   const btCode = new Map(billingTypes.map((b) => [s(b.id), (b.code as string | null) ?? "man_days"]));

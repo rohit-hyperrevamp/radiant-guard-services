@@ -557,7 +557,8 @@ export function FinanceCharter({
 
   // 2) Live engine compute ONLY for stale / missing sites, after first paint,
   // in batches with at most LIVE_CONCURRENCY in flight. Never blocks the table.
-  const firstPaintDone = financeQ.isSuccess || financeQ.isError;
+  // While the rate cards refresh they go first, so the two never queue behind each other.
+  const firstPaintDone = (financeQ.isSuccess || financeQ.isError) && !financeQ.isFetching;
   // Sites only ever join the live set (appended), so when a saved-totals refresh
   // turns a site current the earlier batches keep their keys and are not recomputed;
   // saved values win for that site anyway.

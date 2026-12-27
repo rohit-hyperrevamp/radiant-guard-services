@@ -1487,7 +1487,7 @@ export async function computePayrollUnitsTotals(
       ? ref<LwfRow>("lwf", ["id", "state", "deduction_months", "frequency", "employee_contribution", "employer_contribution", "enabled", "notes"])
       : direct<LwfRow>(db.from("labour_welfare_funds").select("id, state, deduction_months, frequency, employee_contribution, employer_contribution, enabled, notes")),
     inputsP,
-    sc ? fsc.contextCopy(sc.revisions) : bulk.fetchBatchRevisions(inputsP, db),
+    bulk.fetchBatchRevisions(inputsP, db),
     sc ? fsc.contextCopy(sc.masters) : loadAllFormulaMasters(db),
     shared
       ? ref("attendanceCodes", ["code", "counts_as_present", "is_paid", "day_value"], (r) => r.enabled === true)

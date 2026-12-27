@@ -205,6 +205,42 @@ export function SlitBar({
   );
 }
 
+/* ───────────────────────── Fill the card ───────────────────────── */
+
+export type FitSize = { w: number; h: number };
+
+/** How many dots fit a box from edge to edge, and the gap that makes them end exactly at its right side. */
+export function fitDots(fit: FitSize, rows: number, cw: number, ch: number, gap: number, gy: number) {
+  const H = rows * (ch + gy) - gy;
+  const W = (H * fit.w) / fit.h;
+  const cols = Math.max(4, Math.round((W + gap) / (cw + gap)));
+  return { cols, W, H, gx: (W - cols * cw) / (cols - 1) };
+}
+
+/** Measures the free space of its card and hands it to the chart, so a chart is drawn to fill the card and never squeezed to a small block in the middle. */
+export function FitBox({ className, children }: { className?: string; children: (fit: FitSize) => React.ReactNode }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [fit, setFit] = React.useState<FitSize | null>(null);
+  React.useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const read = () => {
+      const w = el.clientWidth, h = el.clientHeight;
+      if (w > 0 && h > 0) setFit((old) => (old && Math.abs(old.w - w) < 2 && Math.abs(old.h - h) < 2 ? old : { w, h }));
+    };
+    read();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div ref={ref} data-fit-chart className={cn("relative w-full min-w-0", className)}>
+      {fit && <div className="absolute inset-0">{children(fit)}</div>}
+    </div>
+  );
+}
+
 /* ───────────────────────── Dot matrix ───────────────────────── */
 
 export function DotMatrix({
@@ -213,14 +249,25 @@ export function DotMatrix({
   rows = 6,
   shape = "dot",
   className,
+  fit,
 }: {
   series: VizSeries[];
+  /** Free space of the card (FitBox): the dots then run from edge to edge. */
+  fit?: FitSize;
   cols?: number;
   rows?: number;
   shape?: "dot" | "square" | "pill";
   className?: string;
 }) {
   const total = series.reduce((s, x) => s + Math.max(0, x.value), 0);
+  const cw = shape === "pill" ? 9 : 10;
+  const ch = shape === "pill" ? 18 : 10;
+  const gy = shape === "pill" ? 6 : 5;
+  const fitted = fit ? fitDots(fit, rows, cw, ch, 5, gy) : null;
+  if (fitted) cols = fitted.cols;
+  const gx = fitted?.gx ?? 5;
+  const W = fitted?.W ?? cols * (cw + gx) - gx;
+  const H = rows * (ch + gy) - gy;
   const cells = cols * rows;
   const colors: (string | null)[] = Array.from({ length: cells }, () => null);
   let at = 0;
@@ -228,12 +275,6 @@ export function DotMatrix({
     const n = total > 0 ? Math.round((Math.max(0, s.value) / total) * cells) : 0;
     for (let k = 0; k < n && at < cells; k++) colors[at++] = sc(s, si, series.length);
   });
-  const cw = shape === "pill" ? 9 : 10;
-  const ch = shape === "pill" ? 18 : 10;
-  const gx = shape === "pill" ? 5 : 5;
-  const gy = shape === "pill" ? 6 : 5;
-  const W = cols * (cw + gx) - gx;
-  const H = rows * (ch + gy) - gy;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className={cn("block h-auto w-full", className)} aria-hidden>
       {colors.map((c, i) => {
@@ -269,19 +310,20 @@ function smoothPath(points: { x: number; y: number }[]) {
 }
 
 /** Layered waves: each layer is a smooth curve through the series, offset back for depth. */
-export function WaveChart({ series, className }: { series: VizSeries[]; className?: string }) {
+export function WaveChart({ series, className, fit }: { series: VizSeries[]; className?: string; fit?: FitSize }) {
   const id = React.useId().replace(/:/g, "");
   const W = 320;
-  const H = 120;
+  const H = fit ? Math.max(48, (W * fit.h) / fit.w) : 120;
   const vals = series.map((s) => Math.max(0, s.value));
   const max = Math.max(1, ...vals);
   // Build a gentle curve: pad both ends so the wave enters and leaves softly.
   const base = vals.length ? vals : [0];
   const pts = [base[0] * 0.55, ...base, base[base.length - 1] * 0.7];
+  const k = Math.min(1, H / 120);
   const layer = (shift: number, amp: number) => {
     const p = pts.map((v, i) => ({
       x: (i / (pts.length - 1)) * W,
-      y: H - 12 - (v / max) * (H - 34) * amp - shift - Math.sin(i * 1.3 + shift) * 5,
+      y: H - 12 * k - (v / max) * (H - 34 * k) * amp - shift * k - Math.sin(i * 1.3 + shift) * 5 * k,
     }));
     return `${smoothPath(p)} L ${W} ${H} L 0 ${H} Z`;
   };
@@ -323,8 +365,11 @@ export function PillBars({
   className,
   height = 140,
   showLabels = true,
+  wide = false,
 }: {
   series: VizSeries[];
+  /** Columns share the whole width of the card instead of staying narrow pills. */
+  wide?: boolean;
   stacked?: boolean;
   className?: string;
   height?: number;
@@ -348,7 +393,7 @@ export function PillBars({
           <div key={`${s.label}-${i}`} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5" title={`${s.label}: ${s.value}`}>
             {!chipInside && chip}
             <div
-              className={cn("viz-grow relative w-full max-w-[56px] overflow-hidden rounded-[var(--r-inner)] transition-[height] duration-700", i % 2 === 1 && "stripes")}
+              className={cn("viz-grow relative w-full overflow-hidden rounded-[var(--r-inner)] transition-[height] duration-700", !wide && "max-w-[56px]", i % 2 === 1 && "stripes")}
               style={{
                 ...seq(i, n, 360),
                 height: `${pct}%`,
@@ -412,12 +457,13 @@ export function OrbitRings({ series, className }: { series: VizSeries[]; classNa
 
 /* ───────────────────────── Stepped pill bars ───────────────────────── */
 
-export function StepBars({ series, className }: { series: VizSeries[]; className?: string }) {
+export function StepBars({ series, className, fit }: { series: VizSeries[]; className?: string; fit?: FitSize }) {
   const items = series.length ? series : [{ label: "", value: 0 }];
   const max = Math.max(1, ...items.map((s) => Math.max(0, s.value)));
   const n = items.length;
-  const W = 320;
-  const H = 120;
+  // Drawn 1:1 in the free space, so the pills keep their shape at any width.
+  const W = fit?.w ?? 320;
+  const H = fit?.h ?? 120;
   const gap = 10;
   const bw = (W - gap * (n - 1)) / n;
   return (
@@ -454,20 +500,20 @@ export function SlitLanes({ series, className }: { series: VizSeries[]; classNam
 
 /* ───────────────────────── Picker ───────────────────────── */
 
-export function SignatureChart({ viz, series, className }: { viz: SignatureViz; series: VizSeries[]; className?: string }) {
+export function SignatureChart({ viz, series, className, fit }: { viz: SignatureViz; series: VizSeries[]; className?: string; fit?: FitSize }) {
   switch (viz) {
     case "dots":
-      return <DotMatrix series={series} shape="dot" className={className} />;
+      return <DotMatrix series={series} shape="dot" fit={fit} className={className} />;
     case "squares":
-      return <DotMatrix series={series} shape="square" cols={22} rows={5} className={className} />;
+      return <DotMatrix series={series} shape="square" cols={22} rows={5} fit={fit} className={className} />;
     case "people":
-      return <DotMatrix series={series} shape="pill" cols={24} rows={3} className={className} />;
+      return <DotMatrix series={series} shape="pill" cols={24} rows={3} fit={fit} className={className} />;
     case "waves":
-      return <WaveChart series={series} className={className} />;
+      return <WaveChart series={series} fit={fit} className={className} />;
     case "iso":
-      return <PillBars series={series} className={className} showLabels={false} height={110} />;
+      return <PillBars series={series} className={className} showLabels={false} height={fit?.h ?? 110} wide={!!fit} />;
     case "cubes":
-      return <PillBars series={series} className={className} showLabels={false} height={110} />;
+      return <PillBars series={series} className={className} showLabels={false} height={fit?.h ?? 110} wide={!!fit} />;
     case "orbit":
       return <OrbitRings series={series} className={cn("mx-auto max-w-[150px]", className)} />;
     case "dial": {
@@ -479,7 +525,7 @@ export function SignatureChart({ viz, series, className }: { viz: SignatureViz; 
     case "ring":
       return <SlitRing series={series} size={124} segments={44} className={cn("mx-auto", className)} />;
     case "steps":
-      return <StepBars series={series} className={className} />;
+      return <StepBars series={series} fit={fit} className={className} />;
   }
 }
 

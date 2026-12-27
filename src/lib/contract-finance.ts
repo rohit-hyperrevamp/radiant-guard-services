@@ -192,7 +192,7 @@ async function fetchRateCards(contractIds: string[], periods?: Map<string, { sta
   const p_end = list.length ? list.map((p) => p.end).sort().at(-1)! : null;
   const chunks: string[][] = [];
   for (let i = 0; i < contractIds.length; i += 250) chunks.push(contractIds.slice(i, i + 250));
-  const parts = await mapPool(chunks, 8, (p_contract_ids) => runBulk(async () => {
+  const parts = await mapPool(chunks, 3, (p_contract_ids) => runBulk(async () => {
     const { data, error } = await supabase.rpc("register_rate_cards" as never, { p_contract_ids, p_start, p_end } as never);
     if (error) throw error;
     return (data ?? { resources: [], revisions: [] }) as unknown as RateCardRows;
