@@ -49,7 +49,7 @@ type Row = {
   status: string;
   notes: string | null;
 };
-const inr = (n: number) => `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const inr = (n: number) => `₹${Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(Number(n || 0)) ? 0 : 2, maximumFractionDigits: 2 })}`;
 const lbl = (list: { value: string; label: string }[], v: string) => list.find((x) => x.value === v)?.label ?? v;
 
 /** Money tracking per case: claims, penalties, deposits, fees, settlements — payable by us or receivable. */
@@ -147,7 +147,7 @@ export function CaseMoney({
           <IndianRupee className="h-4 w-4" /> Money in this case
         </div>
         {canEdit && !f && (
-          <Button size="sm" variant="outline" onClick={() => setF(blank)}>
+          <Button size="sm" variant="outline" data-no-confirm="true" onClick={() => setF(blank)}>
             <Plus className="mr-1 h-3.5 w-3.5" /> Add amount
           </Button>
         )}
