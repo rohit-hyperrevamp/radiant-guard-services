@@ -271,7 +271,7 @@ export function DashboardShell({
           <div className={cn(
             "flex flex-col gap-3 overflow-y-auto pr-1",
             fixedRightRail
-              ? "fixed bottom-6 right-6 top-[92px] z-10 w-80 overscroll-contain"
+              ? "fixed bottom-[84px] right-6 top-[92px] z-10 w-80 overscroll-contain"
               : "sticky top-6 h-fit max-h-[calc(100vh-3rem)]",
           )}>
             <LiveFeed />

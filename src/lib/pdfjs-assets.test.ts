@@ -20,7 +20,6 @@ describe("pdfjs-assets", () => {
   it("every getDocument call passes the decoder assets", () => {
     const files = [
       "src/components/FileViewer.tsx",
-      "src/components/TrainingStepViewer.tsx",
       "src/lib/pdf-pages.ts",
       "src/routes/admin.migration-utility.tsx",
     ];

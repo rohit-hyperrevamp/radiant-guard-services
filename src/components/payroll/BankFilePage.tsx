@@ -1,3 +1,4 @@
+import { PageFlag } from "@/components/PageFlag";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
@@ -210,7 +211,8 @@ export function BankFilePage({ run, month: monthParam }: { run?: string; month?:
       </RegisterCard>
 
       {pickedClients.length > 0 && view !== "files" && !preview && createPortal(
-        <div className="fixed left-1/2 bottom-[calc(var(--dock-h,0px)+var(--dock-gap,0px)+var(--safe-bottom)+0.75rem)] z-40 flex w-[min(48rem,calc(100vw-2rem))] -translate-x-1/2 lg:bottom-5 flex-wrap items-center justify-between gap-3 rounded-[var(--r-card)] border border-border bg-popover px-4 py-3 shadow-xl ring-1 ring-foreground/10" role="status">
+        <div data-bottom-bar className="fixed left-1/2 bottom-[calc(var(--dock-h,0px)+var(--dock-gap,0px)+var(--safe-bottom)+0.75rem)] z-40 flex w-[min(48rem,calc(100vw-2rem))] -translate-x-1/2 lg:bottom-5 flex-wrap items-center justify-between gap-3 rounded-[var(--r-card)] border border-border bg-popover px-4 py-3 shadow-xl ring-1 ring-foreground/10" role="status">
+          <PageFlag name="data-has-bottom-bar" />
           <span className="text-sm">
             <b className="font-medium">{pickedClients.length} {pickedClients.length === 1 ? "client" : "clients"}</b>
             <span className="text-muted-foreground"> · {pickedClients.reduce((s, c) => s + c.people - c.in_file, 0).toLocaleString("en-IN")} people to pay · </span>

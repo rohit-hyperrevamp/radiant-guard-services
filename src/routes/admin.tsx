@@ -827,15 +827,6 @@ function AdminLayout() {
           >
             {themeMounted && theme === "dark" ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
           </button>
-          <button
-            type="button"
-            onClick={() => window.dispatchEvent(new Event("radiant:help-open"))}
-            aria-label="Help — find a training guide"
-            title="Help"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-secondary text-foreground transition hover:bg-secondary/70"
-          >
-            <CircleHelp className="h-[18px] w-[18px]" />
-          </button>
           <NotificationBell triggerClassName="relative inline-grid h-11 w-11 shrink-0 aspect-square place-items-center rounded-full bg-secondary text-foreground outline-none transition hover:bg-secondary/70 focus-visible:ring-2 focus-visible:ring-ring" />
           <div className="ml-2">
               <DropdownMenu>
@@ -1040,7 +1031,7 @@ function AdminLayout() {
 
 
       {/* Main */}
-      <main data-admin-scroll data-page-identity={pageIdentityFor(pathname).key} className={cn("relative z-10 min-h-0 min-w-0 flex-1 overflow-y-visible safe-x bg-background py-2 !pb-[calc(82px+var(--safe-bottom))] transition-[margin] duration-300 sm:px-6 sm:py-6 lg:min-h-[calc(100dvh-3.5rem)] lg:py-8 lg:pr-6 lg:!pb-8", !nativeShell && "lg:mb-5 lg:mr-5 lg:mt-[84px] lg:min-h-[calc(100dvh-104px)] lg:rounded-[var(--r-outer)] lg:px-7 lg:py-7 lg:!pb-7", mainOffset)}>
+      <main data-admin-scroll data-page-identity={pageIdentityFor(pathname).key} className={cn("relative z-10 min-h-0 min-w-0 flex-1 overflow-y-visible safe-x bg-background py-2 !pb-[var(--page-bottom,calc(82px+var(--safe-bottom)))] transition-[margin] duration-300 sm:px-6 sm:py-6 lg:min-h-[calc(100dvh-3.5rem)] lg:py-8 lg:pr-6 lg:!pb-[var(--page-bottom,88px)]", !nativeShell && "lg:mb-5 lg:mr-5 lg:mt-[84px] lg:min-h-[calc(100dvh-104px)] lg:rounded-[var(--r-outer)] lg:px-7 lg:py-7 lg:!pb-[88px]", mainOffset)}>
 
 
         <div className="mx-auto min-w-0 max-w-none">
@@ -1065,7 +1056,7 @@ function AdminLayout() {
       {isReady && user && !permsLoading ? <NotificationSlideIn /> : null}
       {isReady && user && !permsLoading ? <DutyAlert /> : null}
       {isReady && user && !permsLoading ? <FirstLoginCode /> : null}
-      {isReady && user && !permsLoading ? <HelpFinder mobile={mobileApp} inMenu={mobileApp} /> : null}
+      {isReady && user && !permsLoading ? <HelpFinder mobile={mobileApp} sidebarWidth={collapsed ? 84 : 260} /> : null}
       {isReady && user && !permsLoading ? <AttendanceUploadTray mobile={mobileApp} /> : null}
       {isReady && user && !permsLoading && !isGuard ? <QuickSearch groups={visibleGroups} /> : null}
       <ApprovalCelebrationHost />

@@ -85,7 +85,7 @@ export function actionsFor(a: QuickAccess, o: { dark: boolean; fieldOfficer: boo
     { on: a.canSub("inventory", "transfers", "edit"), key: "send-stock", label: "Send uniform stock", note: "Uniform", words: "transfer branch", to: "/admin/inventory/transfers", search: { new: 1 } },
     { on: a.canSub("inventory", "purchase_orders", "edit"), key: "order-stock", label: "Order from a vendor", note: "Uniform", words: "purchase order po buy", to: "/admin/inventory/purchase-orders", search: { new: 1 } },
     { on: true, key: "theme", label: o.dark ? "Turn on light mode" : "Turn on dark mode", note: "Display", words: "theme dark light night colour", run: "theme" },
-    { on: true, key: "help", label: "Ask for help", note: "Guides", words: "how to training guide support", run: "help" },
+    { on: true, key: "help", label: "Ask for help", note: "Training videos", words: "how to training video guide support", run: "help" },
   ];
   return out.filter((x) => x.on).map(({ on: _on, ...x }) => x);
 }

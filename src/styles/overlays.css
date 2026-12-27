@@ -298,12 +298,12 @@
   [data-approval-thumb] { animation: none; }
 }
 
-/* Search window (#quick-search-window, src/components/quick-search). Wide screens: near the top, so the box under the
+/* Search window (#quick-search-window, src/components/quick-search) and "?" help (#help-finder-window, HelpFinder). Wide screens: near the top, so the box under the
    cursor never moves while results load; it grows wider and taller when a site or person opens. Phones: the whole
    screen. The id outranks the general dialog rules above. */
 @layer utilities {
   @media (min-width: 640px) {
-    #quick-search-window[data-slot="dialog-content"]:not([role="alertdialog"]) {
+    :is(#quick-search-window, #help-finder-window)[data-slot="dialog-content"]:not([role="alertdialog"]) {
       inset: 9dvh auto auto 50% !important;
       transform: none !important;
       translate: -50% 0 !important;
@@ -316,11 +316,11 @@
       transition: max-width 420ms cubic-bezier(0.3, 1.18, 0.5, 1);
     }
     #quick-search-window[data-expanded="true"][data-slot="dialog-content"]:not([role="alertdialog"]) { max-width: 50rem !important; }
-    #quick-search-window[data-state="closed"][data-slot="dialog-content"]:not([role="alertdialog"]) { animation: qs-out 150ms ease-in both !important; }
-    #quick-search-window .qs-scroll { max-height: min(30rem, 60dvh); }
+    :is(#quick-search-window, #help-finder-window)[data-state="closed"][data-slot="dialog-content"]:not([role="alertdialog"]) { animation: qs-out 150ms ease-in both !important; }
+    :is(#quick-search-window, #help-finder-window) .qs-scroll { max-height: min(30rem, 60dvh); }
   }
   @media (max-width: 639px) {
-    #quick-search-window[data-slot="dialog-content"]:not([role="alertdialog"]) {
+    :is(#quick-search-window, #help-finder-window)[data-slot="dialog-content"]:not([role="alertdialog"]) {
       height: 100dvh !important;
       max-height: 100dvh !important;
       background: var(--background) !important; /* same colour as the clock strip above it */
@@ -329,8 +329,8 @@
       border-radius: 0 !important;
       border-width: 0 !important;
     }
-    #quick-search-window > [data-dialog-handle] { display: none !important; }
-    #quick-search-window > [data-dialog-close] { top: calc(var(--safe-top) + 0.625rem) !important; }
+    :is(#quick-search-window, #help-finder-window) > [data-dialog-handle] { display: none !important; }
+    :is(#quick-search-window, #help-finder-window) > [data-dialog-close] { top: calc(var(--safe-top) + 0.625rem) !important; }
     /* The answer scrolls, the search box and the buttons stay in reach. */
     #quick-search-window :is(.qs-body, .qs-body > div, .qs-step, .qs-step > div, [cmdk-root]) {
       display: flex;
@@ -339,8 +339,8 @@
       min-height: 0;
       height: 100% !important;
     }
-    #quick-search-window .qs-scroll { flex: 1 1 auto; min-height: 0; max-height: none; }
-    #quick-search-window .qs-step > div > :not(.qs-scroll) { flex-shrink: 0; }
+    :is(#quick-search-window, #help-finder-window) .qs-scroll { flex: 1 1 auto; min-height: 0; max-height: none; }
+    :is(#quick-search-window, #help-finder-window) .qs-step > div > :not(.qs-scroll) { flex-shrink: 0; }
   }
 }
 .qs-scroll { overflow-y: auto; overscroll-behavior: contain; }
@@ -350,10 +350,10 @@
 @keyframes qs-in { from { opacity: 0; scale: 0.97; } to { opacity: 1; scale: 1; } }
 @keyframes qs-out { to { opacity: 0; scale: 0.98; } }
 @keyframes qs-step { from { opacity: 0; translate: 14px 0; } to { opacity: 1; translate: 0 0; } }
-html[data-perf="lite"] :is(.qs-body, #quick-search-window) { transition: none !important; }
+html[data-perf="lite"] :is(.qs-body, :is(#quick-search-window, #help-finder-window)) { transition: none !important; }
 html[data-perf="lite"] .qs-step { animation: none; }
 @media (prefers-reduced-motion: reduce) {
-  .qs-body, #quick-search-window[data-slot="dialog-content"] { transition: none !important; }
+  .qs-body, :is(#quick-search-window, #help-finder-window)[data-slot="dialog-content"] { transition: none !important; }
   .qs-step { animation: none; }
 }
 

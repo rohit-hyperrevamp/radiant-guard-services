@@ -700,10 +700,10 @@ export const PAGE_HELP: Record<string, CardHelp> = {
   },
   "/admin/my-training": {
     title: "Training",
-    shows: "Videos and guides you can open.",
-    from: "Training files added by the office.",
-    covers: "All files made for your role.",
-    fix: "Use the ? button if you cannot find a guide.",
+    shows: "Training videos you can watch, for the phone app and for the computer.",
+    from: "Videos added by the office. The old PDF guides are no longer shown here.",
+    covers: "All videos made for your role.",
+    fix: "Press the ? button and type your problem in your own words.",
   },
   "/admin/my-inventory": {
     title: "My Uniform",

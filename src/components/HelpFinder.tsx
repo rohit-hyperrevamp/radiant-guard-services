@@ -1,230 +1,303 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ArrowUpRight, BookOpen, CircleHelp, Search, X } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
-import { cn } from "@/lib/utils";
-import { Input } from "@/components/ui/input";
-import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { ArrowLeftRight, CircleHelp, Clapperboard, GraduationCap, Search } from "lucide-react";
+import { useScrollDirection } from "@/components/mobile/mobile-app";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { TrainingLangSwitch, TrainingVideoRow } from "@/components/TrainingVideoRow";
+import { TrainingVideoWindow } from "@/components/TrainingVideoWindow";
+import { saveLang, useSavedLang } from "@/lib/duty-language";
 import { useCurrentPermissions } from "@/lib/rbac";
-import { TRAINING_CATEGORIES, trainingCategory } from "@/lib/training-library";
-import { rankGuides, type HelpGuide } from "@/lib/help-finder";
+import { searchGuides, usefulGuides, type HelpContext, type HelpHit } from "@/lib/help-finder";
+import { trainingCategory, type TrainingVideo } from "@/lib/training-library";
+import { useTrainingVideos } from "@/lib/use-training-videos";
 
-const DEPARTMENTS = TRAINING_CATEGORIES.filter((c) => c.key !== "general");
-const LANG_KEY = "radiant.training.lang";
+const WORDS = {
+  en: {
+    title: "What do you need help with?",
+    placeholder: "Type your problem, e.g. salary kam aayi",
+    hint: "Any words, English or Hindi: “salary kam aayi”, “reopen attendance”",
+    page: "Useful here", best: "Best videos", closest: "No exact match. Closest videos", useful: "Useful for your work",
+    loading: "Loading videos…", failed: "The videos could not be loaded.", retry: "Try again",
+    soon: "Video coming soon", soonText: "Videos for your work are being added. Until then, please ask your officer or the office.",
+    all: "All training videos", video: "Training video", left: "Move button to left", right: "Move button to right",
+  },
+  hi: {
+    title: "किस काम में मदद चाहिए?",
+    placeholder: "समस्या लिखें, जैसे: सैलरी कम आई",
+    hint: "किसी भी तरह लिखें: “सैलरी कम आई”, “punch nahi ho raha”",
+    page: "यहाँ काम आएँगे", best: "सबसे सही वीडियो", closest: "ठीक यही वीडियो नहीं मिला। सबसे मिलते-जुलते", useful: "आपके काम के वीडियो",
+    loading: "वीडियो खुल रहे हैं…", failed: "वीडियो नहीं खुल पाए।", retry: "फिर कोशिश करें",
+    soon: "वीडियो जल्द आ रहा है", soonText: "आपके काम के वीडियो जोड़े जा रहे हैं। तब तक अपने ऑफ़िसर या ऑफ़िस से पूछें।",
+    all: "सारे ट्रेनिंग वीडियो", video: "ट्रेनिंग वीडियो", left: "बटन बाईं ओर करें", right: "बटन दाईं ओर करें",
+  },
+} as const;
+
+type Side = "left" | "right";
+const SIDE_KEY = "radiant.help.side";
+const readSide = (): Side => {
+  try { return window.localStorage.getItem(SIDE_KEY) === "left" ? "left" : "right"; } catch { return "right"; }
+};
+
+const isTyping = (t: EventTarget | null) =>
+  t instanceof HTMLElement && (t.isContentEditable || !!t.closest("input, textarea, select, [contenteditable='true'], [role='textbox']"));
+
+/** The small floating "?": a tap opens help, a drag moves it to the other side of the screen. */
+function HelpButton({ side, onSide, onOpen, inset, mobile }: { mobile: boolean; side: Side; onSide: (s: Side) => void; onOpen: () => void; inset: number }) {
+  const drag = useRef<{ x: number; moved: boolean } | null>(null);
+  // Set until the next press, so the click that ends a drag does not open help.
+  const dragged = useRef(false);
+  const [offset, setOffset] = useState<number | null>(null);
+  // Phones: out of the way while the person reads down the page.
+  const away = useScrollDirection(mobile) === "down";
+
+  const move = (e: ReactPointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const dx = e.clientX - d.x;
+    if (!d.moved && Math.abs(dx) < 8) return;
+    d.moved = true;
+    setOffset(dx);
+  };
+  const drop = (e: ReactPointerEvent<HTMLButtonElement>, cancelled = false) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d?.moved) return;
+    dragged.current = true;
+    setOffset(null);
+    if (cancelled) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    onSide(box.left + box.width / 2 < (window.innerWidth + inset) / 2 ? "left" : "right");
+  };
+
+  return (
+    <button
+      type="button"
+      data-help-button
+      data-side={side}
+      data-dragging={offset !== null || undefined}
+      data-away={away || undefined}
+      data-glass="pill"
+      data-no-pill
+      data-testid="help-finder-button"
+      aria-label="Help: find a training video"
+      aria-keyshortcuts="?"
+      title="Help (?)"
+      style={{ ["--help-inset" as string]: `${inset}px`, translate: offset !== null ? `${offset}px 0` : undefined }}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        dragged.current = false;
+        drag.current = { x: e.clientX, moved: false };
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      }}
+      onPointerMove={move}
+      onPointerUp={(e) => drop(e)}
+      onPointerCancel={(e) => drop(e, true)}
+      onClick={(e) => { if (e.detail === 0 || !dragged.current) onOpen(); }}
+      className="fixed z-40 grid h-12 w-12 place-items-center rounded-full text-foreground shadow-[var(--glass-shadow)] outline-none focus-visible:ring-2 focus-visible:ring-ring print:hidden"
+    >
+      <CircleHelp className="h-6 w-6" />
+    </button>
+  );
+}
 
 /**
- * Floating "?" — asks which department you are from, then what you are stuck on, and lists the
- * training guides that answer it. A guide opens in My Training (`/admin/my-training?open=<id>`).
+ * "?" help: type a problem in English, Hindi or Hindi in English letters and the training video that solves it
+ * plays at once. Opens from the floating button, the "?" key, or a `radiant:help-open` event.
  */
-export function HelpFinder({ mobile = false, inMenu = false }: { mobile?: boolean; inMenu?: boolean }) {
+export function HelpFinder({ mobile = false, sidebarWidth = 0 }: { mobile?: boolean; sidebarWidth?: number }) {
   const [open, setOpen] = useState(false);
-  const [department, setDepartment] = useState<string | null>(null);
-  const [step, setStep] = useState<"department" | "ask">("department");
   const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const [playing, setPlaying] = useState<TrainingVideo | null>(null);
+  const [side, setSide] = useState<Side>("right");
   const deferred = useDeferredValue(query);
+  const listId = useId();
+  const listRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
-  const hasSession = useHasSupabaseSession();
-  const { roleKey } = useCurrentPermissions();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const hindi = typeof window !== "undefined" && window.localStorage.getItem(LANG_KEY) === "hi";
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { roleKey, can } = useCurrentPermissions();
+  const lang = useSavedLang();
+  const w = WORDS[lang];
+  const videosQ = useTrainingVideos(open);
+  const videos = videosQ.data;
 
-  const guidesQ = useQuery({
-    queryKey: ["help-finder-guides"],
-    enabled: hasSession && open,
-    staleTime: 10 * 60_000,
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("training_modules")
-        .select("id, role_key, title, description, title_hi, description_hi, search_text, sort_order")
-        .eq("is_active", true)
-        .order("sort_order");
-      if (error) throw error;
-      return (data ?? []) as (HelpGuide & { sort_order: number })[];
-    },
-  });
-
-  const guides = guidesQ.data ?? [];
-  const results = useMemo(() => rankGuides(deferred, guides, department, 6), [deferred, guides, department]);
-  const ownDepartment = roleKey ? trainingCategory(roleKey) : null;
+  useEffect(() => setSide(readSide()), []);
+  // The page's bottom space, the uploads tray and the button's own height follow this mark (glass.css).
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute("data-help-side", side);
+    return () => root.removeAttribute("data-help-side");
+  }, [side]);
+  const chooseSide = (s: Side) => {
+    setSide(s);
+    try { window.localStorage.setItem(SIDE_KEY, s); } catch { /* private mode: until the page closes */ }
+  };
 
   useEffect(() => {
-    if (open && step === "ask") inputRef.current?.focus();
-  }, [open, step]);
-
-  // Phones open help from the "More" sheet, so no floating button covers page content.
-  useEffect(() => {
-    const onOpen = () => setOpen(true);
-    window.addEventListener("radiant:help-open", onOpen);
-    return () => window.removeEventListener("radiant:help-open", onOpen);
+    const show = () => setOpen(true);
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "?" || e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      // A film is playing full screen: its own keys only.
+      if (document.querySelector("[data-training-video]")) return;
+      e.preventDefault();
+      show();
+    };
+    window.addEventListener("radiant:help-open", show);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("radiant:help-open", show);
+      window.removeEventListener("keydown", onKey);
+    };
   }, []);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+  // Another page, another question.
+  useEffect(() => { setQuery(""); setActive(0); }, [pathname]);
 
-  const chooseDepartment = (key: string | null) => {
-    setDepartment(key);
-    setStep("ask");
-  };
+  const sections = useMemo(() => {
+    if (!open || !videos?.length) return [];
+    const ctx: HelpContext = {
+      path: pathname,
+      device: mobile ? "mobile" : "desktop",
+      department: roleKey ? trainingCategory(roleKey) : null,
+      canOpen: (m) => (m === "compliance" ? can("payroll") || can("employees") : can(m)),
+    };
+    if (!deferred.trim()) return [{ key: "page" as const, hits: usefulGuides(videos, ctx, 6) }];
+    const r = searchGuides(deferred, videos, ctx);
+    return [
+      { key: "best" as const, hits: r.matches },
+      { key: "closest" as const, hits: r.closest },
+      { key: "useful" as const, hits: r.useful },
+    ].filter((s) => s.hits.length > 0);
+    // `can` is a new function on every render; the role decides it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, videos, deferred, pathname, mobile, roleKey]);
+  const hits: HelpHit<TrainingVideo>[] = sections.flatMap((s) => s.hits);
+  const at = Math.min(active, Math.max(0, hits.length - 1));
 
-  const openGuide = (id: string) => {
+  const play = (video: TrainingVideo) => {
     setOpen(false);
-    void navigate({ to: "/admin/my-training", search: { open: id } as never });
+    setPlaying(video);
   };
 
-  const titleOf = (g: HelpGuide) => (hindi && g.title_hi ? g.title_hi : g.title);
-  const summaryOf = (g: HelpGuide) => (hindi && g.description_hi ? g.description_hi : g.description);
-  const departmentName = DEPARTMENTS.find((d) => d.key === department)?.name;
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!hits.length) return;
+      const next = (at + (e.key === "ArrowDown" ? 1 : -1) + hits.length) % hits.length;
+      setActive(next);
+      listRef.current?.querySelector(`[data-row="${next}"]`)?.scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter" && hits[at]) {
+      e.preventDefault();
+      play(hits[at].guide);
+    }
+  };
 
   if (typeof document === "undefined") return null;
-  // Portalled to <body>: the admin shell has transformed ancestors that would break position: fixed.
-  return createPortal(
+  const other: Side = side === "left" ? "right" : "left";
+  let row = -1;
+  return (
     <>
-      {/* Blurred backdrop while the panel is open, so the help gets full attention; a tap outside closes it. */}
-      {open && (
-        <div aria-hidden="true" data-testid="help-finder-scrim" className="modal-scrim fixed inset-0 z-40 animate-in fade-in-0" onClick={() => setOpen(false)} />
-      )}
-      {/* Computers open help from the top bar: a floating "?" sat on top of row buttons (payroll Reject, list menus). */}
-      {mobile && !(inMenu && !open) && (
-      <div
-        data-help-button className="fixed left-4 z-[41]"
-        style={{ bottom: "calc(var(--safe-bottom) + var(--dock-h, 66px) + var(--dock-gap, 10px) + 14px)" }}
-      >
-        <button
-          type="button"
-          aria-label={open ? "Close help" : "Help — find a training guide"}
-          data-testid="help-finder-button"
-          onClick={() => setOpen((v) => !v)}
-          data-glass="pill"
-          className={cn(
-            "grid place-items-center rounded-full outline-none transition-transform hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring",
-            "relative h-11 w-11 text-foreground shadow-[var(--glass-shadow)]",
-          )}
-        >
-          {open ? <X className="h-5 w-5" /> : <CircleHelp className="h-6 w-6" />}
-        </button>
-      </div>
-      )}
+      {/* On <body>: the admin shell has transformed ancestors that would break position: fixed. */}
+      {createPortal(<HelpButton mobile={mobile} side={side} onSide={chooseSide} onOpen={() => setOpen(true)} inset={mobile ? 0 : sidebarWidth} />, document.body)}
 
-      {open ? (
-        <div
-          role="dialog"
-          aria-label="Help"
-          data-testid="help-finder"
-          className={cn(
-            "fixed z-[41] flex max-h-[70dvh] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-[var(--r-outer)] border border-border/60 bg-card text-foreground shadow-2xl",
-            mobile ? "inset-x-3 w-auto" : "right-6 top-[92px]",
-          )}
-          style={mobile ? { bottom: "calc(var(--safe-bottom) + var(--dock-h, 66px) + var(--dock-gap, 10px) + 74px)" } : undefined}
-        >
-          <div className="flex items-center gap-2 border-b border-border/50 px-4 py-3">
-            {step === "ask" ? (
-              <button type="button" aria-label="Back" onClick={() => setStep("department")} className="rounded-full p-1 hover:bg-muted">
-                <ArrowLeft className="h-4 w-4" />
-              </button>
-            ) : (
-              <CircleHelp className="h-4 w-4 text-primary" />
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold">Need help?</div>
-              <div className="truncate text-[11px] text-muted-foreground">
-                {step === "department" ? "We'll find the right training guide" : departmentName ?? "All departments"}
-              </div>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent id="help-finder-window" data-testid="help-finder" data-no-dirty data-no-translate className="!flex flex-col !gap-0 overflow-hidden p-0" lang={lang}>
+          <div className="shrink-0 px-4 pb-3 pt-4 sm:px-5">
+            <DialogTitle className="pr-12 text-lg font-medium">{w.title}</DialogTitle>
+            <DialogDescription className="mt-1 block text-xs text-muted-foreground">{w.hint}</DialogDescription>
+            <div className="relative mt-3">
+              <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+              <input
+                autoFocus
+                type="search"
+                role="combobox"
+                aria-expanded={hits.length > 0}
+                aria-controls={listId}
+                aria-activedescendant={hits.length ? `${listId}-${at}` : undefined}
+                aria-autocomplete="list"
+                aria-label={w.placeholder}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                enterKeyHint="search"
+                value={query}
+                placeholder={w.placeholder}
+                data-testid="help-finder-input"
+                onChange={(e) => { setQuery(e.target.value); setActive(0); }}
+                onKeyDown={onKeyDown}
+                className="h-12 w-full rounded-full border-0 bg-secondary pl-12 pr-4 text-[16px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent/40"
+              />
             </div>
-            {!mobile && (
-              <button type="button" aria-label="Close help" onClick={() => setOpen(false)} className="grid h-8 w-8 place-items-center rounded-full hover:bg-muted">
-                <X className="h-4 w-4" />
-              </button>
+          </div>
+
+          <div ref={listRef} className="qs-scroll min-h-0 px-2 pb-2 sm:px-3" data-lenis-prevent aria-busy={videosQ.isLoading}>
+            {videosQ.isError ? (
+              <div className="px-3 py-8 text-center text-sm">
+                <p>{w.failed}</p>
+                <Button className="mt-3" size="sm" onClick={() => void videosQ.refetch()}>{w.retry}</Button>
+              </div>
+            ) : !videos ? (
+              <p role="status" className="px-3 py-8 text-center text-sm text-muted-foreground">{w.loading}</p>
+            ) : hits.length === 0 ? (
+              <div className="grid place-items-center px-4 py-8 text-center">
+                <Clapperboard className="mb-3 h-8 w-8 text-muted-foreground" />
+                <p className="text-sm font-medium">{w.soon}</p>
+                <p className="mt-1 max-w-xs text-xs text-muted-foreground">{w.soonText}</p>
+              </div>
+            ) : (
+              <div id={listId} role="listbox" aria-label={w.best}>
+                {sections.map((s) => (
+                  <div key={s.key} role="group" aria-labelledby={`${listId}-${s.key}`}>
+                    <p id={`${listId}-${s.key}`} className="px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground">{w[s.key]}</p>
+                    {s.hits.map((h) => {
+                      const i = ++row;
+                      return (
+                        <TrainingVideoRow
+                          key={h.guide.id}
+                          id={`${listId}-${i}`}
+                          data-row={i}
+                          data-testid="help-finder-result"
+                          role="option"
+                          aria-selected={i === at}
+                          tabIndex={-1}
+                          active={i === at}
+                          video={h.guide}
+                          lang={lang}
+                          reason={h.reason}
+                          onPointerMove={() => { if (i !== at) setActive(i); }}
+                          onClick={() => play(h.guide)}
+                        />
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
             )}
           </div>
 
-          {step === "department" ? (
-            <div className="overflow-y-auto p-4">
-              <p className="mb-3 text-sm">Which department are you from?</p>
-              <div className="flex flex-wrap gap-2">
-                {DEPARTMENTS.map((d) => (
-                  <button
-                    key={d.key}
-                    type="button"
-                    onClick={() => chooseDepartment(d.key)}
-                    className={cn(
-                      "rounded-full border px-3 py-1.5 text-xs transition-colors hover:bg-muted",
-                      d.key === ownDepartment ? "border-primary text-primary" : "border-border/60",
-                    )}
-                  >
-                    {d.name}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => chooseDepartment(null)}
-                  className="rounded-full border border-dashed border-border/60 px-3 py-1.5 text-xs hover:bg-muted"
-                >
-                  Not sure
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex min-h-0 flex-col">
-              <div className="p-4 pb-2">
-                <p className="mb-2 text-sm">What are you stuck on?</p>
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    ref={inputRef}
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="e.g. driver fuel bill, add a new guard, salary"
-                    className="h-10 rounded-full pl-9"
-                    data-testid="help-finder-input"
-                  />
-                </div>
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-                {guidesQ.isLoading ? (
-                  <div className="px-3 py-4 text-xs text-muted-foreground">Loading guides…</div>
-                ) : results.length === 0 ? (
-                  <div className="px-3 py-4 text-xs text-muted-foreground">
-                    {deferred.trim()
-                      ? "No guide matches those words yet — try other words, or open Training to browse."
-                      : "Type a few words about the problem."}
-                  </div>
-                ) : (
-                  <>
-                    <div className="px-3 pb-1 pt-1 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-                      {deferred.trim() ? "Best matches" : `${departmentName ?? ""} guides`}
-                    </div>
-                    {results.map(({ guide }) => (
-                      <button
-                        key={guide.id}
-                        type="button"
-                        data-testid="help-finder-result"
-                        onClick={() => openGuide(guide.id)}
-                        className="flex w-full items-start gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-muted"
-                      >
-                        <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-medium leading-snug">{titleOf(guide)}</span>
-                          {summaryOf(guide) ? (
-                            <span className="mt-0.5 line-clamp-2 block text-[11px] text-muted-foreground">{summaryOf(guide)}</span>
-                          ) : null}
-                        </span>
-                        <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                      </button>
-                    ))}
-                  </>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      ) : null}
-    </>,
-    document.body,
+          <div className="flex shrink-0 flex-wrap items-center gap-x-1 gap-y-2 border-t border-border/60 px-3 py-2">
+            <TrainingLangSwitch lang={lang} onLang={saveLang} />
+            <Button
+              variant="ghost" size="sm" className="ml-auto h-11 sm:h-9"
+              onClick={() => { setOpen(false); void navigate({ to: "/admin/my-training" }); }}
+            >
+              <GraduationCap className="mr-1.5 h-4 w-4" />{w.all}
+            </Button>
+            <button
+              type="button" data-no-pill aria-label={w[other]} title={w[other]} onClick={() => chooseSide(other)}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:h-9 sm:w-9"
+            >
+              <ArrowLeftRight className="h-4 w-4" />
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {playing && <TrainingVideoWindow video={playing} position={w.video} onClose={() => setPlaying(null)} />}
+    </>
   );
 }

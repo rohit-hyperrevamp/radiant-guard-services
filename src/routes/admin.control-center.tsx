@@ -124,7 +124,7 @@ const tiles: Tile[] = [
   { to: "/admin/ex-service-manager", label: "Ex-Service Ranks", description: "Service branch and rank.", icon: Shield, group: "people", keywords: "army navy air force ex serviceman" },
   { to: "/admin/language-manager", label: "Languages", description: "Profile languages.", icon: Languages, group: "people", keywords: "language" },
   { to: "/admin/company-documents", label: "Company Documents", description: "NDA and appointment templates.", icon: FileSignature, group: "people", keywords: "letters templates nda appointment" },
-  { to: "/admin/training", label: "Training", description: "Role-wise training documents.", icon: GraduationCap, group: "people", keywords: "guides training pdf" },
+  { to: "/admin/training", label: "Training", description: "Training videos for every department.", icon: GraduationCap, group: "people", keywords: "guides training pdf" },
 
   // Payroll & billing
   { to: "/admin/payroll-manager", label: "Payroll Cycle", description: "Payroll dates and processing day.", icon: CalendarRange, group: "payroll", keywords: "payroll manager period window" },

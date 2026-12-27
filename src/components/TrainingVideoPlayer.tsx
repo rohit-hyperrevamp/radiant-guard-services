@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 type Lang = "en" | "hi";
 
 /**
- * Phone-app training video, played in one full-screen window above the page, the top bar and the
+ * Training video (phone or computer), played in one full-screen window above the page, the top bar and the
  * bottom dock. The video always fits whole (object-contain) — on a laptop the 9:16 film is shown at
  * the window's height, on a phone it fills the screen — so nothing is cropped or hidden behind chrome.
  */
@@ -50,7 +50,7 @@ export function TrainingVideoPlayer({
       data-training-video
     >
       <div className="flex shrink-0 items-center gap-2 px-2 pb-2 pt-[max(0.5rem,var(--safe-top))] sm:px-4">
-        <Button variant="ghost" size="icon" className="shrink-0 text-white hover:bg-white/10 hover:text-white" onClick={onClose} aria-label="Close video">
+        <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0 text-white hover:bg-white/10 hover:text-white" onClick={onClose} aria-label="Close video">
           <ChevronLeft className="h-5 w-5 sm:hidden" /><X className="hidden h-5 w-5 sm:block" />
         </Button>
         <div className="min-w-0 flex-1">
@@ -59,11 +59,11 @@ export function TrainingVideoPlayer({
         </div>
         {hasHindi && (
           <div className="flex shrink-0 rounded-full bg-white/10 p-0.5" role="group" aria-label="Language">
-            <button type="button" className={cn("h-7 rounded-full px-3 text-xs font-medium", lang === "en" ? "bg-white text-black" : "text-white/80")} aria-pressed={lang === "en"} onClick={() => onLang("en")}>English</button>
-            <button type="button" className={cn("h-7 rounded-full px-3 text-xs font-medium", lang === "hi" ? "bg-white text-black" : "text-white/80")} aria-pressed={lang === "hi"} onClick={() => onLang("hi")}>हिंदी</button>
+            <button type="button" className={cn("h-11 rounded-full px-3 text-xs font-medium sm:h-8", lang === "en" ? "bg-white text-black" : "text-white/80")} aria-pressed={lang === "en"} onClick={() => onLang("en")}>English</button>
+            <button type="button" className={cn("h-11 rounded-full px-3 text-xs font-medium sm:h-8", lang === "hi" ? "bg-white text-black" : "text-white/80")} aria-pressed={lang === "hi"} onClick={() => onLang("hi")}>हिंदी</button>
           </div>
         )}
-        <Button variant="ghost" size="icon" className="shrink-0 text-white hover:bg-white/10 hover:text-white" onClick={onDownload} disabled={downloading} aria-label="Download video">
+        <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0 text-white hover:bg-white/10 hover:text-white" onClick={onDownload} disabled={downloading} aria-label="Download video">
           {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
         </Button>
       </div>
