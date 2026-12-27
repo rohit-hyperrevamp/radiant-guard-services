@@ -4519,7 +4519,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {grantableRoles(rolesList, roleKey, c.role_key).map((r) => (
+                    {grantableRoles(rolesList, roleKey, canAddNonBillable, c.role_key).map((r) => (
                       <SelectItem key={r.key} value={r.key} className="text-xs">
                         {r.name}
                       </SelectItem>
@@ -4550,7 +4550,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                       <SelectValue placeholder="Map role" />
                     </SelectTrigger>
                     <SelectContent>
-                      {grantableRoles(rolesList, roleKey).map((r) => (
+                      {grantableRoles(rolesList, roleKey, canAddNonBillable).map((r) => (
                         <SelectItem key={r.key} value={r.key} className="text-xs">
                           {r.name}
                         </SelectItem>
@@ -9220,7 +9220,7 @@ function CandidateWizard({
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="__none">— Select role —</SelectItem>
-                                {grantableRoles(rolesList, wizardRoleKey, form.role_key).map((r) => (
+                                {grantableRoles(rolesList, wizardRoleKey, wizardCanAction("employees", "non_billable", "edit", false), form.role_key).map((r) => (
                                   <SelectItem key={r.key} value={r.key}>
                                     {r.name}
                                   </SelectItem>
