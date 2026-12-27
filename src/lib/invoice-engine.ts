@@ -612,6 +612,8 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
       rateWindowLabel: rateWindow
         ? `${rateWindow.from.split("-").reverse().join("-")} To ${rateWindow.to.split("-").reverse().join("-")}`
         : null,
+      /** Part of the period this rate covers — a monthly amount is never counted in full for each of two rates. */
+      rateWindowShare: rateWindow && periodDates.length > 0 ? periodDates.filter((d) => d >= rateWindow.from && d <= rateWindow.to).length / periodDates.length : null,
       employeeCode: c.employee_code || "",
       joiningDate: (c.preferred_joining_date ?? null) as string | null,
       name: c.full_name || "—",

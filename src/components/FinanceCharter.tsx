@@ -51,7 +51,7 @@ import { billingRatePerDay, misBillingLine, periodDateList, resolveBillingDiviso
 import { splitInvoiceDuties } from "@/lib/invoice-duty-rates";
 import { buildTallyVoucherRows, tallyBranchName, writeTallyBillingXlsx } from "@/lib/tally-billing";
 import { loadGstBillingBranches, normalizeState, resolveGstBillingBranch } from "@/lib/gst-billing";
-import { invoiceCompanyState, isIntraStateSupply } from "@/lib/gst-tax";
+import { finalInvoiceGrandTotal, finalInvoiceTax, invoiceCompanyState, isIntraStateSupply } from "@/lib/gst-tax";
 import { roundDutyDays } from "@/lib/duty-days";
 import { useFinalInvoicesForUnits, unitPeriodKey } from "@/lib/final-invoice";
 import { PaymentBadge } from "@/components/InvoicePayments";
@@ -60,7 +60,7 @@ import { FinalInvoiceDialog, type FinalInvoiceTarget } from "@/components/FinalI
 import { SelectedSitesInvoicePreview } from "@/components/InvoiceBundlesView";
 import { EXCLUDE, isSplit, loadOrgInvoiceSplit, type InvoiceItemKey, type InvoiceSplit } from "@/lib/invoice-split";
 import { Checkbox } from "@/components/ui/checkbox";
-import { loadPeriodGstOptions } from "@/lib/contract-gst";
+import { loadPeriodGstOptions, loadPeriodRounding } from "@/lib/contract-gst";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
 import { invoiceQueryFreshness } from "@/lib/invoice-query-freshness";
 import { invoiceEdFormulaRate, invoiceDayFormulaRate } from "@/lib/invoice-duty-rates";
@@ -962,10 +962,11 @@ export function FinanceCharter({
         return chunks;
       };
       const ids = targets.map((unit) => unit.id);
-      const gstOptions = await loadPeriodGstOptions(targets.map((u) => {
+      const periodTargets = targets.map((u) => {
         const p = allPeriodsByUnit.get(u.id) ?? payrollPeriodForMonth(year, monthIdx);
         return { unitId: u.id, periodStart: p.start, periodEnd: p.end };
-      }));
+      });
+      const [gstOptions, rounding] = await Promise.all([loadPeriodGstOptions(periodTargets), loadPeriodRounding(periodTargets)]);
       const [{ data: org }, gstBranches, engine] = await Promise.all([supabase
         .from("org_settings")
         .select("*")
@@ -1053,6 +1054,11 @@ export function FinanceCharter({
         const serviceTypeId = serviceTypeIdByUnit.get(unit.id);
         const book = books.get(label) ?? { rows: [], count: 0 };
         books.set(label, book);
+        // Same date and total as the invoice page: rounded only when the contract says so.
+        const finalised = finalsQ.data?.get(unitPeriodKey(unit.id, period.start, period.end, part.key));
+        const companyState = invoiceCompanyState(supplierBranch?.stateName, (org as { company_state?: string | null } | null)?.company_state);
+        const gstOption = gstOptions.get(unit.id);
+        const tax = finalInvoiceTax([{ taxableValue: part.taxable, gstOption }], isIntraStateSupply(unitRow.billing_state, companyState, gstOption));
         book.rows.push(...buildTallyVoucherRows({
           unit: {
             ...unitRow,
@@ -1060,16 +1066,17 @@ export function FinanceCharter({
             gstin: gstinFor(customerId, billingState),
             customer,
           },
-          companyState: invoiceCompanyState(supplierBranch?.stateName, (org as { company_state?: string | null } | null)?.company_state),
+          companyState,
           periodStart: period.start,
           periodEnd: period.end,
           serviceTypeName: (serviceTypeId && serviceTypeNameById.get(serviceTypeId)) || "Security Guard",
           lines: voucherLines.map((l) => ({ ...l, branch: tallyBranchName(String(unitRow.name ?? unit.name ?? ""), unit.customer_name ?? "") })),
           ot: part.key === "ed",
-          gstOption: gstOptions.get(unit.id),
-          // Same extra-charge lines and rupee round-off as the per-invoice export.
+          gstOption,
+          voucherDate: finalised?.invoice_date,
+          // Same extra-charge lines and total as the per-invoice export.
           extraCharges: part.extraCharges ?? [],
-          roundToRupee: true,
+          grandTotal: finalInvoiceGrandTotal(part.taxable, tax, rounding.has(unit.id)),
         }));
         book.count += 1;
         }
@@ -1174,7 +1181,7 @@ export function FinanceCharter({
       const sgCountedUnits = new Set<string>();
       for (const u of targets) {
         const unitEngine = engine.get(u.id);
-        const lines = (unitEngine?.parts ?? []).flatMap((p) => p.mis);
+        const lines = (unitEngine?.parts ?? []).flatMap((p) => p.mis.map((m) => ({ ...m, partKey: p.key })));
         if (lines.length === 0) continue;
         const unitRow = unitById.get(u.id);
         if (!unitRow) continue;
@@ -1183,14 +1190,6 @@ export function FinanceCharter({
         const period = allPeriodsByUnit.get(u.id) ?? payrollPeriodForMonth(year, monthIdx);
         const periodDays = period.totalDays || 1;
         const periodDates = periodDateList(period.start, period.end);
-        const [py, pm, pd] = period.end.split("-");
-        const invoiceDate = `${pd}-${pm}-${py}`;
-        // Finalised invoices carry their allocated number; anything not yet
-        // finalised is clearly marked provisional.
-        const finalised = finalsQ.data?.get(unitPeriodKey(u.id, period.start, period.end));
-        const invoiceNo =
-          finalised?.invoice_no ??
-          `PROVISIONAL ${String(period.end).slice(5, 7)}${String(period.end).slice(2, 4)}-${u.code.toUpperCase()}`;
         const siteNorm = String(unitRow.name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "");
         const clientNorm = String(u.customer_name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "");
         const branchName = clientNorm && !siteNorm.includes(clientNorm)
@@ -1199,6 +1198,11 @@ export function FinanceCharter({
         const contractedPosts = unitEngine?.committed_strength ?? 0;
         for (const line of lines) {
           // Exactly the invoice page's MIS maths for this employee line.
+          // A finalised invoice (each part has its own) carries its number and date; anything not
+          // yet finalised is clearly marked provisional.
+          const finalised = finalsQ.data?.get(unitPeriodKey(u.id, period.start, period.end, line.partKey));
+          const invoiceNo = finalised?.invoice_no ?? `PROVISIONAL ${String(period.end).slice(5, 7)}${String(period.end).slice(2, 4)}-${u.code.toUpperCase()}`;
+          const invoiceDate = String(finalised?.invoice_date || period.end).slice(0, 10).split("-").reverse().join("-");
           const misLine = misBillingLine({
             perDay: line.perDay,
             billedDays: line.billedDays,
@@ -1209,13 +1213,12 @@ export function FinanceCharter({
             maxWorkingDays: line.maxWorkingDays,
             extraDutyRate: line.extraDutyRate,
           });
-          const shift = line.shiftHours > 0 ? line.shiftHours : 8;
           const workingDays = misLine.workingDays;
           const otDuties = misLine.otDays;
           // Extra Duty is counted in duties (days), not clock hours; the "*_ot_hours"
           // keys are legacy MIS column keys and carry the same day figure.
           const otHours = otDuties;
-          const otRate = line.extraDutyRate != null ? misLine.otRate : misLine.otRate / shift;
+          const otRate = misLine.otRate / (line.extraDutyHours > 0 ? line.extraDutyHours : 8);
           const otAmount = misLine.otAmount;
           const regular = misLine.regularBilling;
           const otBilling = misLine.otBilling;

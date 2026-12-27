@@ -1,5 +1,5 @@
 import { WhyHint } from "@/components/WhyHint";
-import { whyCannotGenerate } from "@/lib/why";
+import { amendmentPending, whyCannotGenerate } from "@/lib/why";
 import { PeriodStepBar } from "@/components/PeriodStepBar";
 import { ReopenRequest } from "@/components/ReopenRequest";
 import { allocateInvoicePresent, invoiceCapPool, invoicePresentLimit, invoicePoolStrength } from "@/lib/invoice-present-cap";
@@ -344,7 +344,7 @@ function PayrollUnitPage() {
       await supabaseSessionReady();
       const { data, error } = await supabase
         .from("attendance_sheets" as never)
-        .select("id, status, approved_at, tally_invoice_path, tally_invoice_name, tally_invoice_uploaded_at, invoice_review_note")
+        .select("id, status, amendment_status, approved_at, tally_invoice_path, tally_invoice_name, tally_invoice_uploaded_at, invoice_review_note")
         .eq("unit_id", unitId)
         .eq("period_start", start)
         .eq("period_end", end)
@@ -353,6 +353,7 @@ function PayrollUnitPage() {
       return data as unknown as {
         id: string;
         status: string;
+        amendment_status: string | null;
         approved_at: string | null;
         tally_invoice_path: string | null;
         tally_invoice_name: string | null;
@@ -571,7 +572,7 @@ function PayrollUnitPage() {
         const days = item.unitLabel === "hrs" ? item.quantity / lineHours : item.quantity;
         existing.billedDays = roundDutyDays(existing.billedDays + days);
         existing.billedHours = Math.round((existing.billedHours + days * lineHours) * 100) / 100;
-        existing.contracted = Math.round((existing.contracted + (item.kind === "Extra Duty" || item.kind === DOUBLE_SHIFT_LINE_KIND ? 0 : m.contracted)) * 100) / 100;
+        existing.contracted = Math.round((existing.contracted + (item.kind === "Extra Duty" || item.kind === DOUBLE_SHIFT_LINE_KIND ? 0 : m.contracted * (r.rateWindowShare ?? 1))) * 100) / 100;
         existing.actual = Math.round((existing.actual + item.amount) * 100) / 100;
         if (invoiceSplit.edLines === false) {
           const quantity = item.unitLabel === "hrs" ? existing.billedHours : existing.billedDays;
@@ -693,18 +694,22 @@ function PayrollUnitPage() {
       }
     }
     const list = Array.from(groups.values());
-    const totalQuantity = roundDutyDays(list.reduce((s, g) => s + g.quantity, 0));
+    // Days and hours are never added together: a day line beside an hourly OT line prints both totals.
+    const lineQty = (hours: boolean) => roundDutyDays(list.filter((g) => (g.unitLabel === "hrs") === hours).reduce((s, g) => s + g.quantity, 0));
     // Only extra lines counted in duties/hours add to the total quantity (a lump-sum arrears line is not a duty).
     const extraQtyIn = (unit: "duty" | "hrs") =>
       activeExtras.reduce((n, c) => n + (c.calcMode !== "percent" && (c.perLabel || "Duty").trim().toLowerCase().replace(/s$/, "") === unit.replace(/s$/, "") ? c.quantity : 0), 0);
-    const quantityUnit = list[0]?.unitLabel ?? "Duty";
-    const monthIdx = Number(start.split("-")[1]) - 1;
+    const totalDuties = lineQty(false) + extraQtyIn("duty");
+    const totalHours = lineQty(true) + extraQtyIn("hrs");
+    // The bill month is the month the period ends in, as in the final invoice number.
+    const monthIdx = Number(end.split("-")[1]) - 1;
     const monthAbbr = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][monthIdx] ?? "";
     return {
       invoiceNumber:
         finalInvoice?.invoice_no ??
-        `PROVISIONAL ${monthAbbr}${start.slice(2, 4)} ${(unit?.code ?? "UNIT").toUpperCase()}${splitActive && activePartLabel ? ` · ${activePartLabel}` : ""}`,
-      invoiceDate: fmtPretty(end),
+        `PROVISIONAL ${monthAbbr}${end.slice(2, 4)} ${(unit?.code ?? "UNIT").toUpperCase()}${splitActive && activePartLabel ? ` · ${activePartLabel}` : ""}`,
+      // An issued invoice carries its own invoice date; a draft shows the period end.
+      invoiceDate: fmtPretty(finalInvoice?.invoice_date || end),
       periodLabel: `${start.split("-").reverse().join("-")} To ${end.split("-").reverse().join("-")}`,
       company: {
         name: orgSettings?.company_name ?? "",
@@ -778,9 +783,9 @@ function PayrollUnitPage() {
         })),
       ],
       totalQuantityLabel:
-        quantityUnit === "hrs"
-          ? `${formatDutyQty(totalQuantity + extraQtyIn("hrs"))} hrs`
-          : `${formatDutyQty(totalQuantity + extraQtyIn("duty"))} Duty`,
+        [totalDuties > 0 || totalHours <= 0 ? `${formatDutyQty(totalDuties)} Duty` : "", totalHours > 0 ? `${formatDutyQty(totalHours)} hrs` : ""]
+          .filter(Boolean)
+          .join(" + "),
       taxableValue,
       gstEnabled,
       cgstRate: GST_RATE / 2,
@@ -857,9 +862,9 @@ function PayrollUnitPage() {
       const otDays = line.otDays;
       const workingDays = line.workingDays;
       const otHours = otDays;
-      // OT rate is hourly: the invoice's per-duty rate divided by the
-      // contractual shift length (8h or 12h unit).
-      const otRate = m.extraDutyRate != null ? line.otRate : r2(line.otRate / (m.shiftHours > 0 ? m.shiftHours : 8));
+      // "OT Rate (Per Hour)": the invoice's per-duty rate divided by the clock
+      // hours one Extra Duty stands for.
+      const otRate = r2(line.otRate / (m.extraDutyHours > 0 ? m.extraDutyHours : 8));
       const otAmount = line.otAmount;
       const regular = line.regularBilling;
       const otBilling = line.otBilling;
@@ -874,7 +879,7 @@ function PayrollUnitPage() {
         values: {
           sr_no: i + 1,
           invoice_no: invoiceNo,
-          invoice_date: dmy(end),
+          invoice_date: dmy(finalInvoice?.invoice_date || end),
           emp_code: r.employeeCode,
           employee_name: r.name,
           regular_reliever: r.isRegular ? "Regular" : "Reliever",
@@ -994,6 +999,8 @@ function PayrollUnitPage() {
         periodEnd: end,
         serviceTypeName,
         ot: activePart === "ed",
+        // Once issued, the voucher carries the final invoice's own date.
+        voucherDate: finalInvoice?.invoice_date,
         lines,
         gstOption,
         // Same GST type, extra charges and rounded total as the printed invoice.
@@ -1200,14 +1207,14 @@ function PayrollUnitPage() {
           {canFinaliseInvoice && pendingParts.length > 0 && (generateTargets.length > 0 || finalisedParts.length === 0) && (
             <Button
               size="sm"
-              disabled={sheet?.status !== "approved" || !!error || !data || unbilledRows.length > 0 || generateTargets.length === 0}
+              disabled={sheet?.status !== "approved" || amendmentPending(sheet?.amendment_status) || !!error || !data || unbilledRows.length > 0 || generateTargets.length === 0}
               onClick={() => (arrears.undecided.length > 0 ? setArrearsGateOpen(true) : setFinalDialogOpen(true))}
             >
               <FileCheck2 className="mr-1.5 h-4 w-4" /> Generate final invoice{generateTargets.length > 1 ? ` (${generateTargets.length} parts)` : ""}
             </Button>
           )}
           {canFinaliseInvoice && pendingParts.length > 0 && (generateTargets.length > 0 || finalisedParts.length === 0) && (
-            <WhyHint className="ml-0" why={whyCannotGenerate({ attendance: sheet?.status, failed: !!error, loading: !data && !error, unbilled: unbilledRows.length, nothingLeft: generateTargets.length === 0 })} />
+            <WhyHint className="ml-0" why={whyCannotGenerate({ attendance: sheet?.status, amendment: sheet?.amendment_status, failed: !!error, loading: !data && !error, unbilled: unbilledRows.length, nothingLeft: generateTargets.length === 0 })} />
           )}
           <Button variant="outline" size="sm" disabled={!!error || !data} onClick={() => void runExport({ title: "Tally file" }, exportTallyBilling)}>
             <Download className="mr-1.5 h-4 w-4" /> Download Tally format
