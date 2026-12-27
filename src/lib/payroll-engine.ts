@@ -78,6 +78,11 @@ export function cleanLedgerName(raw: string | null | undefined): string {
 
 const PT_COMPONENT_RE = /\bprofessional\s*tax\b|\bp\.?\s*tax\b|\bpt\b/i;
 
+/** True when a contract's PT line takes its amount from the state slab (no own formula, no typed override). */
+export function contractPtFollowsSlab(line: { name: string; formulaExpression?: string | null; contractOverride?: boolean }): boolean {
+  return PT_COMPONENT_RE.test(line.name) && !line.formulaExpression?.trim() && line.contractOverride !== true;
+}
+
 export type PayrollUnitInput = {
   unitId: string;
   /** Office payroll retains its separately saved salary setup. */
@@ -991,8 +996,9 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
     const contractResource = resourceForLine(c.id, did, p.shift);
     const resource = contractOnly ? contractResource : withContractEdRule(resourceByCandidate.get(c.id), contractResource) ?? contractResource;
     const resolvedShift = resource?.otShiftHours ?? p.shift;
-    // Zero placeholder statutory lines opt into saved master slabs; explicit contract amounts/formulas win.
-    const usesPtSlab = !contractOnly || (resource?.deductions ?? []).some((line) => PT_COMPONENT_RE.test(line.name) && !line.formulaExpression?.trim() && Number(line.amount) === 0 && (line as { contractOverride?: boolean }).contractOverride !== true);
+    // Professional Tax follows the state's slab in Control Center: the amount saved on the contract line is
+    // the full-month figure, never charged flat for a few days. A typed contract amount or own formula wins.
+    const usesPtSlab = !contractOnly || (Boolean((ptState ?? "").trim()) && (resource?.deductions ?? []).some(contractPtFollowsSlab));
     const usesLwfMaster = !contractOnly || [...(resource?.deductions ?? []), ...(resource?.employerContributions ?? [])].some((line) => /\blwf\b|labou?r\s*welfare/i.test(line.name) && !line.formulaExpression?.trim() && Number(line.amount) === 0 && (line as { contractOverride?: boolean }).contractOverride !== true);
     const calculationIssues: PayrollContractIssue[] = contractOnly ? [...(issuesByShiftKey.get(shiftKey(did, resolvedShift)) ?? [])] : [];
     if (contractOnly && p.shift === 0 && (shiftsByDesignation.get(did)?.size ?? 0) > 1) calculationIssues.push({ kind: "missing_setting", side: "attendance", component: "Duty shift", detail: "More than one saved shift applies and no posting shift resolves these duties. No shift was guessed.", blocking: true });

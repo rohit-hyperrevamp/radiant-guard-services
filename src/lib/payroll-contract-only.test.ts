@@ -121,9 +121,26 @@ describe("contract-only client payroll", () => {
     const ptInput = { ...input, ptState: "Maharashtra", ptSlabs: [{ state: "Maharashtra", region_label: "All Pincodes", salary_min: 10000, salary_max: null, tax_per_month: 200, gender: "all" }] };
     const rows = await computePayrollUnitRows(ptInput, src);
     expect(rows[0]?.wages?.totalDeductions).toBe(200);
-    raw["deductions"] = [{ name: "Professional Tax", amount: 150, calcType: "fixed", deductionCalcType: "fixed_amount" }];
+    raw["deductions"] = [{ name: "Professional Tax", amount: 150, calcType: "fixed", deductionCalcType: "fixed_amount", contractOverride: true }];
     const fixed = await computePayrollUnitRows(ptInput, src);
     expect(fixed[0]?.wages?.totalDeductions).toBe(150);
+  });
+
+  it("reads the contract's ₹200 PT as the full-month figure: a few days' pay falls in its own slab", async () => {
+    const src = fixture();
+    const raw = src.resources[0];
+    if (!raw) throw new Error("Missing fixture");
+    raw["deductions"] = [{ name: "Professional Tax", amount: 200, calcType: "fixed", deductionCalcType: "fixed_amount" }];
+    const slab = (salary_min: number, salary_max: number | null, tax_per_month: number) => ({ state: "Maharashtra", region_label: "All Pincodes", salary_min, salary_max, tax_per_month, gender: "male" });
+    const ptInput = { ...input, ptState: "Maharashtra", ptSlabs: [slab(0, 7500, 0), slab(7501, 10000, 175), slab(10001, null, 200)] };
+    const tax = async (days: number, state = "Maharashtra") => {
+      src.entries = dates.slice(0, days).map((entry_date) => ({ candidate_id: "person", designation_id: "guard", entry_date, code: "P", ot_hours: 0, shift_hours: 8 }));
+      return (await computePayrollUnitRows({ ...ptInput, ptState: state }, src))[0]?.wages?.totalDeductions;
+    };
+    expect(await tax(1)).toBe(0); // ₹1,000 earned
+    expect(await tax(9)).toBe(175); // ₹9,000 earned
+    expect(await tax(13)).toBe(200); // ₹13,000 earned
+    expect(await tax(13, "Rajasthan")).toBe(0); // no PT slab in the state
   });
 
   it("blocks ambiguous repeated PF instead of choosing a formula by assumption", () => {
