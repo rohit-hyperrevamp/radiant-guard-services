@@ -47,7 +47,7 @@ export type ProfileData = {
   assigned_asset_ids: string[];
   contacts: Array<{ name?: string; relation?: string; mobile?: string; occupation?: string; alive?: boolean }>;
   nominations: Array<{ name?: string; relation?: string; share?: number; dob?: string; aadhaar?: string }>;
-  references: Array<{ name?: string; relation?: string; mobile?: string; email?: string; address?: string }>;
+  references: Array<{ name?: string; relation?: string; relation_type?: string; mobile?: string; email?: string; address?: string }>;
   languages: Array<{ name?: string; read?: boolean; write?: boolean; speak?: boolean }>;
   experiences: Array<{ company_name?: string; designation?: string; location?: string; joined_date?: string; resigned_date?: string; reason?: string }>;
   educations: Array<{ education_name?: string; course?: string; institution?: string; university?: string; year_of_passing?: string; percentage?: string }>;
