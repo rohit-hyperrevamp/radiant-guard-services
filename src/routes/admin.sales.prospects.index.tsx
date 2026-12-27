@@ -118,7 +118,7 @@ function LeadsPage() {
     deferredQ,
     ({ lead: l }) => [l.lead_code, l.company_name, l.contact_name, l.contact_phone, l.city, l.state, l.owner_name],
   );
-  const pg = usePagination(filtered, 25);
+  const pg = usePagination(filtered, 20);
   const count = (t: Tab) => enriched.filter((e) => inTab(e, t)).length;
   const open = enriched.filter((e) => inTab(e, "new") || inTab(e, "pipeline"));
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();

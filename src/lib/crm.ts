@@ -365,6 +365,12 @@ export function inr(n: number | null | undefined): string {
   return "₹" + v.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 }
 
+/** Rates and contract money: exact to the paisa (₹487.50), plain rupees when there are no paise (₹26,000). */
+export function inrExact(n: number | null | undefined): string {
+  const v = Math.round((Number(n ?? 0) || 0) * 100) / 100;
+  return "₹" + v.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 });
+}
+
 export function leadProbability(lead: CrmLead, stages: CrmStage[]): number {
   if (lead.probability != null) return lead.probability;
   return stages.find((s) => s.key === lead.stage_key)?.probability ?? 0;

@@ -294,7 +294,7 @@ export function ContractFormDialog({
   const [serviceTypeId, setServiceTypeId] = useState<string>("");
   const [payrollWindowId, setPayrollWindowId] = useState<string>("");
   const [billingTypeId, setBillingTypeId] = useState<string>("");
-  const [invoiceEdMode, setInvoiceEdMode] = useState<InvoiceEdMode>("combined");
+  const [invoiceEdMode, setInvoiceEdMode] = useState<InvoiceEdMode | null>("combined");
   const [invoiceEdUnit, setInvoiceEdUnit] = useState<InvoiceEdUnit | null>(null);
   
   const [gstOption, setGstOption] = useState<GstOption>("csgst");
@@ -386,7 +386,8 @@ export function ContractFormDialog({
       setServiceTypeId(editing.serviceTypeId ?? "");
       setPayrollWindowId(editing.payrollWindowId ?? "");
       setBillingTypeId(editing.billingTypeId ?? "");
-      setInvoiceEdMode(editing.invoiceEdMode ?? "combined");
+      // Not chosen yet stays "not chosen": saving must not turn it into Combined (Extra Duty would lose its own rate).
+      setInvoiceEdMode(editing.invoiceEdMode ?? null);
       setInvoiceEdUnit(editing.invoiceEdUnit ?? null);
       
       setGstOption(editing.gstOption);
@@ -1019,6 +1020,9 @@ export function ContractFormDialog({
                       );
                     })}
                   </div>
+                  {invoiceEdMode === null ? (
+                    <p className="mt-1.5 text-[11px] text-muted-foreground">Not chosen — each role's own Extra Duty rate and the organisation's invoice setting decide. Pick one to fix it for this contract.</p>
+                  ) : null}
                 </Field>
               </div>
               {true ? (

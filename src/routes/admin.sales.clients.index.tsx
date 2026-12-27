@@ -85,7 +85,7 @@ function ClientsList() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [rows, tab, dq, win],
   );
-  const pg = usePagination(filtered, 25);
+  const pg = usePagination(filtered, 20);
   const active = rows.filter((r) => r.contract_status === "active");
   const renewals = active.filter((r) => r.end_date && r.end_date >= today && r.end_date <= in60);
   // Row / View opens the client in a pop-up (blurred background), like the employee record view.

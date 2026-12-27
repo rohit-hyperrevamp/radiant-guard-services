@@ -1103,7 +1103,9 @@ export function settleStepComponents(prev: ResourceComponent[], allowanceTypes: 
         // master may use a generic formula that is valid for new contracts but
         // must not recalculate this imported contract line.
         if (c.calcType === "fixed" && !hasConfiguredFormula(c)) return c;
-        if (c.contractOverride) return c;
+        // A typed amount has no formula left; a contract line that kept its own formula follows it,
+        // exactly as payroll works it out (deductions and contributions already do).
+        if (c.contractOverride && !hasConfiguredFormula(c)) return c;
         const master = findAllowanceForResourceComponent(c, allowanceTypes);
         if (!master) {
           // A line with its own formula and no master (custom / imported, e.g. HRA = basic * 0.05)

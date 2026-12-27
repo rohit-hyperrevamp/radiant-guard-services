@@ -37,7 +37,7 @@ import { standardPayItemName } from "@/lib/pay-item-names";
 import { PAYOUT_LABEL, payoutOf } from "@/lib/salary-structure";
 import { payrollRateSegmentsWith, type RateRevisionRow } from "@/lib/rate-revisions";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
-import { fmtDate, inr } from "@/lib/crm";
+import { fmtDate, inrExact as inr } from "@/lib/crm";
 import { REVISION_DRAFTABLE, REVISION_OPEN, type RateRevisionStatus } from "@/lib/crm-rate-revision";
 import { compareRoleBilling } from "@/lib/rate-revision-compare";
 import { ReviseRatesDialog, SendToClientWizard } from "@/components/sales/RateRevisionWizard";

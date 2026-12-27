@@ -40,6 +40,12 @@ describe("role editor recalculates like a spreadsheet", () => {
     expect(amount(up.er, "ER EPF")).toBe(1950); // capped at 15,000
   });
 
+  it("an earning kept on the contract with its own formula follows it, like payroll does", () => {
+    const line = { allowanceId: null, name: "National Holidays", amount: 150, calcType: "percentage", formulaMode: "advanced", formulaExpression: "(basic + da) * 0.01", contractOverride: true };
+    const next = settleStepComponents([...earnings(14000), { ...line }] as never, []);
+    expect(amount(settleStepComponents(next, []), "National Holidays")).toBe(154);
+  });
+
   it("salary: the same lines follow Basic too", () => {
     const s = settleSalaryLines({ components: earnings(12000), benefits: [], deductions: ded, employerContributions: er } as never, []);
     expect(amount(s.lines.components, "HRA")).toBe(660);
