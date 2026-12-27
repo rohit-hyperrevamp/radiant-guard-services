@@ -1102,7 +1102,7 @@ export const ID_CARD_CSS = `
 /* Header: logo hard-left, company name hard-right. */
 .idcard .idhead { display: flex; align-items: center; gap: 6px; }
 .idcard .logo { display: block; margin: 0 !important; width: auto !important; max-width: 60px !important;
-  object-fit: contain; flex: 0 0 auto; }
+  max-height: 44px !important; object-fit: contain; flex: 0 0 auto; } /* taller pushes "Issuing Authority" off the card */
 .idcard .company { flex: 1; text-align: right; font-weight: 700; font-size: 8.5px; line-height: 1.2;
   letter-spacing: -.2px; }
 .idcard .photo-wrap { position: relative; width: 80px; height: 94px; margin: 5px auto 0;
