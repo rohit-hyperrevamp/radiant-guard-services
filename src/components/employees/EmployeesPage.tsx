@@ -3969,6 +3969,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         try {
           const { autoAttachFormVii } = await import("@/lib/company-documents");
           autoAttachFormVii(c.id);
+          if (c.unit_id) await autoIssuePostingOrder({ candidateId: c.id, unitId: c.unit_id });
         } catch (e) {
           console.error("Form VII generation failed", e);
         }
@@ -4106,54 +4107,47 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
 
   const rejectMut = useMutation({
     mutationFn: async ({ c, reason }: { c: CandidateListItem; reason: string }) => {
-      const { error } = await supabase
-        .from("candidates" as never)
-        .update({ status: "rejected", rejection_reason: reason } as unknown as never)
-        .eq("id", c.id);
-      if (error) throw error;
-      const label = c.full_name || c.aadhaar_number || "Candidate";
-      void (async () => {
-        try {
-          await Promise.allSettled([
-            logActivity({
-              module: "Employees",
-              action: "reject",
-              entityType: "candidate",
-              entityId: c.id,
-              entityLabel: c.full_name || c.aadhaar_number,
-              after: { rejection_reason: reason },
-            }),
-            notifyOnboardingApprovers({
-              type: "candidate_rejected",
-              title: "Candidate rejected",
-              message: `${label} was rejected. Reason: ${reason}`,
-              link: `/admin/hr/joiners?review=${c.id}`,
-              entityType: "candidate",
-              entityId: c.id,
-            }, [c.created_by]),
-            c.created_by
-              ? notifyUser(c.created_by, {
-                  type: "candidate_rejected",
-                  title: "Your candidate needs changes",
-                  message: `${label} was rejected. Reason: ${reason}`,
-                  link: `/admin/hr/joiners?review=${c.id}`,
-                  entityType: "candidate",
-                  entityId: c.id,
-                })
-              : Promise.resolve(),
-          ]);
-        } catch (e) {
-          console.error("post-reject side effects failed", e);
-        }
-      })();
+      const st = joinerState(c.id);
+      if (st) {
+        // The step's approver decides in the database, which also tells the person who sent the joiner.
+        const { error } = await supabase.rpc("approval_decide" as never, { _id: st.request_id, _decision: "reject", _note: reason } as never);
+        if (error) throw error;
+      } else {
+        const { data, error } = await supabase
+          .from("candidates" as never)
+          .update({ status: "rejected", rejection_reason: reason } as unknown as never)
+          .eq("id", c.id)
+          .select("id");
+        if (error) throw error;
+        if (!((data ?? []) as unknown[]).length) throw new Error("You cannot send this joiner back");
+        if (c.created_by)
+          void notifyUser(c.created_by, {
+            type: "candidate_rejected",
+            title: "Your joiner needs changes",
+            message: `${c.full_name || c.aadhaar_number || "Joiner"} was sent back. Reason: ${reason}`,
+            link: `/admin/hr/joiners?review=${c.id}`,
+            entityType: "candidate",
+            entityId: c.id,
+          }).catch((e) => console.error("send-back notice failed", e));
+      }
+      void logActivity({
+        module: "Employees",
+        action: "reject",
+        entityType: "candidate",
+        entityId: c.id,
+        entityLabel: c.full_name || c.aadhaar_number,
+        after: { rejection_reason: reason },
+      });
     },
     onSuccess: () => {
-      toast.success("Candidate rejected");
+      toast.success("Sent back with your reason");
       qc.invalidateQueries({ queryKey: QK });
+      void qc.invalidateQueries({ queryKey: ["joiner-approval-states"] });
       setRejectTarget(null);
       setRejectReason("");
+      setViewingId(null);
     },
-    onError: (e) => toast.error(errorText(e, "Reject failed")),
+    onError: (e) => toast.error(errorText(e, "Could not send back")),
   });
 
   const isHrHead = useIsHrHead();
@@ -4525,7 +4519,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {grantableRoles(rolesList, roleKey, c.role_key).map((r) => (
+                    {grantableRoles(rolesList, roleKey, canAddNonBillable, c.role_key).map((r) => (
                       <SelectItem key={r.key} value={r.key} className="text-xs">
                         {r.name}
                       </SelectItem>
@@ -4556,7 +4550,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                       <SelectValue placeholder="Map role" />
                     </SelectTrigger>
                     <SelectContent>
-                      {grantableRoles(rolesList, roleKey).map((r) => (
+                      {grantableRoles(rolesList, roleKey, canAddNonBillable).map((r) => (
                         <SelectItem key={r.key} value={r.key} className="text-xs">
                           {r.name}
                         </SelectItem>
@@ -7056,7 +7050,7 @@ function CandidateWizard({
     if (primaryUnitId && primaryUnitId !== previousPrimaryUnitId) {
       void autoIssuePostingOrder({ candidateId, unitId: primaryUnitId }).then((r) => {
         if (r.sent) toast.success(`Posting order emailed to ${r.to}`);
-        else if (!/only issued to security guards/.test(r.reason))
+        else if (!r.waiting && !/only issued to security guards/.test(r.reason))
           toast.warning(`Posting order not sent — ${r.reason}`);
       });
     }
@@ -7175,7 +7169,10 @@ function CandidateWizard({
         await Promise.all([
           ensureFormViiForCandidate(editing.id, { force: true }),
           ensureIdCardForCandidate(editing.id, { force: true }),
-        ]);
+        ]).catch((e) => {
+          console.error("Company documents not refreshed", e);
+          toast.warning("Saved, but the ID card and Form VII could not be refreshed");
+        });
       }
       // Approvers of the current step are notified by the database (New joiner approval chain).
     } else {
@@ -9223,7 +9220,7 @@ function CandidateWizard({
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="__none">— Select role —</SelectItem>
-                                {grantableRoles(rolesList, wizardRoleKey, form.role_key).map((r) => (
+                                {grantableRoles(rolesList, wizardRoleKey, wizardCanAction("employees", "non_billable", "edit", false), form.role_key).map((r) => (
                                   <SelectItem key={r.key} value={r.key}>
                                     {r.name}
                                   </SelectItem>

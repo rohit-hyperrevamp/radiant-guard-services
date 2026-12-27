@@ -96,8 +96,11 @@ export function isGuardRole(role: string | null | undefined) {
 /** Roles only an admin may give (the database refuses everyone else). */
 const ADMIN_GIVEN_ROLES = new Set(["super_admin", "admin", "leadership"]);
 
+/** Site roles; every other role is office staff and needs the "add non-billable staff" switch (the database checks it too). */
+const SITE_ROLES = new Set(["guard", "field_officer"]);
+
 /** The roles this person may pick for someone; the role someone already holds stays visible. */
-export function grantableRoles<T extends { key: string }>(roles: readonly T[], myRole: string | null | undefined, current?: string | null): T[] {
+export function grantableRoles<T extends { key: string }>(roles: readonly T[], myRole: string | null | undefined, mayGiveOffice: boolean, current?: string | null): T[] {
   if (myRole === "super_admin" || myRole === "admin") return [...roles];
-  return roles.filter((r) => !ADMIN_GIVEN_ROLES.has(r.key) || r.key === current);
+  return roles.filter((r) => r.key === current || (!ADMIN_GIVEN_ROLES.has(r.key) && (mayGiveOffice || SITE_ROLES.has(r.key))));
 }

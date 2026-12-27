@@ -24,7 +24,7 @@ import { logActivity } from "@/lib/activity-log";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { supabase } from "@/integrations/supabase/client";
 import {
-  addEvent, employeeNames, interviewerCanBeNotified, fetchCandidate, fetchMasters, fetchOpenings, fmtDateTime, inr, missingEmployeeDetails, notifyEmployee, notifyOnboarders,
+  addEvent, employeeNames, interviewerCanBeNotified, fetchCandidate, fetchMasters, fetchOpenings, fmtDateTime, inr, missingEmployeeDetails, notifyEmployee,
   openResume, PUNE_HOME_UNIT, QK, recDb, REC_MODULE, stageLabel, stageTone, uploadResume,
   type RecCandidate, type RecInterview, type RecOffer,
 } from "@/lib/recruitment";
@@ -444,7 +444,6 @@ function OfferDialog({ candidate, openingDefaults, masters, onClose }: { candida
       const { error } = await recDb.rpc("rec_send_to_hr_head", { _candidate_id: candidate.id, _offer: offer });
       if (error) throw error;
       void logActivity({ module: REC_MODULE, action: "submit", entityType: "rec_onboarding_requests", entityId: candidate.id, entityLabel: candidate.code, details: { offer } });
-      void notifyOnboarders("Set up salary & onboard", `${candidate.full_name} (${candidate.code}) — offer ${inr(offer.monthly_ctc)}/month, joining ${offer.joining_date}.`, "/admin/hr/recruitment/onboarding");
       await qc.invalidateQueries({ queryKey: ["rec"] });
       toast.success("Sent to HR Head for salary set-up and onboarding");
       onClose();

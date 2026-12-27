@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { recDb } from "@/lib/recruitment";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { DETAIL_TYPES, DOCUMENT_TYPES } from "@/lib/document-followup";
-import { DOCUMENT_FOLLOWUP_QK, downloadFollowupDocument } from "@/lib/document-followup-data";
+import { DOCUMENT_FOLLOWUP_QK, downloadFollowupDocument, keepVerifiedPicture } from "@/lib/document-followup-data";
 import { PENDING_QK } from "@/components/PendingTracker";
 import { errorText } from "@/lib/form-copy";
 import { maskSensitive, sensitiveFieldOf } from "@/lib/sensitive";
@@ -54,9 +54,14 @@ export function DocumentReviewQueue() {
   async function decide(i: Item, accept: boolean, note = "") {
     setBusy(i.id);
     const { error } = await (recDb as any).rpc("doc_review", { _kind: i.kind, _id: i.id, _accept: accept, _note: note });
+    if (error) { setBusy(null); return toast.error(error.message); }
+    let kept = true;
+    if (accept && i.kind === "file") {
+      try { kept = await keepVerifiedPicture(i.candidate_id, i.item_key, i.file_path); } catch (e) { console.error("Verified picture not put on the record", e); kept = false; }
+    }
     setBusy(null);
-    if (error) return toast.error(error.message);
     toast.success(accept ? `${label(i)} verified for ${i.full_name}` : `${label(i)} sent back to ${i.full_name}`);
+    if (!kept) toast.warning(`${label(i)} is verified but could not be put on the employee record — add it in Edit`);
     setRejecting(null);
     void Promise.all([
       qc.invalidateQueries({ queryKey: DOCUMENT_REVIEW_QK }),

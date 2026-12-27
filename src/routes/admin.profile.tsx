@@ -2,6 +2,7 @@ import { fmtDate } from "@/lib/crm";
 import { runExport } from "@/lib/export-progress";
 import { toSalaryRow } from "@/lib/salary-structure";
 import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
+import { uploadFollowupDocument } from "@/lib/document-followup-data";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -526,8 +527,18 @@ function ProfilePage() {
       const upd = await supabase
         .from("candidates")
         .update({ photo_url: url })
-        .eq("id", profile.id);
+        .eq("id", profile.id)
+        .select("id");
       if (upd.error) throw upd.error;
+      if (!upd.data?.length) {
+        // Most people may not change their own record: the photo goes to HR, who verifies it onto the record.
+        await supabase.storage.from("candidate-files").remove([path]);
+        await uploadFollowupDocument(profile.id, undefined, "photo", file);
+        toast.success("Photo sent to HR. It shows here once they verify it.");
+        void qc.invalidateQueries({ queryKey: ["my-document-followup"] });
+        void qc.invalidateQueries({ queryKey: ["my-document-items"] });
+        return;
+      }
       void logActivity({
         module: "My Profile",
         action: "update",

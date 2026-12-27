@@ -275,17 +275,6 @@ export async function notifyEmployee(candidateId: string, title: string, message
   }
 }
 
-export async function notifyOnboarders(title: string, message: string, link: string) {
-  try {
-    const { data } = await recDb.rpc("get_recruitment_onboarder_user_ids");
-    for (const r of (data ?? []) as { user_id: string }[]) {
-      await createNotification({ userId: r.user_id, type: "recruitment", title, message, link }).catch(() => undefined);
-    }
-  } catch (e) {
-    console.warn("recruitment onboarder notify failed", e);
-  }
-}
-
 export const inr = (n: number | null | undefined) =>
   `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 export const fmtDateTime = (s: string | null | undefined) =>

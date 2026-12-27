@@ -1,6 +1,7 @@
 import { CorrectionApproval } from "@/components/AttendanceCorrection";
 import { formatDate, formatMoney } from "@/lib/format";
 import { reopenOpens, type ReopenTarget } from "@/lib/period-reopen";
+import { autoAttachFormVii } from "@/lib/company-documents";
 import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { ContractOverview, approvalContractIds } from "@/components/sales/ContractOverview";
@@ -317,6 +318,14 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
     if (error) { toast.error(error.message); return; }
     void logActivity({ module: "Approvals", action: decision, entityType: "approval_request", entityId: r.id, entityLabel: r.title, details: { note: note.trim(), result: data } });
     if (decision === "approve") celebrateApproval("request");
+    // A hired applicant is an employee now, and a temporary person has a new ID: make the ID card and Form VII.
+    if (data === "approved" && r.workflow_key === "temporary_regularise" && r.entity_id) autoAttachFormVii(r.entity_id, { force: true });
+    if (data === "approved" && r.workflow_key === "recruitment_onboarding") {
+      void db.from("rec_onboarding_requests").select("employee_candidate_id").eq("id", r.entity_id).maybeSingle()
+        .then(({ data: hired }: { data: { employee_candidate_id: string | null } | null }) => {
+          if (hired?.employee_candidate_id) autoAttachFormVii(hired.employee_candidate_id);
+        });
+    }
     toast.success(data === "next_step" ? "Approved — sent to the next approver" : data === "approved" ? "Approved" : data === "cancelled" ? "Withdrawn" : "Sent back");
     void qcDialog.invalidateQueries({ queryKey: PENDING_QK });
     onChanged(); onClose();

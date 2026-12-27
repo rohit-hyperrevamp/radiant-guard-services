@@ -213,6 +213,7 @@ function ViewAsDialog({ onClose }: { onClose: () => void }) {
   const [hasMore, setHasMore] = useState(first?.hasMore ?? false);
   const [loading, setLoading] = useState(false);
   const [switching, setSwitching] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -255,8 +256,9 @@ function ViewAsDialog({ onClose }: { onClose: () => void }) {
         if (!alive) return;
         setRows(next.rows);
         setHasMore(next.hasMore);
+        setFailed(false);
       } catch {
-        if (alive && !cached) setRows([]);
+        if (alive && !cached) { setRows([]); setFailed(true); }
       }
       if (alive) setLoading(false);
     }, q.trim() ? 200 : 0);
@@ -320,7 +322,7 @@ function ViewAsDialog({ onClose }: { onClose: () => void }) {
         )}
         <div className="max-h-[50vh] divide-y divide-border overflow-y-auto rounded-lg border border-border">
           {loading && rows.length === 0 && <div className="p-4 text-sm text-muted-foreground">Searching…</div>}
-          {!loading && rows.length === 0 && <div className="p-4 text-sm text-muted-foreground">No employees found.</div>}
+          {!loading && rows.length === 0 && <div className="p-4 text-sm text-muted-foreground">{failed ? "The list could not be loaded. Check the internet and open this again." : "No employees found."}</div>}
           {rows.map((r) => {
             const role = r.role_key ? (roleLabel.get(r.role_key) ?? r.role_key.replace(/_/g, " ")) : null;
             const work = [r.designation_name, r.department_name].filter(Boolean).join(" · ");

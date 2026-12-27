@@ -71,8 +71,8 @@ export function RehireEnableDialog({
       toast.success(
         res.employeeCode ? `Enabled · employee ID ${res.employeeCode}` : "Rehire enabled",
       );
-      // Rehired employees get a fresh Form VII against their current nominee data.
-      if (candidateId) autoAttachFormVii(candidateId);
+      // Rehired employees get a fresh Form VII and ID card with their current ID, site and nominee data.
+      if (candidateId) autoAttachFormVii(candidateId, { force: true });
       qc.invalidateQueries({ queryKey: ["rehire-pipeline"] });
       qc.invalidateQueries({ queryKey: ["candidates"] });
       onDone?.(res.employeeCode);

@@ -69,7 +69,10 @@ export function MyDocumentFollowup({ variant = "tile", className, open: openFrom
   const fileState = new Map((items.data?.files ?? []).map((f) => [f.key, f]));
   const detailState = new Map((items.data?.details ?? []).map((d) => [d.key, d]));
   const recent = (iso: string | null) => !!iso && Date.now() - new Date(iso).getTime() < RECENT_DAYS * 86_400_000;
-  const missingKeys = new Set(rows.flatMap((r) => [...r.missing, ...r.missing_details]));
+  // A detail already sent waits with HR: it is not something to send again.
+  const withHr = new Set((items.data?.details ?? []).filter((d) => d.status === "submitted").map((d) => d.key));
+  const toSend = (r: (typeof rows)[number]) => r.missing.length + r.missing_details.filter((k) => !withHr.has(k)).length;
+  const missingKeys = new Set(rows.flatMap((r) => [...r.missing, ...r.missing_details.filter((k) => !withHr.has(k))]));
   const inReview = [...(items.data?.files ?? []), ...(items.data?.details ?? [])].filter((x) => x.status === "submitted" && !missingKeys.has(x.key));
   const verified = [...(items.data?.files ?? []), ...(items.data?.details ?? [])].filter((x) => x.status === "verified" && recent(x.reviewed_at));
   const nameOf = itemName;
@@ -81,8 +84,8 @@ export function MyDocumentFollowup({ variant = "tile", className, open: openFrom
     if (await send(key, values[key] ?? "")) setValues((s) => ({ ...s, [key]: "" }));
   }
 
-  const total = rows.reduce((n, r) => n + r.missing.length + r.missing_details.length, 0);
-  const dueDates = rows.filter((r) => r.due && r.missing.length + r.missing_details.length > 0).map((r) => r.due!).sort();
+  const total = rows.reduce((n, r) => n + toSend(r), 0);
+  const dueDates = rows.filter((r) => r.due && toSend(r) > 0).map((r) => r.due!).sort();
   const itemCount = total + inReview.length + verified.length;
   const pct = itemCount ? Math.round((verified.length / itemCount) * 100) : 100;
   const rejectedCount = [...fileState.values(), ...detailState.values()].filter((x) => x.status === "rejected" && missingKeys.has(x.key)).length;

@@ -80,3 +80,33 @@ export async function downloadFollowupDocument(path: string, filename: string): 
   if (!data || data.size === 0) throw new Error(`Could not download ${filename}`);
   return data;
 }
+/** Where a verified file lives on the employee record. */
+const RECORD_PICTURE: Record<string, string> = {
+  photo: "photo_url", signature: "signature_url", aadhaar_front: "aadhaar_image_url", aadhaar_back: "aadhaar_back_image_url", pan: "pan_image_url",
+};
+
+/**
+ * Puts a file HR has verified on the employee record (photo, signature, Aadhaar, PAN), so the profile, the ID
+ * card and the forms show it. A new photo replaces the old one; the others only fill an empty place.
+ * Resolves false when the record could not be changed.
+ */
+export async function keepVerifiedPicture(candidateId: string, key: string, path: string | null): Promise<boolean> {
+  const column = RECORD_PICTURE[key];
+  if (!column || !path) return true;
+  const picture = key === "photo" || key === "signature";
+  if (picture && !/\.(jpe?g|png|webp)$/i.test(path)) return true;
+  const { data: person, error: readError } = await recDb.from("candidates").select(column).eq("id", candidateId).maybeSingle();
+  if (readError) throw readError;
+  if (!person) return false;
+  if (key !== "photo" && (person as Record<string, string | null>)[column]) return true;
+  const { data: signed, error } = await recDb.storage.from(REC_BUCKET).createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
+  if (error) throw error;
+  const { data: saved, error: saveError } = await recDb.from("candidates").update({ [column]: signed.signedUrl }).eq("id", candidateId).select("id");
+  if (saveError) throw saveError;
+  if (!saved?.length) return false;
+  if (picture) {
+    const { ensureIdCardForCandidate } = await import("@/lib/company-documents");
+    await ensureIdCardForCandidate(candidateId, { force: true }).catch((e) => console.warn("ID card not refreshed", e));
+  }
+  return true;
+}
