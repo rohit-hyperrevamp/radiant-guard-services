@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMobileApp } from "@/components/mobile/mobile-app";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { requestLocationPermission } from "@/lib/location-permission";
 import { shouldRecordPoint, type TravelPoint } from "@/lib/travel-distance";
@@ -19,11 +20,13 @@ const FLUSH_AT_POINTS = 10;
 /**
  * Records the running trip on every page while the app is open (mounted once in
  * admin.tsx for field officers). The Travel card only shows it — leaving Home for
- * My visits or Attendance must not stop the route.
+ * My visits or Attendance must not stop the route. Only phones and tablets record: an
+ * office computer signed in as the same officer would mix its own position into the trip.
  */
 export function TravelRecorder() {
   const session = useHasSupabaseSession();
   const qc = useQueryClient();
+  const mobileApp = useMobileApp();
   const dayQ = useQuery({
     queryKey: MY_TRAVEL_DAY_KEY,
     enabled: session,
@@ -67,6 +70,10 @@ export function TravelRecorder() {
     if (!activeId) return;
     const trip = activeId;
     lastFlushRef.current = Date.now();
+    if (!mobileApp && !window.matchMedia("(pointer: coarse)").matches) {
+      announceTravel({ trip, note: "The route is recorded by your phone — keep Radiant open there." });
+      return;
+    }
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       announceTravel({ trip, note: "Location is not available on this device — add the km by hand." });
       return;
@@ -120,7 +127,7 @@ export function TravelRecorder() {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onHide);
     };
-  }, [activeId, flush]);
+  }, [activeId, flush, mobileApp]);
 
   return null;
 }
