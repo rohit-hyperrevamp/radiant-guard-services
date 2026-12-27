@@ -1533,8 +1533,10 @@ async function fetchCandidateSlice(inactive: boolean, signal: AbortSignal, joine
   const pageSize = 1000;
   const rows: CandidateListItem[] = [];
   const seen = new Set<string>();
-  for (let firstPage = 0; ; firstPage += 2) {
-    const results = await Promise.all([firstPage, firstPage + 1].map((page) => {
+  // The full lists are 8-22 pages: four at a time. New joiners fit in one or two.
+  const together = joinersOnly ? 2 : 4;
+  for (let firstPage = 0; ; firstPage += together) {
+    const results = await Promise.all(Array.from({ length: together }, (_, i) => firstPage + i).map((page) => {
       let q = supabase.from("candidates" as never).select(CANDIDATE_LIST_COLUMNS);
       q = inactive ? q.eq("status", "inactive") : q.neq("status", "inactive");
       if (joinersOnly) q = q.or('status.in.(draft,pending,rejected),non_billable.eq.true,role_key.not.in.(guard,""),is_enabled.eq.false');
