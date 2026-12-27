@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyGuardMonthLimits } from "./guard-duty-count";
 import { computeContractRateSegments, lineMonthlyLimit } from "./payroll-rate-segments";
+import { deferredEarned } from "./salary-structure";
 
 // A rate revision starting mid-month splits the month into two rate windows. Each window is worked
 // out on its own duties, so the PF ceiling (₹15,000 → 13% = ₹1,950) must hold for the month as a whole.
@@ -113,4 +114,16 @@ describe("monthly limits across a mid-month rate change", () => {
     expect(pfOnly(esi, 22000, 24000, "EE ESIC")).toBe(0); // 11,000 + 12,000 = 23,000
     expect(pfOnly(esi, 18000, 20000, "EE ESIC")).toBe(142.5); // 19,000: unchanged
   });
+});
+
+it("yearly bonus builds up over every rate window of the month, not only the first", () => {
+  const bonus = { name: "Bonus", amount: 0, payout: "yearly" as const, formulaMode: "advanced", formulaExpression: "basic * 0.1" };
+  const flat = { name: "Leave pay", amount: 600, payout: "yearly" as const };
+  const r = computeContractRateSegments({
+    segments: [{ from: dates[0], to: dates[9], basic: 12000 }, { from: dates[10], to: dates[29], basic: 15000 }]
+      .map((s) => ({ from: s.from, to: s.to, resource: { ...role(s.basic), salaryDeferred: [bonus, flat] } as never })),
+    periodDates: dates, options: { savedContractOnly: true } as never, totalsForWindow: totals,
+  });
+  // 12,000 × 10/30 + 15,000 × 20/30 = 14,000 → 10% = 1,400; the fixed line = one full month.
+  expect(deferredEarned([bonus, flat], r.wages).map((l) => l.amount)).toEqual([1400, 600]);
 });
