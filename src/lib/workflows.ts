@@ -203,16 +203,20 @@ export async function fetchOpenRehireForAadhaar(aadhaar: string): Promise<Rehire
 
 // -------------------------------- definition edits --------------------------
 
+/** Row security refuses a change without an error (0 rows) — without this the page said "saved" and nothing changed. */
+function mustChange(res: { data: unknown[] | null; error: unknown }) {
+  if (res.error) throw res.error;
+  if (!res.data?.length) throw new Error("Not saved — you can see workflows but not change them. Ask the Super Admin for Workflow Manager edit access.");
+}
+
 export async function updateWorkflow(id: string, patch: Partial<WorkflowDefinition>) {
-  const { error } = await supabase.from("workflow_definitions").update(patch).eq("id", id);
-  if (error) throw error;
+  mustChange(await supabase.from("workflow_definitions").update(patch).eq("id", id).select("id"));
 }
 
 export async function upsertWorkflowStep(step: Partial<WorkflowStep> & { workflow_id: string }) {
   if (step.id) {
     const { id, ...patch } = step;
-    const { error } = await supabase.from("workflow_steps").update(patch as never).eq("id", id);
-    if (error) throw error;
+    mustChange(await supabase.from("workflow_steps").update(patch as never).eq("id", id).select("id"));
     return;
   }
   const { error } = await supabase.from("workflow_steps").insert(step as never);
@@ -220,19 +224,20 @@ export async function upsertWorkflowStep(step: Partial<WorkflowStep> & { workflo
 }
 
 export async function deleteWorkflowStep(id: string) {
-  const { error } = await supabase.from("workflow_steps").delete().eq("id", id);
-  if (error) throw error;
+  mustChange(await supabase.from("workflow_steps").delete().eq("id", id).select("id"));
 }
 
 /** Re-writes step_order for the given ordered list of step ids. */
 export async function reorderWorkflowSteps(orderedIds: string[]) {
   // Two-phase to dodge the (workflow_id, step_order) unique constraint.
   for (let i = 0; i < orderedIds.length; i++) {
-    const { error } = await supabase
-      .from("workflow_steps")
-      .update({ step_order: -(i + 1) })
-      .eq("id", orderedIds[i]);
-    if (error) throw error;
+    mustChange(
+      await supabase
+        .from("workflow_steps")
+        .update({ step_order: -(i + 1) })
+        .eq("id", orderedIds[i])
+        .select("id"),
+    );
   }
   for (let i = 0; i < orderedIds.length; i++) {
     const { error } = await supabase

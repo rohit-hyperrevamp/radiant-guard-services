@@ -856,7 +856,7 @@ function ClientContractsPage() {
             {renewalOnly && (
               <span className="rounded-full bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning">
                 {renewalDays != null
-                  ? `Ending by ${addDaysISO(todayIST(), renewalDays)} (next ${renewalDays} days)`
+                  ? `Ending by ${fmtDate(addDaysISO(todayIST(), renewalDays))} (next ${renewalDays} days)`
                   : `Up for renewal by ${renewalWindow.to}`}
               </span>
             )}

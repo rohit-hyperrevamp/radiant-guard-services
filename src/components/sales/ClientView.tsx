@@ -254,8 +254,10 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
     const segs = payrollRateSegmentsWith([res], revisions as unknown as RateRevisionRow[], cStart, cEnd).get(String(res.id)) ?? [];
     const periods: Period[] = segs.map((s) => {
       const at = rowOn(res, revisions, s.from);
-      const rec = at.rev as { approved_at?: string | null; created_at?: string | null } | null;
-      return { key: s.from, from: s.from, to: s.to, kind: at.rev ? "revised" : "contract", row: at.row, recorded: rec ? (rec.approved_at ?? rec.created_at ?? null) : null };
+      const rev = at.rev as { effective_from?: string | null; approved_at?: string | null; created_at?: string | null } | null;
+      // Approving the first revision keeps the original rate as a row without a start date: that is the contract rate.
+      const rec = rev?.effective_from ? rev : null;
+      return { key: s.from, from: s.from, to: s.to, kind: rec ? "revised" : "contract", row: at.row, recorded: rec ? (rec.approved_at ?? rec.created_at ?? null) : null };
     });
     if (!periods.length) periods.push({ key: "contract", from: contract?.start_date ?? null, to: contract?.end_date ?? null, kind: "contract", row: res });
     const draft = revisions.find((r) => r.resource_id === res.id && r.status === "new_rate") ?? null;

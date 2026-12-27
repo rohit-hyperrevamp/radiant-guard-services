@@ -572,6 +572,10 @@ export function ContractFormDialog({
     // only on the preceding change event can otherwise submit the old date.
     const submittedStartDate = startDateInputRef.current?.value ?? startDate;
     const submittedEndDate = endDateInputRef.current?.value ?? endDate;
+    // An end before the start covers no month: the site would drop out of attendance, payroll and invoices.
+    if (submittedStartDate && submittedEndDate && submittedEndDate < submittedStartDate) {
+      toast.error("The contract end date is before its start date"); return;
+    }
     // One date pair (owner 15-Dec): expiry/renewal = the agreement/contract end date, never a separate date.
     const submittedExpiryDate = submittedEndDate || "";
     const payload = applyApprovalPickerToPayload({

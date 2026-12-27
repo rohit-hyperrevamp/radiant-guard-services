@@ -475,6 +475,11 @@ function AdminLayout() {
     }
     // One client's page (rate revision links) is the same view Clients & Contracts opens — Contracts viewers may open it.
     if (/^\/admin\/sales\/clients\/[^/]+$/.test(pathname) && can("contracts")) return;
+    // An approver named in Workflow Manager may have no Sales access: the same deal opens in Approvals.
+    if (!can(hit.module) && /^\/admin\/sales\/prospects\/[^/]+$/.test(pathname)) {
+      navigate({ to: "/admin/approvals", replace: true });
+      return;
+    }
     if (!can(hit.module)) {
       // Never hop to an unrelated module: a denied page returns the user to
       // their own dashboard, so a link never appears to open a different tool.
