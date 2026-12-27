@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fillOnlyPatch, profileFromPages } from "./pages-employee-profile";
+import { fillOnlyPatch, marksText, profileFromPages } from "./pages-employee-profile";
 
 const pages = {
   personal_details: {
@@ -60,6 +60,9 @@ describe("pages employee profile", () => {
     expect(patch.compliance).toEqual({ uan: "100", has_uan: true, esic_number: "200" });
     expect((patch.other_info as { father_name: string }).father_name).toBe("Ram");
     expect(patch.contacts).toHaveLength(1);
+  });
+  it("reads identification marks saved as a list or as text", () => {
+    expect([marksText("[]"), marksText('["Mole","Cut"]'), marksText("Mole on chin"), marksText(null), marksText(["A", ""])]).toEqual(["", "Mole, Cut", "Mole on chin", "", "A"]);
   });
   it("never replaces existing family contacts", () => {
     const { patch } = fillOnlyPatch({ contacts: [{ name: "X" }] }, profileFromPages(pages));

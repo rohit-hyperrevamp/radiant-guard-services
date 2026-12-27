@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { SensitiveInput, SensitiveValue } from "@/components/SensitiveValue";
 import { openEmployeeFile } from "@/components/EmployeeDocuments";
+import { marksText } from "@/lib/pages-employee-profile";
 import { fileKind } from "@/lib/employee-files";
 import {
   Select,
@@ -111,7 +112,7 @@ export function PhysicalSection({ form, setSection, set }: { form: any; setSecti
           </Select>
         </FormField>
         <FormField label="Identification marks">
-          <Input value={ph.identification_marks ?? ""} placeholder="e.g. mole on right cheek"
+          <Input value={marksText(ph.identification_marks)} placeholder="e.g. mole on right cheek"
             onChange={(e) => setSection("physical_health", { identification_marks: e.target.value })} />
         </FormField>
         <FormField label="Disability (%)">

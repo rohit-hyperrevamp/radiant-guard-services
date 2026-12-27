@@ -16,6 +16,7 @@ import { AssetsHeld } from "@/components/assets/AssetsHeld";
 import { EmployeeHeldPay } from "@/components/HeldPay";
 import { EmployeeOwedToUs } from "@/components/OwedToUs";
 import { readableOtherInfo } from "@/lib/profile-completeness";
+import { marksText } from "@/lib/pages-employee-profile";
 import { personCode } from "@/lib/employee-files";
 import type { SensitiveField } from "@/lib/sensitive";
 import { cn } from "@/lib/utils";
@@ -136,7 +137,7 @@ function EmployeeRecordFacts({ data }: { data: EmployeeRecordData }) {
     { title: "Physical & health", icon: Heart, rows: [
       text("Blood group", health.blood_group), text("Height", health.height && `${health.height} cm`), text("Weight", health.weight && `${health.weight} kg`),
       text("Chest", health.chest), text("Waist", health.waist), text("Shoe size", health.shoe),
-      text("Identification marks", health.identification_marks), text("Disability", Number(health.disability_percent) > 0 ? `${health.disability_percent}%` : ""),
+      text("Identification marks", marksText(health.identification_marks)), text("Disability", Number(health.disability_percent) > 0 ? `${health.disability_percent}%` : ""),
     ] },
     { title: "Address", icon: MapPin, rows: [text("Present", joinAddr(r, "present")), text("Permanent", joinAddr(r, "permanent"))] },
   ];

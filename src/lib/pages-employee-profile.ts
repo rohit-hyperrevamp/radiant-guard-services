@@ -101,7 +101,15 @@ const oneLine = (a: any) =>
   typeof a === "string"
     ? (str(a) ?? "")
     : [a?.address_line_1, a?.address_line_2, name(a?.city), name(a?.district), name(a?.state), a?.pin_code].map(str).filter(Boolean).join(", ");
-const marks = (v: unknown) => (Array.isArray(v) ? str(v.map(str).filter(Boolean).join(", ")) : str(v));
+/** Identification marks as one line; earlier imports saved a list as text ('[]', '["Mole"]'). */
+export function marksText(v: unknown): string {
+  let list = v;
+  if (typeof v === "string" && /^\s*\[.*\]\s*$/s.test(v)) {
+    try { list = JSON.parse(v); } catch { list = v; }
+  }
+  return (Array.isArray(list) ? list : [list]).map((x) => str(x)).filter(Boolean).join(", ");
+}
+const marks = (v: unknown) => marksText(v) || null;
 const positive = (v: unknown) => (Number(v) > 0 ? String(Number(v)) : null);
 
 /** Details kept in other_info; only what Pages really holds. */
@@ -256,7 +264,7 @@ export function fillOnlyPatch(current: Record<string, any>, p: PagesProfile): Pr
   const health = { ...(current.physical_health ?? {}) };
   let healthChanged = false;
   for (const k of ["blood_group", "height", "weight", "chest", "waist", "shoe", "disability_percent", "identification_marks"] as const) {
-    if (p[k] && blank(health[k])) {
+    if (p[k] && (blank(health[k]) || (k === "identification_marks" && !marksText(health[k])))) {
       health[k] = p[k];
       healthChanged = true;
     }
