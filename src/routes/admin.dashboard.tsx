@@ -1,4 +1,5 @@
 import { CardInfo, LateFigureHint } from "@/components/WhyHint";
+import { countsInMargin } from "@/lib/margin";
 import { WorkTeamMap } from '@/components/WorkTeamMap';
 import { OfflineWait, RecoveryLoader, useErrorRecovery } from "@/components/ErrorRecovery";
 import { DASHBOARD_RENEWAL_DAYS } from "@/lib/contract-renewals";
@@ -1354,12 +1355,12 @@ function DashboardPage() {
           { committedPayroll: 0, actualPayroll: 0, committedInvoice: 0, actualInvoice: 0, employer: 0 },
         )
     : null;
-  // Profit Margin counts only client sites whose main invoice is generated (Processed) —
+  // Profit Margin counts only client sites that are ready (attendance approved, invoiced or not) —
   // exactly the rows Client Profitability lists, so both show the same margin.
   const marginFinance =
     pnlQuery.data && lifecycleQuery.data
       ? (data?.pnlRows ?? [])
-          .filter((r) => r.totals_status === "ready" && !r.internal && lifecycleQuery.data?.get(r.unit_id)?.invoice === "processed")
+          .filter((r) => r.totals_status === "ready" && !r.internal && countsInMargin(lifecycleQuery.data?.get(r.unit_id)?.invoice))
           .reduce(
             (t, r) => ({
               committedPayroll: t.committedPayroll + Number(r.committed_payroll ?? 0),
@@ -1390,7 +1391,7 @@ function DashboardPage() {
     actual_invoice: canSeeCommercial ? r.invoice_amount : 0,
     invoice_sync_gap: canSeeCommercial ? r.invoice_sync_gap ?? null : null,
     attendance_open: !r.attendance_approved,
-    invoice_processed: lifecycleQuery.data?.get(r.unit_id)?.invoice === "processed",
+    invoice_ready: countsInMargin(lifecycleQuery.data?.get(r.unit_id)?.invoice),
     totals_pending: r.totals_status !== "ready",
     totals_error: r.totals_status === "failed",
     totals_reason: r.totals_reason ?? null,

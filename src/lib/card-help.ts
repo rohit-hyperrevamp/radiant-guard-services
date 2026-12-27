@@ -45,8 +45,8 @@ export const CARD_HELP = {
     title: "Profit Margin",
     shows: "Out of every ₹100 billed, how much is left after pay and employer contributions. It is a little lower than the management fee, because the fee is counted on our cost: a 7% fee is 6.54% of the bill. A full dial means 20% or more.",
     from: "(Invoice − pay earned − employer contributions) ÷ invoice, before GST.",
-    covers: "Only client sites whose main invoice is already generated for the chosen month and window.",
-    fix: "Open Client Profitability below to see which client brings it down. A dash means no invoice is generated yet.",
+    covers: "Only client sites that are ready: attendance approved for the chosen month and window, invoiced or not.",
+    fix: "Open Client Profitability below to see which client brings it down. A dash means no client is ready yet.",
   },
   payroll_completion: {
     title: "Payroll Completion",
@@ -341,7 +341,7 @@ export const CARD_HELP = {
     title: "Client Profitability",
     shows: "What is left from each client after pay and employer contributions.",
     from: "Invoice − pay earned − employer contributions. It uses today's figures, not the printed invoice.",
-    covers: "Only clients whose main invoice is generated for the chosen month and window.",
+    covers: "Only clients that are ready: attendance approved for the chosen month and window, invoiced or not.",
     fix: "If one client is low, open its invoice and compare the duties and rates.",
   },
   invoice_payments: {

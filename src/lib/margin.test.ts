@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { fmtMargin, marginOnBill } from "./margin";
+import { countsInMargin, fmtMargin, marginOnBill } from "./margin";
 
 describe("profit margin on the bill", () => {
   it("a 7% management fee on cost reads 6.54% of the bill, for one guard and for the whole invoice", () => {
@@ -11,6 +11,11 @@ describe("profit margin on the bill", () => {
     expect(fmtMargin(marginOnBill(107, 8))).toBe("7.48%");
     expect(fmtMargin(marginOnBill(100, -10))).toBe("-10.00%");
     expect(fmtMargin(marginOnBill(0, -50))).toBe("—");
+  });
+  it("totals count only clients that are ready: attendance approved, invoiced or not", () => {
+    expect([undefined, "open", "ready", "in_progress", "processed"].map((s) => countsInMargin(s as never))).toEqual([false, false, true, true, true]);
+    for (const f of ["components/FinanceCharter.tsx", "routes/admin.dashboard.tsx"])
+      expect(readFileSync(new URL(`../${f}`, import.meta.url), "utf8"), f).toContain("countsInMargin(");
   });
   it("every money screen uses the shared calculation and never its own", () => {
     for (const f of ["components/FinanceCharter.tsx", "components/FinanceCoverage.tsx", "components/DashboardBento.tsx", "components/DutyCompareDialog.tsx", "components/contracts/ResourceFormDialog.tsx", "components/sales/ClientView.tsx", "lib/finance-totals.ts"]) {

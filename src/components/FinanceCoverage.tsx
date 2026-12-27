@@ -78,8 +78,8 @@ export type UnitFinanceRow = {
   invoice_sync_gap?: number | null;
   /** Attendance still open for the window — invoice/payroll not ready. */
   attendance_open?: boolean;
-  /** Main final invoice generated for the period (register stage "Processed"). */
-  invoice_processed?: boolean;
+  /** Attendance approved, so the bill is final (invoice stage Ready, In progress or Processed). */
+  invoice_ready?: boolean;
   totals_pending?: boolean;
   totals_error?: boolean;
   /** Why totals are missing (e.g. "Payroll blocked — Head Guard: No saved contract rate…"). */
@@ -724,8 +724,8 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
 
   // Internal / non-billable units carry cost with no customer revenue by
   // design — including them would make P&L negative by construction. Only clients
-  // whose invoice is generated (stage Processed) are listed, so every row is billed.
-  const rows = useMemo(() => allRows.filter((r) => !r.internal && r.invoice_processed), [allRows]);
+  // that are ready (attendance approved, invoiced or not) are listed, so every bill is final.
+  const rows = useMemo(() => allRows.filter((r) => !r.internal && r.invoice_ready), [allRows]);
 
   const orgOptions = useMemo(
     () =>
@@ -854,8 +854,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
             Client Profitability<CardInfo k="profitability" />
           </h2>
           <p className="mt-1 text-[13px] text-muted-foreground">
-            {scopedRows.length} clients with invoice generated · {totals.ready} ready · {totals.open} awaiting updated
-            totals
+            {scopedRows.length} ready clients (attendance approved){totals.open > 0 ? ` · ${totals.open} awaiting updated totals` : ""}
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={exportCsv}>
@@ -1066,7 +1065,7 @@ export function ProfitabilityCard({ rows: allRows }: { rows: UnitFinanceRow[] })
             {filtered.length === 0 && (
               <tr>
                 <td colSpan={6} className="px-5 py-10 text-center text-muted-foreground">
-                  No clients with a generated invoice for this cycle yet.
+                  No client is ready for this cycle yet. A client shows here once its attendance is approved.
                 </td>
               </tr>
             )}

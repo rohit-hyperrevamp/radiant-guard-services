@@ -1,4 +1,4 @@
-import { fmtMargin, marginOnBill } from "@/lib/margin";
+import { countsInMargin, fmtMargin, marginOnBill } from "@/lib/margin";
 import { WhyHint } from "@/components/WhyHint";
 import { whyNoTotal } from "@/lib/why";
 import { useRegisterPeriods } from "@/lib/use-register-periods";
@@ -816,7 +816,9 @@ export function FinanceCharter({
     const invoiceAmount = allRows.reduce((s, r) => s + r.invoiceAmount, 0);
     const payrollAmount = allRows.reduce((s, r) => s + r.payrollAmount, 0);
     const deductionAmount = allRows.reduce((s, r) => s + r.deductionAmount, 0);
-    const margin = allRows.reduce((s, r) => s + r.margin, 0);
+    // The margin counts only clients that are ready (attendance approved), like the dashboard.
+    const final = allRows.filter((r) => r.moneyReady && !r.unit.own_company && countsInMargin(r.status.invoice));
+    const margin = final.reduce((s, r) => s + r.margin, 0);
     return {
       /** Sites with a saved or live total; the rest are not in the money totals. */
       readyCount: allRows.filter((r) => r.moneyReady).length,
@@ -827,7 +829,8 @@ export function FinanceCharter({
       deductionAmount,
       netPayrollAmount: Math.max(0, payrollAmount - deductionAmount),
       margin,
-      marginPct: marginOnBill(invoiceAmount, margin),
+      marginPct: marginOnBill(final.reduce((s, r) => s + r.invoiceAmount, 0), margin),
+      marginCount: final.length,
       realisationPct: pct(invoiceAmount, contractedMtd),
     };
   }, [allRows]);
@@ -1339,7 +1342,7 @@ export function FinanceCharter({
           { key: "open", label: "Open", value: registers.open, tone: "sky" as const },
         ];
   // Display only: a negative margin reads as a loss ("−₹60.0K", red); the value is unchanged.
-  const marginAmount = financeSummaryAmount(totals.margin, totals.readyCount);
+  const marginAmount = financeSummaryAmount(totals.margin, totals.marginCount);
   const marginDisplay: ReactNode = savedLoading ? (
     "…"
   ) : marginAmount === null ? (
@@ -1398,7 +1401,7 @@ export function FinanceCharter({
                   {
                     label: (marginAmount ?? 0) < 0 && !savedLoading ? "Loss" : "Margin",
                     value: marginDisplay,
-                    sub: `${savedLoading ? "…" : fmtMargin(totals.marginPct)} of the bill · payroll gross ${savedLoading ? "…" : fmtSummary(totals.payrollAmount, totals.readyCount)}`,
+                    sub: savedLoading ? "…" : totals.marginCount ? `${fmtMargin(totals.marginPct)} of the bill · ${fmtCount(totals.marginCount)} ready ${totals.marginCount === 1 ? "client" : "clients"}` : "no client is ready yet",
                     negative: (marginAmount ?? 0) < 0 && !savedLoading,
                   },
                 ]

@@ -8,6 +8,14 @@ export function marginOnBill(invoice: number, profit: number): number | null {
   return (profit / invoice) * 100;
 }
 
+/**
+ * Which clients a margin TOTAL counts (owner 27-Dec: "only the client which is ready"): attendance approved,
+ * so the bill is final — invoice stage Ready, In progress or Processed, never Open.
+ */
+export function countsInMargin(stage: "open" | "ready" | "in_progress" | "processed" | undefined): boolean {
+  return stage != null && stage !== "open";
+}
+
 /** Always two decimals ("6.54%"), so no two screens round it differently; "—" without an invoice. */
 export function fmtMargin(pct: number | null | undefined): string {
   if (pct == null || !Number.isFinite(pct)) return "—";
