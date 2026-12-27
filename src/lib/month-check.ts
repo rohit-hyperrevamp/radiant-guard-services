@@ -29,6 +29,8 @@ export type SiteMoney = {
   /** Null when the contract bills a fixed amount instead of duties. */
   billedDuties: number | null;
   otDuties: number;
+  /** The client's final OT sheet decides the invoice's OT: duties it accepts, and our own count. */
+  clientOt?: { duties: number; ours: number } | null;
   rates: { perDay: number[]; monthly: number[]; ot: number[] };
   unbilled: Line[];
   amount: number;
@@ -137,6 +139,8 @@ export function checkSite(s: CheckSite): CheckResult {
       reason: "The client is closed now, but this month's attendance is approved and was never invoiced. Switch the client on to invoice it.",
     });
   }
+  // Duties the invoice drops (or adds) on purpose because the client's final OT sheet is applied.
+  const clientCut = m?.clientOt ? r2(m.clientOt.ours - m.clientOt.duties) : 0;
   if (m) {
     if (m.leftOut.duties > 0) {
       const who = shortList(m.leftOut.names);
@@ -174,6 +178,7 @@ export function checkSite(s: CheckSite): CheckResult {
       const unpriced = sum(m.unbilled);
       const missing = m.billedDuties == null ? 0 : r2(m.countedDuties - unpriced - m.billedDuties);
       const lost = m.gaps.filter((g) => g.attendance < Math.min(g.marked, g.payroll) - TOLERANCE);
+      const lostDuties = lost.reduce((t, g) => t + Math.min(g.marked, g.payroll) - g.attendance, 0);
       if (Math.abs(missing) > TOLERANCE) {
         push({
           kind: "invoice_duties", value: null, fix: "invoice",
@@ -181,16 +186,17 @@ export function checkSite(s: CheckSite): CheckResult {
             ? `${duties(missing)} are on the sheet but not on the invoice. Check how the contract splits its invoices.`
             : `The invoice bills ${duties(-missing)} more than the sheet has. Check how the contract splits its invoices.`,
         });
-      } else if (lost.length) {
+      } else if (lost.length && lostDuties - clientCut > TOLERANCE) {
         push({
           kind: "invoice_duties", value: null, fix: "invoice",
-          reason: `The invoice leaves out ${duties(lost.reduce((t, g) => t + Math.min(g.marked, g.payroll) - g.attendance, 0))} marked for ${shortList(lost.map((g) => g.name))}.`,
+          reason: `The invoice leaves out ${duties(lostDuties)} marked for ${shortList(lost.map((g) => g.name))}.`,
         });
       }
       issuedDifferences(s, m, push);
     }
-    const extra = r2(m.countedDuties + m.leftOut.duties - m.markedDuties);
-    if (extra > TOLERANCE) note = `The contract's holiday or Sunday rule adds ${duties(extra)} to the invoice.`;
+    const extra = r2(m.countedDuties + clientCut + m.leftOut.duties - m.markedDuties);
+    if (clientCut) note = `The client's final sheet has ${duties(m.clientOt!.duties)} of OT; we counted ${qty(m.clientOt!.ours)}. The invoice follows the client.`;
+    else if (extra > TOLERANCE) note = `The contract's holiday or Sunday rule adds ${duties(extra)} to the invoice.`;
     else if (extra < -TOLERANCE) note = `A day adjustment or a Field Officer line takes ${duties(-extra)} off.`;
   }
 

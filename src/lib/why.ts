@@ -127,13 +127,17 @@ export function whyNoTotal(reason: string | null | undefined, failed: boolean): 
     : { title: "This amount is being updated", why: "Attendance, contract or salary changed a short time ago, and Radiant is working it out again.", fix: "Wait a few minutes. It fills by itself.", tone: "info" };
 }
 
+/** An amended attendance version that nobody has approved yet: nothing may be invoiced from it. */
+export const amendmentPending = (status: string | null | undefined) => status === "open" || status === "submitted";
+
 /** Why "Generate final invoice" cannot be pressed; null when it can. */
-export function whyCannotGenerate(a: { attendance: string | null | undefined; failed: boolean; loading: boolean; unbilled: number; nothingLeft: boolean }): Why | null {
+export function whyCannotGenerate(a: { attendance: string | null | undefined; amendment?: string | null; failed: boolean; loading: boolean; unbilled: number; nothingLeft: boolean }): Why | null {
   if (a.loading) return null;
   if (a.attendance !== "approved") {
     const now = a.attendance === "submitted" ? "It is submitted and waiting for approval." : a.attendance === "rejected" ? "It was sent back for correction." : "It is still open.";
     return { title: "Attendance is not approved yet", why: `An invoice can be made only after attendance is approved. ${now}`, fix: a.attendance === "submitted" ? "Ask the approver to approve the attendance." : "Complete the attendance, submit it and get it approved.", tone: "stop" };
   }
+  if (amendmentPending(a.amendment)) return { title: "Attendance is being amended", why: "A new version of the attendance is open and not approved yet.", fix: a.amendment === "submitted" ? "Ask the approver to approve the amended attendance." : "Submit the amended attendance and get it approved.", tone: "stop" };
   if (a.failed) return { title: "The invoice could not be worked out", why: "Some information for this period did not load.", fix: "Press Retry on this page.", tone: "warn" };
   if (a.unbilled > 0) return { title: "Some duties have no rate", why: `${a.unbilled} ${a.unbilled === 1 ? "line has" : "lines have"} attendance on a designation without a contract rate, so it would be billed as ₹0.`, fix: "See the warning below. Add the rate to the contract, or correct the designation in attendance.", tone: "stop" };
   if (a.nothingLeft) return { title: "Nothing left to generate", why: "The invoice for this period is already made.", tone: "info" };

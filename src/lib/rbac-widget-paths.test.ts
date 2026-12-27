@@ -17,3 +17,11 @@ describe("dashboard widgets never own module pages", () => {
     expect(permissionTargetForPath(path)?.module).toBe(module);
   });
 });
+
+describe("switches the page checks itself", () => {
+  // "Penalties & recoveries" opens with Payroll view when there is no row; as a guarded sub-page it was
+  // refused to every role that has any other payroll switch row.
+  it.each(["/admin/payroll/owed-to-us", "/admin/invoice/month-check"])("%s is not guarded as a sub-page", (path) => {
+    expect(permissionTargetForPath(path)?.sub ?? null).toBeNull();
+  });
+});

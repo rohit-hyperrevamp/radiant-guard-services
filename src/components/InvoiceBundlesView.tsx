@@ -32,6 +32,7 @@ import { finalInvoiceGrandTotal, finalInvoiceTax, invoiceCompanyState, isIntraSt
 import { loadGstBillingBranches, resolveGstBillingBranch } from "@/lib/gst-billing";
 import { useOrgSettings } from "@/lib/org-settings";
 import { fmtMoney } from "@/lib/contract-finance";
+import { INVOICE_SYNC_TOLERANCE } from "@/lib/finance-totals";
 import { logActivity } from "@/lib/activity-log";
 import { errorText } from "@/lib/form-copy";
 import { gstinStateCode, isValidGstin } from "@/lib/gstin";
@@ -340,6 +341,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
           sites={allCards.find((c) => c.bundle.id === openGen.bundle.id)?.sites ?? []}
           periods={periods.periods}
           issuedOn={openGen.invoiceNo ? [...(finalsQ.data?.values() ?? [])].find((f) => f.invoice_no === openGen.invoiceNo)?.invoice_date ?? null : null}
+          issuedTaxable={openGen.invoiceNo ? [...(finalsQ.data?.values() ?? [])].find((f) => f.invoice_no === openGen.invoiceNo)?.taxable_value ?? null : null}
           issuedId={openGen.invoiceNo ? [...(finalsQ.data?.values() ?? [])].find((f) => f.invoice_no === openGen.invoiceNo)?.id ?? null : null}
           canEdit={canEdit}
           canReopen={canEdit}
@@ -650,10 +652,12 @@ function bundleTallyRows({ bundle, built, org, invoiceNo, invoiceDate }: { bundl
   });
 }
 
-function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn, issuedId, canEdit, canReopen, siteInfo, onClose, onIssued, autoTally, otBillsSeparately }: {
+function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn, issuedId, canEdit, canReopen, siteInfo, issuedTaxable, onClose, onIssued, autoTally, otBillsSeparately }: {
   bundle: InvoiceBundle; mode: "generate" | "issued" | "preview"; invoiceNo?: string; sites: BundleSite[]; issuedOn?: string | null;
   /** The issued final invoice (Reopen, Super Admin only — checked again in reopen_final_invoice). */
   issuedId?: string | null; canEdit?: boolean; canReopen?: boolean;
+  /** Taxable value the invoice was issued at — the document below follows today's attendance and rates. */
+  issuedTaxable?: number | null;
   siteInfo?: (unitId: string) => { code: string; name: string } | undefined;
   periods: Map<string, { start: string; end: string }>; onClose: () => void; onIssued: (no: string) => void;
   /** Download the Tally file as soon as the invoice is worked out (card's Tally button). */
@@ -802,7 +806,7 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
             {mode === "preview"
               ? "This month's attendance and invoice documents, then the invoice as it will look: every site on its own row, added up to one total. Nothing is issued and no invoice number is used."
               : mode === "generate"
-              ? "Check the document below — this is exactly how the invoice will print. Generate issues it on one invoice number and completes it; after that it changes only when a Super Admin agrees to reopen it."
+              ? "Check the document below — this is exactly how the invoice will print. Generate issues it on one invoice number and completes it; after that it changes only when leadership agrees to reopen it."
               : "Amounts are live (they follow any correction since issue). Print the invoice, download the site-wise annexure or the Tally file."}
           </DialogDescription>
         </DialogHeader>
@@ -834,6 +838,11 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
                   <div className="text-sm">Supplier GSTIN <b className="font-mono">{built.supplier?.gstin ?? "—"}</b> · {built.intra ? "CGST + SGST" : "IGST"}</div>
                 </div>
               </>
+            ) : null}
+            {mode === "issued" && issuedTaxable != null && Math.abs(built.taxable - Number(issuedTaxable)) >= INVOICE_SYNC_TOLERANCE ? (
+              <div role="status" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                Updated since issue: {invoiceNo} was issued at {fmtMoney(Number(issuedTaxable))} (taxable); today&apos;s attendance and rates give {fmtMoney(built.taxable)}. Reopen the invoice if the client&apos;s copy must change; it keeps its number.
+              </div>
             ) : null}
             {mode === "preview" && built.blockers.length ? (
               <div className="space-y-1 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
@@ -883,8 +892,8 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
         )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Close</Button>
-          {mode === "issued" && canReopen && issuedId && sites[0] && periods.get(sites[0].unitId) ? (
-            <ReopenRequest target="invoice" unitId={sites[0].unitId} start={periods.get(sites[0].unitId)!.start} end={periods.get(sites[0].unitId)!.end}
+          {mode === "issued" && canReopen && issuedId && ids[0] && periods.get(ids[0]) ? (
+            <ReopenRequest target="invoice" unitId={ids[0]} start={periods.get(ids[0])!.start} end={periods.get(ids[0])!.end}
               invoiceNo={invoiceNo} finalInvoiceId={issuedId} onDone={onClose} />
           ) : null}
           {mode === "generate" ? (

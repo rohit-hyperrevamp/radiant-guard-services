@@ -48,7 +48,7 @@ export async function loadSiteMoney(periods: Periods, db: Db = supabase, context
   const out = new Map<string, SiteMoney>();
   if (!periods.size) return out;
   type People = Map<string, { name: string; duties: number }>;
-  const sheet = new Map<string, { marked: number; markedBy: Map<string, number>; leftOut: SiteMoney["leftOut"]; people: People; fixedValue: boolean }>();
+  const sheet = new Map<string, { marked: number; markedBy: Map<string, number>; leftOut: SiteMoney["leftOut"]; people: People; clientOt: SiteMoney["clientOt"]; fixedValue: boolean }>();
   const paid = new Map<string, { duties: number; people: People; unpaid: SiteMoney["unpaid"]; blocked: string | null }>();
   const add = (m: People, id: string, name: string, duties: number) => {
     const p = m.get(id) ?? { name, duties: 0 };
@@ -72,6 +72,7 @@ export async function loadSiteMoney(periods: Periods, db: Db = supabase, context
         markedBy: all.byPerson,
         leftOut: { people: missed.byPerson.size, duties: missed.total, names: [...missed.byPerson.keys()].map((id) => names.get(id) ?? "").filter(Boolean) },
         people,
+        clientOt: result.clientOt ? { duties: result.clientOt.duties, ours: result.clientOt.ours } : null,
         fixedValue: result.billingMode === "lumpsum" || result.billingMode === "man_months",
       });
     }),
@@ -113,6 +114,7 @@ export async function loadSiteMoney(periods: Periods, db: Db = supabase, context
       gaps: gaps.sort((a, b) => Math.abs(b.attendance - b.payroll) - Math.abs(a.attendance - a.payroll)),
       billedDuties: s.fixedValue ? null : roundDutyDays(mis.reduce((t, m) => t + m.billedDays, 0)),
       otDuties: roundDutyDays(mis.reduce((t, m) => t + m.otDays, 0)),
+      clientOt: s.clientOt,
       rates: { perDay: uniq(mis.map((m) => m.perDay)), ot: uniq(mis.map((m) => m.extraDutyRate)), monthly: uniq(mis.map((m) => m.contracted)) },
       unbilled: inv.unbilled,
       amount: inv.invoice_amount,

@@ -51,7 +51,7 @@ export function ReopenRequest({ target, unitId, start, end, invoiceNo, paymentId
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const waiting = findPendingReopen(state, target, { start, end, paymentId });
+  const waiting = findPendingReopen(state, target, { start, end, paymentId, invoiceId: finalInvoiceId });
   const direct = !!state?.direct;
   const noun = target === "payment" ? "payment" : target;
   const verb = target === "payment" ? "undo" : "reopen";

@@ -282,7 +282,9 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
                       ? `No payroll periods end in ${monthLabel}.`
                       : allProcessed
                         ? "Every site's payroll is processed — these amounts are complete."
-                        : `${complianceMoney(totals.pending)} more is waiting on payroll that isn't processed yet. Process it in Payroll, or the challans will be short.`}
+                        : totals.pending > 0
+                          ? `${complianceMoney(totals.pending)} more is waiting on payroll that isn't processed yet. Process it in Payroll, or the challans will be short.`
+                          : `Payroll of ${r.total - r.processed} ${r.total - r.processed === 1 ? "site is" : "sites are"} not processed yet, so the PF and ESIC are not counted here. Process it in Payroll, or the challans will be short.`}
               </span>
             </p>
           </div>
@@ -402,7 +404,7 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
                 </span>
                 {x && x.pendingPeople > 0 && (
                   <span className="rounded-full bg-warning/15 px-2.5 py-1 text-[11px] text-warning">
-                    +{complianceMoney(x.pendingEe + x.pendingEr)} waiting<WhyHint why={whyComplianceWaiting(x.pendingPeople)} />
+                    {x.pendingEe + x.pendingEr < 0 ? "−" : "+"}{complianceMoney(Math.abs(x.pendingEe + x.pendingEr))} waiting<WhyHint why={whyComplianceWaiting(x.pendingPeople)} />
                   </span>
                 )}
               </div>

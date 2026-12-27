@@ -369,3 +369,30 @@ describe("recovery parts and source (owner 18-Dec)", () => {
     expect(recoveryDue({ ...debt, source_kind: "manual", description: null, installments: 1 }, 0, 0)!.source).toBe("Entered on the Deductions page, dated 05 Jan 2026 · ₹950 in one go");
   });
 });
+
+describe("instalment parts (28-Dec audit)", () => {
+  const plan = (amount: number, installments: number) => ({ id: "x", amount, installments, deduction_name: "Loan", deduction_date: "2026-12-01" }) as never;
+  const run = (amount: number, installments: number) => {
+    const parts: string[] = [];
+    let got = 0;
+    for (let k = 0; k < 40; k++) {
+      const r = recoveryDue(plan(amount, installments), got, k);
+      if (!r) break;
+      parts.push(`${r.due} ${r.instalment}/${r.instalments}`);
+      got = Math.round((got + r.due) * 100) / 100;
+    }
+    return { parts, got };
+  };
+  it("takes the paise in the last part instead of adding one more payslip", () => {
+    expect(run(1000, 3)).toEqual({ parts: ["333.33 1/3", "333.33 2/3", "333.34 3/3"], got: 1000 });
+    expect(run(100, 3).parts).toHaveLength(3);
+    expect(run(1000, 12)).toMatchObject({ got: 1000 });
+    expect(run(1000, 12).parts).toHaveLength(12);
+    expect(run(0.05, 7).got).toBe(0.05);
+  });
+  it("does not call a part the last one when the payslip limit cut it", () => {
+    const r = recoveryDue(plan(20000, 1), 11464.19, 1)!;
+    expect(recoveryLineName(r, 2168.94)).toBe("Loan — part 2");
+    expect(recoveryLineName(r, r.due)).toBe("Loan — part 2 of 2");
+  });
+});

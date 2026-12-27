@@ -55,6 +55,13 @@ describe("month-end check", () => {
     expect(r.differences).toEqual([]);
     expect(r.note).toContain("adds 1.00 duty");
   });
+  it("accepts the client's final OT sheet, and still flags duties lost beyond it", () => {
+    const cut = { countedDuties: 58, billedDuties: 58, clientOt: { duties: 3, ours: 5 }, gaps: [{ name: "A", marked: 30, attendance: 28, payroll: 30 }] };
+    const r = checkSite(site({ money: money(cut) }));
+    expect(r.differences).toEqual([]);
+    expect(r.note).toContain("client's final sheet has 3.00 duties of OT; we counted 5.00");
+    expect(kinds(site({ money: money({ ...cut, gaps: [{ name: "A", marked: 30, attendance: 27, payroll: 30 }] }) }))).toEqual(["invoice_duties"]);
+  });
   it("flags attendance changed after payroll was processed", () => {
     expect(kinds(site({ processedDuties: 59 }))).toEqual(["payroll_duties"]);
   });
