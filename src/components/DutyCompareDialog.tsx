@@ -294,7 +294,7 @@ export function DutyCompareDialog({
               </p>
             ) : (
               <div className="overflow-x-auto rounded-xl border border-border/60">
-                <table className="w-full text-sm">
+                <table className="w-full text-sm max-sm:text-[12px] max-sm:[&_td]:!px-1.5 max-sm:[&_th]:!px-1.5">
                   <thead>
                     <tr className="border-b border-border/60 text-[10px] uppercase tracking-wide text-muted-foreground">
                       <th className="px-3 py-2 text-left font-medium">Employee</th>
