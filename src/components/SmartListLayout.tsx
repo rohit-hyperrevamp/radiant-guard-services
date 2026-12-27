@@ -97,7 +97,9 @@ export function SmartListLayout() {
         const statusIndex = visibleFields.find((index) => /status|^active$/i.test(headings[index])) ?? -1;
         const nameLike = /name|title|subject|client|employee|organi[sz]ation|vendor|item|product|vehicle|asset|case|task|unit|site|branch|warehouse/i;
         const idLike = /^(#|id|sr\.?|s\.?\s?no\.?|no\.?|code)$/i;
-        const headlineIndex =
+        // The list's own name cell (person, site …) is the headline; else the column title decides.
+        const named = visibleFields.find((index) => index !== statusIndex && bodyRows.some((row) => row.cells[index]?.querySelector("[data-name-cell]")));
+        const headlineIndex = named ??
           visibleFields.find((index) => index !== statusIndex && nameLike.test(headings[index])) ??
           visibleFields.find((index) => index !== statusIndex && !idLike.test(headings[index])) ??
           visibleFields[0] ?? 0;
