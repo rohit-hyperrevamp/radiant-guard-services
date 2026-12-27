@@ -150,8 +150,8 @@ function ContractExpiryAlertsPage() {
               {days.map((d) => (
                 <span key={d} className="inline-flex items-center gap-1 rounded-md bg-card px-2 py-0.5 text-foreground">
                   {label(d)}
-                  <button type="button" aria-label={`Remove ${d}`} onClick={() => toggle(d)}>
-                    <X className="h-3 w-3" />
+                  <button type="button" aria-label={`Remove ${d}`} onClick={() => toggle(d)} className="-my-1 -mr-2 grid h-9 w-9 place-items-center rounded-full hover:bg-muted">
+                    <X className="h-3.5 w-3.5" />
                   </button>
                 </span>
               ))}

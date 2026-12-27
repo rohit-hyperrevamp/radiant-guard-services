@@ -9,6 +9,7 @@ import { Loader2, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { logActivity } from "@/lib/activity-log";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
+import { useCurrentPermissions } from "@/lib/rbac";
 import { errorText } from "@/lib/form-copy";
 
 type FieldOfficerRow = {
@@ -40,6 +41,9 @@ export function GuardReportingManagersEditor({
   // A field officer onboards only into their own units, so they are the
   // reporting manager by default and cannot pick other officers.
   const selfOnly = isFieldOfficer && !isSuperAdmin && !!myCandidateId;
+  // The database accepts this only from someone who may edit postings; the site's officer is set by the posting itself.
+  const { canAction } = useCurrentPermissions();
+  const mayAssign = canAction("employees", "mapping", "edit");
 
   // Any active employee can be a reporting manager (admin staff report within
   // admin, guards to field officers, etc.), so load everyone, not just FOs.
@@ -103,7 +107,7 @@ export function GuardReportingManagersEditor({
   // Field officer onboarding: assign themselves as the reporting manager once.
   const autoAssignedRef = useRef(false);
   useEffect(() => {
-    if (!selfOnly || !myCandidateId || loadingCurrent) return;
+    if (!selfOnly || !mayAssign || !myCandidateId || loadingCurrent) return;
     if (current.length > 0 || autoAssignedRef.current) return;
     if (myCandidateId === candidateId) return;
     autoAssignedRef.current = true;
@@ -122,7 +126,7 @@ export function GuardReportingManagersEditor({
       }
       qc.invalidateQueries({ queryKey: ["candidate-reporting-managers", candidateId] });
     })();
-  }, [selfOnly, myCandidateId, loadingCurrent, current.length, candidateId, qc]);
+  }, [selfOnly, mayAssign, myCandidateId, loadingCurrent, current.length, candidateId, qc]);
 
   const saveMut = useMutation({
     mutationFn: async () => {
@@ -215,7 +219,7 @@ export function GuardReportingManagersEditor({
         {isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
         {!isLoading && current.length === 0 && (
           <span className="text-xs text-muted-foreground">
-            {selfOnly ? "Assigning you as reporting manager…" : "No reporting manager assigned yet."}
+            {selfOnly && mayAssign ? "Assigning you as reporting manager…" : "No reporting manager assigned yet."}
           </span>
         )}
         {current.map((r) => {

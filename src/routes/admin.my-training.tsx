@@ -76,7 +76,9 @@ function MyTrainingPage() {
     try { window.localStorage.setItem(PLATFORM_KEY, p); } catch { /* private mode */ }
   };
 
-  const videosQ = useTrainingVideos();
+  const videosQ = useTrainingVideos(true, false);
+  // The step text is read when somebody searches; until it arrives the titles and problems already match.
+  const stepsQ = useTrainingVideos(search.trim().length > 0);
   const all = useMemo(() => videosQ.data ?? [], [videosQ.data]);
   const videos = useMemo(() => all.filter((m) => trainingPlatformOf(m) === platform), [all, platform]);
 
@@ -103,11 +105,11 @@ function MyTrainingPage() {
   const sections = useMemo<Section[]>(() => {
     if (!searching) return categoryKey ? [{ title: null, rows: inCategory.map((video) => ({ video })) }] : [];
     // A search looks through every department and both devices; the chosen ones come first.
-    const r = searchGuides(deferred, all, { device: platform, department: categoryKey ?? (roleKey ? trainingCategory(roleKey) : null) }, 12);
+    const r = searchGuides(deferred, stepsQ.data ?? all, { device: platform, department: categoryKey ?? (roleKey ? trainingCategory(roleKey) : null) }, 12);
     return ([["best", r.matches], ["closest", r.closest], ["useful", r.useful]] as const)
       .filter(([, hits]) => hits.length > 0)
       .map(([key, hits]) => ({ title: w[key], rows: hits.map((h) => ({ video: h.guide, reason: h.reason })) }));
-  }, [searching, deferred, all, platform, categoryKey, inCategory, roleKey, w]);
+  }, [searching, deferred, all, stepsQ.data, platform, categoryKey, inCategory, roleKey, w]);
 
   const playlist = sections.flatMap((s) => s.rows.map((r) => r.video));
   const selected = all.find((m) => m.id === selectedId) ?? null;

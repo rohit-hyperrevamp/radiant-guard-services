@@ -7,9 +7,9 @@ export type AttendancePerson = { id:string; full_name:string; employee_code:stri
 export type AttendancePeople = { total:number; present:number; checkedIn:number; onDuty:number; filteredTotal:number; rows:AttendancePerson[] };
 export { checkInMapUrl } from './attendance-people-utils';
 export function useAttendancePeople(search='',filter='all',page=0) {
- const session=useHasSupabaseSession(); const {candidateId}=useCurrentUserRole(); const {can,canWidget,isSuperAdmin}=useCurrentPermissions();
+ const session=useHasSupabaseSession(); const {candidateId,isLoading:roleLoading}=useCurrentUserRole(); const {can,canWidget,isSuperAdmin}=useCurrentPermissions();
  const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
- return useQuery({queryKey:['dashboard-attendance-people',candidateId,date,search,filter,page],enabled:session&&(isSuperAdmin||can('dashboard'))&&canWidget('attendance_today'),staleTime:30_000,refetchInterval:60_000,queryFn:async()=>{
+ return useQuery({queryKey:['dashboard-attendance-people',candidateId,date,search,filter,page],enabled:session&&!roleLoading&&(isSuperAdmin||can('dashboard'))&&canWidget('attendance_today'),staleTime:30_000,refetchInterval:60_000,queryFn:async()=>{
  const {data,error}=await supabase.rpc('dashboard_attendance_people' as never,{_date:date,_search:search,_filter:filter,_page:page} as never); if(error) throw error; return data as unknown as AttendancePeople;
  }});
 }

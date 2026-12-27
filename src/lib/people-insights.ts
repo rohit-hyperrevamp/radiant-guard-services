@@ -63,7 +63,7 @@ type InsightsPayload = {
 };
 
 export function usePeopleInsights(options?: { roleKeys?: readonly string[] }) {
-  const { isSuperAdmin, roleKey, isFieldOfficer, isBranchManager } = useCurrentUserRole();
+  const { isSuperAdmin, roleKey, isFieldOfficer, isBranchManager, isLoading: roleLoading } = useCurrentUserRole();
   const foScope = useFieldOfficerUnitScope();
   const branchScope = useUserBranchScope();
   const managerScope = useManagerFieldOfficerScope();
@@ -76,12 +76,14 @@ export function usePeopleInsights(options?: { roleKeys?: readonly string[] }) {
   // Managers with field officers under them stay inside that chain.
   const managerUnitIds = managerScope.isScoped ? Array.from<string>(managerScope.unitIds) : null;
 
+  // The role decides the scope: asking before it is known ran this slow read twice.
   const enabled =
-    isBranchManager
+    !roleLoading &&
+    (isBranchManager
       ? !branchScope.isLoading
       : isFieldOfficer
         ? !foScope.isLoading
-        : !managerScope.isLoading;
+        : !managerScope.isLoading);
 
   const q = useQuery({
     queryKey: [
@@ -156,7 +158,7 @@ export function usePeopleInsights(options?: { roleKeys?: readonly string[] }) {
   }, [q.data]);
 
   return {
-    isLoading: q.isLoading,
+    isLoading: roleLoading || q.isLoading,
     showSixtyPlus,
     birthdays: derived.birthdays,
     anniversaries: derived.anniversaries,
