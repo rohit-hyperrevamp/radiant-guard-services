@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { AlertTriangle, ChevronDown, ChevronRight, MapPin, Radio, Send, Shield } from "lucide-react";
 import { pollMs } from "@/lib/device-perf";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllPages } from "@/lib/supabase-batch";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -39,18 +40,18 @@ type UnitRow = {
 type UnitForFo = UnitRow & { customer_name: string | null; branch_name: string | null };
 
 async function loadFoDirectory(): Promise<{ fos: FoRow[]; unitsByFo: Map<string, UnitForFo[]> }> {
-  const [fosRes, cuRes, esaRes, unitsRes, custRes, branchRes] = await Promise.all([
+  const [fosRes, esaRes, unitsRes, custRes, branchRes] = await Promise.all([
     supabase
       .from("candidates" as never)
       .select("id, full_name, employee_code, mobile, unit_id, role_key, status")
       .eq("role_key", "field_officer")
       .in("status", ["active", "approved"])
       .order("full_name"),
-    supabase.from("candidate_units" as never).select("candidate_id, unit_id"),
     supabase.from("employee_scope_assignments" as never).select("candidate_id, scope_type, scope_id"),
-    supabase
+    // Every site: a single request stops at 1,000 rows.
+    fetchAllPages<UnitRow>((from, to) => supabase
       .from("units" as never)
-      .select("id, name, code, customer_id, branch_id, latitude, longitude, billing_city, billing_state").eq("status", "active"),
+      .select("id, name, code, customer_id, branch_id, latitude, longitude, billing_city, billing_state").eq("status", "active").order("id").range(from, to)),
     supabase.from("customers" as never).select("id, name"),
     supabase.from("branches" as never).select("id, name"),
   ]);
@@ -58,13 +59,16 @@ async function loadFoDirectory(): Promise<{ fos: FoRow[]; unitsByFo: Map<string,
   const fos = ((fosRes.data ?? []) as unknown as Array<
     FoRow & { unit_id: string | null }
   >);
-  const cu = (cuRes.data ?? []) as unknown as Array<{ candidate_id: string; unit_id: string }>;
+  // Only the field officers' postings, page by page (guards' postings run into thousands of rows).
+  const cu = fos.length ? await fetchAllPages<{ candidate_id: string; unit_id: string }>((a, b) => supabase
+    .from("candidate_units" as never).select("candidate_id, unit_id")
+    .in("candidate_id", fos.map((f) => f.id)).order("id").range(a, b)) : [];
   const esa = (esaRes.data ?? []) as unknown as Array<{
     candidate_id: string;
     scope_type: string;
     scope_id: string;
   }>;
-  const allUnits = (unitsRes.data ?? []) as unknown as UnitRow[];
+  const allUnits = unitsRes;
   const customerMap = new Map(
     ((custRes.data ?? []) as unknown as Array<{ id: string; name: string }>).map((c) => [c.id, c.name]),
   );

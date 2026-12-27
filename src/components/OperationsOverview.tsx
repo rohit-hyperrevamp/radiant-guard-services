@@ -21,7 +21,7 @@ type ActiveUnit = {
   name: string | null;
   billing_city: string | null;
   billing_state: string | null;
-  customer: { name: string | null } | null;
+  customer: { name: string | null; is_own_company?: boolean | null } | null;
 };
 
 type VisitRow = { unit_id: string; visit_date: string; check_out_at: string | null };
@@ -73,7 +73,7 @@ async function loadOperationsOverview(scope: OverviewScope): Promise<OperationsO
     Promise.all(parts.map((ids) => fetchAllPages<ActiveUnit>((from, to) => {
       const q = supabase
         .from("units")
-        .select("id,code,name,billing_city,billing_state,customer:customers(name)")
+        .select("id,code,name,billing_city,billing_state,customer:customers(name,is_own_company)")
         .eq("status", "active");
       return (ids ? q.in("id", ids) : q).order("name").range(from, to);
     }))),
@@ -93,7 +93,8 @@ async function loadOperationsOverview(scope: OverviewScope): Promise<OperationsO
           .eq("role_key", ROLE_KEYS.FIELD_OFFICER)
           .in("status", ["approved", "active"]),
   ]);
-  const units = unitParts.flat();
+  // Client sites only — Radiant's own offices are never counted as clients.
+  const units = unitParts.flat().filter((u) => !u.customer?.is_own_company);
   const visits = visitParts.flat();
 
   if (foCount.error) throw foCount.error;

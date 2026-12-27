@@ -7,6 +7,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { subscribeLivePunches } from "@/lib/use-live-location-beacon";
 import { ArrowUpRight, MapPin } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchTrackDays } from "@/lib/field-track-km";
+import { fetchAllPages } from "@/lib/supabase-batch";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 
 export const Route = createFileRoute("/admin/field-sense/team")({
@@ -95,7 +97,7 @@ function MyTeamPage() {
     refetchInterval: 15_000,
     staleTime: 15_000,
     queryFn: async (): Promise<{ rows: Row[]; total: number }> => {
-      const [foRes, punchRes, visitsRes, tracksRes, unitsRes, cuRes] = await Promise.all([
+      const [foRes, punchRes, visitsRes, tracksRes, unitsRes] = await Promise.all([
         supabase
           .from("candidates" as never)
           .select("id, full_name, employee_code")
@@ -110,18 +112,17 @@ function MyTeamPage() {
           .from("field_visits" as never)
           .select("candidate_id, unit_id, check_in_at, check_out_at")
           .eq("visit_date", selectedDate),
-        supabase
-          .from("field_track_points" as never)
-          .select("candidate_id, lat, lng, recorded_at")
-          .eq("track_date", selectedDate)
-          .order("recorded_at", { ascending: true }),
-        supabase.from("units" as never).select("id, name, client_state").eq("status", "active"),
-        supabase
-          .from("candidate_units" as never)
-          .select("candidate_id, unit_id"),
+        fetchTrackDays(selectedDate, selectedDate),
+        // Every site and posting: a single request stops at 1,000 rows.
+        fetchAllPages<{ id: string; name: string; client_state: string | null }>((a, b) =>
+          supabase.from("units" as never).select("id, name, client_state").eq("status", "active").order("id").range(a, b)),
       ]);
 
       const fos = ((foRes.data ?? []) as unknown) as Array<{ id: string; full_name: string; employee_code: string | null }>;
+      // Only the field officers' postings, page by page (guards' postings run into thousands of rows).
+      const cuRes = fos.length ? await fetchAllPages<{ candidate_id: string; unit_id: string }>((a, b) => supabase
+        .from("candidate_units" as never).select("candidate_id, unit_id")
+        .in("candidate_id", fos.map((f) => f.id)).order("id").range(a, b)) : [];
       const punches = ((punchRes.data ?? []) as unknown) as Array<{
         candidate_id: string;
         check_in_at: string | null;
@@ -138,20 +139,15 @@ function MyTeamPage() {
         check_in_at: string | null;
         check_out_at: string | null;
       }>;
-      const tracks = ((tracksRes.data ?? []) as unknown) as Array<{
-        candidate_id: string;
-        lat: number | string;
-        lng: number | string;
-      }>;
       const unitMap = new Map(
-        (((unitsRes.data ?? []) as unknown) as Array<{ id: string; name: string }>).map((u) => [u.id, u.name]),
+        unitsRes.map((u) => [u.id, u.name]),
       );
       // Officer's state = state of their assigned sites (most frequent wins).
       const unitState = new Map(
-        (((unitsRes.data ?? []) as unknown) as Array<{ id: string; client_state: string | null }>).map((u) => [u.id, u.client_state]),
+        unitsRes.map((u) => [u.id, u.client_state]),
       );
       const stateCountByCand = new Map<string, Map<string, number>>();
-      for (const cu of (((cuRes.data ?? []) as unknown) as Array<{ candidate_id: string; unit_id: string }>)) {
+      for (const cu of cuRes) {
         const st = unitState.get(cu.unit_id);
         if (!st) continue;
         const m = stateCountByCand.get(cu.candidate_id) ?? new Map<string, number>();
@@ -174,26 +170,19 @@ function MyTeamPage() {
         }
       }
       const kmByCand = new Map<string, number>();
-      const grouped = new Map<string, Array<{ lat: number; lng: number }>>();
-      for (const t of tracks) {
-        const arr = grouped.get(t.candidate_id) ?? [];
-        arr.push({ lat: Number(t.lat), lng: Number(t.lng) });
-        grouped.set(t.candidate_id, arr);
-      }
+      for (const t of tracksRes) kmByCand.set(t.candidate_id, t.km);
+      const trailByCand = new Map(tracksRes.map((t) => [t.candidate_id, t]));
       // Same path as the officer map: log-in → trail → log-out / last seen.
       for (const p of punches as Array<Record<string, unknown>>) {
         const cid = p.candidate_id as string;
-        const arr = grouped.get(cid) ?? [];
-        const ci = [p.check_in_lat, p.check_in_lng].map(Number);
-        if (p.check_in_lat != null && p.check_in_lng != null) arr.unshift({ lat: ci[0], lng: ci[1] });
-        if (p.check_out_lat != null && p.check_out_lng != null) arr.push({ lat: Number(p.check_out_lat), lng: Number(p.check_out_lng) });
-        else if (p.last_lat != null && p.last_lng != null) arr.push({ lat: Number(p.last_lat), lng: Number(p.last_lng) });
-        grouped.set(cid, arr);
-      }
-      for (const [cid, pts] of grouped) {
-        let m = 0;
-        for (let i = 1; i < pts.length; i += 1) m += haversineM(pts[i - 1], pts[i]);
-        kmByCand.set(cid, m / 1000);
+        const at = (lat: unknown, lng: unknown) => (lat != null && lng != null ? { lat: Number(lat), lng: Number(lng) } : null);
+        const start = at(p.check_in_lat, p.check_in_lng);
+        const end = at(p.check_out_lat, p.check_out_lng) ?? at(p.last_lat, p.last_lng);
+        const trail = trailByCand.get(cid);
+        const pts = [start, trail?.first ?? null];
+        const tail = [trail?.last ?? start, end];
+        const leg = (a: (typeof pts)[number], b: (typeof pts)[number]) => (a && b ? haversineM(a, b) / 1000 : 0);
+        kmByCand.set(cid, leg(pts[0], pts[1]) + (trail?.km ?? 0) + leg(tail[0], tail[1]));
       }
 
       const isToday = selectedDate === todayIso();

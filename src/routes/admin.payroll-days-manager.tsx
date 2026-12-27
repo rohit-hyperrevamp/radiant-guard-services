@@ -490,7 +490,7 @@ function PayrollDaysManagerPage() {
                   <tr key={i.id} className="hover:bg-secondary/30">
                     <td className="px-5 py-3 font-medium text-foreground">
                       <div className="flex items-center gap-2">
-                        <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${meta.tone}`}>
+                        <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${meta.tone}`}>
                           <Icon className="h-4 w-4" />
                         </div>
                         <div>

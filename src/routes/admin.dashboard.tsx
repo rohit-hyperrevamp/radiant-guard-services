@@ -1486,9 +1486,9 @@ function DashboardPage() {
               sheet={can("attendance") ? (lifecycleCounts?.sheetCounts ?? null) : null}
               run={can("payroll") ? (lifecycleCounts?.runCounts ?? null) : null}
               invoice={can("invoice") ? (lifecycleCounts?.invoiceCounts ?? null) : null}
-              // The Employees tile below already carries the headcount; the bento shows it only
-              // for people who do not get that tile (no duplicate, no lonely stretched card).
-              employees={can("employees") && canWidget("emp") ? null : (data?.employees ?? null)}
+              // The Employees tile below carries the headcount. Without Employees access the database counts only the
+              // viewer's own record, so a headcount here read "1" and its link was refused.
+              employees={null}
               contractsActive={data?.contractsActive ?? null}
               renewals={data && can("contracts") && canWidget("renewals") && data.contractsExpiring ? data.contractsExpiring.length : null}
               finance={bentoFinance}
@@ -1811,7 +1811,7 @@ function ReadinessCard({
       label: "Attendance",
       doneLabel: "Approved",
       done: sheet.approved,
-      // Sheets sent for approval are not ready yet; leaving them out showed 100% while some still waited.
+      // Sheets waiting for approval are not approved yet: they count as open, never left out.
       open: sheet.open + sheet.pending,
       to: "/admin/attendance",
     });
@@ -1819,7 +1819,7 @@ function ReadinessCard({
     rows.push({
       label: "Payroll",
       doneLabel: "Ready",
-      done: run.pending + run.processed,
+      done: run.pending + run.approved + run.processed,
       open: run.open,
       to: "/admin/payroll",
     });

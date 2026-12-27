@@ -113,16 +113,17 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
     };
   }, [pathname, isSuperAdmin, can, canSub, role.isFieldOfficer, roleKey]);
 
-  // Workflow Manager decides who approves new joiners. Someone with a joiner waiting on them must be able to open it,
+  // Workflow Manager decides who approves new joiners and rehires. Someone with one waiting on them must be able to open it,
   // even when "New joiners" is switched off for their role; the database still checks every decision.
   const joiners = pathname === "/admin/hr/joiners" && !decision.allow && !isLoading && !role.isLoading;
   const myJoiners = useQuery({
     queryKey: ["joiner-approval-states", "mine"],
     enabled: joiners,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("joiner_approval_states" as never);
+      const { data, error } = await supabase.rpc("pending_overview" as never);
       if (error) throw error;
-      return ((data ?? []) as unknown as { can_act: boolean }[]).some((r) => r.can_act);
+      return ((data ?? []) as unknown as { mine_to_act: boolean; link: string | null }[])
+        .some((r) => r.mine_to_act && !!r.link?.startsWith("/admin/hr/joiners"));
     },
   });
   // Stays open after the last decision, so the page does not vanish under the person.

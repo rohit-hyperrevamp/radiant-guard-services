@@ -9,5 +9,12 @@ describe("tellsAdmins", () => {
     expect(tellsAdmins("Attendance", "clear_all_entries")).toBe(true);
     expect(tellsAdmins("Contract Resources", "update")).toBe(true);
     expect(tellsAdmins("Employees", "export")).toBe(false);
+    expect(tellsAdmins("Invoicing", "create")).toBe(false);
+  });
+
+  it("does not send a second notice where admins already get one", () => {
+    expect(tellsAdmins("Employees", "approve")).toBe(false);
+    expect(tellsAdmins("Employees", "offboard")).toBe(false);
+    expect(tellsAdmins("Employees", "update")).toBe(true);
   });
 });

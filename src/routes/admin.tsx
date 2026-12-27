@@ -388,6 +388,7 @@ function AdminLayout() {
     { prefix: "/admin/employees", module: "employees" },
     { prefix: "/admin/deductions", module: "payroll" },
     { prefix: "/admin/additions", module: "payroll" },
+    { prefix: "/admin/employer-contributions", module: "payroll" },
     { prefix: "/admin/deduction-type-manager", module: "control_center" },
     { prefix: "/admin/addition-type-manager", module: "control_center" },
     { prefix: "/admin/vehicles", module: "vehicles" },
@@ -427,6 +428,7 @@ function AdminLayout() {
     { prefix: "/admin/mis-manager", module: "control_center" },
     { prefix: "/admin/migration-utility", module: "control_center" },
     { prefix: "/admin/org-settings", module: "control_center" },
+    { prefix: "/admin/contract-expiry-alerts", module: "control_center" },
   ];
   useEffect(() => {
     if (!isReady || permsLoading || !user) return;

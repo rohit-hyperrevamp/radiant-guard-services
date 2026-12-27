@@ -225,8 +225,9 @@ async function fetchClientPaySchedules(): Promise<PayRow[]> {
   for (let from = 0; ; from += 1000) {
     const { data, error } = await (supabase as any)
       .from("units")
-      .select("id,mapping_pay_day,dividing_factor,mapping_payroll_window_id,payroll_manager_id")
-      .eq("status", "active").order("id").range(from, from + 999);
+      .select("id,mapping_pay_day,dividing_factor,mapping_payroll_window_id,payroll_manager_id,customers:customer_id!inner(is_own_company)")
+      // Clients only — Radiant's own offices are not a client set-up to complete.
+      .eq("status", "active").not("customers.is_own_company", "is", true).order("id").range(from, from + 999);
     if (error) throw error;
     rows.push(...((data ?? []) as PayRow[]));
     if (!data || data.length < 1000) break;

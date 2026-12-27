@@ -3,6 +3,8 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Star } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchTrackDays } from "@/lib/field-track-km";
+import { fetchAllPages } from "@/lib/supabase-batch";
 import { RANGE_PRESETS, resolveRange, type RangePreset } from "@/lib/field-visits";
 import { FieldSenseRangeFilter } from "@/components/FieldSenseRangeFilter";
 
@@ -38,6 +40,9 @@ function haversineM(a: { lat: number; lng: number }, b: { lat: number; lng: numb
   return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+/** Every row, 1,000 at a time — a single request stops at 1,000. */
+const paged = async (build: Parameters<typeof fetchAllPages>[0]) => ({ data: await fetchAllPages<unknown>(build) });
+
 export function FieldSenseLeaderboards() {
   const [preset, setPreset] = useState<LbPreset>("this_month");
   const [customStart, setCustomStart] = useState<string>("");
@@ -58,25 +63,22 @@ export function FieldSenseLeaderboards() {
           .select("id, full_name, employee_code")
           .eq("role_key", "field_officer")
           .in("status", ["approved", "active"]),
-        supabase
+        paged((a, b) => supabase
           .from("field_visits" as never)
           .select("candidate_id, unit_id, customer_rating, check_in_at, check_in_lat, check_in_lng, check_out_at")
           .gte("visit_date", resolved.start)
           .lte("visit_date", resolved.end)
-          .not("check_out_at", "is", null),
-        supabase
-          .from("field_track_points" as never)
-          .select("candidate_id, track_date, lat, lng, recorded_at")
-          .gte("track_date", resolved.start)
-          .lte("track_date", resolved.end)
-          .order("recorded_at", { ascending: true }),
-        supabase.from("units" as never).select("id, name, customer_id, latitude, longitude").eq("status", "active"),
+          .not("check_out_at", "is", null)
+          .order("id").range(a, b)),
+        fetchTrackDays(resolved.start, resolved.end),
+        paged((a, b) => supabase.from("units" as never).select("id, name, customer_id, latitude, longitude").eq("status", "active").order("id").range(a, b)),
         supabase.from("customers" as never).select("id, name"),
-        supabase
+        paged((a, b) => supabase
           .from("self_attendance_punches" as never)
           .select("candidate_id, punch_date, distance_km, check_in_at, check_in_lat, check_in_lng, check_out_at, check_out_lat, check_out_lng")
           .gte("punch_date", resolved.start)
-          .lte("punch_date", resolved.end),
+          .lte("punch_date", resolved.end)
+          .order("id").range(a, b)),
       ]);
 
       const fos = ((foRes.data ?? []) as unknown) as Array<{ id: string; full_name: string; employee_code: string | null }>;
@@ -87,12 +89,6 @@ export function FieldSenseLeaderboards() {
         check_in_at: string | null;
         check_in_lat: number | string | null;
         check_in_lng: number | string | null;
-      }>;
-      const tracks = ((tracksRes.data ?? []) as unknown) as Array<{
-        candidate_id: string;
-        track_date: string;
-        lat: number | string;
-        lng: number | string;
       }>;
       const units = ((unitsRes.data ?? []) as unknown) as Array<{
         id: string;
@@ -140,19 +136,7 @@ export function FieldSenseLeaderboards() {
 
       // 1) Raw ping haversine
       const rawKmByCand = new Map<string, number>();
-      const grouped = new Map<string, Array<{ lat: number; lng: number }>>();
-      for (const p of tracks) {
-        const key = `${p.candidate_id}|${p.track_date}`;
-        const arr = grouped.get(key) ?? [];
-        arr.push({ lat: Number(p.lat), lng: Number(p.lng) });
-        grouped.set(key, arr);
-      }
-      for (const [key, pts] of grouped) {
-        const cand = key.split("|")[0];
-        let m = 0;
-        for (let i = 1; i < pts.length; i += 1) m += haversineM(pts[i - 1], pts[i]);
-        rawKmByCand.set(cand, (rawKmByCand.get(cand) ?? 0) + m / 1000);
-      }
+      for (const t of tracksRes) rawKmByCand.set(t.candidate_id, (rawKmByCand.get(t.candidate_id) ?? 0) + t.km);
 
       // 2) Waypoint distance per candidate/day
       const wpKmByCand = new Map<string, number>();

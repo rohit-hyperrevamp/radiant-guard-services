@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllPages } from "@/lib/supabase-batch";
 import { useFieldOfficerUnitScope } from "@/lib/use-fo-unit-scope";
 import { isNomansUnit } from "@/lib/business-constants";
 import { createRehireRequest, fetchRehireBlockReason, uploadRehireDocument } from "@/lib/workflows";
@@ -88,15 +89,12 @@ export function RehireRequestDialog({
     queryKey: ["rehire", "units-lite"],
     enabled: open,
     staleTime: 60_000,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("units" as never)
-        .select("id,name,code")
-        .eq("status", "active")
-        .order("name");
-      if (error) throw error;
-      return ((data as unknown) as Array<{ id: string; name: string; code: string | null }>) ?? [];
-    },
+    // Every site: a single request stops at 1,000, which left the last sites by name out of the list.
+    queryFn: () => fetchAllPages<{ id: string; name: string; code: string | null }>((from, to) => supabase
+      .from("units" as never)
+      .select("id,name,code")
+      .eq("status", "active")
+      .order("name").order("id").range(from, to)),
   });
 
   const rolesQ = useQuery({
