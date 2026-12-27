@@ -91,6 +91,7 @@ export function profileCompleteness(
 /** Family names and similar simple words kept in `other_info`; import data and hidden numbers never show. */
 const OTHER_INFO_LABELS: Record<string, string> = {
   father_name: "Father's name", mother_name: "Mother's name", spouse_name: "Husband / wife", education_level: "Education", rejoined_on: "Rejoined on",
+  ex_service_details: "Ex-service", vehicle_type: "Can drive", vehicle_number: "Vehicle number",
 };
 export function readableOtherInfo(info: Record<string, unknown> | null | undefined): { label: string; value: string }[] {
   return Object.entries(OTHER_INFO_LABELS).flatMap(([key, label]) => {

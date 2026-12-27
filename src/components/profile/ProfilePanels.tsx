@@ -67,12 +67,14 @@ const Call = ({ mobile }: { mobile?: string | null }) => mobile
 export function AboutPanel({ profile: p, items }: { profile: ProfileData; items: ProfileItems }) {
   const hidden = useHidden(p);
   const health = p.physical_health_full;
+  // The employee form and Pages keep them as height / weight; older rows as height_cm / weight_kg.
+  const height = health.height ?? health.height_cm, weight = health.weight ?? health.weight_kg;
   const present = join([p.present_address1, p.present_address2, p.present_city, p.present_state, p.present_pincode], ", ");
   const permanent = join([p.permanent_address1, p.permanent_city, p.permanent_state, p.permanent_pincode], ", ");
   const info = readableOtherInfo(p.other_info);
   const notYet = ([
     ["email", p.email], ["gender", p.gender], ["marital status", p.marital_status], ["blood group", p.blood_group],
-    ["height and weight", health.height_cm || health.weight_kg], ["family contacts", p.contacts.length], ["nominees", p.nominations.length],
+    ["height and weight", height || weight], ["family contacts", p.contacts.length], ["nominees", p.nominations.length],
     ["references", p.references.length], ["languages", p.languages.length], ["education", p.educations.length],
     ["past work", p.experiences.length], ["other activities", p.extra_curricular.length],
   ] as [string, unknown][]).filter(([, v]) => !v).map(([label]) => label);
@@ -93,9 +95,9 @@ export function AboutPanel({ profile: p, items }: { profile: ProfileData; items:
       <Rows title="Nominees">{p.nominations.map((n, i) => (
         <Row key={i} title={n.name || "—"} sub={join([n.relation, n.dob ? `Born ${n.dob}` : ""])} right={<span className="font-semibold text-foreground">{n.share ?? "—"}%</span>} />
       ))}</Rows>
-      <Rows title="References">{p.references.map((r, i) => <Row key={i} title={r.name || "—"} sub={join([r.relation, r.email, r.address])} right={r.mobile} />)}</Rows>
+      <Rows title="References">{p.references.map((r, i) => <Row key={i} title={r.name || "—"} sub={join([r.relation ?? r.relation_type, r.email, r.address])} right={r.mobile} />)}</Rows>
       <Rows title="Languages">{p.languages.map((l, i) => (
-        <Row key={i} title={l.name || "—"} right={join([l.read && "Read", l.write && "Write", l.speak && "Speak"])} />
+        <Row key={i} title={(typeof l === "string" ? l : l.name) || "—"} right={join([l.read && "Read", l.write && "Write", l.speak && "Speak"])} />
       ))}</Rows>
       <Rows title="Education">{p.educations.map((e, i) => (
         <Row key={i} title={e.education_name || e.course || "—"} sub={join([e.institution || e.university, e.year_of_passing])} right={e.percentage ? `${e.percentage}%` : null} />
@@ -104,7 +106,7 @@ export function AboutPanel({ profile: p, items }: { profile: ProfileData; items:
         <Row key={i} title={e.company_name || "—"} sub={join([e.designation, e.location, `${e.joined_date || "?"} → ${e.resigned_date || "Present"}`, e.reason ? `Left: ${e.reason}` : ""])} />
       ))}</Rows>
       <PanelFacts title="Health" rows={[
-        { label: "Height", node: health.height_cm ? `${health.height_cm} cm` : "" }, { label: "Weight", node: health.weight_kg ? `${health.weight_kg} kg` : "" },
+        { label: "Height", node: height ? `${height} cm` : "" }, { label: "Weight", node: weight ? `${weight} kg` : "" },
         { label: "Disabilities", node: health.disabilities }, { label: "Allergies", node: health.allergies },
       ]} />
       <Rows title="Other activities">{p.extra_curricular.map((x, i) => <Row key={i} title={x.activity || "—"} right={join([x.level, x.year])} />)}</Rows>

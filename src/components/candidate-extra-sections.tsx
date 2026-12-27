@@ -27,7 +27,7 @@ export function emptyProof() {
   return { id: crypto.randomUUID(), type: "", number: "", issued_by: "", valid_until: "", url: "" };
 }
 export function emptyContact() {
-  return { id: crypto.randomUUID(), name: "", relation: "", phone: "", email: "" };
+  return { id: crypto.randomUUID(), name: "", relation: "", mobile: "", dob: "", address: "", is_emergency: false };
 }
 export function emptyIncident() {
   return { id: crypto.randomUUID(), fir_no: "", ipc_section: "", police_station: "", case_no: "", court: "", judgement_date: "", remarks: "" };
@@ -87,7 +87,7 @@ export function PhysicalSection({ form, setSection, set }: { form: any; setSecti
           ["Weight (in kg)", "weight"],
           ["Chest (in cm)", "chest"],
           ["Waist (in cm)", "waist"],
-          ["Shoe (in cm)", "shoe"],
+          ["Shoe size", "shoe"],
         ].map(([label, key]) => (
           <FormField key={key} label={label}>
             <Input
@@ -109,6 +109,14 @@ export function PhysicalSection({ form, setSection, set }: { form: any; setSecti
               {BLOOD_GROUPS.map((bg) => <SelectItem key={bg} value={bg}>{bg}</SelectItem>)}
             </SelectContent>
           </Select>
+        </FormField>
+        <FormField label="Identification marks">
+          <Input value={ph.identification_marks ?? ""} placeholder="e.g. mole on right cheek"
+            onChange={(e) => setSection("physical_health", { identification_marks: e.target.value })} />
+        </FormField>
+        <FormField label="Disability (%)">
+          <Input type="number" min={0} max={100} value={ph.disability_percent ?? ""} placeholder="0"
+            onChange={(e) => setSection("physical_health", { disability_percent: e.target.value })} />
         </FormField>
       </div>
       {set && (
@@ -176,6 +184,9 @@ export function ComplianceSection({
         ) : (
           <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">UAN can be added later and is due within seven days of onboarding.</p>
         )}
+        <FormField label="PF number (member ID)">
+          <Input value={c.epf_number ?? c.pf_number ?? ""} onChange={(e) => setSection("compliance", { epf_number: e.target.value })} />
+        </FormField>
         {toggleRow("Provident Fund (PF)", "Enable PF contributions for this candidate", pf, (v) => setSection("compliance", { pf_enabled: v }))}
         {toggleRow("Employees' Pension Scheme (EPS)", "Enable EPS contributions", eps, (v) => setSection("compliance", { eps_enabled: v }))}
         {toggleRow("Employees' State Insurance (ESIC)", "Enable ESIC coverage", esic, (v) => setSection("compliance", { esic_enabled: v }))}
@@ -212,6 +223,15 @@ export function ComplianceSection({
               <SensitiveInput field="esic_number" subject={subject} value={c.esic_number ?? ""} inputProps={{ format: "esic" }}
                 onChange={(v) => setSection("compliance", { esic_number: v })} />
             </FormField>
+            <FormField label="ESIC dispensary">
+              <Input value={c.esic_dispensary ?? ""} placeholder="Name of the dispensary"
+                onChange={(e) => setSection("compliance", { esic_dispensary: e.target.value })} />
+            </FormField>
+            <FormField label="Previous ESIC number">
+              {/* No subject: the old number stays masked (the eye reveals only the current one). */}
+              <SensitiveInput field="esic_number" value={c.previous_esic_number ?? ""} inputProps={{ format: "esic" }}
+                onChange={(v) => setSection("compliance", { previous_esic_number: v })} />
+            </FormField>
           </div>
         )}
         {toggleRow("Professional Tax (PT)", "Apply Professional Tax deduction", pt, (v) => setSection("compliance", { pt_enabled: v }))}
@@ -238,8 +258,8 @@ export function KnowledgeSection({ form, set }: { form: any; set: SetField }) {
         ) : (
           <div className="space-y-3">
             {educations.map((ed: any, i: number) => (
-              <div key={ed.id ?? i} className="grid grid-cols-1 gap-2 rounded-md border p-3 md:grid-cols-5">
-                {([["education_name", "Qualification"], ["institution", "Institute"], ["year_of_passing", "Year"], ["percentage", "Percentage / Grade"]] as const).map(([k, label]) => (
+              <div key={ed.id ?? i} className="grid grid-cols-1 gap-2 rounded-md border p-3 md:grid-cols-[repeat(3,minmax(0,1fr))_auto]">
+                {([["education_name", "Qualification"], ["course", "Course"], ["institution", "Institute"], ["university", "University / Board"], ["year_of_passing", "Year"], ["percentage", "Percentage / Grade"]] as const).map(([k, label]) => (
                   <Input
                     key={k}
                     placeholder={label}
@@ -797,21 +817,49 @@ export function EsicFamilySection({
 
 
 
-export function OtherSection({ form, setSection }: { form: any; setSection: SetSection }) {
+/** Family names, ex-service, vehicle and a second bank account. */
+export function OtherSection({ form, setSection, set }: { form: any; setSection: SetSection; set: SetField }) {
   const o = form.other_info ?? {};
+  const bank = o.second_bank ?? {};
+  const text = (label: string, key: string, type?: string) => (
+    <FormField key={key} label={label}>
+      <Input type={type} value={o[key] ?? ""} onChange={(e) => setSection("other_info", { [key]: e.target.value })} />
+    </FormField>
+  );
+  const setBank = (patch: Record<string, string>) => setSection("other_info", { second_bank: { ...bank, ...patch } });
   return (
     <div>
-      <SectionHeader title="Other Info" desc="Additional candidate-related notes" />
+      <SectionHeader title="Family & Other" desc="Family names, ex-service, vehicle and second bank account" />
+      <h3 className="mb-3 text-sm font-medium">Family names</h3>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <FormField label="Marital Anniversary"><Input type="date" value={o.anniversary ?? ""} onChange={(e) => setSection("other_info", { anniversary: e.target.value })} /></FormField>
-        <FormField label="Spouse Name"><Input value={o.spouse_name ?? ""} onChange={(e) => setSection("other_info", { spouse_name: e.target.value })} /></FormField>
-        <FormField label="Father's Name"><Input value={o.father_name ?? ""} onChange={(e) => setSection("other_info", { father_name: e.target.value })} /></FormField>
-        <FormField label="Mother's Name"><Input value={o.mother_name ?? ""} onChange={(e) => setSection("other_info", { mother_name: e.target.value })} /></FormField>
-        <FormField label="Vehicle Number"><Input value={o.vehicle_number ?? ""} onChange={(e) => setSection("other_info", { vehicle_number: e.target.value })} /></FormField>
-        <FormField label="Driving License"><Input value={o.driving_license ?? ""} onChange={(e) => setSection("other_info", { driving_license: e.target.value })} /></FormField>
+        {text("Father's name", "father_name")}
+        {text("Mother's name", "mother_name")}
+        {text("Husband / wife", "spouse_name")}
+        {text("Marriage anniversary", "anniversary", "date")}
       </div>
-      <div className="mt-4">
-        <FormField label="Additional Notes"><Textarea rows={4} value={o.notes ?? ""} onChange={(e) => setSection("other_info", { notes: e.target.value })} /></FormField>
+      <div className="modern-form-toggle mt-6">
+        <div>
+          <div className="text-sm font-medium">Ex-serviceman</div>
+          <p className="text-xs text-muted-foreground">Served in the army, navy, air force or police before.</p>
+        </div>
+        <Switch checked={Boolean(form.is_ex_service)} onCheckedChange={(v) => set("is_ex_service", v)} />
+      </div>
+      {form.is_ex_service ? <div className="mt-4">{text("Service details", "ex_service_details")}</div> : null}
+      <h3 className="mb-3 mt-6 text-sm font-medium">Vehicle</h3>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {text("Vehicles they can drive", "vehicle_type")}
+        {text("Vehicle number", "vehicle_number")}
+      </div>
+      <h3 className="mb-3 mt-6 text-sm font-medium">Second bank account</h3>
+      <p className="mb-3 text-xs text-muted-foreground">Kept for reference only. Salary always goes to the main bank account.</p>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <FormField label="Account holder"><Input value={bank.holder ?? ""} onChange={(e) => setBank({ holder: e.target.value })} /></FormField>
+        <FormField label="Account number"><SensitiveInput field="bank_account_number" value={bank.account_number ?? ""} onChange={(v) => setBank({ account_number: v })} /></FormField>
+        <FormField label="IFSC"><SensitiveInput field="bank_ifsc" value={bank.ifsc ?? ""} onChange={(v) => setBank({ ifsc: v })} /></FormField>
+        <FormField label="Bank and branch"><Input value={bank.bank ?? ""} onChange={(e) => setBank({ bank: e.target.value })} /></FormField>
+      </div>
+      <div className="mt-6">
+        <FormField label="Additional notes"><Textarea rows={4} value={o.notes ?? ""} onChange={(e) => setSection("other_info", { notes: e.target.value })} /></FormField>
       </div>
     </div>
   );

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useCurrentPermissions } from "@/lib/rbac";
-import { AlertTriangle, Briefcase, CalendarDays, Check, Edit2, ExternalLink, IdCard, Landmark, Loader2, MapPin, Undo2, UserRound, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Briefcase, CalendarDays, Check, Edit2, ExternalLink, Heart, IdCard, Landmark, Loader2, MapPin, Undo2, UserRound, Users, type LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +15,7 @@ import { PanelFacts, RecordPanel } from "@/components/RecordFacts";
 import { AssetsHeld } from "@/components/assets/AssetsHeld";
 import { EmployeeHeldPay } from "@/components/HeldPay";
 import { EmployeeOwedToUs } from "@/components/OwedToUs";
+import { readableOtherInfo } from "@/lib/profile-completeness";
 import { personCode } from "@/lib/employee-files";
 import type { SensitiveField } from "@/lib/sensitive";
 import { cn } from "@/lib/utils";
@@ -35,7 +36,8 @@ const COLUMNS = [
   "medical_certificate_no", "medical_certificate_date", "medical_certificate_valid_till",
   "police_verification_no", "police_verification_date", "police_verification_valid_till",
   "aadhaar_image_url", "aadhaar_back_image_url", "pan_image_url", "signature_url", "esic_card_url",
-  "documents", "identification_proofs",
+  "documents", "identification_proofs", "religion", "birthplace", "alt_mobile", "physical_health", "other_info", "is_ex_service",
+  "contacts", "educations", "experiences", "languages",
 ].join(",");
 
 export type EmployeeViewRecord = Record<string, unknown> & {
@@ -88,6 +90,9 @@ function EmployeeRecordFacts({ data }: { data: EmployeeRecordData }) {
   const r = data.record;
   const subject = { kind: "employee" as const, id: r.id, name: r.full_name };
   const compliance = (r.compliance ?? {}) as Record<string, unknown>;
+  const health = (r.physical_health ?? {}) as Record<string, unknown>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
   const text = (label: string, value: unknown) => ({ label, node: value ? String(value) : "" });
   const docLine = (no: unknown, on: unknown, till: unknown) => [
     no ? `No. ${String(no)}` : "", on ? `dated ${fmtDate(on as string)}` : "", till ? `valid till ${fmtDate(till as string)}` : "",
@@ -105,11 +110,14 @@ function EmployeeRecordFacts({ data }: { data: EmployeeRecordData }) {
     { title: "Personal & contact", icon: UserRound, rows: [
       text("Mobile", r.mobile), text("Email", r.email), hidden("Date of birth", "date_of_birth", r.date_of_birth),
       text("Gender", capital(r.gender)), text("Marital status", capital(r.marital_status)),
+      text("Second mobile", r.alt_mobile), text("Birthplace", r.birthplace), text("Religion", capital(r.religion)),
+      text("Languages", list(r.languages).map((l) => (typeof l === "string" ? l : l?.name)).filter(Boolean).join(", ")),
       text("Emergency contact", [r.emergency_contact_name, r.emergency_contact_relation, r.emergency_contact_mobile].filter(Boolean).join(" · ")),
     ] },
     { title: "Identity & statutory", icon: IdCard, rows: [
       hidden("Aadhaar", "aadhaar_number", r.aadhaar_number), hidden("PAN", "pan_number", r.pan_number),
       hidden("UAN", "uan", compliance.uan), hidden("ESIC number", "esic_number", compliance.esic_number),
+      text("PF number", compliance.epf_number ?? compliance.pf_number), text("ESIC dispensary", compliance.esic_dispensary),
       text("Medical certificate", docLine(r.medical_certificate_no, r.medical_certificate_date, r.medical_certificate_valid_till)),
       text("Police verification", docLine(r.police_verification_no, r.police_verification_date, r.police_verification_valid_till)),
     ] },
@@ -118,6 +126,18 @@ function EmployeeRecordFacts({ data }: { data: EmployeeRecordData }) {
       hidden("Account number", "bank_account_number", r.bank_account_number), hidden("IFSC", "bank_ifsc", r.bank_ifsc),
       text("Account type", capital(r.bank_account_type)),
     ] },
+    { title: "Family & background", icon: Users, rows: [
+      ...readableOtherInfo(r.other_info as Record<string, unknown> | null).map((i) => text(i.label, i.value)),
+      text("Ex-serviceman", r.is_ex_service ? "Yes" : ""),
+      ...list(r.contacts).filter((c) => c?.name).map((c) => ({ ...text(capital(c.relation) || "Family", [c.name, c.mobile || c.phone].filter(Boolean).join(" · ")) })),
+      ...list(r.educations).map((e) => text(e.education_name || "Education", [e.course, e.institution || e.university, e.year_of_passing].filter(Boolean).join(" · ") || "Yes")),
+      ...list(r.experiences).map((e) => text("Worked at", [e.company_name, e.designation, e.location].filter(Boolean).join(" · "))),
+    ] },
+    { title: "Physical & health", icon: Heart, rows: [
+      text("Blood group", health.blood_group), text("Height", health.height && `${health.height} cm`), text("Weight", health.weight && `${health.weight} kg`),
+      text("Chest", health.chest), text("Waist", health.waist), text("Shoe size", health.shoe),
+      text("Identification marks", health.identification_marks), text("Disability", Number(health.disability_percent) > 0 ? `${health.disability_percent}%` : ""),
+    ] },
     { title: "Address", icon: MapPin, rows: [text("Present", joinAddr(r, "present")), text("Permanent", joinAddr(r, "permanent"))] },
   ];
 
@@ -125,7 +145,7 @@ function EmployeeRecordFacts({ data }: { data: EmployeeRecordData }) {
     <div className="space-y-4">
       {/* Same panels as My Profile; two balanced columns, reading order kept on phones. */}
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
-        {[["Work", "Bank", "Address"], ["Personal & contact", "Identity & statutory"]].map((column) => (
+        {[["Work", "Bank", "Address", "Physical & health"], ["Personal & contact", "Identity & statutory", "Family & background"]].map((column) => (
           <div key={column[0]} className="min-w-0 space-y-3">
             {sections.filter((s) => column.includes(s.title) && s.rows.some((x) => x.node)).map((s) => (
               <RecordPanel key={s.title} title={s.title} icon={s.icon}>

@@ -81,4 +81,26 @@ describe("pages employee profile", () => {
     expect(patch.educations).toEqual([{ education_name: "10th", course: "", institution: "Test School", university: "", year_of_passing: "2001", percentage: "" }]);
     expect((patch.experiences as { company_name: string }[])[0].company_name).toBe("Test Co");
   });
+  it("fills the extra boxes Pages has (body sizes, PF number, ID cards, second bank) and never replaces ours", () => {
+    const p = profileFromPages({
+      physical: { chest: "90", waist: "0", shoe: "9", physical_disability_percentage: "0.00", identification_marks: ["Mole on chin", "Cut on hand"] },
+      compliance_components: { epf: { epf_number: "PF/1" }, esic: { esic_dispensary_name: "Test Town", previous_esic_number: "300" } },
+      ex_service: { is_ex_service_man: true, details: "19 years" },
+      vehicles: ["two wheeler"],
+      voter_id: { number: "V1" },
+      driving_licence: { number: "D1", expiry_date: "2030-01-31" },
+      bank_accounts: { secondary: { details: { account_number: "222", ifsc_code: "test0000001", bank_name: "Test Bank", account_holder_name: "A" } } },
+      references: [{ type: "friend", name: "R", address: { city: "Pune" } }, { name: null }],
+    });
+    const { patch } = fillOnlyPatch({ compliance: { pf_number: "OLD" }, other_info: { vehicle_type: "car" }, identification_proofs: [{ type: "Voter ID", number: "KEEP" }] }, p);
+    expect(patch.physical_health).toEqual({ chest: "90", shoe: "9", identification_marks: "Mole on chin, Cut on hand" });
+    expect(patch.compliance).toEqual({ pf_number: "OLD", esic_dispensary: "Test Town", previous_esic_number: "300" });
+    expect(patch.is_ex_service).toBe(true);
+    expect(patch.other_info).toEqual({
+      vehicle_type: "car", ex_service_details: "19 years",
+      second_bank: { holder: "A", account_number: "222", ifsc: "TEST0000001", bank: "Test Bank" },
+    });
+    expect((patch.identification_proofs as { number: string }[]).map((x) => x.number)).toEqual(["KEEP", "D1"]);
+    expect(patch.references).toEqual([{ name: "R", relation_type: "friend", mobile: "", email: "", address: "Pune" }]);
+  });
 });

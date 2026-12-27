@@ -48,12 +48,24 @@ export type PagesProfile = Partial<Record<(typeof TEXT_FIELDS)[number], string |
   height?: string | null;
   weight?: string | null;
   identification_marks?: string | null;
+  chest?: string | null;
+  waist?: string | null;
+  shoe?: string | null;
+  disability_percent?: string | null;
+  epf_number?: string | null;
+  esic_dispensary?: string | null;
+  previous_esic_number?: string | null;
+  is_ex_service?: boolean;
+  /** other_info boxes: ex-service details, vehicles, second bank account. */
+  other?: Record<string, string | { holder: string; account_number: string; ifsc: string; bank: string }>;
+  id_proofs?: { type: string; number: string; valid_until: string }[];
+  references?: { name: string; relation_type: string; mobile: string; email: string; address: string }[];
   uan?: string | null;
   esic?: string | null;
   languages?: string[];
   educations?: { education_name: string; course: string; institution: string; university: string; year_of_passing: string; percentage: string }[];
   experiences?: { company_name: string; designation: string; location: string; joined_date: string; resigned_date: string; reason: string; remarks: string }[];
-  family?: { name: string; relation: string | null; mobile: string; dob: string }[];
+  family?: { name: string; relation: string | null; mobile: string; dob: string; address?: string }[];
 };
 
 const blank = (v: unknown) => v == null || (typeof v === "string" && v.trim() === "");
@@ -84,6 +96,36 @@ const LANGUAGES: Record<string, string> = {
   telgu: "Telugu", kannada: "Kannada", kanada: "Kannada", kanda: "Kannada", malayalam: "Malayalam", punjabi: "Punjabi",
   odia: "Odia", oriya: "Odia", assamese: "Assamese", assam: "Assamese", urdu: "Urdu", konkani: "Konkani", nepali: "Nepali",
 };
+/** Pages address block → one line. */
+const oneLine = (a: any) =>
+  typeof a === "string"
+    ? (str(a) ?? "")
+    : [a?.address_line_1, a?.address_line_2, name(a?.city), name(a?.district), name(a?.state), a?.pin_code].map(str).filter(Boolean).join(", ");
+const marks = (v: unknown) => (Array.isArray(v) ? str(v.map(str).filter(Boolean).join(", ")) : str(v));
+const positive = (v: unknown) => (Number(v) > 0 ? String(Number(v)) : null);
+
+/** Details kept in other_info; only what Pages really holds. */
+function otherFromPages(d: any): NonNullable<PagesProfile["other"]> {
+  const out: NonNullable<PagesProfile["other"]> = {};
+  const service = str(d?.ex_service?.details);
+  if (d?.ex_service?.is_ex_service_man && service) out.ex_service_details = service;
+  const vehicles = list(d?.vehicles).map((v) => name(v)).filter(Boolean).join(", ");
+  if (vehicles) out.vehicle_type = vehicles;
+  const b = d?.bank_accounts?.secondary?.details;
+  if (str(b?.account_number))
+    out.second_bank = {
+      holder: str(b.account_holder_name) ?? "",
+      account_number: str(b.account_number)!,
+      ifsc: str(b.ifsc_code)?.toUpperCase() ?? "",
+      bank: [str(b.bank_name), str(b.branch_name)].filter(Boolean).join(", "),
+    };
+  return out;
+}
+function idProofsFromPages(d: any) {
+  return ([["Voter ID", d?.voter_id], ["Driving License", d?.driving_licence], ["Passport", d?.passport]] as const).flatMap(([type, x]) =>
+    str(x?.number) ? [{ type, number: str(x.number)!, valid_until: day(x.expiry_date) ?? "" }] : [],
+  );
+}
 const genderOf = (v: string | null) => (v ? v.toLowerCase() : null);
 
 /** Pages `/api/employees/<id>` payload → flat profile. */
@@ -157,7 +199,20 @@ export function profileFromPages(d: any): PagesProfile {
     blood_group: str(ph.blood_group),
     height: str(ph.height),
     weight: str(ph.weight),
-    identification_marks: str(ph.identification_marks),
+    identification_marks: marks(ph.identification_marks),
+    chest: positive(ph.chest),
+    waist: positive(ph.waist),
+    shoe: positive(ph.shoe),
+    disability_percent: positive(ph.physical_disability_percentage),
+    epf_number: str(epf.epf_number),
+    esic_dispensary: str(esic.esic_dispensary_name),
+    previous_esic_number: str(esic.previous_esic_number),
+    is_ex_service: !!d?.ex_service?.is_ex_service_man,
+    other: otherFromPages(d),
+    id_proofs: idProofsFromPages(d),
+    references: list(d?.references)
+      .filter((x) => str(x?.name))
+      .map((x) => ({ name: str(x.name)!, relation_type: name(x.relation) ?? name(x.type) ?? "", mobile: mobile(x.mobile_number) ?? "", email: str(x.email) ?? "", address: oneLine(x.address) })),
     uan: str(epf.uan_number),
     esic: str(esic.esic_number),
     family: ((d?.family_members ?? []) as any[])
@@ -167,6 +222,7 @@ export function profileFromPages(d: any): PagesProfile {
         relation: name(f.relationship),
         mobile: mobile(f.mobile_number) ?? "",
         dob: day(f.dob) ?? "",
+        address: str(f.full_address) ?? oneLine(f.address),
       })),
   };
 }
@@ -189,9 +245,17 @@ export function fillOnlyPatch(current: Record<string, any>, p: PagesProfile): Pr
     other.father_name = p.father_name;
     patch.other_info = other;
   }
+  for (const [k, v] of Object.entries(p.other ?? {})) {
+    const bankEmpty = k === "second_bank" && blank(other.second_bank?.account_number);
+    if (bankEmpty || (k !== "second_bank" && blank(other[k]))) {
+      other[k] = v;
+      patch.other_info = other;
+    }
+  }
+  if (p.is_ex_service && !current.is_ex_service) patch.is_ex_service = true;
   const health = { ...(current.physical_health ?? {}) };
   let healthChanged = false;
-  for (const k of ["blood_group", "height", "weight", "identification_marks"] as const) {
+  for (const k of ["blood_group", "height", "weight", "chest", "waist", "shoe", "disability_percent", "identification_marks"] as const) {
     if (p[k] && blank(health[k])) {
       health[k] = p[k];
       healthChanged = true;
@@ -209,10 +273,24 @@ export function fillOnlyPatch(current: Record<string, any>, p: PagesProfile): Pr
     comp.esic_number = p.esic;
     compChanged = true;
   }
+  if (p.epf_number && blank(comp.epf_number) && blank(comp.pf_number)) {
+    comp.epf_number = p.epf_number;
+    compChanged = true;
+  }
+  for (const k of ["esic_dispensary", "previous_esic_number"] as const) {
+    if (p[k] && blank(comp[k])) {
+      comp[k] = p[k];
+      compChanged = true;
+    }
+  }
   if (compChanged) patch.compliance = comp;
-  for (const k of ["languages", "educations", "experiences"] as const) {
+  for (const k of ["languages", "educations", "experiences", "references"] as const) {
     if (p[k]?.length && !(Array.isArray(current[k]) && current[k].length)) patch[k] = p[k];
   }
+  const proofs = Array.isArray(current.identification_proofs) ? current.identification_proofs : [];
+  const newProofs = (p.id_proofs ?? []).filter((x) => !proofs.some((y: any) => y?.type === x.type));
+  if (newProofs.length)
+    patch.identification_proofs = [...proofs, ...newProofs.map((x) => ({ ...x, issued_by: "", url: "" }))];
   const contacts = Array.isArray(current.contacts) ? current.contacts : [];
   if (!contacts.length && p.family?.length) {
     patch.contacts = p.family.map((f) => ({
@@ -220,7 +298,7 @@ export function fillOnlyPatch(current: Record<string, any>, p: PagesProfile): Pr
       relation: f.relation ?? "",
       mobile: f.mobile,
       dob: f.dob,
-      address: "",
+      address: f.address ?? "",
       is_emergency: false,
     }));
   }

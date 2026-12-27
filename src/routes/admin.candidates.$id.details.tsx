@@ -38,6 +38,7 @@ import {
   FileText,
   FileSignature,
   Pencil,
+  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -53,6 +54,7 @@ import {
   ListSection,
   IdentificationSection,
   NomineeSection,
+  OtherSection,
 } from "@/components/candidate-extra-sections";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { OffboardingRecordsSection } from "@/components/offboarding-records-section";
@@ -84,6 +86,7 @@ const SECTIONS = [
   { id: "knowledge", label: "Knowledge & Experience", icon: GraduationCap },
   { id: "physical", label: "Physical & Health", icon: Heart },
   { id: "contacts", label: "Contacts", icon: Phone },
+  { id: "other", label: "Family & Other", icon: Users },
   { id: "identification", label: "Identification Proofs", icon: FileBadge },
   { id: "criminal", label: "Criminal History", icon: Gavel },
   { id: "nominee", label: "Nominee", icon: UserCheck },
@@ -97,10 +100,10 @@ const SECTIONS = [
 
 type SectionId = (typeof SECTIONS)[number]["id"];
 // Sections that are plain forms (read-only until Edit).
-const FORM_SECTIONS = new Set<SectionId>(["basic", "units", "physical", "compliance", "knowledge", "contacts", "identification", "criminal", "nominee"]);
+const FORM_SECTIONS = new Set<SectionId>(["basic", "units", "physical", "compliance", "knowledge", "contacts", "identification", "criminal", "nominee", "other"]);
 
 const SECTION_GROUPS: { id: string; label: string; icon: typeof Activity; sections: SectionId[] }[] = [
-  { id: "profile", label: "Personal", icon: Activity, sections: ["basic", "contacts", "physical", "nominee"] },
+  { id: "profile", label: "Personal", icon: Activity, sections: ["basic", "contacts", "other", "physical", "nominee"] },
   { id: "employment", label: "Employment", icon: Briefcase, sections: ["units", "knowledge"] },
   { id: "compliance", label: "Compliance", icon: ShieldCheck, sections: ["compliance", "criminal"] },
   { id: "documents", label: "Documents", icon: FileText, sections: ["documents", "identification", "company_docs", "hiring_letters", "confirmation_letter", "esic_card", "offboarding"] },
@@ -122,7 +125,8 @@ function normalizeCandidate(data: any) {
     other_info: data.other_info ?? {},
     documents: Array.isArray(data.documents) ? data.documents : [],
     nominations: Array.isArray(data.nominations) ? data.nominations : [],
-    contacts: Array.isArray(data.contacts) ? data.contacts : [],
+    // Older rows kept the number under "phone"; the box reads and saves "mobile".
+    contacts: (Array.isArray(data.contacts) ? data.contacts : []).map((c: any) => ({ ...c, mobile: c?.mobile || c?.phone || "" })),
   };
 }
 
@@ -137,6 +141,10 @@ function buildCandidatePayload(form: any) {
     documents: form.documents,
     nominations: form.nominations,
     contacts: form.contacts,
+    educations: form.educations,
+    experiences: form.experiences,
+    languages: form.languages,
+    is_ex_service: form.is_ex_service ?? false,
     kyc_completed: form.kyc_completed ?? false,
     status: form.status,
     non_billable: form.non_billable ?? false,
@@ -462,11 +470,13 @@ function CandidateDetailsPage() {
               fields={[
                 { key: "name", label: "Name" },
                 { key: "relation", label: "Relation" },
-                { key: "phone", label: "Phone" },
-                { key: "email", label: "Email" },
+                { key: "mobile", label: "Mobile" },
+                { key: "dob", label: "Date of birth", type: "date" },
+                { key: "address", label: "Address" },
               ]}
             />
           )}
+          {active === "other" && <OtherSection form={form} setSection={setSection} set={set} />}
           {active === "identification" && (
             <IdentificationSection form={form} set={set} setSection={setSection} />
           )}
