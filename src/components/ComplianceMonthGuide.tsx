@@ -74,7 +74,7 @@ async function loadFilingData(runIds: string[]) {
   const snaps = await fetchInChunks<FilingSnapshot & { payroll_run_id: string }>(runIds, (ids, a, b) =>
     supabase
       .from("payroll_run_snapshots")
-      .select("payroll_run_id,candidate_id,paid_days,gross,deductions,employer_contributions")
+      .select("payroll_run_id,candidate_id,version,paid_days,gross,deductions,employer_contributions")
       .in("payroll_run_id", ids)
       .order("id")
       .range(a, b),

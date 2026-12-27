@@ -45,6 +45,18 @@ describe("compliance filing", () => {
     expect(ecrText(rows)).toBe("101234567890#~#RAVI KUMAR#~#21000#~#15000#~#15000#~#15000#~#1800#~#1249.5#~#550.5#~#4#~#0");
   });
 
+  it("an amended payroll is filed once, at its latest version", () => {
+    const slip = (version: number, pf: number, esi: number) => ({
+      payroll_run_id: "r1", candidate_id: "a", version, paid_days: 26, gross: 15000,
+      deductions: [{ name: "PF", amount: pf }], employer_contributions: [{ name: "ER ESIC 3.25%", amount: esi }],
+    });
+    const snaps = [slip(1, 1800, 520), slip(2, 1200, 325)];
+    expect(buildEcrRows("2026-09", snaps, people)[0]).toMatchObject({ eeShare: 1200, epfWages: 10000, ncpDays: 4 });
+    expect(buildEsicRows(snaps, people)[0]).toMatchObject({ erShare: 325, wages: 10000, days: 26 });
+    // a second site of the same person still adds up
+    expect(buildEcrRows("2026-09", [...snaps, { ...slip(1, 300, 0), payroll_run_id: "r2" }], people)[0].eeShare).toBe(1500);
+  });
+
   it("ESIC wages come from the employer 3.25% share", () => {
     const rows = buildEsicRows(
       [{ candidate_id: "a", paid_days: 26, gross: 16000, deductions: [{ name: "EE ESI 0.75%", amount: 120 }], employer_contributions: [{ name: "ER ESI 3.25%", amount: 520 }] }],

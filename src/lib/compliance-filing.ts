@@ -48,6 +48,9 @@ export function filingDueDate(head: FilingHead, ym: string): string | null {
 
 export type SnapshotLine = { name?: string | null; amount?: number | string | null };
 export type FilingSnapshot = {
+  /** Payroll run and payslip version: an amended payroll saves a new version beside the old one. */
+  payroll_run_id?: string;
+  version?: number | null;
   candidate_id: string;
   paid_days: number | null;
   gross: number | null;
@@ -61,6 +64,17 @@ export type FilingPerson = {
   uan: string | null;
   esic_number: string | null;
 };
+
+/** Only the latest version of each payslip counts, or an amended month is filed twice. */
+export function latestPayslips<T extends FilingSnapshot>(snaps: T[]): T[] {
+  const last = new Map<string, T>();
+  snaps.forEach((s, i) => {
+    const key = s.payroll_run_id ? `${s.payroll_run_id}:${s.candidate_id}` : `row:${i}`;
+    const prev = last.get(key);
+    if (!prev || (s.version ?? 0) > (prev.version ?? 0)) last.set(key, s);
+  });
+  return [...last.values()];
+}
 
 const num = (v: unknown) => {
   const n = Number(v);
@@ -104,7 +118,7 @@ const paise = (n: number) => Math.round(n * 100) / 100;
 
 export function buildEcrRows(ym: string, snaps: FilingSnapshot[], people: Map<string, FilingPerson>): EcrRow[] {
   const byPerson = new Map<string, { gross: number; ee: number; days: number }>();
-  for (const s of snaps) {
+  for (const s of latestPayslips(snaps)) {
     const ee = headAmount(s.deductions, "epf");
     if (ee <= 0) continue;
     const cur = byPerson.get(s.candidate_id) ?? { gross: 0, ee: 0, days: 0 };
@@ -173,7 +187,7 @@ export type EsicRow = {
  */
 export function buildEsicRows(snaps: FilingSnapshot[], people: Map<string, FilingPerson>): EsicRow[] {
   const byPerson = new Map<string, { ee: number; er: number; days: number }>();
-  for (const s of snaps) {
+  for (const s of latestPayslips(snaps)) {
     const ee = headAmount(s.deductions, "esic");
     const er = headAmount(s.employer_contributions, "esic");
     if (ee <= 0 && er <= 0) continue;
