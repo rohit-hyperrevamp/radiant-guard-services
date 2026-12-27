@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 import { ALWAYS_IGST, finalInvoiceTax, sharedGstOption, taxSplit } from "./gst-tax";
 import { resolveGstBillingBranch } from "./gst-billing";
-import { misBillingLine } from "./mis-billing";
+import { misBillingLine, misExtraChargeRow } from "./mis-billing";
 import { buildTallyVoucherRows } from "./tally-billing";
 import { periodGstOption } from "./contract-gst";
 
@@ -90,4 +90,12 @@ describe("contract set to Always IGST", () => {
     expect(row["GST Registration"]).toBe("Maharashtra Registration");
     expect(String(row["Sales Ledger"])).toContain("IGST 18%");
   });
+});
+
+it("site MIS carries an extra charge as its own row with the invoice's GST", () => {
+  const site = { invoice_no: "T/1", branch_name: "Demo Site", employee_name: "Guard A", working_days: 26, total_billing: 26000 };
+  const row = misExtraChargeRow(site, { description: "Arrears", amount: 3101.8 }, { intraState: true });
+  expect(row).toMatchObject({ invoice_no: "T/1", branch_name: "Demo Site", employee_name: "Arrears", total_billing: 3101.8, cgst: 279.16, sgst: 279.16, grand_total: 3660.12 });
+  expect(row.working_days).toBeUndefined();
+  expect(misExtraChargeRow(site, { description: "Arrears", amount: 100 }, { intraState: false, gstOption: "none" }).grand_total).toBe(100);
 });

@@ -142,3 +142,37 @@ export function misBillingLine({
     grandTotal: r2(totalBilling + tax.total),
   };
 }
+
+/** Site and invoice columns an extra-charge row shares with the site's other rows. */
+const MIS_SITE_KEYS = [
+  "invoice_no", "invoice_date", "entity", "vendor_name", "branch_name", "state", "branch_sap_code", "zone", "cli_id",
+  "district", "pin_code", "address", "gst_no", "invoice_month", "service_start_date", "service_end_date",
+];
+
+/**
+ * One MIS row per extra charge billed on the invoice (arrears, equipment…), named by its description,
+ * so the sheet's total equals the invoice's taxable value — as the state-wise MIS already does.
+ */
+export function misExtraChargeRow(
+  site: Record<string, unknown>,
+  charge: { description: string; amount: number },
+  tax: { intraState: boolean; gstOption?: string | null },
+): Record<string, unknown> {
+  const amount = r2(charge.amount);
+  const { cgst, sgst, igst } = taxSplit(amount, tax.intraState, tax.gstOption);
+  const gst = r2(cgst + sgst + igst);
+  return {
+    ...Object.fromEntries(MIS_SITE_KEYS.map((k) => [k, site[k] ?? ""])),
+    employee_name: charge.description,
+    designation: charge.description,
+    working_days_billing_with_ot: amount,
+    total_regular_billing: amount,
+    total_billing: amount,
+    service_charge_claimed: amount,
+    basic_billing_claimed: amount,
+    cgst, sgst, igst,
+    gst_18: gst,
+    grand_total: r2(amount + gst),
+    invoice_value: r2(amount + gst),
+  };
+}
