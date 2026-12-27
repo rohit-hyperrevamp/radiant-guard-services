@@ -33,6 +33,8 @@ import {
 } from "@/lib/workday";
 import { MY_WORKDAY_KEY, shiftHoursForPunch, useMyWorkday } from "@/lib/my-workday";
 import { errorText } from "@/lib/form-copy";
+import { isNetworkError } from "@/lib/error-recovery";
+import { flushAllTravelQueues } from "@/lib/field-travel";
 import { useDutyLanguage } from "@/lib/duty-language";
 
 /**
@@ -373,7 +375,8 @@ export function useSelfPunch({
     confirmAction({
       title: t(action === "in" ? "couldNotStart" : "couldNotEnd"),
       description:
-        punchErrorMessage(error) ?? t(action === "in" ? "startNotDone" : "endNotDone"),
+        (isNetworkError(error, navigator.onLine) ? t("noInternet") : punchErrorMessage(error)) ??
+        t(action === "in" ? "startNotDone" : "endNotDone"),
       confirmText: t("gotIt"),
       hideCancel: true,
       tone: "warning",
@@ -430,6 +433,7 @@ export function useSelfPunch({
         checkInAt: row.check_in_at ?? new Date().toISOString(),
         location,
         shiftHours: shiftHoursForPunch(workdayQ.data, row.unit_id),
+        officeEnd: rule?.shift_end ?? null,
       })
     )
       return;
@@ -440,8 +444,15 @@ export function useSelfPunch({
     });
   };
 
+  // Without internet the tap answers at once ("no internet") instead of leaving a grey button waiting.
+  const needInternet = () => {
+    if (!navigator.onLine) throw new Error(t("noInternet"));
+  };
+
   const inMut = useMutation({
+    networkMode: "always",
     mutationFn: async (opts?: { skipConfirm?: boolean }) => {
+      needInternet();
       if (!candidateId) throw new Error("Profile not ready.");
       const skipConfirm = opts?.skipConfirm === true;
       let face = false;
@@ -509,6 +520,7 @@ export function useSelfPunch({
   });
 
   const confirmUnitMut = useMutation({
+    networkMode: "always",
     mutationFn: async (unitId: string) => {
       if (!pendingGeo) throw new Error("Location expired. Try again.");
       const picked = nearby.find((item) => item.unit.id === unitId);
@@ -534,7 +546,9 @@ export function useSelfPunch({
   });
 
   const outMut = useMutation({
+    networkMode: "always",
     mutationFn: async () => {
+      needInternet();
       if (!punch?.id) throw new Error("You have not started duty yet.");
       if (openVisitQ.data?.id)
         throw new Error(t("closeVisitFirst"));
@@ -550,6 +564,7 @@ export function useSelfPunch({
         if (soft === "cancel") return null;
         if (!(await confirmPunch("out", `${netUnit.name} (office network)`))) return null;
         const photo = selfieRequired ? await takeSelfie("out", soft) : null;
+        await flushAllTravelQueues();
         return await checkOut(punch.id, soft, face, photo);
       }
       const got = await requireLocation("out", false);
@@ -585,6 +600,7 @@ export function useSelfPunch({
             .sort((a, b) => a.distance - b.distance)[0];
       if (!(await confirmPunch("out", nearest?.unit.name ?? t("currentLocation")))) return null;
       const photo = selfieRequired ? await takeSelfie("out", geo) : null;
+      await flushAllTravelQueues();
       return await checkOut(punch.id, geo, face, photo);
     },
     onSuccess: (row) => {

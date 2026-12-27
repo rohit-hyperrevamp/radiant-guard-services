@@ -255,7 +255,8 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
   }).split("{worked}");
 
   const chip = (
-    <Popover>
+    // A new key closes the small window once duty has started or ended, so it never lies over the full screen.
+    <Popover key={state}>
       <PopoverTrigger asChild>
         {state === "in" ? (
           <button
@@ -478,7 +479,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
           <DialogTitle className="font-display text-2xl font-medium text-foreground">
             {officeEnd ? "Your duty time is over" : t("stillWorkingTitle")}
           </DialogTitle>
-          <DialogDescription className="text-[15px] text-muted-foreground">
+          <DialogDescription className="!block text-[15px] text-muted-foreground">
             {officeEnd ? (
               <>
                 Office time ended at {endLabel}. You have worked{" "}

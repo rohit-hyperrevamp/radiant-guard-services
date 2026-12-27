@@ -76,6 +76,8 @@ import {
   type FieldVisitRequest,
 } from "@/lib/field-visit-requests";
 import { errorText } from "@/lib/form-copy";
+import { isNetworkError } from "@/lib/error-recovery";
+import { dutyText } from "@/lib/duty-words";
 
 
 type FoUnit = {
@@ -238,6 +240,9 @@ async function loadFoUnits(candidateId: string): Promise<FoUnit[]> {
   writeUnitsSnapshot(candidateId, units);
   return units;
 }
+
+const visitErrorText = (err: unknown, fallback: string) =>
+  isNetworkError(err, navigator.onLine) ? dutyText("en", "noInternet") : errorText(err, fallback);
 
 type UnitRow = { id: string; name: string; code: string | null; client_address: string | null; latitude: number | null; longitude: number | null; geofence_radius_m?: number | null; customers: { name: string | null } | null };
 const UNIT_COLUMNS = "id, name, code, client_address, latitude, longitude, geofence_radius_m, customers(name)";
@@ -607,7 +612,9 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
     ]) void qc.invalidateQueries({ queryKey: key });
   }, [qc, candidateId]);
 
+  // "always": without internet the tap answers at once instead of leaving a spinner with no words.
   const checkInMut = useMutation({
+    networkMode: "always",
     mutationFn: async ({ unit, purpose }: { unit: FoUnit; purpose: VisitPurpose | null }) => {
       if (!pos) throw new Error("Location not available. Turn on GPS and try again.");
       return checkInAtSite({ candidateId, unit, pos, nextSeq, prevPoint, purpose });
@@ -619,11 +626,12 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
       refreshVisitData();
     },
     onError: (err) => {
-      const msg = (err as { message?: string } | null)?.message ?? "";
+      const msg = visitErrorText(err, "");
       toast.error(msg ? (/row-level security|permission/i.test(msg) ? "Only this field officer can mark their own visit." : msg) : "Failed to check in");
     },
   });
   const planMut = useMutation({
+    networkMode: "always",
     mutationFn: ({ unit, purpose, note }: { unit: FoUnit; purpose: VisitPurpose; note: string }) =>
       planVisit({ candidateId, unitId: unit.unit_id, purpose, note, lat: pos?.lat ?? null, lng: pos?.lng ?? null }),
     onSuccess: (plan, vars) => {
@@ -633,15 +641,16 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
       toast.success("Route ready — head to the site");
       if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
     },
-    onError: (err) => toast.error(errorText(err, "Could not plan the visit")),
+    onError: (err) => toast.error(visitErrorText(err, "Could not plan the visit")),
   });
   const cancelMut = useMutation({
+    networkMode: "always",
     mutationFn: (plan: VisitPlan) => cancelPlan(plan),
     onSuccess: () => {
       qc.setQueryData(planKey, null);
       toast.success("Plan cancelled");
     },
-    onError: (err) => toast.error(errorText(err, "Could not cancel the plan")),
+    onError: (err) => toast.error(visitErrorText(err, "Could not cancel the plan")),
   });
 
   const openRequestedSite = (unitId: string) => {
@@ -1302,6 +1311,7 @@ function CheckOutDialog({
   if (!clientPhoto && visitRule.photoRequired) missing.push("a photo at the site");
 
   const mutation = useMutation({
+    networkMode: "always",
     mutationFn: async () => {
       if (!pos) throw new Error("Location not available for checkout.");
       if (missing.length) throw new Error(`Missing: ${missing.join(", ")}`);
@@ -1341,7 +1351,7 @@ function CheckOutDialog({
       onDone();
     },
     onError: (err) => {
-      toast.error(errorText(err, "Failed to finish the visit"));
+      toast.error(visitErrorText(err, "Failed to finish the visit"));
     },
   });
 

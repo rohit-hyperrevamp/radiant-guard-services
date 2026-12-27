@@ -76,6 +76,7 @@ import { HelpFinder } from "@/components/HelpFinder";
 import { AttendanceUploadTray } from "@/components/attendance/AttendanceUploadTray";
 import { QuickSearch, QuickSearchButton } from "@/components/QuickSearch";
 import { ApprovalCelebrationHost } from "@/components/celebration/ApprovalCelebration";
+import { TravelRecorder } from "@/components/field/TravelRecorder";
 import { DutyAlert } from "@/components/duty/DutyAlert";
 import { FirstLoginCode } from "@/components/FirstLoginCode";
 import { ImpersonationBanner, ViewAsUserButton } from "@/components/ImpersonationControls";
@@ -1065,6 +1066,7 @@ function AdminLayout() {
 
       {isReady && user && !permsLoading ? <NotificationSlideIn /> : null}
       {isReady && user && !permsLoading ? <DutyAlert /> : null}
+      {isReady && user && isFieldOfficer ? <TravelRecorder /> : null}
       {isReady && user && !permsLoading ? <FirstLoginCode /> : null}
       {isReady && user && !permsLoading ? <HelpFinder mobile={mobileApp} sidebarWidth={collapsed ? 84 : 260} /> : null}
       {isReady && user && !permsLoading ? <AttendanceUploadTray mobile={mobileApp} /> : null}

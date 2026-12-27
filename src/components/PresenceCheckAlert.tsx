@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellRing, Camera, CheckCircle2, Loader2, MapPin, VolumeX } from "lucide-react";
+import { isNetworkError } from "@/lib/error-recovery";
 import { useTopAlert } from "@/hooks/use-top-alert";
 import { Button } from "@/components/ui/button";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
@@ -83,6 +84,7 @@ function PresenceCheckAlertInner({ candidateId, name }: { candidateId: string; n
   }, [check?.id]);
 
   const respond = useMutation({
+    networkMode: "always",
     mutationFn: async (c: OpenPresenceCheck) => {
       setError(null);
       const geo = await getCurrentPosition({ fresh: true });
@@ -119,7 +121,7 @@ function PresenceCheckAlertInner({ candidateId, name }: { candidateId: string; n
       void qc.invalidateQueries({ queryKey: MY_OPEN_PRESENCE_KEY });
     },
     onError: (e: unknown) => {
-      setError(punchErrorMessage(e) ?? t("presenceFailed"));
+      setError((isNetworkError(e, navigator.onLine) ? t("noInternet") : punchErrorMessage(e)) ?? t("presenceFailed"));
       void qc.invalidateQueries({ queryKey: MY_OPEN_PRESENCE_KEY });
     },
   });

@@ -2509,7 +2509,8 @@ nav[data-bottom-nav] li > * > div > span:last-child {
 [role="dialog"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-radix-popper-content-wrapper] > *, [tabindex="-1"] {
   outline: none !important;
 }
-:focus:not(:focus-visible) { outline: none !important; }
+/* A picked choice (outline-primary) keeps its ring while it is still focused from the tap that picked it. */
+:focus:not(:focus-visible):not(.outline-primary) { outline: none !important; }
 :where(button, a, [role="button"], [role="tab"], [role="option"], [role="menuitem"]):focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent);

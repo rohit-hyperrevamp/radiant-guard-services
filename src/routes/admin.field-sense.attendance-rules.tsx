@@ -163,13 +163,13 @@ function AttendanceRulesPage() {
           <table className="w-full text-sm max-md:block max-md:[&_tbody]:block max-md:[&_thead]:hidden">
             <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
-                <th className="px-4 py-2">Role</th>
-                <th className="px-4 py-2">Where they can mark</th>
-                <th className="px-4 py-2">Allowed distance (m)</th>
-                <th className="px-4 py-2">Save new site locations</th>
-                <th className="px-4 py-2">Face photo required</th>
-                <th className="px-4 py-2" title="On: the place they started duty and live position (while Radiant is open) show on Radar">Show on Radar</th>
-                <th className="px-4 py-2">Late after (IST)</th>
+                <th className="px-3 py-2">Role</th>
+                <th className="px-3 py-2">Where they can mark</th>
+                <th className="px-3 py-2">Allowed distance (m)</th>
+                <th className="px-3 py-2">Save new site locations</th>
+                <th className="px-3 py-2">Face photo required</th>
+                <th className="px-3 py-2" title="On: the place they started duty and live position (while Radiant is open) show on Radar">Show on Radar</th>
+                <th className="px-3 py-2">Late after (IST)</th>
               </tr>
             </thead>
             <tbody>
@@ -178,16 +178,16 @@ function AttendanceRulesPage() {
                 const radarOn = p.radar_track ?? (r.key === "field_officer" || r.key === "guard");
                 return (
                   <tr key={r.key} className="border-t border-border/50 max-md:block max-md:py-3">
-                    <td className="px-4 py-2 font-medium text-foreground max-md:block max-md:text-[15px]">{r.name}</td>
-                    <td data-label="Where they can mark" className="px-4 py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:before:text-[13px] max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]">
+                    <td className="px-3 py-2 font-medium text-foreground max-md:block max-md:text-[15px]">{r.name}</td>
+                    <td data-label="Where they can mark" className="px-3 py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:before:text-[13px] max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]">
                       <Select value={p.mode} disabled={!canEdit} onValueChange={(v) => savePolicy.mutate({ ...p, mode: v as Mode })}>
-                        <SelectTrigger className="h-9 w-56 max-md:w-44" aria-label={`Where ${r.name} can mark attendance`}><SelectValue /></SelectTrigger>
+                        <SelectTrigger className="h-9 w-44" aria-label={`Where ${r.name} can mark attendance`}><SelectValue /></SelectTrigger>
                         <SelectContent>
                           {MODES.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
                         </SelectContent>
                       </Select>
                     </td>
-                    <td data-label="Allowed distance (m)" className="px-4 py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:before:text-[13px] max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]">
+                    <td data-label="Allowed distance (m)" className="px-3 py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:before:text-[13px] max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]">
                       <Input
                         type="number"
                         min={25}
@@ -196,7 +196,7 @@ function AttendanceRulesPage() {
                         disabled={!canEdit || (p.mode === "anywhere" && r.key !== "field_officer")}
                         title={r.key === "field_officer" ? "Used for client visits — duty itself may start anywhere" : undefined}
                         aria-label={`Allowed distance in metres for ${r.name}`}
-                        className="h-9 w-28"
+                        className="h-9 w-24"
                         onBlur={(e) => {
                           const v = Math.round(Number(e.target.value));
                           if (!Number.isFinite(v) || v === p.radius_m) return;
@@ -205,7 +205,7 @@ function AttendanceRulesPage() {
                         }}
                       />
                     </td>
-                    <td data-label="Save new site locations" className="px-4 py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:before:text-[13px] max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]">
+                    <td data-label="Save new site locations" className="px-3 py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:before:text-[13px] max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]">
                       <Switch
                         aria-label={`Save new site locations for ${r.name}`}
                         checked={p.capture_missing_coords}
@@ -213,7 +213,7 @@ function AttendanceRulesPage() {
                         onCheckedChange={(v) => savePolicy.mutate({ ...p, capture_missing_coords: v })}
                       />
                     </td>
-                    <td data-label="Face photo required" className="px-4 py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:before:text-[13px] max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]">
+                    <td data-label="Face photo required" className="px-3 py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:before:text-[13px] max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]">
                       <Switch
                         aria-label={`Face photo required for ${r.name}`}
                         checked={p.require_selfie}
@@ -221,7 +221,7 @@ function AttendanceRulesPage() {
                         onCheckedChange={(v) => savePolicy.mutate({ ...p, require_selfie: v })}
                       />
                     </td>
-                    <td data-label="Show on Radar" className="px-4 py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:before:text-[13px] max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]">
+                    <td data-label="Show on Radar" className="px-3 py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:before:text-[13px] max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]">
                       <Switch
                         aria-label={`Show ${r.name} on Radar`}
                         checked={radarOn}
@@ -229,14 +229,14 @@ function AttendanceRulesPage() {
                         onCheckedChange={(v) => savePolicy.mutate({ ...p, radar_track: v })}
                       />
                     </td>
-                    <td data-label="Late after (IST)" className="px-4 py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:before:text-[13px] max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]">
+                    <td data-label="Late after (IST)" className="px-3 py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:before:text-[13px] max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]">
                       {/* Log in after this time shows as Late on Staff Attendance; empty = not tracked. */}
                       <Input
                         type="time"
                         defaultValue={(p.late_after ?? "").slice(0, 5)}
                         disabled={!canEdit}
                         aria-label={`Late after time for ${r.name}`}
-                        className="h-9 w-32"
+                        className="h-9 w-28"
                         onBlur={(e) => {
                           const v = e.target.value || null;
                           if (v === ((p.late_after ?? "").slice(0, 5) || null)) return;

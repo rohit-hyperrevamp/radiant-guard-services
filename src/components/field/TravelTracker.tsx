@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bike,
@@ -40,17 +40,18 @@ import { cn } from "@/lib/utils";
 import {
   TRAVEL_VEHICLES,
   computeTrackKm,
-  shouldRecordPoint,
   travelClaimAmount,
   travelVehicleLabel,
   type TravelPoint,
   type TravelVehicleType,
 } from "@/lib/travel-distance";
 import {
+  MY_TRAVEL_DAY_KEY,
   addManualTravel,
-  addTravelPoints,
   fetchMyTravelDay,
   fetchTripPoints,
+  flushTravelQueue,
+  listenToTravel,
   readQueue,
   removeManualTravel,
   startTravel,
@@ -61,10 +62,7 @@ import {
   type TravelDay,
 } from "@/lib/field-travel";
 
-const DAY_QK = ["field-travel", "my-day"] as const;
-/** Send queued points at least this often, or as soon as this many are waiting. */
-const FLUSH_EVERY_MS = 60_000;
-const FLUSH_AT_POINTS = 10;
+const DAY_QK = MY_TRAVEL_DAY_KEY;
 
 const VEHICLE_ICON: Record<TravelVehicleType, typeof Bike> = {
   bike: Bike,
@@ -79,8 +77,8 @@ const fmtTime = (iso: string | null) =>
 
 /**
  * Field officer "Travel" card: start a trip (bike / car / public transport /
- * other), GPS points are recorded while the app is open and sent to the server
- * in batches, the route and live km show on the map; stop the trip; add km by
+ * other), GPS points are recorded by TravelRecorder on every page while the app is
+ * open and sent to the server in batches, the route and live km show on the map; stop the trip; add km by
  * hand. At punch-out (or "Send today's travel", or the nightly fallback) the
  * day becomes ONE claim in Transport → Fuel & Expenses for the transport team
  * to approve or reject — nothing is auto-approved.
@@ -117,104 +115,20 @@ export function TravelTracker() {
     queryFn: () => fetchTripPoints(trackedIds),
   });
 
-  // ------------------------------------------------------------- recording while a trip runs
-  const tripRef = useRef<string | null>(null);
-  const lastRef = useRef<TravelPoint | null>(null);
-  const flushingRef = useRef(false);
-  const lastFlushRef = useRef(0);
-
-  const flush = useCallback(
-    async (force = false) => {
-      const trip = tripRef.current;
-      if (!trip || flushingRef.current) return;
-      const queued = readQueue(trip);
-      if (
-        !queued.length ||
-        (!force &&
-          queued.length < FLUSH_AT_POINTS &&
-          Date.now() - lastFlushRef.current < FLUSH_EVERY_MS)
-      )
-        return;
-      flushingRef.current = true;
-      try {
-        const res = await addTravelPoints(trip, queued);
-        const sent = new Set(queued.map((p) => p.at));
-        writeQueue(
-          trip,
-          readQueue(trip).filter((p) => !sent.has(p.at)),
-        );
-        lastFlushRef.current = Date.now();
-        if (res.status !== "active") {
-          // Closed on the server (punch-out / day reviewed): stop recording here too.
-          tripRef.current = null;
-          void refresh();
-        }
-      } catch {
-        /* offline — the queue keeps the points for the next try */
-      } finally {
-        flushingRef.current = false;
-      }
-    },
-    [refresh],
-  );
-
+  // ------------------------------------------------------------- live points from the app-wide TravelRecorder
   useEffect(() => {
     if (!active?.id) {
-      tripRef.current = null;
       setLivePoints([]);
+      setGpsNote(null);
       return;
     }
     const trip = active.id;
-    tripRef.current = trip;
-    lastRef.current = null;
-    lastFlushRef.current = Date.now();
     setLivePoints(readQueue(trip));
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setGpsNote("Location is not available on this device — add the km by hand.");
-      return;
-    }
-    let watchId: number | null = null;
-    let cancelled = false;
-    void requestLocationPermission().then((state) => {
-      if (cancelled) return;
-      if (state === "denied")
-        setGpsNote("Location is off for Radiant. Turn it on to record the route.");
-      watchId = navigator.geolocation.watchPosition(
-        (pos) => {
-          setGpsNote(null);
-          const p: TravelPoint = {
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-            accuracy: pos.coords.accuracy ?? null,
-            at: pos.timestamp || Date.now(),
-          };
-          if (!tripRef.current || !shouldRecordPoint(lastRef.current, p)) return;
-          lastRef.current = p;
-          writeQueue(trip, [...readQueue(trip), p]);
-          setLivePoints((prev) => [...prev, p]);
-          void flush();
-        },
-        (err) =>
-          setGpsNote(
-            err.code === err.PERMISSION_DENIED
-              ? "Location is off for Radiant. Turn it on to record the route."
-              : "Waiting for GPS…",
-          ),
-        { enableHighAccuracy: true, maximumAge: 10_000, timeout: 30_000 },
-      );
+    return listenToTravel(trip, ({ note, point }) => {
+      setGpsNote(note);
+      if (point) setLivePoints((prev) => [...prev, point]);
     });
-    const timer = window.setInterval(() => void flush(), FLUSH_EVERY_MS);
-    const onHide = () => {
-      if (document.visibilityState === "hidden") void flush(true);
-    };
-    document.addEventListener("visibilitychange", onHide);
-    return () => {
-      cancelled = true;
-      if (watchId != null) navigator.geolocation.clearWatch(watchId);
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onHide);
-    };
-  }, [active?.id, flush]);
+  }, [active?.id]);
 
   // ------------------------------------------------------------- figures
   const storedPoints = useMemo(() => pointsQ.data ?? [], [pointsQ.data]);
@@ -268,14 +182,13 @@ export function TravelTracker() {
     if (!active) return;
     setBusy("stop");
     try {
-      tripRef.current = null;
+      await flushTravelQueue(active.id);
       const res = await stopTravel(active.id, readQueue(active.id));
       writeQueue(active.id, []);
       toast.success(`Trip ended · ${fmtKm(Number(res.km) || 0)}`);
       await refresh();
       void qc.invalidateQueries({ queryKey: ["field-travel", "points"] });
     } catch (e) {
-      tripRef.current = active.id;
       toast.error(errorText(e, "Could not end the trip — try again"));
     } finally {
       setBusy(null);
@@ -286,6 +199,7 @@ export function TravelTracker() {
     setBusy("send");
     try {
       if (active) {
+        await flushTravelQueue(active.id);
         await stopTravel(active.id, readQueue(active.id));
         writeQueue(active.id, []);
       }
