@@ -4034,7 +4034,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
               link: "/admin/employees",
               entityType: "candidate",
               entityId: c.id,
-            }),
+            }, [c.created_by]),
             c.created_by
               ? notifyUser(c.created_by, {
                   type: "candidate_approved",
@@ -4130,7 +4130,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
               link: `/admin/hr/joiners?review=${c.id}`,
               entityType: "candidate",
               entityId: c.id,
-            }),
+            }, [c.created_by]),
             c.created_by
               ? notifyUser(c.created_by, {
                   type: "candidate_rejected",

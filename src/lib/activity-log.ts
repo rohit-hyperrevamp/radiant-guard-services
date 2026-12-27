@@ -5,6 +5,8 @@ import { errorText } from "@/lib/form-copy";
 // Module → in-app link map for notifications.
 const MODULE_LINKS: Record<string, string> = {
   "Employees": "/admin/employees",
+  "Approvals": "/admin/approvals",
+  "Invoicing": "/admin/invoice",
   "Client Contracts": "/admin/contracts/client-contracts",
   "Contract Resources": "/admin/contracts/client-contracts",
   "Customer Manager": "/admin/customers/customer-manager",
@@ -131,12 +133,17 @@ const SILENT_ACTIONS = new Set([
  * Daily site work is in the activity log and already sends its own notice to the people who act on
  * it, so admins are not messaged again for each one. Reopen, delete and clear still reach them.
  */
-const ROUTINE_MODULES = new Set(["attendance", "payroll", "invoice"]);
+const ROUTINE_MODULES = new Set(["attendance", "payroll", "invoice", "invoicing"]);
 const ALWAYS_TELL_ADMINS = /reopen|delete|clear/;
+/** These already send admins their own notice (notifyOnboardingApprovers), so the log does not send a second one. */
+const OWN_NOTICE = new Set([
+  "employees:approve", "employees:approve_awaiting_issuance", "employees:reject",
+  "employees:offboard", "employees:offboard_requested",
+]);
 
 export function tellsAdmins(module: string, action: string): boolean {
   const a = action.toLowerCase();
-  if (SILENT_ACTIONS.has(a)) return false;
+  if (SILENT_ACTIONS.has(a) || OWN_NOTICE.has(`${module.toLowerCase()}:${a}`)) return false;
   return !ROUTINE_MODULES.has(module.toLowerCase()) || ALWAYS_TELL_ADMINS.test(a);
 }
 

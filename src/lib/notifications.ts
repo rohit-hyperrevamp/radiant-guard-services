@@ -288,7 +288,8 @@ export async function getOnboardingApproverUserIds(): Promise<string[]> {
 
 /**
  * Fan out a notification to every onboarding approver, skipping the actor
- * (so a super-admin approving their own submission doesn't get pinged).
+ * (so a super-admin approving their own submission doesn't get pinged) and
+ * `except` — people who get a personal notice about the same thing.
  */
 export async function notifyOnboardingApprovers(input: {
   type: string;
@@ -297,12 +298,12 @@ export async function notifyOnboardingApprovers(input: {
   link?: string;
   entityType?: string;
   entityId?: string;
-}) {
+}, except: readonly (string | null | undefined)[] = []) {
   const [actor, ids] = await Promise.all([
     currentUserId(),
     getOnboardingApproverUserIds(),
   ]);
-  const recipients = ids.filter((id) => id !== actor);
+  const recipients = ids.filter((id) => id !== actor && !except.includes(id));
   if (recipients.length === 0) return 0;
   const rows = recipients.map((uid) => ({
     id: newNotificationId(),
