@@ -302,6 +302,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
           "tDays": 0,
         },
         "rateWindowLabel": null,
+        "rateWindowShare": null,
         "resource": {
           "benefits": [],
           "components": [
@@ -432,6 +433,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
           "tDays": 4,
         },
         "rateWindowLabel": null,
+        "rateWindowShare": null,
         "resource": {
           "benefits": [],
           "components": [
@@ -572,6 +574,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
           "tDays": 2,
         },
         "rateWindowLabel": null,
+        "rateWindowShare": null,
         "resource": {
           "benefits": [],
           "components": [
@@ -682,6 +685,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
           "tDays": 0,
         },
         "rateWindowLabel": null,
+        "rateWindowShare": null,
         "resource": {
           "benefits": [],
           "components": [
@@ -812,6 +816,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
           "tDays": 3,
         },
         "rateWindowLabel": null,
+        "rateWindowShare": null,
         "resource": {
           "benefits": [],
           "components": [
