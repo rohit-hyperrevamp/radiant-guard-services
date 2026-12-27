@@ -192,7 +192,7 @@ function StaffAttendance() {
             />
             <PageStat
               label={isToday ? "Not in yet" : "Absent"}
-              value={fmt(isToday ? (d ? d.notMarked + d.absent : undefined) : d?.absent)}
+              value={fmt(isToday ? d?.notMarked : d?.absent)}
               tone="destructive"
               onClick={() => pick(isToday ? "not_marked" : "absent")}
               active={filter === (isToday ? "not_marked" : "absent")}

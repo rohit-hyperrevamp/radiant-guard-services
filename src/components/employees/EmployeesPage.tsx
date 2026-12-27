@@ -10628,7 +10628,7 @@ function OffboardingDialog({
               const name = target.full_name || "This person";
               if (!(await confirmAction({
                 title: `End ${name}'s employment?`,
-                description: `${name} leaves on ${formatDateFns(parseISO(dateOfOffboarding), "d MMM yyyy")}, can no longer sign in and comes off the attendance sheets. Please check that the documents and everything held are recorded above.`,
+                description: `${name} leaves on ${formatDateFns(parseISO(dateOfOffboarding), "d MMM yyyy")} and comes off the attendance sheets. Sign-in closes once everything held is collected and the exit is complete. Please check that the documents and everything held are recorded above.`,
                 confirmText: "Yes, confirm exit", cancelText: "Go back", tone: "warning",
               }))) return;
               onSubmit({

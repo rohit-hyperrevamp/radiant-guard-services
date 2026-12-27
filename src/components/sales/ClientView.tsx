@@ -733,7 +733,7 @@ function RevisionJourney({ journey, drafts, onHistory, onAgain, onRevise, onSend
     : s === "accepted" ? "The client accepted. Send it to leadership for the final approval."
     : s === "submitted" ? "Waiting for leadership to approve the revised rates."
     : s === "approved" ? (journey.first_open
-        ? `Approved — the revised rates apply from ${fmtDate(journey.first_open)} (the first open day). Arrears for the closed days: client ${inr(arrears?.clientTotal ?? 0)}, staff ${inr(arrears?.staffTotal ?? 0)} — settle them from the dashboard card “Rate revisions & arrears”.`
+        ? `Approved — the revised rates apply from ${fmtDate(journey.first_open)} (the first open day). Arrears for the closed days: client ${inr(arrears?.clientTotal ?? 0)}, staff ${inr(arrears?.staffTotal ?? 0)} — what is still to be settled shows on the dashboard card “Rate revisions & arrears”.`
         : `Approved — the revised rates apply from ${fmtDate(journey.effective_from)}.`)
     : "";
   return (

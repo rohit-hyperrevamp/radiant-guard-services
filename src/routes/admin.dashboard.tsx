@@ -2551,7 +2551,7 @@ function OfficeStaffMoments() {
     // has one, full width so every row closes. The rail keeps just Activity, so no column leaves a hole.
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <div className="flex min-w-0 flex-col [&>*]:flex-1">
-        <PeopleInsightsCard kind="birthdays" items={p.birthdays} isLoading={p.isLoading} />
+        <PeopleInsightsCard kind="birthdays" title="Office Birthdays" items={p.birthdays} isLoading={p.isLoading} />
       </div>
       <div className="flex min-w-0 flex-col [&>*]:flex-1">
         <HrMonthCard due={pfEsicDue()} />

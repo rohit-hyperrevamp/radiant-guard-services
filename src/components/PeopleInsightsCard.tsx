@@ -46,7 +46,7 @@ function Avatar({ src, name }: { src: string | null; name: string }) {
   );
 }
 
-export function PeopleInsightsCard(props: Variant & { isLoading?: boolean }) {
+export function PeopleInsightsCard(props: Variant & { isLoading?: boolean; title?: string }) {
   const { kind, isLoading } = props;
   const meta =
     kind === "birthdays"
@@ -65,7 +65,7 @@ export function PeopleInsightsCard(props: Variant & { isLoading?: boolean }) {
           <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground/75">
             {meta.subtitle}
           </div>
-          <div className="text-lg font-normal leading-tight text-foreground">{meta.title}{kind !== "sixty-plus" && <CardInfo k="people_insights" />}</div>
+          <div className="text-lg font-normal leading-tight text-foreground">{props.title ?? meta.title}{kind !== "sixty-plus" && <CardInfo k="people_insights" />}</div>
         </div>
         {props.items.length > 0 && (
           <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-accent/15 px-1.5 text-[11px] font-bold text-accent ring-1 ring-inset ring-accent/20">
