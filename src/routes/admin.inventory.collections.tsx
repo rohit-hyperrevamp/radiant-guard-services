@@ -791,6 +791,7 @@ function CollectDialog({ open, onOpenChange, guard, unit, balances, itemMap, onC
               return (
                 <div key={key} className={`rounded-lg border border-border/60 bg-card px-3 py-2 transition ${checked ? "ring-1 ring-emerald-500/25" : "opacity-70"}`}>
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                    <div className="flex min-w-0 grow basis-40 items-center gap-3">
                     <Checkbox
                       checked={checked}
                       onCheckedChange={(next) => {
@@ -808,8 +809,9 @@ function CollectDialog({ open, onOpenChange, guard, unit, balances, itemMap, onC
                         {item?.item_code ?? ""}{b.size_value ? ` · Size ${b.size_value}` : ""} · Held: {max}
                       </div>
                     </div>
+                    </div>
                     <div className="ml-auto flex shrink-0 items-center gap-1">
-                      <Button type="button" size="sm" variant="outline" disabled={!checked} className="h-8 w-8 shrink-0 rounded-md p-0" onClick={() => setQtyMap((m) => ({ ...m, [key]: Math.max(0, (m[key] ?? 0) - 1) }))}>−</Button>
+                      <Button type="button" size="icon" variant="outline" disabled={!checked} className="h-9 w-9 shrink-0 rounded-md p-0" onClick={() => setQtyMap((m) => ({ ...m, [key]: Math.max(0, (m[key] ?? 0) - 1) }))}>−</Button>
                       <Input
                         type="number"
                         min={0}
@@ -823,7 +825,7 @@ function CollectDialog({ open, onOpenChange, guard, unit, balances, itemMap, onC
                         }}
                         className="h-8 w-16 shrink-0 rounded-md text-center"
                       />
-                      <Button type="button" size="sm" variant="outline" disabled={!checked} className="h-8 w-8 shrink-0 rounded-md p-0" onClick={() => setQtyMap((m) => ({ ...m, [key]: Math.min(max, (m[key] ?? 0) + 1) }))}>+</Button>
+                      <Button type="button" size="icon" variant="outline" disabled={!checked} className="h-9 w-9 shrink-0 rounded-md p-0" onClick={() => setQtyMap((m) => ({ ...m, [key]: Math.min(max, (m[key] ?? 0) + 1) }))}>+</Button>
                       <span className="ml-1 text-[11px] text-muted-foreground">/ {max}</span>
                     </div>
                   </div>

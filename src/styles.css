@@ -3119,7 +3119,8 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
 }
 /* Bordered / tinted blocks inside a card → the reference's soft grey inner block.
    Colour stays in the numbers and labels, not in boxes and borders. */
-:is(div, section, article, aside, li):is(.bg-card, [class*="bg-card/"]) :is(div, a, button).border[class*="rounded"]:not([class*="rounded-full"]):not([role="combobox"]):not([role="tab"]):not(.icon-chip-outline):not([class~="bg-accent"]):not([class~="bg-primary"]):not([class~="bg-ink"]):not([class~="bg-destructive"]):not([class~="bg-brand"]):not([class~="bg-foreground"]):not(:has(> table)) {
+/* A ticked box keeps its blue: painted grey, its white tick could not be seen. */
+:is(div, section, article, aside, li):is(.bg-card, [class*="bg-card/"]) :is(div, a, button).border[class*="rounded"]:not([class*="rounded-full"]):not([role="combobox"]):not([role="tab"]):not(.icon-chip-outline):not([class~="bg-accent"]):not([class~="bg-primary"]):not([class~="bg-ink"]):not([class~="bg-destructive"]):not([class~="bg-brand"]):not([class~="bg-foreground"]):not(:has(> table)):not(:where([data-slot="checkbox"][data-state="checked"])) {
   border-color: transparent;
   background-color: var(--muted);
   background-image: none;
