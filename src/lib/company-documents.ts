@@ -1111,8 +1111,8 @@ export const ID_CARD_CSS = `
 .idcard .photo-ph { width: 100%; height: 100%; border-radius: 6px; display: flex; align-items: center;
   justify-content: center; background: #d7dde6; border: 1px solid #b9c2cd; font-size: 8px; color: #6b7280; }
 /* Stamp overlays the photo itself (no back face to carry it any more). */
-.idcard .photo-stamp { position: absolute !important; left: 50% !important; top: 50% !important;
-  transform: translate(-50%, -50%) !important;
+/* Centred without a transform: the PDF maker applies a transform twice and prints the stamp on the logo. */
+.idcard .photo-stamp { position: absolute !important; inset: 0 -30px !important; margin: auto !important;
   height: 74px !important; width: auto !important; max-width: none !important;
   opacity: .38 !important; z-index: 3; pointer-events: none; }
 .idcard .rows { margin-top: 6px; font-size: 8.5px; line-height: 1.34; }
