@@ -537,7 +537,7 @@ export async function processPayrollAmendment(args: {
         ? `Attendance amendment (v${version}) — pay revised`
         : dayDelta > 0
           ? `${dayDelta} extra payable day${Math.abs(dayDelta) === 1 ? "" : "s"} credited (v${version})`
-          : `${Math.abs(dayDelta)} payable day${Math.abs(dayDelta) === 1 ? "" : "s"} short-paid, recovery (v${version})`;
+          : `${Math.abs(dayDelta)} payable day${Math.abs(dayDelta) === 1 ? "" : "s"} paid extra, to recover (v${version})`;
     const note =
       `Reason: ${reason}. Payroll amendment v${version} — ${periodLabel}. ` +
       `Paid days ${d.before.paidDays} → ${d.after.paidDays}, net ₹${d.before.netPay} → ₹${d.after.netPay}. ` +
