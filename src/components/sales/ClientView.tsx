@@ -5,6 +5,7 @@
 // "Real rate sheet" (the attached proofs); "Agreement" — the signed agreement and the contract copy, opened
 // in the in-app viewer. Edit and Rate revision ask leadership first; a rate revision then goes
 // rep → client → leadership (crm_rate_revision_* RPCs) before the new rate applies (payroll's dated rule).
+import { fmtMargin, marginOnCost } from "@/lib/margin";
 import { WhyHint } from "@/components/WhyHint";
 import { ESIC_RE, whyEsicLimit, whyNoSalaryStructure, type Why } from "@/lib/why";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -336,7 +337,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
         <MetricTile loading={loadingFigures} icon={Users} tone="slate" label="People" value={String(totalsNow.people)} sub={`${roles.length} ${roles.length === 1 ? "designation" : "designations"}`} />
         <MetricTile loading={loadingFigures} icon={IndianRupee} tone="blue" label="Billing / month" value={inr(totalsNow.billing)} sub="what the client pays" />
         <MetricTile loading={loadingFigures} icon={Wallet} tone="emerald" label="Cost / month" value={inr(totalsNow.salary)} sub="salary + reliever charge" />
-        <MetricTile loading={loadingFigures} icon={Sparkles} tone="violet" label="Margin / month" value={inr(totalsNow.billing - totalsNow.salary)} sub="management fee" />
+        <MetricTile loading={loadingFigures} icon={Sparkles} tone="violet" label="Margin / month" value={inr(totalsNow.billing - totalsNow.salary)} sub={`${fmtMargin(marginOnCost(totalsNow.billing, totalsNow.billing - totalsNow.salary))} on cost`} />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">

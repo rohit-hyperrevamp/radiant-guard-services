@@ -1,3 +1,4 @@
+import { fmtMargin, marginOnCost } from "@/lib/margin";
 import type * as React from "react";
 import { CardInfo } from "@/components/WhyHint";
 import { DASHBOARD_RENEWAL_DAYS } from "@/lib/contract-renewals";
@@ -268,9 +269,7 @@ function GaugeCard({
   const profit = finance ? finance.actualInvoice - finance.actualPayroll - finance.employer : 0;
   const value = finance
     ? showInvoice
-      ? finance.actualInvoice > 0
-        ? (100 * profit) / finance.actualInvoice
-        : null
+      ? marginOnCost(finance.actualInvoice, profit)
       : finance.committedPayroll > 0
         ? (100 * finance.actualPayroll) / finance.committedPayroll
         : 0
@@ -304,7 +303,7 @@ function GaugeCard({
           viewBox="0 0 220 120"
           className="w-full"
           role="img"
-          aria-label={value == null ? (finance ? "No invoice generated yet" : "Loading") : `${value.toFixed(1)}%`}
+          aria-label={value == null ? (finance ? "No invoice generated yet" : "Loading") : showInvoice ? fmtMargin(value) : `${value.toFixed(1)}%`}
         >
           {Array.from({ length: SEG }).map((_, i) => {
             const a = Math.PI - (i + 0.5) * (Math.PI / SEG);
@@ -327,10 +326,10 @@ function GaugeCard({
         </svg>
         <div className="absolute inset-x-0 bottom-1 text-center">
           <div className="display-num text-[28px] text-foreground" style={value != null && value < 0 ? { color: NEGATIVE } : undefined}>
-            {value == null ? "—" : `${value.toFixed(1)}%`}
+            {value == null ? "—" : showInvoice ? fmtMargin(value) : `${value.toFixed(1)}%`}
           </div>
           <div className="text-xs text-muted-foreground">
-            {showInvoice ? (finance && value == null ? "no invoice generated yet" : "profit ÷ invoice") : "of committed payroll"}
+            {showInvoice ? (finance && value == null ? "no invoice generated yet" : "profit on our cost") : "of committed payroll"}
           </div>
         </div>
       </div>

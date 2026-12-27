@@ -1,3 +1,4 @@
+import { marginOnCost } from "@/lib/margin";
 export const FINANCE_CALCULATION_VERSION = 7;
 
 export type FinanceTotals = {
@@ -108,7 +109,7 @@ export function dashboardFinanceRows(
       // Money is always live, so there is nothing to reconcile on money screens.
       invoice_sync_gap: null,
       issued_invoice_amount: t?.issued_invoice_amount ?? (t && t.computed_invoice_amount != null && t.invoice_amount !== t.computed_invoice_amount ? t.invoice_amount : null),
-      variance: profit, variance_pct: money.invoice > 0 ? profit / money.invoice * 100 : 0,
+      variance: profit, variance_pct: marginOnCost(money.invoice, profit) ?? 0,
       attendance_approved: approved.has(id), totals_status,
       /** Why no current totals exist (e.g. "Payroll blocked — …"); null when ready or still updating. */
       totals_reason: current ? null : row?.last_error ?? null,

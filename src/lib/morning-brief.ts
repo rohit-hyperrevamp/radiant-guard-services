@@ -580,7 +580,8 @@ export function marginFalls(
     compared++;
     const fall = before.row.variance_pct - now.row.variance_pct;
     if (fall < MARGIN_FALL_POINTS) continue;
-    const lost = (fall / 100) * now.row.invoice_amount;
+    // The percentage is on our cost, and cost = invoice ÷ (1 + margin).
+    const lost = (fall / 100) * (now.row.invoice_amount / (1 + now.row.variance_pct / 100));
     falls.push({
       lost,
       line: {

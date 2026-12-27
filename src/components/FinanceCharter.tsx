@@ -1,3 +1,4 @@
+import { fmtMargin, marginOnCost } from "@/lib/margin";
 import { WhyHint } from "@/components/WhyHint";
 import { whyNoTotal } from "@/lib/why";
 import { useRegisterPeriods } from "@/lib/use-register-periods";
@@ -117,7 +118,8 @@ function pct(actual: number, projected: number) {
 }
 
 
-function MarginChip({ value }: { value: number }) {
+function MarginChip({ value: pct }: { value: number | null }) {
+  const value = pct ?? 0;
   return (
     <span
       className={cn(
@@ -127,7 +129,7 @@ function MarginChip({ value }: { value: number }) {
         value < 0 && "border-destructive/25 bg-destructive/10 text-destructive",
       )}
     >
-      {value}%
+      {fmtMargin(pct)}
     </span>
   );
 }
@@ -716,7 +718,7 @@ export function FinanceCharter({
           employerCost,
           invoiceSyncGap: money?.invoiceSyncGap ?? null,
           margin,
-          marginPct: invoiceAmount > 0 ? Math.round((margin / invoiceAmount) * 100) : 0,
+          marginPct: marginOnCost(invoiceAmount, margin),
           realisationPct: pct(invoiceAmount, contractedMtd),
           period,
           /** Agreement duties vs billed duties (saved totals, else the live engine); null until known. */
@@ -825,7 +827,7 @@ export function FinanceCharter({
       deductionAmount,
       netPayrollAmount: Math.max(0, payrollAmount - deductionAmount),
       margin,
-      marginPct: invoiceAmount > 0 ? Math.round((margin / invoiceAmount) * 100) : 0,
+      marginPct: marginOnCost(invoiceAmount, margin),
       realisationPct: pct(invoiceAmount, contractedMtd),
     };
   }, [allRows]);
@@ -877,7 +879,7 @@ export function FinanceCharter({
           "Deductions (period to date)": amount(r.deductionAmount),
           "Net payable (period to date)": amount(r.netPayrollAmount),
           Margin: amount(r.margin),
-          "Margin %": r.moneyReady ? r.marginPct : "",
+          "Margin % (on cost)": r.moneyReady && r.marginPct != null ? Math.round(r.marginPct * 10) / 10 : "",
         };
       }
       return base;
@@ -1396,7 +1398,7 @@ export function FinanceCharter({
                   {
                     label: (marginAmount ?? 0) < 0 && !savedLoading ? "Loss" : "Margin",
                     value: marginDisplay,
-                    sub: `${totals.marginPct}% · payroll gross ${savedLoading ? "…" : fmtSummary(totals.payrollAmount, totals.readyCount)}`,
+                    sub: `${savedLoading ? "…" : fmtMargin(totals.marginPct)} on cost · payroll gross ${savedLoading ? "…" : fmtSummary(totals.payrollAmount, totals.readyCount)}`,
                     negative: (marginAmount ?? 0) < 0 && !savedLoading,
                   },
                 ]
@@ -1851,11 +1853,7 @@ export function FinanceCharter({
                                    <td className="px-2 py-1.5 text-right">
                                      <MarginChip
                                        value={
-                                         p.invoiceAmount > 0
-                                           ? Math.round(
-                                               ((p.invoiceAmount - p.payrollAmount - p.employerCost) / p.invoiceAmount) * 100,
-                                             )
-                                           : 0
+                                         marginOnCost(p.invoiceAmount, p.invoiceAmount - p.payrollAmount - p.employerCost)
                                        }
                                      />
                                    </td>

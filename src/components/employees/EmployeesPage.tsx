@@ -1611,6 +1611,22 @@ function useCandidates(includeInactive: boolean, joinersOnly = false) {
   };
 }
 
+/** The newest people first, so the first names show while the whole list is still coming (same columns, order and access rules). */
+const FIRST_ROWS = 40;
+function useFirstEmployees(enabled: boolean) {
+  return useQuery({
+    queryKey: [...QK, "first-rows"],
+    enabled,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("candidates" as never).select(CANDIDATE_LIST_COLUMNS).neq("status", "inactive")
+        .order("created_at", { ascending: false }).order("id", { ascending: true }).range(0, FIRST_ROWS - 1);
+      if (error) throw error;
+      return (data ?? []) as unknown as CandidateListItem[];
+    },
+  });
+}
+
 function EmployeeSearchInput({
   value,
   onChange,
@@ -2149,6 +2165,8 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     pageMode === "employees" && (empStatusTab === "inactive" || filterOffboardReasonEarly),
     pageMode === "joiners",
   );
+  const hasSession = useHasSupabaseSession();
+  const firstQuery = useFirstEmployees(hasSession && pageMode === "employees" && candidatesQuery.isLoading);
   const unitsQuery = useUnits();
   const designationsQuery = useDesignations();
   const exServicesQuery = useExServices();
@@ -2880,6 +2898,10 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
   );
 
   const pgEmployees = usePagination(employees);
+  // Only to look at until the whole list is in: never searched, counted, exported or edited from.
+  const firstRows = !candidatesQuery.isLoading || deferredSearch.trim() || isFieldOfficer || roleLoading || mineScope.isLoading ? []
+    : (firstQuery.data ?? []).filter((c) => isEmployeeStatus(c.status) && !rehireByCandidate.has(c.id) && matchesFilters(c)
+      && (!mineScope.isScoped || (!!c.unit_id && mineScope.unitIds.has(c.unit_id))) && sectionOf(c) === empStatusTab).slice(0, pgEmployees.pageSize);
   const pgCandidates = usePagination(candidateRows);
 
   // ---------------- Export ---------------- //
@@ -4236,7 +4258,8 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
   const renderRows = (rows: CandidateListItem[], mode: "employee" | "candidate") => {
     const empCols = 3 + Object.values(columnsVisible).filter(Boolean).length + (showNeeded ? 1 : 0);
     const candCols = 7;
-    if (isLoading) {
+    if (isLoading && mode === "employee" && firstRows.length) rows = firstRows;
+    else if (isLoading) {
       const cols = mode === "employee" ? empCols : candCols;
       return (
         <>
@@ -4804,7 +4827,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
               <th className="px-5 py-3.5 text-right font-medium" data-col="employee-actions">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">{renderRows(pg.pageRows, mode)}</tbody>
+          <tbody inert={isLoading} className="divide-y divide-border">{renderRows(pg.pageRows, mode)}</tbody>
         </table>
       </div>
       <DataPagination {...pg} />
