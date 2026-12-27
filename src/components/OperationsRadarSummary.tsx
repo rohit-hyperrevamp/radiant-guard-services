@@ -144,7 +144,7 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
   const canSeeTeam = isSuperAdmin || can("field_sense");
   const guardsQ = useQuery({
     queryKey: ["work-map-people", user?.phone, "radar", indiaDate()],
-    enabled: canSeeTeam,
+    enabled: canSeeTeam && !!user,
     staleTime: 30_000,
     refetchInterval: () => pollMs(30_000),
     queryFn: async () => {

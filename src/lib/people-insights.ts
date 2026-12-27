@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/lib/auth";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
 import { useFieldOfficerUnitScope } from "@/lib/use-fo-unit-scope";
 import { useManagerFieldOfficerScope } from "@/lib/use-manager-scope";
@@ -63,7 +64,9 @@ type InsightsPayload = {
 };
 
 export function usePeopleInsights(options?: { roleKeys?: readonly string[] }) {
-  const { isSuperAdmin, roleKey, isFieldOfficer, isBranchManager, isLoading: roleLoading } = useCurrentUserRole();
+  const { user } = useAuth();
+  const { isSuperAdmin, roleKey, isFieldOfficer, isBranchManager, isLoading } = useCurrentUserRole();
+  const roleLoading = isLoading || !user;
   const foScope = useFieldOfficerUnitScope();
   const branchScope = useUserBranchScope();
   const managerScope = useManagerFieldOfficerScope();

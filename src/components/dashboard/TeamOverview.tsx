@@ -41,7 +41,7 @@ export function TeamOverview({ team, stages, waiting, monthLabel, period }: { te
   const { user } = useAuth();
   const { can, isSuperAdmin } = useCurrentPermissions();
   // Same key as the dashboard's own unscoped counts, so the database counts once.
-  const q = useQuery({ queryKey: ["dashboard-counts-masters-v1", user?.phone, null], enabled: session, staleTime: 120_000, queryFn: () => fetchDashboardMasterCounts() });
+  const q = useQuery({ queryKey: ["dashboard-counts-masters-v1", user?.phone, null], enabled: session && !!user, staleTime: 120_000, queryFn: () => fetchDashboardMasterCounts() });
   const c = q.data;
   const pay = useClientPayDates();
   const next = pay.upcoming[0];
