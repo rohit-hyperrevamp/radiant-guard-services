@@ -563,6 +563,16 @@ export function DriverHome() {
   );
 }
 
+/** One tap = one entry: a second tap before the button greys out is ignored. */
+function useSendOnce() {
+  const sending = useRef(false);
+  return (m: { mutate: (v: void, o: { onSettled: () => void }) => void }) => {
+    if (sending.current) return;
+    sending.current = true;
+    m.mutate(undefined, { onSettled: () => { sending.current = false; } });
+  };
+}
+
 function defaultVehicle(vehicles: DriverVehicle[]) {
   // One vehicle only: nothing to choose.
   return vehicles.find((v) => v.on_my_trip)?.id ?? (vehicles.length === 1 ? vehicles[0].id : "");
@@ -606,6 +616,7 @@ function FuelDialog({
     setReceipt(null);
   };
 
+  const sendOnce = useSendOnce();
   const save = useMutation({
     mutationFn: async () => {
       if (!vehicleId) throw new Error("Choose the vehicle");
@@ -655,7 +666,7 @@ function FuelDialog({
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
-            save.mutate();
+            sendOnce(save);
           }}
         >
           <VehicleSelect vehicles={vehicles} value={vehicleId} onChange={setVehicleId} />
@@ -712,6 +723,7 @@ function OtherExpenseDialog({
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [note, setNote] = useState("");
 
+  const sendOnce = useSendOnce();
   const save = useMutation({
     mutationFn: async () => {
       if (!vehicleId) throw new Error("Choose the vehicle");
@@ -755,7 +767,7 @@ function OtherExpenseDialog({
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
-            save.mutate();
+            sendOnce(save);
           }}
         >
           <VehicleSelect vehicles={vehicles} value={vehicleId} onChange={setVehicleId} />
@@ -842,6 +854,7 @@ function FastagDialog({
   const low = bal != null && bal < LOW_FASTAG_BALANCE;
   const openRequest = requests.find((r) => r.vehicle_id === vehicleId && (r.status === "requested" || r.status === "acknowledged"));
 
+  const sendOnce = useSendOnce();
   const addToll = useMutation({
     mutationFn: async () => {
       if (!vehicleId) throw new Error("Choose the vehicle");
@@ -921,7 +934,7 @@ function FastagDialog({
             className="space-y-3 rounded-2xl border border-border/60 p-3"
             onSubmit={(e) => {
               e.preventDefault();
-              addToll.mutate();
+              sendOnce(addToll);
             }}
           >
             <p className="text-base font-semibold">Add toll</p>

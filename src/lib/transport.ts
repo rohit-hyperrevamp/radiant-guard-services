@@ -308,12 +308,15 @@ export function dataUrlToBlob(dataUrl: string): Blob {
 }
 
 /** Path already saved for a photo, so "Try again" re-sends the same proof and the database can spot the repeat. */
-const uploadedOnce = new WeakMap<Blob, string>();
-export async function uploadOwnProofOnce(file: Blob & { name?: string }, label: string): Promise<string> {
+const uploadedOnce = new WeakMap<Blob, Promise<string>>();
+export function uploadOwnProofOnce(file: Blob & { name?: string }, label: string): Promise<string> {
+  // The running upload is remembered too: a second tap while the first is still sending gets the same
+  // photo path, and the server refuses the same bill twice.
   const known = uploadedOnce.get(file);
   if (known) return known;
-  const path = await uploadTransportFile(file, label, { kind: "me" });
+  const path = uploadTransportFile(file, label, { kind: "me" });
   uploadedOnce.set(file, path);
+  path.catch(() => uploadedOnce.delete(file));
   return path;
 }
 
