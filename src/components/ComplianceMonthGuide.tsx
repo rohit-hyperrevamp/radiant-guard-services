@@ -17,12 +17,14 @@ import {
   buildEsicRows,
   ecrText,
   filingDueDate,
+  roundEcrRows,
   type FilingHead,
   type FilingPerson,
   type FilingSnapshot,
 } from "@/lib/compliance-filing";
 import { downloadBytes, downloadCsv } from "@/lib/csv-export";
 import { useCurrentPermissions } from "@/lib/rbac";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -130,6 +132,8 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
   const { canExplicit } = useCurrentPermissions();
   const canIds = canExplicit("employees", "view_sensitive");
   const [busy, setBusy] = useState<FilingHead | null>(null);
+  // EPFO takes no decimals in the ECR; payslips and totals stay exact (owner 27-Dec).
+  const [wholeRupees, setWholeRupees] = useState(true);
   const monthLabel = new Date(ym + "-01T00:00:00").toLocaleDateString("en-IN", { month: "long", year: "numeric" });
   const r = readiness.data;
   const allProcessed = !!r && r.total > 0 && r.processed === r.total;
@@ -140,14 +144,16 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
     try {
       const { snaps, people } = await loadFilingData(r.processedIds);
       if (head === "epf") {
-        const rows = buildEcrRows(ym, snaps, people);
+        const exact = buildEcrRows(ym, snaps, people);
+        const rows = wholeRupees ? roundEcrRows(exact) : exact;
+        const exactShare = new Map(exact.map((x) => [x.candidateId, x.eeShare]));
         const ok = rows.filter((x) => x.problems.length === 0);
         if (ok.length) downloadBytes(new TextEncoder().encode(ecrText(rows)), `ECR-${ym}.txt`, "text/plain");
         const bad = rows.length - ok.length;
         toast[bad ? "warning" : "success"](
           bad ? `ECR has ${ok.length} members. ${bad} left out (missing/wrong UAN) — see the check sheet.` : `ECR ready: ${ok.length} members.`,
         );
-        downloadCsv(`ECR-check-${ym}`, rows.map((x) => ({ ...x, problems: x.problems.join("; ") || "OK" })), [
+        downloadCsv(`ECR-check-${ym}`, rows.map((x) => ({ ...x, payslipShare: exactShare.get(x.candidateId) ?? "", problems: x.problems.join("; ") || "OK" })), [
           { key: "employeeCode", header: "Employee ID" },
           { key: "name", header: "Name" },
           { key: "uan", header: "UAN" },
@@ -159,6 +165,7 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
           { key: "epsShare", header: "EPS 8.33%" },
           { key: "erShare", header: "ER difference" },
           { key: "ncpDays", header: "NCP days" },
+          { key: "payslipShare", header: "EE share on payslip (exact)" },
           { key: "problems", header: "Check" },
         ]);
       } else {
@@ -336,6 +343,15 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
                 </button>
               </div>
             </div>
+            <label className="relative mt-3 flex cursor-pointer items-center justify-between gap-3 border-t border-white/20 pt-3 text-sm text-white">
+              <span className="min-w-0">
+                Whole rupees in the PF (ECR) file
+                <span className="block text-xs text-white/80">
+                  {wholeRupees ? "Rounded in this file only. Payslips stay exact." : "The file has paise. The EPFO portal may refuse it."}
+                </span>
+              </span>
+              <Switch checked={wholeRupees} onCheckedChange={setWholeRupees} aria-label="Whole rupees in the PF (ECR) file" />
+            </label>
           </section>
 
           {/* The month in four steps, each with its live state. */}

@@ -158,6 +158,30 @@ export function buildEcrRows(ym: string, snaps: FilingSnapshot[], people: Map<st
   return rows.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/**
+ * Whole rupees for the EPFO upload (owner 27-Dec: on by default, switch beside the ECR button).
+ * Only this file is rounded; payslips, ledgers and totals stay exact. The employer difference is
+ * taken from the rounded shares, so the two employer parts still add up to the employee share.
+ */
+export function roundEcrRows(rows: EcrRow[]): EcrRow[] {
+  // Clear float dust first, so 1249.4999999 (really 1249.50) goes up like the portal expects.
+  const rupee = (n: number) => Math.round(paise(n));
+  return rows.map((r) => {
+    const eeShare = rupee(r.eeShare);
+    const epsShare = rupee(r.epsShare);
+    return {
+      ...r,
+      grossWages: rupee(r.grossWages),
+      epfWages: rupee(r.epfWages),
+      epsWages: rupee(r.epsWages),
+      edliWages: rupee(r.edliWages),
+      eeShare,
+      epsShare,
+      erShare: Math.max(0, eeShare - epsShare),
+    };
+  });
+}
+
 /** EPFO ECR 2.0 text: fields joined by #~#, one member per line, no header. */
 export function ecrText(rows: EcrRow[]): string {
   return rows

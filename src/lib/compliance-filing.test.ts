@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildEcrRows, buildEsicRows, ecrText, filingDueDate, headAmount, type FilingPerson } from "./compliance-filing";
+import { buildEcrRows, buildEsicRows, ecrText, filingDueDate, headAmount, roundEcrRows, type FilingPerson } from "./compliance-filing";
 
 const people = new Map<string, FilingPerson>([
   ["a", { id: "a", full_name: "Ravi Kumar", employee_code: "1001", uan: "1012 3456 7890", esic_number: "3112345678" }],
@@ -43,6 +43,20 @@ describe("compliance filing", () => {
     expect(rows.find((r) => r.candidateId === "b")!.problems).toContain("UAN missing");
     // only complete rows go into the upload file
     expect(ecrText(rows)).toBe("101234567890#~#RAVI KUMAR#~#21000#~#15000#~#15000#~#15000#~#1800#~#1249.5#~#550.5#~#4#~#0");
+  });
+
+  it("whole rupees for the EPFO file: every amount rounded, shares still add up, exact rows untouched", () => {
+    const rows = buildEcrRows(
+      "2026-09",
+      [{ candidate_id: "a", paid_days: 26, gross: 14210.45, deductions: [{ name: "PF", amount: 1457.55 }], employer_contributions: [] }],
+      people,
+    );
+    const [r] = roundEcrRows(rows);
+    expect(r).toMatchObject({ grossWages: 14210, epfWages: 12146, epsWages: 12146, edliWages: 12146, eeShare: 1458, epsShare: 1012, erShare: 446 });
+    expect(r.epsShare + r.erShare).toBe(r.eeShare);
+    expect(ecrText([r])).not.toContain(".");
+    expect(rows[0].eeShare).toBe(1457.55);
+    expect(roundEcrRows([{ ...rows[0], epsShare: 1249.5 }])[0].epsShare).toBe(1250);
   });
 
   it("an amended payroll is filed once, at its latest version", () => {
