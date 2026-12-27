@@ -5278,7 +5278,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                     <Settings2 className="h-4 w-4" />
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent align="end" className="w-64 max-h-[70vh] overflow-y-auto">
+                <PopoverContent align="end" className="w-64 max-h-[min(70vh,var(--radix-popover-content-available-height))] overflow-y-auto">
                   <div className="space-y-2">
                     <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                       Show filters
@@ -5854,7 +5854,7 @@ function ManagerTree({
                   )}
                   {scopes.map((s) => (
                     <Badge key={s.id} variant="outline" className="text-[10px]">
-                      {SCOPE_TYPE_LABEL[s.scope_type]}: {s.scope_label}
+                      {SCOPE_TYPE_LABEL[s.scope_type]}: {(s.scope_type === "unit" && unitMap.get(s.scope_id)?.name) || s.scope_label}
                     </Badge>
                   ))}
                 </div>
