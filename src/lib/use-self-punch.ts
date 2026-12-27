@@ -34,6 +34,7 @@ import {
 import { MY_WORKDAY_KEY, shiftHoursForPunch, useMyWorkday } from "@/lib/my-workday";
 import { errorText } from "@/lib/form-copy";
 import { isNetworkError } from "@/lib/error-recovery";
+import { flushAllTravelQueues } from "@/lib/field-travel";
 import { useDutyLanguage } from "@/lib/duty-language";
 
 /**
@@ -563,6 +564,7 @@ export function useSelfPunch({
         if (soft === "cancel") return null;
         if (!(await confirmPunch("out", `${netUnit.name} (office network)`))) return null;
         const photo = selfieRequired ? await takeSelfie("out", soft) : null;
+        await flushAllTravelQueues();
         return await checkOut(punch.id, soft, face, photo);
       }
       const got = await requireLocation("out", false);
@@ -598,6 +600,7 @@ export function useSelfPunch({
             .sort((a, b) => a.distance - b.distance)[0];
       if (!(await confirmPunch("out", nearest?.unit.name ?? t("currentLocation")))) return null;
       const photo = selfieRequired ? await takeSelfie("out", geo) : null;
+      await flushAllTravelQueues();
       return await checkOut(punch.id, geo, face, photo);
     },
     onSuccess: (row) => {

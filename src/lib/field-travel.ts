@@ -203,3 +203,60 @@ export function writeQueue(trip: string, points: TravelPoint[]) {
     /* storage full / private mode — points stay in memory */
   }
 }
+
+/** The day's trips as shared by the Travel card and the recorder. */
+export const MY_TRAVEL_DAY_KEY = ["field-travel", "my-day"] as const;
+
+/** The server takes at most 500 points a call. */
+const POINTS_PER_CALL = 400;
+
+/** Sends every waiting point of a trip, in parts; what could not be sent stays queued. Returns the trip's status. */
+export async function flushTravelQueue(trip: string): Promise<string | null> {
+  let status: string | null = null;
+  const waiting = readQueue(trip);
+  for (let i = 0; i < waiting.length; i += POINTS_PER_CALL) {
+    const part = waiting.slice(i, i + POINTS_PER_CALL);
+    const res = await addTravelPoints(trip, part);
+    status = res.status;
+    const sent = new Set(part.map((p) => p.at));
+    writeQueue(
+      trip,
+      readQueue(trip).filter((p) => !sent.has(p.at)),
+    );
+  }
+  return status;
+}
+
+/** Before end duty: ending duty closes the trip at the last point the server has, so send the waiting ones first. */
+export async function flushAllTravelQueues(): Promise<void> {
+  try {
+    const trips = Object.keys(localStorage)
+      .filter((k) => k.startsWith(QKEY("")))
+      .map((k) => k.slice(QKEY("").length));
+    await Promise.race([
+      Promise.all(trips.map((trip) => flushTravelQueue(trip))),
+      new Promise((resolve) => setTimeout(resolve, 8_000)),
+    ]);
+  } catch {
+    /* never blocks ending duty */
+  }
+}
+
+export type TravelNews = { trip: string; note: string | null; point?: TravelPoint };
+const TRAVEL_EVENT = "radiant:travel";
+let latestNews: TravelNews | null = null;
+
+/** Recorder → Travel card: a new point, or why nothing is being recorded. */
+export function announceTravel(news: TravelNews) {
+  latestNews = news;
+  window.dispatchEvent(new CustomEvent<TravelNews>(TRAVEL_EVENT, { detail: news }));
+}
+export function listenToTravel(trip: string, onNews: (news: TravelNews) => void): () => void {
+  const handler = (e: Event) => {
+    const news = (e as CustomEvent<TravelNews>).detail;
+    if (news.trip === trip) onNews(news);
+  };
+  if (latestNews?.trip === trip) onNews({ trip, note: latestNews.note });
+  window.addEventListener(TRAVEL_EVENT, handler);
+  return () => window.removeEventListener(TRAVEL_EVENT, handler);
+}
