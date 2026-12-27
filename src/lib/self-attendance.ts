@@ -39,6 +39,12 @@ export type Geo = {
   accuracy: number;
 };
 
+/** The browser's own words ("Timeout expired", "User denied Geolocation") mean nothing to a guard. */
+export function plainLocationError(err: { code?: number } | null | undefined): string {
+  if (err?.code === 1) return "Location is off for Radiant. Allow location, then try again.";
+  return "Your phone could not find its location. Go near a window or outside, then try again.";
+}
+
 export async function getCurrentPosition(options?: { fresh?: boolean }): Promise<Geo> {
   if (isNativePlatform()) {
     const { requestLocationPermission, LOCATION_REQUIRED_MESSAGE } = await import(
@@ -94,7 +100,7 @@ export async function getCurrentPosition(options?: { fresh?: boolean }): Promise
         });
       },
       (err) => {
-        reject(new Error(err?.message || "Unable to fetch location. Enable location access."));
+        reject(new Error(plainLocationError(err)));
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 30_000 },
     );

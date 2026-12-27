@@ -698,7 +698,7 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
           plan={activePlan}
           unit={planUnit}
           pos={pos}
-          posError={posError}
+          posError={pos ? null : posError}
           isOnDuty={isOnDuty}
           checkingIn={checkInMut.isPending}
           cancelling={cancelMut.isPending}
@@ -712,7 +712,7 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
             units={units}
             loading={unitsQ.isLoading}
             pos={pos}
-            posError={posError}
+            posError={pos ? null : posError}
             lastVisit={lastVisitQ.data}
             monthCounts={monthCountsQ.data}
             onPick={setPlanChoice}
