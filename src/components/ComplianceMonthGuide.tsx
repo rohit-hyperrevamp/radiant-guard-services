@@ -350,7 +350,7 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
                   {wholeRupees ? "Rounded in this file only. Payslips stay exact." : "The file has paise. The EPFO portal may refuse it."}
                 </span>
               </span>
-              <Switch checked={wholeRupees} onCheckedChange={setWholeRupees} aria-label="Whole rupees in the PF (ECR) file" />
+              <Switch checked={wholeRupees} onCheckedChange={setWholeRupees} className="border-white/50 data-[state=unchecked]:bg-white/20 [&>span]:!bg-white" aria-label="Whole rupees in the PF (ECR) file" />
             </label>
           </section>
 
