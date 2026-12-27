@@ -1401,7 +1401,7 @@ export function FinanceCharter({
                   {
                     label: (marginAmount ?? 0) < 0 && !savedLoading ? "Loss" : "Margin",
                     value: marginDisplay,
-                    sub: savedLoading ? "…" : totals.marginCount ? `${fmtMargin(totals.marginPct)} of the bill · ${fmtCount(totals.marginCount)} ready ${totals.marginCount === 1 ? "client" : "clients"}` : "no client is ready yet",
+                    sub: savedLoading ? "…" : totals.marginCount ? `${fmtMargin(totals.marginPct)} of the bill · ${fmtCount(totals.marginCount)} ready ${totals.marginCount === 1 ? "client" : "clients"}` : "no ready client has a total yet",
                     negative: (marginAmount ?? 0) < 0 && !savedLoading,
                   },
                 ]

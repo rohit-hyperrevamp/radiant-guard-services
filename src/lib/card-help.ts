@@ -46,7 +46,7 @@ export const CARD_HELP = {
     shows: "Out of every ₹100 billed, how much is left after pay and employer contributions. It is a little lower than the management fee, because the fee is counted on our cost: a 7% fee is 6.54% of the bill. A full dial means 20% or more.",
     from: "(Invoice − pay earned − employer contributions) ÷ invoice, before GST.",
     covers: "Only client sites that are ready: attendance approved for the chosen month and window, invoiced or not.",
-    fix: "Open Client Profitability below to see which client brings it down. A dash means no client is ready yet.",
+    fix: "Open Client Profitability below to see which client brings it down. A dash means no client is ready, or its total is still being worked out.",
   },
   payroll_completion: {
     title: "Payroll Completion",
