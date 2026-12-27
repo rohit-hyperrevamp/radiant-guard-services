@@ -1477,7 +1477,7 @@ function DashboardPage() {
           </div>
 
           {jobs}
-          {teamOverview && <TeamOverview team={teamOverview} stages={data && lifecycleCounts ? { sheet: can("attendance") ? data.sheetCounts : null, run: can("payroll") ? data.runCounts : null, invoice: can("invoice") ? data.invoiceCounts : null } : null} monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`} period={{ window: periodSelection.selectedKey, month, year }} />}
+          {teamOverview && <TeamOverview team={teamOverview} waiting={!(data && lifecycleCounts) && !lifecycleQuery.isError && !scopedCountsQuery.isError && (can("attendance") || can("payroll") || (teamOverview === "finance" && can("invoice")))} stages={data && lifecycleCounts ? { sheet: can("attendance") ? data.sheetCounts : null, run: can("payroll") ? data.runCounts : null, invoice: can("invoice") ? data.invoiceCounts : null } : null} monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`} period={{ window: periodSelection.selectedKey, month, year }} />}
           {!opsFocus && !teamOverview && (
             <DashboardBento
               monthLabel={`${MONTH_NAMES[month].slice(0, 3)} ${year}`}

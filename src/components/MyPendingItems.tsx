@@ -34,6 +34,7 @@ import { useCurrentPermissions } from "@/lib/rbac";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { groupMyPending, lateText, MY_PENDING_QK, splitNotices, splitPendingLink, type MyPendingItem } from "@/lib/my-pending";
 import { cn } from "@/lib/utils";
+import { useKeptHeight } from "@/lib/kept-height";
 
 const KIND_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   approval: Workflow,
@@ -108,14 +109,18 @@ export function MyPendingItems({ className }: { className?: string }) {
   const { t } = useDutyLanguage();
   const { work: groups, unread } = useMemo(() => splitNotices(groupMyPending(q.data ?? [], can)), [q.data, can]);
 
-  // No placeholder while loading, nothing on error (the source screens still show everything).
-  if (!on || q.isLoading || q.error || !q.data) return null;
+  const kept = useKeptHeight("my-pending", 100);
+
+  // Nothing on error (the source screens still show everything); while loading the card keeps its usual place.
+  if (!on || q.error) return null;
+  if (!q.data) return <section aria-label="My pending" aria-busy="true" style={{ height: kept.height }} className={cn("min-w-0 rounded-2xl border border-border/60 bg-card/80", className)} />;
 
   const total = groups.reduce((n, g) => n + g.total, 0);
   const urgent = groups.reduce((n, g) => n + g.high, 0);
 
   return (
     <section
+      ref={kept.ref}
       aria-label="My pending"
       data-my-pending
       className={cn("min-w-0 overflow-hidden rounded-2xl border border-border/60 bg-card/80", className)}

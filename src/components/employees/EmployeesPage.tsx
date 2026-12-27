@@ -4874,7 +4874,9 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       <RegisterCard
         title={tab === "employee" ? "Employee register" : "New joiners"}
         subtitle={
-          tab === "employee"
+          candidatesQuery.isLoading
+            ? "Loading…"
+            : tab === "employee"
             ? `${stats.empActive.toLocaleString("en-IN")} active · ${stats.empInactive.toLocaleString("en-IN")} inactive · ${stats.empBillable.toLocaleString("en-IN")} billable`
             : `${stats.candPending.toLocaleString("en-IN")} pending · ${stats.candDrafts.toLocaleString("en-IN")} drafts · ${stats.candRejected.toLocaleString("en-IN")} rejected`
         }
@@ -5319,7 +5321,9 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         }
         search={<EmployeeSearchInput value={search} onChange={setSearch} />}
         count={
-          tab === "employee"
+          candidatesQuery.isLoading
+            ? undefined
+            : tab === "employee"
             ? viewMode === "tree"
               ? undefined
               : `${employees.length.toLocaleString("en-IN")} ${employees.length === 1 ? "employee" : "employees"}`

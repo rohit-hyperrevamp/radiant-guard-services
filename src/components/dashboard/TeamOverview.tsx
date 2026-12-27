@@ -9,6 +9,7 @@ import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { useClientPayDates } from "@/components/HrExecutiveDashboard";
 import { cn } from "@/lib/utils";
+import { useKeptHeight } from "@/lib/kept-height";
 
 type Stage = { approved: number; pending: number; draft: number; rejected: number; open: number; processed: number };
 export type TeamStages = { sheet?: Stage | null; run?: Stage | null; invoice?: Stage | null } | null;
@@ -34,7 +35,7 @@ const pct = (done: number, all: number) => (all ? Math.round((done / all) * 100)
  * done for attendance, payroll and (Finance) invoices. Counts come from the same rules as the
  * leadership dashboard; no renewals, no profit.
  */
-export function TeamOverview({ team, stages, monthLabel, period }: { team: "hr" | "finance"; stages?: TeamStages; monthLabel?: string; period?: StagePeriod }) {
+export function TeamOverview({ team, stages, waiting, monthLabel, period }: { team: "hr" | "finance"; stages?: TeamStages; /** The stages are still loading: keep the card's place. */ waiting?: boolean; monthLabel?: string; period?: StagePeriod }) {
   const session = useHasSupabaseSession();
   const { can, isSuperAdmin } = useCurrentPermissions();
   const q = useQuery({ queryKey: ["team-overview-counts"], enabled: session, staleTime: 120_000, queryFn: () => fetchDashboardMasterCounts() });
@@ -77,7 +78,7 @@ export function TeamOverview({ team, stages, monthLabel, period }: { team: "hr" 
           </Link>
         ))}
       </div>
-      <StatusBoard team={team} stages={stages} monthLabel={monthLabel} period={period} />
+      <StatusBoard team={team} stages={stages} waiting={waiting} monthLabel={monthLabel} period={period} />
     </section>
   );
 }
@@ -96,7 +97,8 @@ type Part = { label: string; n: number; tone: keyof typeof TONE; status?: string
 export type StagePeriod = { window: string; month: number; year: number };
 
 /** One card: per stage, sites by status (not started → waiting → done), with a stacked bar. */
-function StatusBoard({ team, stages, monthLabel, period }: { team: "hr" | "finance"; stages?: TeamStages; monthLabel?: string; period?: StagePeriod }) {
+function StatusBoard({ team, stages, waiting, monthLabel, period }: { team: "hr" | "finance"; stages?: TeamStages; waiting?: boolean; monthLabel?: string; period?: StagePeriod }) {
+  const kept = useKeptHeight(`work-status-${team}`, 266);
   // `sheet.open` includes the sheets sent back, so "Not submitted" leaves them out.
   const cols: Array<{ key: string; title: string; to: string; parts: Part[]; done: number } | null> = [
     stages?.sheet
@@ -133,9 +135,9 @@ function StatusBoard({ team, stages, monthLabel, period }: { team: "hr" | "finan
       : null,
   ];
   const shown = cols.filter(Boolean) as NonNullable<(typeof cols)[number]>[];
-  if (!shown.length) return null;
+  if (!shown.length) return waiting ? <div aria-busy="true" style={{ height: kept.height }} className="rounded-[var(--r-card)] bg-card shadow-sm ring-1 ring-border/50" /> : null;
   return (
-    <div className="rounded-[var(--r-card)] bg-card p-4 shadow-sm ring-1 ring-border/50 sm:p-5">
+    <div ref={kept.ref} className="rounded-[var(--r-card)] bg-card p-4 shadow-sm ring-1 ring-border/50 sm:p-5">
       <div className="mb-3 flex items-baseline justify-between gap-2">
         <h2 className="text-base font-semibold">Work status{monthLabel ? ` · ${monthLabel}` : ""}<CardInfo k="work_status" /></h2>
         <span className="text-xs text-muted-foreground">Client sites by stage</span>
