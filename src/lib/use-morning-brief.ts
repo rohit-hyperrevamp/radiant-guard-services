@@ -404,10 +404,12 @@ export function useMorningBrief(enabled: boolean) {
     staleTime: 5 * 60_000,
     queryFn: () => fetchDashboardMasterCounts(countScope ? new Set(countScope) : undefined),
   });
+  const figuresIn = !!registerRead.error || (registerReady && !financeQs[0].isFetching);
   const overQs = useQueries({
     queries: months.slice(0, 2).map((m) => ({
       queryKey: ["morning-brief", "over-limit", m.key, COMPLIANCE_DUTY_LIMIT],
-      enabled: on && show.overLimit,
+      // The heaviest read of this page: after the figures above it, not beside them.
+      enabled: on && show.overLimit && figuresIn,
       staleTime: 5 * 60_000,
       queryFn: () =>
         fetchAllPages<OverworkedPerson>((a, b) =>

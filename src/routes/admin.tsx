@@ -129,6 +129,7 @@ export const Route = createFileRoute("/admin")({
   ] }),
   component: AdminLayout,
   pendingComponent: FrameSkeleton,
+  pendingMinMs: 0, // start as soon as the code is ready (was a fixed half second on every opening)
 });
 
 type LeafItem = {

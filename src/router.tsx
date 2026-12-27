@@ -81,6 +81,8 @@ export const getRouter = () => {
     defaultPreloadStaleTime: 0,
     defaultPendingComponent: PageSkeleton,
     defaultPendingMs: 400,
+    // The router's own default keeps a loading picture up for 500 ms even when the page is ready.
+    defaultPendingMinMs: 0,
   });
 
   return router;

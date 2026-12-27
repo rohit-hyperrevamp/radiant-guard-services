@@ -236,8 +236,9 @@ export function useCharterRoster(): { data: CharterPageData | undefined; isLoadi
     queryFn: fetchCharterUnits,
     enabled: hadFull || liteQ.isFetched,
     placeholderData: (prev) => prev,
-    staleTime: 60_000,
-    refetchOnMount: "always",
+    // Going from Attendance to Payroll to Invoice reuses the list just read; older than this it is read again.
+    staleTime: 30_000,
+    refetchOnMount: true,
     refetchOnWindowFocus: true,
   });
   const data = fullQ.data ?? liteQ.data;

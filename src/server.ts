@@ -7,6 +7,7 @@ import "./lib/error-capture";
 import handler, { createServerEntry, type ServerEntry } from "@tanstack/react-start/server-entry";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { withShellCache } from "./lib/shell-cache";
 
 function brandedErrorResponse(): Response {
   return new Response(renderErrorPage(), {
@@ -61,7 +62,7 @@ export default createServerEntry({
     applyProductionServerEnv();
     try {
       const response = await handler.fetch(...args);
-      return await normalizeCatastrophicSsrResponse(response);
+      return withShellCache(args[0], await normalizeCatastrophicSsrResponse(response));
     } catch (error) {
       console.error(error);
       return brandedErrorResponse();
