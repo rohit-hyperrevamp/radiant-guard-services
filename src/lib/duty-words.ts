@@ -171,6 +171,10 @@ export const DUTY_WORDS = {
     en: "Pick your unit. You must be within {metres}m of it.",
     hi: "अपनी साइट चुनें। आपको साइट से {metres} मीटर के अंदर होना चाहिए।",
   },
+  pickUnitNear: {
+    en: "Pick your unit. You must be close to it.",
+    hi: "अपनी साइट चुनें। आपको साइट के पास होना चाहिए।",
+  },
   primary: { en: "Main site", hi: "मुख्य साइट" },
   extraDuty: { en: "Extra duty", hi: "एक्स्ट्रा ड्यूटी" },
   setsLocation: { en: "Sets location", hi: "लोकेशन सेव होगी" },

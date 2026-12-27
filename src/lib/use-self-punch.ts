@@ -612,7 +612,12 @@ export function useSelfPunch({
     },
   });
 
-  useOnDutyTelemetry(punch?.id ?? null, candidateId, proximityThresholdM, state === "in");
+  useOnDutyTelemetry(
+    punch?.id ?? null,
+    candidateId,
+    allowedUnits?.find((u) => u.id === punch?.unit_id)?.radiusM ?? proximityThresholdM,
+    state === "in",
+  );
 
   return {
     candidateId,

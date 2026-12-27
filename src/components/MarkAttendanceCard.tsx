@@ -207,6 +207,9 @@ export function MarkAttendanceCard({
   const { lang, t } = useDutyLanguage();
   const sp = useSelfPunch({ candidateId, allowedUnits: allowedUnitsProp, proximityThresholdM: proximityProp });
   const { punch, state, allowedUnits, gated, proximityThresholdM, locState, askingLoc } = sp;
+  // A site may have its own distance: one number for all sites, or (null) each site shows its own.
+  const radii = new Set((allowedUnits ?? []).map((u) => u.radiusM ?? proximityThresholdM));
+  const oneRadius = radii.size === 1 ? [...radii][0] : null;
   // Ticks every second while on duty; elapsed time always comes from the saved punch.
   const now = useNow(state === "in", sp.workday?.skewMs ?? 0);
   const worked = workedMs(punch?.check_in_at, punch?.check_out_at, now);
@@ -368,9 +371,9 @@ export function MarkAttendanceCard({
             <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               {t((allowedUnits?.length ?? 0) > 1 ? "assignedUnits" : "assignedUnit")}
             </div>
-            <span className="text-[11px] font-semibold text-muted-foreground">
-              {t("withinMetres", { metres: proximityThresholdM })}
-            </span>
+            {oneRadius != null && (
+              <span className="text-[11px] font-semibold text-muted-foreground">{t("withinMetres", { metres: oneRadius })}</span>
+            )}
           </div>
           <ul className="mt-1.5 space-y-1.5">
             {(allowedUnits ?? []).map((u) => {
@@ -393,6 +396,9 @@ export function MarkAttendanceCard({
                 >
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[12px] font-semibold text-foreground">{u.name}</div>
+                    {oneRadius == null && (
+                      <div className="text-[11px] text-muted-foreground">{t("withinMetres", { metres: u.radiusM ?? proximityThresholdM })}</div>
+                    )}
                     {hasCoords && <MapLink lat={u.latitude} lng={u.longitude} label={t("openMap")} />}
                   </div>
                   {d != null && (

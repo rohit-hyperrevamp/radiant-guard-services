@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 export function SelfPunchUnitPicker({ picker }: { picker: SelfPunchController["picker"] }) {
   const { t } = useDutyLanguage();
   if (!picker.open) return null;
+  const radii = new Set(picker.nearby.map((n) => n.unit.radiusM ?? picker.proximityThresholdM));
   return (
     <div className="modal-scrim fixed inset-0 z-[120] flex items-end justify-center p-3 sm:items-center" onClick={picker.onClose}>
       <div
@@ -19,7 +20,7 @@ export function SelfPunchUnitPicker({ picker }: { picker: SelfPunchController["p
       >
         <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">{t("selectUnit")}</div>
         <h4 className="mt-0.5 font-display text-base font-bold text-foreground">{t("whereStarting")}</h4>
-        <p className="mt-1 text-xs text-muted-foreground">{t("pickUnit", { metres: picker.proximityThresholdM })}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{radii.size === 1 ? t("pickUnit", { metres: [...radii][0] }) : t("pickUnitNear")}</p>
         <div className="mt-3 space-y-2">
           {picker.nearby.map((n) => {
             const inRange = n.distance <= (n.unit.radiusM ?? picker.proximityThresholdM);
