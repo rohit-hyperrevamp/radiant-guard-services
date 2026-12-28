@@ -1,3 +1,4 @@
+import { openOnThisMonth } from "@/lib/use-payroll-window-selection";
 import { pageIdentityFor } from "@/components/viz/page-identity";
 import { NotificationSlideIn } from "@/components/NotificationSlideIn";
 import {
@@ -1312,6 +1313,7 @@ function SidebarGroup({
     const link = (
       <Link
         to={group.to!}
+        onClick={() => group.to === "/admin/attendance" && openOnThisMonth("attendance")}
         aria-label={collapsed ? group.label : undefined}
         data-tip={!collapsed && group.hint ? t(group.hint) : undefined}
         data-no-tip={collapsed || !group.hint ? true : undefined}

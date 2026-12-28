@@ -14,6 +14,20 @@ import { PENDING_WINDOWS, prefetchSavedPeriods, SAVED_PERIODS_SCAN_THRESHOLD } f
 
 const NO_WINDOWS: Map<string, PayrollWindow> = new Map();
 
+const MONTH_RESET = "radiant:register-month-reset";
+const thisMonth = () => ({ monthIdx: new Date().getMonth(), year: new Date().getFullYear() });
+
+/** The left panel opens a list on the running month, not on an older month this tab last looked at (Back keeps it). */
+export function openOnThisMonth(storageKey: string) {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(`filters:${storageKey}:anchor`);
+  } catch {
+    /* storage unavailable */
+  }
+  window.dispatchEvent(new CustomEvent(MONTH_RESET, { detail: storageKey }));
+}
+
 export function usePayrollWindowSelection(
   unitIds: string[],
   initial?: { window?: string; month?: number; year?: number },
@@ -32,11 +46,16 @@ export function usePayrollWindowSelection(
   );
   const [storedKey, setSelectedKey] = useSessionState<string>(`${storageKey}:window`, "all");
   const selectedKey = storedKey;
-  const [storedAnchor, setAnchor] = useSessionState(`${storageKey}:anchor`, () => ({
-    monthIdx: new Date().getMonth(),
-    year: new Date().getFullYear(),
-  }));
+  const [storedAnchor, setAnchor] = useSessionState(`${storageKey}:anchor`, thisMonth);
   const anchor = storedAnchor;
+  // Already on the list when the left panel is pressed: the page stays mounted, so it is told here.
+  useEffect(() => {
+    const reset = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === storageKey) setAnchor(thisMonth());
+    };
+    window.addEventListener(MONTH_RESET, reset);
+    return () => window.removeEventListener(MONTH_RESET, reset);
+  }, [storageKey, setAnchor]);
   // While the unit roster is still loading, start the reads that do not need
   // unit ids (many-units contract windows, the month's saved sheet dates) so
   // they run in parallel with the roster RPC instead of after it.
