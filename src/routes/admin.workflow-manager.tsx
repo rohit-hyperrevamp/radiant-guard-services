@@ -398,7 +398,7 @@ function WorkflowManagerPage() {
                       <th className="px-5 py-3">#</th>
                       <th className="px-5 py-3">Step</th>
                       <th className="px-5 py-3">Who approves</th>
-                      <th className="px-5 py-3">Action label</th>
+                      <th className="px-5 py-3">Button text</th>
                       <th className="px-5 py-3">Active</th>
                       <th className="px-5 py-3 text-right" data-col="actions">Actions</th>
                     </tr>

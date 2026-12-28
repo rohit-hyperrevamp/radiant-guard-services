@@ -88,6 +88,19 @@ export function SmartListLayout() {
           });
           const budget = Math.max(3, Math.min(7, Math.floor((width - actionWidth) / 150) + 1));
           headings.forEach((_, index) => { if (visible.size < budget) visible.add(index); });
+          // Measure, don't guess: a column still under the pinned row buttons moves to "More details" (the widest plain
+          // text first, money and status last; the name and anything pressable stay).
+          const show = (index: number) => [header, ...bodyRows].forEach((row) => row.cells[index]?.setAttribute("data-smart-secondary", String(!visible.has(index))));
+          headings.forEach((_, index) => show(index));
+          const key = (index: number) => /status|active|amount|total|net pay|tax|rate/i.test(headings[index]);
+          const named = /^(#|id|sr\.?|s\.?\s?no\.?|no\.?|code)$/i.test(headings[0]) ? 1 : 0;
+          const spare = Array.from(visible).filter((index) => index > named && !isActionCol(index) && !interactive(index))
+            .sort((x, y) => Number(key(x)) - Number(key(y)) || header.cells[y].offsetWidth - header.cells[x].offsetWidth || y - x);
+          for (const index of spare) {
+            if (table.offsetWidth <= width + 2) break;
+            visible.delete(index);
+            show(index);
+          }
         }
         table.setAttribute("data-smart-stacked", String(phone || width < (visible.size - 1) * 115 + actionWidth));
         if (phone) table.setAttribute("data-m3-list", "true");

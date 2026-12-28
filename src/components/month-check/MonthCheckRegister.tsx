@@ -115,14 +115,14 @@ export function MonthCheckRegister({ results, loading, tab, onTab, onExport }: {
         <table className="ios-table w-full text-sm">
           <thead>
             <tr className="text-left text-xs text-muted-foreground">
-              <th className="px-5 py-2">Client</th>
-              <th className="px-5 py-2">Reason</th>
-              <th className="px-5 py-2 text-right">Attendance</th>
-              <th className="px-5 py-2 text-right">Payroll</th>
-              <th className="px-5 py-2 text-right">Invoice</th>
-              <th className="px-5 py-2 text-right">Our amount</th>
-              <th className="px-5 py-2 text-right">Issued</th>
-              <th className="px-5 py-2 text-right">Action</th>
+              <th className="px-3 2xl:px-5 py-2">Client</th>
+              <th className="px-3 2xl:px-5 py-2">Reason</th>
+              <th className="px-3 2xl:px-5 py-2 text-right">Attendance</th>
+              <th className="px-3 2xl:px-5 py-2 text-right">Payroll</th>
+              <th className="px-3 2xl:px-5 py-2 text-right">Invoice</th>
+              <th className="px-3 2xl:px-5 py-2 text-right">Our amount</th>
+              <th className="px-3 2xl:px-5 py-2 text-right">Issued</th>
+              <th className="px-3 2xl:px-5 py-2 text-right">Action</th>
             </tr>
           </thead>
           <tbody>
@@ -131,16 +131,16 @@ export function MonthCheckRegister({ results, loading, tab, onTab, onExport }: {
               const fix = rowFix(r);
               return (
                 <tr key={r.site.id} className="cursor-pointer hover:bg-muted/40" onClick={() => setOpenId(r.site.id)}>
-                  <td className="px-5 py-3" data-label="Client">
+                  <td className="px-3 2xl:px-5 py-3" data-label="Client">
                     <RegisterNameCell name={r.site.name || r.site.code} secondary={r.site.closed ? `${r.site.code} · closed` : r.site.code} />
                   </td>
-                  <td className="px-5 py-3 text-[13px] leading-snug md:!min-w-[18rem] md:!max-w-none" data-label="Reason" data-wrap="true">{rowReason(r)}</td>
-                  <td className="px-5 py-3 text-right tabular-nums" data-label="Attendance duties">{qty(m?.markedDuties)}</td>
-                  <td className="px-5 py-3 text-right tabular-nums" data-label="Payroll duties">{qty(r.payrollDuties)}</td>
-                  <td className="px-5 py-3 text-right tabular-nums" data-label="Invoice duties">{qty(m?.billedDuties)}</td>
-                  <td className="px-5 py-3 text-right tabular-nums" data-label="Our amount">{m ? fmtMoney(m.amount) : "—"}</td>
-                  <td className="px-5 py-3 text-right tabular-nums" data-label="Issued amount">{issuedAmount(r)}</td>
-                  <td className="px-5 py-3 text-right" data-col="actions" data-label="Action" onClick={(e) => e.stopPropagation()}>
+                  <td className="px-3 2xl:px-5 py-3 text-[13px] leading-snug md:!min-w-[9rem] 2xl:!min-w-[18rem] md:!max-w-none" data-label="Reason" data-wrap="true">{rowReason(r)}</td>
+                  <td className="px-3 2xl:px-5 py-3 text-right tabular-nums" data-label="Attendance duties">{qty(m?.markedDuties)}</td>
+                  <td className="px-3 2xl:px-5 py-3 text-right tabular-nums" data-label="Payroll duties">{qty(r.payrollDuties)}</td>
+                  <td className="px-3 2xl:px-5 py-3 text-right tabular-nums" data-label="Invoice duties">{qty(m?.billedDuties)}</td>
+                  <td className="px-3 2xl:px-5 py-3 text-right tabular-nums" data-label="Our amount">{m ? fmtMoney(m.amount) : "—"}</td>
+                  <td className="px-3 2xl:px-5 py-3 text-right tabular-nums" data-label="Issued amount">{issuedAmount(r)}</td>
+                  <td className="px-3 2xl:px-5 py-3 text-right" data-col="actions" data-label="Action" onClick={(e) => e.stopPropagation()}>
                     {fix ? <FixLink unitId={r.site.id} start={r.site.start} end={r.site.end} fix={fix} compact /> : <Button size="sm" variant="outline" className="rounded-full" onClick={() => setOpenId(r.site.id)}>View</Button>}
                   </td>
                 </tr>
