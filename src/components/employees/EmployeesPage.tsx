@@ -1101,7 +1101,8 @@ export type OffboardingDetails = {
   // Offboarding-collection handshake with the Field Officer
   pending_collection_fo_id?: string | null;
   pending_collection_fo_name?: string | null;
-  collection_status?: "pending" | "completed" | null;
+  /** after_exit: the exit was closed before the uniform came back; the officer can still collect it. */
+  collection_status?: "pending" | "completed" | "after_exit" | null;
   collection_requested_at?: string | null;
   collection_completed_at?: string | null;
   collection_completed_by?: string | null;
@@ -3660,6 +3661,29 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     onError: (e) => toast.error(errorText(e, "Offboarding failed")),
   });
 
+  const canEndExit = canAction("employees", "cancel_exit", "edit");
+  const endExit = async (c: CandidateListItem, action: "cancel" | "close") => {
+    const who = c.full_name || c.employee_code || "This employee";
+    const ok = await confirmAction(action === "cancel"
+      ? { title: "Cancel this exit?", description: `${who} stays an active employee. The officer is told not to collect the uniform.`, confirmText: "Cancel the exit", cancelText: "Go back" }
+      : { title: "Close the exit now?", description: `${who} becomes inactive and can no longer log in. Uniform not returned stays on their name, and the officer can still collect it later.`, confirmText: "Close the exit", cancelText: "Go back", tone: "warning" });
+    if (!ok) return;
+    try {
+      const { error } = await supabase.rpc((action === "cancel" ? "exit_cancel" : "exit_close_now") as never, { _candidate: c.id } as never);
+      if (error) throw error;
+      if (action === "close") {
+        await endSessions({ data: { candidateId: c.id } }).catch((e) => console.warn("Could not end the offboarded person's sessions", e));
+        const note = { type: "employee_offboarded", title: `Employee offboarded · ${who}`, message: `${who}'s exit is closed. The uniform is not back yet. They can no longer log in to Radiant.`, link: "/admin/employees", entityType: "candidate", entityId: c.id };
+        void Promise.all([notifyReportingManagers(c.id, note), notifyOnboardingApprovers(note)]).catch(() => undefined);
+      }
+      toast.success(action === "cancel" ? "Exit cancelled" : "Exit closed");
+      void qc.invalidateQueries({ queryKey: QK });
+      void qc.invalidateQueries({ queryKey: DOCUMENT_FOLLOWUP_QK });
+    } catch (e) {
+      toast.error(errorText(e, "Could not change the exit"));
+    }
+  };
+
   const assignManagerMut = useMutation({
     mutationFn: async ({
       candidate,
@@ -4229,6 +4253,8 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     })()}
     onSites={siteCountOf(c.id) > 1 ? () => { setSiteMapSearch(""); setSiteMapTarget(c); } : undefined}
     onEnableRehire={rehireByCandidate.get(c.id)?.isFinal && rehireByCandidate.get(c.id)?.canAct ? () => { const request = rehireByCandidate.get(c.id)?.request; if (request) setEnableRehireTarget(request); } : undefined}
+    onCancelExit={canEndExit && c.offboarding_details?.collection_status === "pending" ? () => void endExit(c, "cancel") : undefined}
+    onCloseExit={canEndExit && c.offboarding_details?.collection_status === "pending" ? () => void endExit(c, "close") : undefined}
     onPostings={() => setPostingsFor(c.id)}
     onSign={docType => setSignTarget({ id: c.id, docType })}
     statusLabel={c.is_enabled && c.status !== "inactive" ? "Start offboarding" : "Reactivate employee"}
@@ -10477,8 +10503,8 @@ function OffboardingDialog({
                         Awaiting inventory collection
                       </span>
                       . The selected Field Officer will get a red-flagged notification under Uniform
-                      Manager → Collections. The employee is finalised as Inactive only once the FO
-                      confirms collection.
+                      Manager → Collections. The employee becomes Inactive when the officer confirms.
+                      HR can also close the exit earlier, or cancel it, from the employee&apos;s menu.
                     </p>
                   </div>
                 </div>

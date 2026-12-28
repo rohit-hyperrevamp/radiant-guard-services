@@ -56,7 +56,7 @@ export type ExitAssetNote = {
 
 type OffboardingDetails = {
   pending_collection_fo_id?: string | null;
-  collection_status?: "pending" | "completed" | null;
+  collection_status?: "pending" | "completed" | "after_exit" | null;
   collection_requested_at?: string | null;
   reason_text?: string;
   date_of_offboarding?: string | null;
@@ -124,7 +124,8 @@ function CollectionsPanel({ me }: { me: Candidate }) {
         // My guards, plus exits HR handed to me for a guard who reports to someone else.
         .or(`reports_to.eq.${me.id},offboarding_details->>pending_collection_fo_id.eq.${me.id}`)
         .in("role_key", ["guard", "security_guard"])
-        .eq("status", "active")
+        // Also leavers whose exit HR closed before the uniform came back.
+        .or("status.eq.active,offboarding_details->>collection_status.eq.after_exit")
         .order("full_name");
       if (error) throw error;
       const rows = (data as unknown as Candidate[]) ?? [];
@@ -409,7 +410,7 @@ function CollectionsPanel({ me }: { me: Candidate }) {
               <div className="font-medium">Offboarding collection pending</div>
               <div className="text-[12px] opacity-80">
                 {pendingOffboardCount} guard{pendingOffboardCount === 1 ? "" : "s"} awaiting your inventory recovery.
-                Their offboarding will complete only after you confirm collection.
+                Their exit closes when you confirm, unless HR closes it earlier.
               </div>
             </div>
           </div>

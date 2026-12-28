@@ -10,6 +10,8 @@ import { mergePayItems, payItemKey, standardPayItemName } from "@/lib/pay-item-n
 import { unknownFormulaVariables } from "@/lib/payroll-calc";
 import { Switch } from "@/components/ui/switch";
 import { ResourceRateRevisions } from "@/components/ResourceRateRevisions";
+import { RateStartChoiceDialog } from "@/components/contracts/RateStartChoiceDialog";
+import { applyRoleRateChange, findRoleRateChanges, keepOldRate, needsStartChoice, onWrongRate, type RoleChangeWhen, type RoleRateChange } from "@/lib/contract-role-change";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDropdownSearch } from "@/components/dropdown-search";
 import { Check, ChevronsUpDown, Copy, Lock, Download, Edit2, Eye, Plus, Users, Trash2, X } from "lucide-react";
@@ -565,6 +567,9 @@ export function ContractFormDialog({
   }, []);
   const meaningfulDraft = useCallback((draft: typeof draftValue) => Boolean(draft.unitId || draft.startDate || draft.resources.length), []);
   const draft = useGuidedFormDraft({ open, storageKey: editing ? null : "rg-wizard-draft-contract", value: draftValue, onRestore: restoreDraft, isMeaningful: meaningfulDraft });
+  const roleDesignations = useDesignations();
+  const roleName = (id: string) => roleDesignations.find((d) => d.id === id)?.name ?? "This designation";
+  const [startChoice, setStartChoice] = useState<{ changes: RoleRateChange[]; choose: (w: RoleChangeWhen | null) => void } | null>(null);
   const saveContract = async () => {
     if (!unitId) { toast.error("Select a client"); setStepKey("client"); return; }
     // Read date controls directly at submit time as well as from React state.
@@ -609,7 +614,31 @@ export function ContractFormDialog({
       });
       if (!goOn) return;
     }
-    const ok = await confirmAction({
+    // A changed rate must reach the rate that bills now; when bills are already made, ask from when (owner 28-Dec).
+    let rateChanges: RoleRateChange[] = [];
+    let when: RoleChangeWhen = "current";
+    if (editing) {
+      try { rateChanges = await findRoleRateChanges(editing.id, existingResources.map(cloneContractResource), resources.map(cloneContractResource)); }
+      catch (e) { toast.error(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? "Could not check the rates")); return; }
+      const wrong = rateChanges.find(onWrongRate);
+      if (wrong) {
+        await confirmAction({
+          title: "This change would not reach the bill",
+          description: `${roleName(wrong.designationId)} is billed by its rate from ${new Date(`${wrong.effect.rate_from}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}, which has other amounts than the ones you edited. Open that rate under ${roleName(wrong.designationId)} on the next screen and revise it there. Nothing was saved.`,
+          confirmText: "Take me to the right rate", hideCancel: true, tone: "warning",
+        });
+        setStepKey("resources");
+        return;
+      }
+      const ask = rateChanges.filter(needsStartChoice);
+      if (ask.length) {
+        const chosen = await new Promise<RoleChangeWhen | null>((choose) => setStartChoice({ changes: ask, choose }));
+        setStartChoice(null);
+        if (!chosen) return;
+        when = chosen;
+      }
+    }
+    const ok = (when === "next" || rateChanges.some(needsStartChoice)) || await confirmAction({
       title: editing ? "Confirm changes?" : "Create contract?",
       description: editing ? "Save contract changes? Updates will apply to payroll." : "This will create the contract and save all resource details.",
       confirmText: editing ? "Yes, Save Changes" : "Create Contract", cancelText: "Review Again",
@@ -617,10 +646,21 @@ export function ContractFormDialog({
     if (!ok) return;
     setSaving(true);
     try {
-      const resourcesToSave = resources.map(cloneContractResource);
+      const later = when === "next" ? new Set(rateChanges.filter(needsStartChoice).map((c) => c.resourceId)) : new Set<string>();
+      const saved = new Map(existingResources.map((r) => [String(r.id), r]));
+      const resourcesToSave = resources.map((r) => (r.id && later.has(String(r.id)) ? cloneContractResource(keepOldRate(cloneContractResource(saved.get(String(r.id))!), cloneContractResource(r))) : cloneContractResource(r)));
       const err = await onSubmit(payload, resourcesToSave);
       if (err) toast.error(err);
-      else { setSavedResourcesSnapshot(serializeContractResources(resourcesToSave)); setHasStagedResourceChanges(false); draft.clear(); onOpenChange(false); }
+      else {
+        for (const c of rateChanges) {
+          try {
+            const from = await applyRoleRateChange(c, later.has(c.resourceId) ? "next" : "current");
+            if (from !== "role") toast.success(later.has(c.resourceId) ? `${roleName(c.designationId)}: new rate starts ${from}` : `${roleName(c.designationId)}: the rate billed from ${from} is changed too`);
+          } catch (e) {
+            toast.error(`The contract is saved, but the new rate of ${roleName(c.designationId)} is not: ${(e as { message?: string })?.message ?? "please try again"}`, { duration: 15000 });
+          }
+        }
+        if (rateChanges.length) for (const key of [["admin", "contract-resources", editing?.id], ["crm", "client"], ["invoice-compute"], ["payroll-register-compute"], ["dashboard-pnl"]]) void qc.invalidateQueries({ queryKey: key }); setSavedResourcesSnapshot(serializeContractResources(resourcesToSave)); setHasStagedResourceChanges(false); draft.clear(); onOpenChange(false); }
     } finally { setSaving(false); }
   };
 
@@ -628,6 +668,7 @@ export function ContractFormDialog({
   return (
     <Dialog open={open} onOpenChange={closeGuard.onOpenChange}>
       <DialogContent data-workspace="" className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 bg-card p-0 sm:rounded-2xl sm:border">
+        {startChoice && <RateStartChoiceDialog changes={startChoice.changes} nameOf={roleName} onChoose={startChoice.choose} onClose={() => startChoice.choose(null)} />}
         <DialogHeader className="sr-only">
           <div className="flex items-start justify-between gap-3">
             <div>

@@ -8,7 +8,7 @@ import {
   Network,
   MapPin,
   Loader2,
-  UserCheck,
+  LogOut, UserCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -47,6 +47,8 @@ export function EmployeeRowActions({
   onEnableRehire,
   onView,
   primary,
+  onCancelExit,
+  onCloseExit,
 }: {
   id: string;
   /** The one thing waiting on this row, e.g. "Make regular". */
@@ -66,6 +68,9 @@ export function EmployeeRowActions({
   statusActive: boolean;
   statusDisabled?: boolean;
   onEnableRehire?: () => void;
+  /** Exit in progress, HR and Recruitment team only. */
+  onCancelExit?: () => void;
+  onCloseExit?: () => void;
 }) {
   const [letters, setLetters] = useState<string | null>(null);
   const navigate = useNavigate();
@@ -135,6 +140,8 @@ export function EmployeeRowActions({
             onClick: () => onEnableRehire?.(),
             hidden: !onEnableRehire,
           },
+          { label: "Cancel exit", icon: UserCheck, onClick: () => onCancelExit?.(), hidden: !onCancelExit },
+          { label: "Close exit now (uniform not back)", icon: LogOut, onClick: () => onCloseExit?.(), hidden: !onCloseExit },
           { label: "Hiring letters", icon: FileText, onClick: () => setLetters("hiring") },
           {
             label: "Confirmation letter",
