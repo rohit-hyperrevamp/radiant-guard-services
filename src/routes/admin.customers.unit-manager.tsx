@@ -31,6 +31,8 @@ import { useCurrentPermissions } from "@/lib/rbac";
 import { ROLE_KEYS } from "@/lib/role-keys";
 import { errorText } from "@/lib/form-copy";
 import { useSessionState } from "@/lib/use-session-state";
+import { TemporaryClientsToggle } from "@/components/TemporaryClientsToggle";
+import { pickTemporary, useTemporaryClientIds } from "@/lib/temporary-clients";
 import { UnitFormDialog } from "@/components/clients/UnitFormDialog";
 
 
@@ -94,8 +96,11 @@ function UnitManagerPage() {
   const customerById = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
   const stateById = useMemo(() => new Map(states.map((s) => [s.id, s])), [states]);
 
+  const [onlyTemporary, setOnlyTemporary] = useSessionState<boolean>("admin.customers.unit-manager:temporary", false);
+  const temporaryIds = useTemporaryClientIds();
+  const temporaryCount = useMemo(() => scopedUnits.filter((u) => temporaryIds.has(u.id)).length, [scopedUnits, temporaryIds]);
   const rows = useMemo(() => {
-    const list = [...scopedUnits]
+    const list = pickTemporary([...scopedUnits], onlyTemporary, temporaryIds, (u) => u.id)
       .map((u) => {
         const br = u.branchId ? branchById.get(u.branchId) : undefined;
         const stName = br ? stateById.get(br.stateId)?.name ?? "" : "";
@@ -137,7 +142,7 @@ function UnitManagerPage() {
         u.zone,
         u.branchSapCode,
       ], (u) => statusRank(u.status));
-  }, [scopedUnits, branchById, customerById, stateById, query, statusFilter, orgFilter, stateFilter, cityFilter]);
+  }, [scopedUnits, branchById, customerById, stateById, query, statusFilter, orgFilter, stateFilter, cityFilter, onlyTemporary, temporaryIds]);
 
   const pg = usePagination(rows);
 
@@ -358,6 +363,7 @@ function UnitManagerPage() {
         }
         filters={
           <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
+            <TemporaryClientsToggle on={onlyTemporary} count={temporaryCount} onChange={setOnlyTemporary} />
             <MultiSelectFilter
               options={orgOptions}
               selected={orgFilter}

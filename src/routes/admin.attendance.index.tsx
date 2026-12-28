@@ -1,5 +1,7 @@
 import { useJumpToRegister } from "@/components/mobile/use-jump";
 import { RadiantOfficesToggle } from "@/components/RadiantOfficesToggle";
+import { TemporaryClientsToggle } from "@/components/TemporaryClientsToggle";
+import { pickTemporary, useTemporaryClientIds } from "@/lib/temporary-clients";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useSessionState } from "@/lib/use-session-state";
@@ -139,15 +141,18 @@ function AttendanceUnitsPage() {
   const { canSwitch } = useCurrentPermissions();
   const rawUnits = useMemo(() => data?.units ?? [], [data?.units]);
   const [showOffices, setShowOffices] = useSessionState<boolean>("admin.attendance:offices", false);
+  const [onlyTemporary, setOnlyTemporary] = useSessionState<boolean>("admin.attendance:temporary", false);
+  const temporaryIds = useTemporaryClientIds();
   const units = useMemo(
     () => {
       const scoped = foScope.isScoped ? rawUnits.filter((u) => foScope.unitIds.has(u.id)) : rawUnits;
       // Clients only; "Radiant offices" switches to Radiant's own sites (owner 21-Dec).
-      return showOffices ? ownSites(scoped) : clientSites(scoped);
+      return showOffices ? ownSites(scoped) : pickTemporary(clientSites(scoped), onlyTemporary, temporaryIds, (u) => u.id);
     },
-    [rawUnits, foScope.isScoped, foScope.unitIds, showOffices],
+    [rawUnits, foScope.isScoped, foScope.unitIds, showOffices, onlyTemporary, temporaryIds],
   );
   const officeCount = useMemo(() => ownSites(foScope.isScoped ? rawUnits.filter((u) => foScope.unitIds.has(u.id)) : rawUnits).length, [rawUnits, foScope.isScoped, foScope.unitIds]);
+  const temporaryCount = useMemo(() => clientSites(foScope.isScoped ? rawUnits.filter((u) => foScope.unitIds.has(u.id)) : rawUnits).filter((u) => temporaryIds.has(u.id)).length, [rawUnits, foScope.isScoped, foScope.unitIds, temporaryIds]);
   const periodSelection = usePayrollWindowSelection(
     units.map((unit) => unit.id),
     search,
@@ -251,6 +256,7 @@ function AttendanceUnitsPage() {
             selectedKey={selectedKey}
             onWindowChange={periodSelection.selectWindow}
           />
+          {showOffices ? null : <TemporaryClientsToggle on={onlyTemporary} count={temporaryCount} onChange={setOnlyTemporary} />}
           <RadiantOfficesToggle on={showOffices} count={officeCount} onChange={setShowOffices} />
           <MonthYearPicker
             className="rounded-full"

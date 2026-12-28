@@ -77,6 +77,8 @@ import { ClientAgreementDetails } from "@/components/ClientAgreementDetails";
 import { uniqueRowsById } from "@/lib/supabase-batch";
 import { useSessionState } from "@/lib/use-session-state";
 import { RadiantOfficesToggle } from "@/components/RadiantOfficesToggle";
+import { TemporaryClientsToggle } from "@/components/TemporaryClientsToggle";
+import { pickTemporary, useTemporaryClientIds } from "@/lib/temporary-clients";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/form-copy";
 import { ContractFormDialog } from "@/components/contracts/ContractFormDialog";
@@ -191,7 +193,7 @@ function importErrorMessage(err: unknown): string {
 function ClientContractsPage() {
   const qc = useQueryClient();
   const {
-    items,
+    items: allItems,
     showOffices,
     setShowOffices,
     officeCount,
@@ -205,6 +207,10 @@ function ClientContractsPage() {
     updateStageMut,
     resubmitMut,
   } = useContracts();
+  const [onlyTemporary, setOnlyTemporary] = useSessionState<boolean>("admin.contracts.client-contracts:temporary", false);
+  const temporaryIds = useTemporaryClientIds();
+  const items = useMemo(() => pickTemporary(allItems, onlyTemporary && !showOffices, temporaryIds, (c) => c.unitId), [allItems, onlyTemporary, showOffices, temporaryIds]);
+  const temporaryCount = useMemo(() => new Set(allItems.map((c) => c.unitId).filter((id) => id && temporaryIds.has(id))).size, [allItems, temporaryIds]);
   const { can, canSub, canExport, roleKey, isSuperAdmin } = useCurrentPermissions();
   const canApprove = isSuperAdmin || can("contracts", "approve");
   const canEdit = isSuperAdmin || canSub("contracts", "client_contracts", "edit");
@@ -588,6 +594,7 @@ function ClientContractsPage() {
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
+            {showOffices ? null : <TemporaryClientsToggle on={onlyTemporary} count={temporaryCount} onChange={setOnlyTemporary} />}
             <RadiantOfficesToggle on={showOffices} count={officeCount} onChange={setShowOffices} />
             {/* New clients start from a deal (owner 15-Dec): prospect → proposal → "New client from deal" builds the
                 organisation (ORG code), client site (CLI code) and contract step by step; leadership approval switches

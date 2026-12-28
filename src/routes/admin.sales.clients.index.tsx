@@ -13,6 +13,8 @@ import { ClientView } from "@/components/sales/ClientView";
 import { SalesViewToggle } from "@/components/sales/SalesViewToggle";
 import { rankBySearch } from "@/lib/search-match";
 import { useSessionState } from "@/lib/use-session-state";
+import { TemporaryClientsToggle } from "@/components/TemporaryClientsToggle";
+import { pickTemporary, useTemporaryClientIds } from "@/lib/temporary-clients";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { fmtDate } from "@/lib/crm";
 import { cn } from "@/lib/utils";
@@ -59,7 +61,11 @@ function ClientsPage() {
 function ClientsList() {
   const session = useHasSupabaseSession();
   const q = useQuery({ queryKey: ["crm", "client-units"], queryFn: fetchClientUnits, enabled: session, staleTime: 5 * 60_000 });
-  const rows = q.data ?? [];
+  const [onlyTemporary, setOnlyTemporary] = useSessionState<boolean>("admin.sales.clients:temporary", false);
+  const temporaryIds = useTemporaryClientIds();
+  const allRows = q.data;
+  const rows = useMemo(() => pickTemporary(allRows ?? [], onlyTemporary, temporaryIds, (r) => r.unit_id), [allRows, onlyTemporary, temporaryIds]);
+  const temporaryCount = useMemo(() => (allRows ?? []).filter((r) => temporaryIds.has(r.unit_id)).length, [allRows, temporaryIds]);
   const [tab, setTab] = useSessionState<Tab>("admin.sales.clients:tab", "active");
   const [search, setSearch] = useSessionState("admin.sales.clients:q", "");
   const dq = useDeferredValue(search);
@@ -120,6 +126,8 @@ function ClientsList() {
           ]} />
         }
         filters={
+          <div className="flex flex-wrap items-center gap-2">
+          <TemporaryClientsToggle on={onlyTemporary} count={temporaryCount} onChange={setOnlyTemporary} />
           <select
             className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm sm:max-w-xs"
             value={win}
@@ -129,6 +137,7 @@ function ClientsList() {
             <option value="all">All payroll windows</option>
             {windows.map(([id, w]) => <option key={id} value={id}>{w.label} ({w.n})</option>)}
           </select>
+          </div>
         }
         search={<RegisterSearch value={search} onChange={setSearch} placeholder="Search client, code, contract, state…" />}
         count={`${filtered.length.toLocaleString("en-IN")} ${filtered.length === 1 ? "client" : "clients"}`}

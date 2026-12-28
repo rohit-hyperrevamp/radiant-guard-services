@@ -6,6 +6,8 @@ import { cardFacets, facetLabel, matchesFacets, NO_FACETS, type CardFacet } from
 import { matchesSearch } from "@/lib/search-match";
 import { ReopenRequest } from "@/components/ReopenRequest";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { bundleTabOf, type BundleTab } from "@/lib/temporary-clients";
+import { RegisterTabs } from "@/components/RegisterCard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowLeft, Boxes, CheckCircle2, RotateCcw, ChevronRight, Download, Eye, FileSpreadsheet, Layers, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
@@ -108,7 +110,15 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [allCards]);
   const openClient = client && clients.some((c) => c.name === client) ? client : null;
-  const clientCards = useMemo(() => allCards.filter((c) => clientOf(c.bundle) === openClient), [allCards, openClient]);
+  // Temporary clients have their own tab (owner 28-Dec): cards, totals and exports of one tab never include the other.
+  const [tab, setTab] = useSessionState<BundleTab>("invoice:bundle-tab", "regular");
+  const tabCounts = useMemo(() => {
+    const n: Record<BundleTab, number> = { regular: 0, temporary: 0 };
+    for (const c of allCards) if (clientOf(c.bundle) === openClient && c.bundle.kind !== "ot") n[bundleTabOf(c.bundle)] += c.sum.total;
+    return n;
+  }, [allCards, openClient]);
+  const openTab: BundleTab = tabCounts.temporary ? tab : "regular";
+  const clientCards = useMemo(() => allCards.filter((c) => clientOf(c.bundle) === openClient && bundleTabOf(c.bundle) === openTab), [allCards, openClient, openTab]);
   /** The client's own categories (state, location category, permanent / temporary) as one-tap filters. */
   const [facet, setFacet] = useState<Record<CardFacet, string>>(NO_FACETS);
   const facets = useMemo(() => cardFacets(clientCards.map((c) => c.bundle)), [clientCards]);
@@ -130,11 +140,10 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
   const [tallyOpen, setTallyOpen] = useState(false);
   const [tallyPick, setTallyPick] = useState<Set<string>>(new Set());
   // The client's cards in Tally order: state by state, site cards then OT.
-  const tallyCards = useMemo(() => allCards
-    .filter((c) => clientOf(c.bundle) === openClient)
+  const tallyCards = useMemo(() => [...clientCards]
     .sort((a, b) => a.bundle.sort_order - b.bundle.sort_order || a.bundle.billing_state.localeCompare(b.bundle.billing_state)
       || Number(a.bundle.kind === "ot") - Number(b.bundle.kind === "ot")
-      || a.bundle.name.localeCompare(b.bundle.name)), [allCards, openClient]);
+      || a.bundle.name.localeCompare(b.bundle.name)), [clientCards]);
   const exportClientTally = async (pick: Set<string>) => {
     if (!openClient || !pick.size) return;
     setExporting(true);
@@ -167,7 +176,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
       }
       if (!rows.length) { toast.info("Nothing to export"); return false; }
       await progress.step("Saving the file");
-      await writeTallyBillingXlsx(`Tally Billing_${openClient}_${MONTHS[monthIdx]} ${year}`, rows);
+      await writeTallyBillingXlsx(`Tally Billing_${openClient}${openTab === "temporary" ? " Temporary" : ""}_${MONTHS[monthIdx]} ${year}`, rows);
       return `${vouchers} invoice${vouchers === 1 ? "" : "s"}, state by state${drafts ? ` (${drafts} not generated yet — voucher "DRAFT")` : ""}`;
     });
     setExporting(false);
@@ -214,7 +223,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
       const brand = String(orgQ.data?.company_name || "Radiant").trim().split(/\s+/)[0];
       const wb = guardMisWorkbook(XLSX, { client: openClient, entity: brand[0].toUpperCase() + brand.slice(1).toLowerCase(), inputs });
       await progress.step("Saving the file");
-      await saveWorkbook(XLSX, wb, `MIS_${openClient}_${MONTHS[monthIdx]} ${year}.xlsx`);
+      await saveWorkbook(XLSX, wb, `MIS_${openClient}${openTab === "temporary" ? " Temporary" : ""}_${MONTHS[monthIdx]} ${year}.xlsx`);
       return `${guards} guard line${guards === 1 ? "" : "s"} on ${invoices} invoice${invoices === 1 ? "" : "s"}${drafts ? ` (${drafts} not generated yet — "DRAFT")` : ""}`;
     });
     setExporting(false);
@@ -254,6 +263,18 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
         ) : null}
         {canEdit ? <Button size="sm" variant="outline" onClick={() => setEditing("new")}><Plus className="mr-1 h-4 w-4" /> New bundle</Button> : null}
       </div>
+
+      {openClient && !loading && tabCounts.temporary ? (
+        <RegisterTabs
+          label="Regular or temporary clients"
+          value={openTab}
+          onChange={(v) => { setTab(v as BundleTab); setFacet(NO_FACETS); }}
+          items={[
+            { value: "regular", label: "Regular clients", count: tabCounts.regular },
+            { value: "temporary", label: "Temporary clients", count: tabCounts.temporary },
+          ]}
+        />
+      ) : null}
 
       {openClient && !loading && facets.length ? (
         <div className="flex flex-wrap items-center gap-2 rounded-[var(--r-card)] bg-card px-4 py-3">
