@@ -1315,6 +1315,7 @@ export function ContractFormDialog({
           {/* Resources */}
           <div className={stepKey === "resources" ? "block" : "hidden"}>
           <ResourcesSection
+            contractWoPaid={woAsPresent}
             resources={resources}
             payrollWindow={selectedWindow}
             contractStartDate={startDate}
@@ -1374,6 +1375,7 @@ export function ContractFormDialog({
         </GuidedForm>
 
         <ResourceFormDialog
+          contractWoPaid={woAsPresent}
           open={resourceDialog.open}
           initial={resourceDialog.initial}
           onOpenChange={(o) =>
@@ -1418,7 +1420,9 @@ function ResourcesSection({
   onDelete,
   onPresentRateChanged,
   approvedEdit = false,
+  contractWoPaid = false,
 }: {
+  contractWoPaid?: boolean;
   /** Leadership allowed this person to edit this contract (contract_edit_access, 7 days): roles open without the module right. */
   approvedEdit?: boolean;
   resources: ContractResource[];
@@ -1811,6 +1815,7 @@ function ResourcesSection({
                         approveViaWorkflow={approvedEdit && !editsRates}
                         canExportRates={canExportRates}
                         Editor={ResourceFormDialog}
+                        contractWoPaid={contractWoPaid}
                         contractStartDate={contractStartDate}
                         contractEndDate={contractEndDate}
                         onPresentChanged={() => onPresentRateChanged?.(String(r.id))}
@@ -1836,6 +1841,7 @@ function ResourcesSection({
       )}
       {viewIdx !== null && resources[viewIdx] && (
         <ResourceFormDialog
+          contractWoPaid={contractWoPaid}
           open
           onOpenChange={(o) => {
             if (!o) setViewIdx(null);

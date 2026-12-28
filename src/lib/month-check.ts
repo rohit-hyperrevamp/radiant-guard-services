@@ -196,7 +196,7 @@ export function checkSite(s: CheckSite): CheckResult {
     }
     const extra = r2(m.countedDuties + clientCut + m.leftOut.duties - m.markedDuties);
     if (clientCut) note = `The client's final sheet has ${duties(m.clientOt!.duties)} of OT; we counted ${qty(m.clientOt!.ours)}. The invoice follows the client.`;
-    else if (extra > TOLERANCE) note = `The contract's holiday or Sunday rule adds ${duties(extra)} to the invoice.`;
+    else if (extra > TOLERANCE) note = `The contract's holiday or Sunday rule (or its paid weekly offs) adds ${duties(extra)} to the invoice.`;
     else if (extra < -TOLERANCE) note = `A day adjustment or a Field Officer line takes ${duties(-extra)} off.`;
   }
 

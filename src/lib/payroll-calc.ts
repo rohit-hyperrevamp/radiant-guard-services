@@ -105,8 +105,8 @@ export function computeAttendanceTotals(
    * Nothing about the holiday value is hard-coded anywhere in this file.
    */
   phDayValueOverride?: number | null,
-  /** Contract setting: Weekly Off (WO) marks count as Present days. */
-  woAsPresent?: boolean,
+  /** Weekly Off (WO) marks count as Present days: for the whole line, or decided per day (a role's switch is dated with its rate). */
+  woAsPresent?: boolean | ((date: string) => boolean),
 ): AttendanceTotals {
   const phDatesSet = new Set(ph?.dates ?? []);
   const phUnitMultiplier = Number(ph?.multiplier ?? 0) || 0;
@@ -172,7 +172,7 @@ export function computeAttendanceTotals(
     // Default to 1 for legacy rows that don't have day_value populated.
     const dv = c.day_value == null || Number.isNaN(Number(c.day_value)) ? 1 : Number(c.day_value);
     // "W" is the same Weekly Off as "WO" (the attendance sheet has always treated them alike).
-    if (c.counts_as_present || (woAsPresent && (e.code === "WO" || e.code === "W"))) pDays += dv;
+    if (c.counts_as_present || ((e.code === "WO" || e.code === "W") && (typeof woAsPresent === "function" ? woAsPresent(date) : woAsPresent))) pDays += dv;
     else if (c.is_paid) otherPaidDays += dv;
   }
 
@@ -287,6 +287,8 @@ export function edPerDutyFromHourly(rate: number | null | undefined, shiftHours:
 }
 
 export type ContractResourceLike = {
+  /** Role switch "Weekly off is paid" of the side this rate was read for (salary in payroll, billing on the invoice). */
+  weeklyOffPaid?: boolean;
   designationId: string;
   /** Contract card "Round off final billing rate": bill the whole-rupee monthly value. */
   roundOffFinal?: boolean;

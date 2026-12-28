@@ -68,6 +68,7 @@ import {
 import { confirmAction, useConfirm } from "@/components/ConfirmProvider";
 import { ReopenRequest } from "@/components/ReopenRequest";
 import { OFF_CONTRACT_EVENT, toast } from "@/lib/attendance-toast";
+import { fetchWeeklyOffRules, weeklyOffPaidOn } from "@/lib/weekly-off-paid";
 import { createEntryWriter, entryRowKey, lineVariant, NULL_DESIG, parseVariant, punchesWithoutMark, rowKey, type AttendanceCode, type EntryRow, type PreparedEntryWrite, type UnitLine } from "@/lib/attendance-entry-writes";
 import { attendanceSheetEditable, createAttendanceUploadTask, saveSheetAsCard, type AttendanceImportContext } from "@/lib/attendance-import";
 import { attendanceUploads, sheetKeyOf, useAttendanceUploads, useSheetUploadResult, type MissingSheetPerson } from "@/lib/attendance-uploads";
@@ -255,6 +256,7 @@ const MONTH_NAMES = [
 
 const ATTENDANCE_EMPLOYEE_STATUSES = ["active", "approved"] as const;
 const NO_ENTRIES: EntryRow[] = [];
+const NO_WO_RULES: Awaited<ReturnType<typeof fetchWeeklyOffRules>> = [];
 const NO_CELLS: ReadonlySet<string> = new Set();
 
 function daysInMonth(year: number, monthIdx0: number) {
@@ -935,6 +937,14 @@ function MusterRollPage() {
         .limit(1);
       return Boolean(((data ?? [])[0] as { wo_as_present?: boolean } | undefined)?.wo_as_present);
     },
+  });
+
+  // Role switch "Weekly off is paid" (Salary side): the sheet counts what payroll pays.
+  const { data: woRules = NO_WO_RULES } = useQuery({
+    queryKey: ["attendance-wo-role-rules", contractInfo?.contractId, periodStart, periodEnd],
+    enabled: Boolean(periodUnitId && contractInfo?.contractId),
+    staleTime: 0,
+    queryFn: () => fetchWeeklyOffRules(contractInfo!.contractId!, periodStart, periodEnd, "salary"),
   });
 
   // ---- Period roster -----------------------------------------------------
@@ -3182,7 +3192,8 @@ function MusterRollPage() {
     const context: AttendanceImportContext = {
       createMissing,
       queryClient, unitId, unit, periodStart, periodEnd, periodCells, codes, contractDesignations, shiftMap, musterRows,
-      rosterEmployees, entryMap, maxPDaysByDesignation, unitMaxPDays, unitPhDayValue, woAsPresent,
+      rosterEmployees, entryMap, maxPDaysByDesignation, unitMaxPDays, unitPhDayValue,
+      woPaidOn: (designationId, shift, date) => woAsPresent || weeklyOffPaidOn(woRules, designationId, shift, date, (id) => allDesigNames.get(id)),
       contractId: contractInfo.contractId ?? null,
       rights: { canMark, canApprove },
     };
@@ -3723,16 +3734,21 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
   }, [contractDesignations, entries, periodCells, codeMap]);
 
   const computeTotalsForRow = (rk: string, edOnlyLine = false, joiningDate?: string | null) => {
-    const candidateId = rk.split("|")[0];
+    const [candidateId, rowDesignation, rowVariant] = rk.split("|");
     const lineEntries: AttendanceEntryLike[] = [];
     let woDays = 0;
+    // Of these, the weekly offs that are paid: the whole contract's switch, or this role's Salary switch that day.
+    let paidWoDays = 0;
+    const woPaid = (date: string) => woAsPresent || weeklyOffPaidOn(woRules, rowDesignation, parseVariant(rowVariant).shift, date, (id) => allDesigNames.get(id));
     for (const cell of periodCells) {
       const e = entryMap.get(`${rk}|${cell.date}`);
       if (!e) continue;
       lineEntries.push({ candidate_id: candidateId, entry_date: cell.date, code: e.code, ot_hours: e.ot_hours } as AttendanceEntryLike);
       const c = codeMap.get(e.code);
       if (c && (e.code === "WO" || e.code === "W")) {
-        woDays += c.day_value == null || Number.isNaN(Number(c.day_value)) ? 1 : Number(c.day_value) || 1;
+        const value = c.day_value == null || Number.isNaN(Number(c.day_value)) ? 1 : Number(c.day_value) || 1;
+        woDays += value;
+        if (woPaid(cell.date)) paidWoDays += value;
       }
     }
     const holidayDates = phEnabled && !edOnlyLine
@@ -3746,10 +3762,10 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       holidayDates.length ? { dates: holidayDates, multiplier: phMultiplier } : null,
       joiningDate ?? null,
       unitPhDayValue,
-      woAsPresent,
+      woPaid,
     );
     // The shared total counts paid weekly offs inside Present; the sheet shows them in their own WO column.
-    const basePDays = woAsPresent ? Math.round((t.pDays - woDays) * 100) / 100 : t.pDays;
+    const basePDays = Math.round((t.pDays - paidWoDays) * 100) / 100;
     // Sunday top-up: a regular line's credit is a Present day, a reliever line's is Extra Duty.
     // Present days above the fixed days count as Extra Duty (OT), same as payroll / invoice.
     const topUp = sundayCreditByRow.get(rk);
@@ -3760,7 +3776,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     const pDays = Math.max(0, Math.round((basePDays + (edLine ? 0 : credit) - notCounted) * 100) / 100);
     const otDays = Math.max(0, roundDutyDays(t.otDays + (edLine ? credit : 0) + notCounted));
     const tDays = Math.max(0, roundDutyDays(t.tDays + credit));
-    return { pDays, woDays, otHours: otDays, otDays, phDays: t.phDays, tDays, sundayCredit: credit, notCounted };
+    return { pDays, woDays, paidWoDays, otHours: otDays, otDays, phDays: t.phDays, tDays, sundayCredit: credit, notCounted };
   };
 
   const principalEmployer = unit
@@ -4192,7 +4208,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                 <th
                   className="border border-slate-400 p-1 align-middle"
                   rowSpan={2}
-                  title={woAsPresent ? "Week Off — counted as Present days" : "Week Off — not counted (contract setting off)"}
+                  title={woAsPresent ? "Week Off — counted as Present days" : woRules.some((r) => r.paid) ? "Week Off — paid for the designations with \"WO paid\" on in the salary structure" : "Week Off — not counted (contract setting off)"}
                 >
                   WO
                   <br />
@@ -4211,7 +4227,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                 <th
                   className="border border-slate-400 p-1 align-middle"
                   rowSpan={2}
-                  title={woAsPresent ? "Total paid days = P + WO + ED + PH" : "Total paid days = P + ED + PH"}
+                  title={woAsPresent || woRules.some((r) => r.paid) ? "Total paid days = P + paid WO + ED + PH" : "Total paid days = P + ED + PH"}
                 >
                   Total
                   <br />
@@ -4565,9 +4581,9 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                         {totals.pDays}
                       </td>
                       <td
-                        className={cn(cellBase, "p-1 font-semibold", !woAsPresent && "opacity-50")}
+                        className={cn(cellBase, "p-1 font-semibold", !totals.paidWoDays && "opacity-50")}
                         rowSpan={2}
-                        title={woAsPresent ? "Week Off counted as Present (contract setting)" : "Week Off not paid for this contract"}
+                        title={totals.paidWoDays ? "Week Off is paid (contract setting)" : "Week Off not paid for this contract"}
                       >
                         {totals.woDays}
                       </td>
@@ -4752,7 +4768,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                         Grand Total
                       </td>
                       <td className="border border-slate-400 p-1">{r2(grand.pDays)}</td>
-                      <td className={cn("border border-slate-400 p-1", !woAsPresent && "opacity-50")}>{r2(grand.woDays)}</td>
+                      <td className={cn("border border-slate-400 p-1", !woAsPresent && !woRules.some((r) => r.paid) && "opacity-50")}>{r2(grand.woDays)}</td>
                       <td className="border border-slate-400 p-1">{roundDutyDays(grand.otHours)}</td>
                       <td className="border border-slate-400 p-1">{r2(grand.phDays)}</td>
                       <td className="border border-slate-400 p-1">{roundDutyDays(grand.tDays)}</td>

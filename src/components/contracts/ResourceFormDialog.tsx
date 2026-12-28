@@ -942,6 +942,33 @@ function SalaryStructureCard({
   );
 }
 
+/** Day rules that already leave the weekly offs out of the month: paying WO on top gives more than one month's amount. */
+export const leavesWeeklyOffsOut = (b: { method: string; fixedDays?: number | null } | null | undefined): boolean =>
+  !!b && (b.method === "actual_minus_weekly_off" || b.method === "actual_minus_days" || b.method === "custom_weekdays" || (b.method === "fixed_days" && (b.fixedDays ?? 26) < 28));
+
+/** "WO paid" for one side of the role; the other side never follows it. */
+function WeeklyOffSwitch({ side, checked, onChange, whole, disabled, base }: {
+  side: "billing" | "salary"; checked: boolean; onChange: (on: boolean) => void; whole: boolean; disabled: boolean;
+  base: { name: string; method: string; fixedDays?: number | null } | null | undefined;
+}) {
+  const on = checked || whole;
+  const billing = side === "billing";
+  return (
+    <div className="space-y-1" data-weekly-off={side}>
+      <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
+        <Switch aria-label={billing ? "Bill the weekly off to the client" : "Pay the weekly off to the guard"} checked={on} disabled={disabled || whole} onCheckedChange={onChange} />
+        <span><b className="font-semibold text-foreground">Weekly off (WO) {on ? "on" : "off"}</b>{" · "}
+          {whole ? "on for the whole contract (Duty count)" : billing ? (on ? "the invoice bills WO days" : "WO days are not billed") : (on ? "payroll pays WO days" : "WO days are not paid")}</span>
+      </label>
+      {on && leavesWeeklyOffsOut(base) ? (
+        <p className="text-[11px] text-amber-700 dark:text-amber-300">
+          "{base!.name}" already leaves weekly offs out, so a full month comes to more than the monthly amount. Use the actual days of the month with WO on.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function ResourceFormDialog({
   open,
   onOpenChange,
@@ -965,6 +992,8 @@ export function ResourceFormDialog({
   readOnly = false,
   /** rateOnly = a revised rate: designation, service type and people stay the role's own. */
   rateOnly = false,
+  /** The contract's own "Weekly off counts as a Present day" is on: it covers both sides of every role. */
+  contractWoPaid = false,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -977,6 +1006,7 @@ export function ResourceFormDialog({
   onChange?: (r: ContractResource) => void;
   readOnly?: boolean;
   rateOnly?: boolean;
+  contractWoPaid?: boolean;
 }) {
   const isWages = variant === "wages";
   const isProposal = variant === "proposal";
@@ -997,6 +1027,10 @@ export function ResourceFormDialog({
   const [payrollDayBaseId, setPayrollDayBaseId] = useState<string>("");
   const [billingDayBaseId, setBillingDayBaseId] = useState<string>("");
   const [invoicePresentCap, setInvoicePresentCap] = useState(false);
+  const [billingWoPaid, setBillingWoPaid] = useState(false);
+  const [salaryWoPaid, setSalaryWoPaid] = useState(false);
+  // Hidden where the role was opened without these settings (saving leaves them as they are).
+  const showWo = !isWages && (!initial || initial.billingWoPaid !== undefined);
   const [benefits, setBenefits] = useState<BenefitItem[]>([]);
   const [deductions, setDeductions] = useState<BenefitItem[]>([]);
   const [employerContributions, setEmployerContributions] = useState<BenefitItem[]>([]);
@@ -1081,6 +1115,8 @@ export function ResourceFormDialog({
       setPayrollDayBaseId(initial.payrollDayBaseId ?? "");
       setBillingDayBaseId(initial.billingDayBaseId ?? "");
       setInvoicePresentCap(initial.invoicePresentCap === true);
+      setBillingWoPaid(initial.billingWoPaid === true);
+      setSalaryWoPaid(initial.salaryWoPaid === true);
       setBenefits(nextBenefits);
       setDeductions(nextDeductions);
       setEmployerContributions(nextEmployerContributions);
@@ -1132,6 +1168,8 @@ export function ResourceFormDialog({
       setPayrollDayBaseId("");
       setBillingDayBaseId("");
       setInvoicePresentCap(false);
+      setBillingWoPaid(false);
+      setSalaryWoPaid(false);
       setBenefits([]);
       setDeductions([]);
       setEmployerContributions([]);
@@ -1143,7 +1181,7 @@ export function ResourceFormDialog({
       salaryLinkRef.current = linkSalaryLines(newSalary, payKey);
       seenBillingRef.current = new Set(billingKeysOf({ components: nextComponents, benefits: [], deductions: [], employerContributions: [] }));
       seenBillingBaseRef.current = nextComponents;
-      setResourceBaselineSnapshot(serializeContractResources([{ designationId: "", serviceTypeId: "", quantity: 1, shiftHours: 8, components: nextComponents, payrollDayBaseId: null, billingDayBaseId: null, benefits: [], deductions: [], employerContributions: [], roundOffFinal: false, roundOffTotals: {} }]));
+      setResourceBaselineSnapshot(serializeContractResources([{ designationId: "", serviceTypeId: "", quantity: 1, shiftHours: 8, components: nextComponents, payrollDayBaseId: null, billingDayBaseId: null, billingWoPaid: isWages ? undefined : false, salaryWoPaid: isWages ? undefined : false, benefits: [], deductions: [], employerContributions: [], roundOffFinal: false, roundOffTotals: {} }]));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initial, allowanceTypes.length]);
@@ -1162,6 +1200,8 @@ export function ResourceFormDialog({
           payrollDayBaseId: payrollDayBaseId || null,
           billingDayBaseId: billingDayBaseId || null,
       invoicePresentCap,
+      billingWoPaid: showWo ? billingWoPaid : undefined,
+      salaryWoPaid: showWo ? salaryWoPaid : undefined,
           benefits,
           deductions,
           employerContributions,
@@ -1182,7 +1222,7 @@ export function ResourceFormDialog({
       experiencePairDesignationId: experienceBand ? experiencePairDesignationId || null : null,
         },
       ]),
-    [salaryLines, benefits, billingDayBaseId, invoicePresentCap, components, deductions, designationId, employerContributions, initial?.id, payrollDayBaseId, quantity, shiftHours, roleKey, serviceTypeId, roundOffFinal, roundTotals, otMultiplier, otBasis, otFormula, otEsi, otHourlyRate, otHourlyEsic, invoiceEdRateFormula, invoiceDayRateFormula, invoiceEdPerHour, invoiceEdLabel, experienceBand, experiencePairDesignationId, experienceBandLoaded],
+    [salaryLines, benefits, billingDayBaseId, invoicePresentCap, billingWoPaid, salaryWoPaid, showWo, components, deductions, designationId, employerContributions, initial?.id, payrollDayBaseId, quantity, shiftHours, roleKey, serviceTypeId, roundOffFinal, roundTotals, otMultiplier, otBasis, otFormula, otEsi, otHourlyRate, otHourlyEsic, invoiceEdRateFormula, invoiceDayRateFormula, invoiceEdPerHour, invoiceEdLabel, experienceBand, experiencePairDesignationId, experienceBandLoaded],
   );
   const resourceHasChanges = resourceBaselineSnapshot !== "" && currentResourceSnapshot !== resourceBaselineSnapshot;
 
@@ -1892,6 +1932,8 @@ export function ResourceFormDialog({
       payrollDayBaseId: payrollDayBaseId || null,
       billingDayBaseId: billingDayBaseId || null,
       invoicePresentCap,
+      billingWoPaid: showWo ? billingWoPaid : undefined,
+      salaryWoPaid: showWo ? salaryWoPaid : undefined,
       benefits: saved.benefits,
       deductions: saved.deductions,
       // Store the employer statutory ESI amount the editor shows, so the saved (billed)
@@ -1933,6 +1975,8 @@ export function ResourceFormDialog({
       payrollDayBaseId: payrollDayBaseId || null,
       billingDayBaseId: billingDayBaseId || null,
       invoicePresentCap,
+      billingWoPaid: showWo ? billingWoPaid : undefined,
+      salaryWoPaid: showWo ? salaryWoPaid : undefined,
       benefits: saved.benefits,
       deductions: saved.deductions,
       // Store the employer statutory ESI amount the editor shows, so the saved (billed)
@@ -2515,6 +2559,7 @@ export function ResourceFormDialog({
                     />
                   </label>
                 </div>
+                {showWo ? <WeeklyOffSwitch side="billing" checked={billingWoPaid} onChange={setBillingWoPaid} whole={contractWoPaid} disabled={readOnly} base={billingDayBases.find((b) => b.id === billingDayBaseId) ?? payrollDayBases.find((b) => b.id === payrollDayBaseId)} /> : null}
                 <StructureProofs resourceId={initial?.id} kind="billing" canEdit={!readOnly} compact />
               </header>
             ) : null}
@@ -2992,6 +3037,7 @@ export function ResourceFormDialog({
                     searchPlaceholder="Search payroll-days rule…"
                     emptyText="No payroll-days rule found."
                   />
+                  {showWo ? <WeeklyOffSwitch side="salary" checked={salaryWoPaid} onChange={setSalaryWoPaid} whole={contractWoPaid} disabled={!canEditSalary} base={payrollDayBases.find((b) => b.id === payrollDayBaseId)} /> : null}
                   <StructureProofs resourceId={initial?.id} kind="salary" canEdit={canEditSalary} compact />
                 </div>
               }

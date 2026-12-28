@@ -118,6 +118,9 @@ export type ContractResource = {
   payrollDayBaseId: string | null;
   billingDayBaseId: string | null;
   invoicePresentCap?: boolean;
+  /** "Weekly off (WO) is paid", one switch per side: billing = the invoice counts it, salary = payroll counts it. undefined = not read (save leaves it). */
+  billingWoPaid?: boolean;
+  salaryWoPaid?: boolean;
   benefits: BenefitItem[];
   deductions: BenefitItem[];
   employerContributions: BenefitItem[];
@@ -174,6 +177,8 @@ export function cloneContractResource(resource: ContractResource): ContractResou
     payrollDayBaseId: resource.payrollDayBaseId ?? null,
     billingDayBaseId: resource.billingDayBaseId ?? null,
     invoicePresentCap: resource.invoicePresentCap === true,
+    billingWoPaid: resource.billingWoPaid,
+    salaryWoPaid: resource.salaryWoPaid,
     benefits: (resource.benefits ?? []).map(cloneBenefitItem),
     deductions: (resource.deductions ?? []).map(cloneBenefitItem),
     employerContributions: (resource.employerContributions ?? []).map(cloneBenefitItem),
@@ -251,6 +256,8 @@ export function contractResourceToRow(r: ContractResource) {
     payroll_day_base_id: r.payrollDayBaseId || null,
     billing_day_base_id: r.billingDayBaseId || null,
     invoice_present_cap: r.invoicePresentCap === true,
+    ...(r.billingWoPaid === undefined ? {} : { billing_wo_paid: r.billingWoPaid }),
+    ...(r.salaryWoPaid === undefined ? {} : { salary_wo_paid: r.salaryWoPaid }),
     benefits: r.benefits,
     deductions: r.deductions,
     employer_contributions: r.employerContributions,
@@ -290,6 +297,8 @@ export function mapContractResourceRow(r: Record<string, unknown>): ContractReso
         payrollDayBaseId: r.payroll_day_base_id ? String(r.payroll_day_base_id) : null,
         billingDayBaseId: r.billing_day_base_id ? String(r.billing_day_base_id) : null,
         invoicePresentCap: r.invoice_present_cap === true,
+        billingWoPaid: "billing_wo_paid" in r ? r.billing_wo_paid === true : undefined,
+        salaryWoPaid: "salary_wo_paid" in r ? r.salary_wo_paid === true : undefined,
         benefits: normalizeFormulaLineBases<BenefitItem>(r.benefits),
         deductions: normalizeFormulaLineBases<BenefitItem>(r.deductions),
         employerContributions: normalizeFormulaLineBases<BenefitItem>(r.employer_contributions),

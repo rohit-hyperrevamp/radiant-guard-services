@@ -85,7 +85,8 @@ export type AttendanceImportContext = Readonly<{
   maxPDaysByDesignation: ReadonlyMap<string, number>;
   unitMaxPDays: number | null;
   unitPhDayValue: number | null;
-  woAsPresent: boolean;
+  /** Is a weekly off paid for this designation and duty length on this day? Same rule as the sheet's total. */
+  woPaidOn: (designationId: string | null, shift: number, date: string) => boolean;
   rights: SheetRights;
   /** False: people not in the records are listed for "Create employee" instead of being added silently. */
   createMissing?: boolean;
@@ -198,7 +199,7 @@ const nameMismatchIssue = (list: NameCheck[]) => ({
 function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: SheetCheck) {
   const {
     queryClient, unitId, unit, periodStart, periodEnd, periodCells, codes, contractId, contractDesignations,
-    shiftMap, musterRows, entryMap, unitPhDayValue, woAsPresent,
+    shiftMap, musterRows, entryMap, unitPhDayValue, woPaidOn,
   } = ctx;
   const { toast } = io;
   const todayStr = localToday();
@@ -635,6 +636,7 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
 
       const computeImportedSummary = (
         rows: Array<{ entry_date: string; code: string; ot_hours: number }>,
+        line: ImportMusterRow,
       ): OcrRowSummary => {
         let pDays = 0;
         let otherPaidDays = 0;
@@ -654,7 +656,7 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
             continue;
           }
           if (row.code === "WO" || row.code === "W") {
-            if (woAsPresent) pDays += 1;
+            if (woPaidOn(line.designationId, line.designationId ? shiftHoursFor(shiftMap, unitId, line.designationId, line.candidateId) : 0, row.entry_date)) pDays += 1;
             continue;
           }
           const dayValue =
@@ -689,7 +691,7 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
       for (const [pk, rows] of Array.from(byPair.entries())) {
         const expected = summaryByPair.get(pk);
         if (!expected?.confident) continue;
-        const actual = computeImportedSummary(rows);
+        const actual = computeImportedSummary(rows, pairByKey.get(pk)!);
         const totalsCheck = isSummaryClose(actual, expected);
         if (!totalsCheck.ok) {
           totalsMismatchPairs.add(pk);

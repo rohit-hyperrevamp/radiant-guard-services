@@ -193,7 +193,7 @@ export function DutyCountSection({ value, onChange, roles, periodStart, monthDay
       </Option>
       <Option
         on={value.woAsPresent} onToggle={(v) => onChange({ woAsPresent: v })}
-        title="Weekly off counts as a Present day" line="WO on the sheet is paid and billed as P. 22 P + 4 WO = 26."
+        title="Weekly off counts as a Present day" line="WO on the sheet is paid and billed as P for every designation. 22 P + 4 WO = 26. For one designation, or only salary or only billing, use the WO switch inside the designation."
         help={DUTY_COUNT_HELP.wo}
       />
       {roles.length ? (

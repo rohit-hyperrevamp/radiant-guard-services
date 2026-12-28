@@ -14,7 +14,7 @@ export type RoleRateChange = { resourceId: string; designationId: string; patch:
 export type RoleChangeWhen = "current" | "next";
 
 const LINES = ["components", "benefits", "deductions", "employer_contributions", "salary_structure"] as const;
-const DAYS = ["payroll_day_base_id", "billing_day_base_id", "shift_hours", "round_off_final"] as const;
+const DAYS = ["payroll_day_base_id", "billing_day_base_id", "shift_hours", "round_off_final", "billing_wo_paid", "salary_wo_paid"] as const;
 const OT = ["ot_basis", "ot_multiplier", "ot_formula", "ot_hourly_rate", "ot_hourly_esic", "ot_esi"] as const;
 
 const stable = (v: unknown): string =>
@@ -39,6 +39,7 @@ export function keepOldRate(before: ContractResource, after: ContractResource): 
     ...after,
     components: before.components, benefits: before.benefits, deductions: before.deductions, employerContributions: before.employerContributions,
     salaryStructure: before.salaryStructure, payrollDayBaseId: before.payrollDayBaseId, billingDayBaseId: before.billingDayBaseId, shiftHours: before.shiftHours,
+    billingWoPaid: before.billingWoPaid, salaryWoPaid: before.salaryWoPaid,
     roundOffFinal: before.roundOffFinal, otBasis: before.otBasis, otMultiplier: before.otMultiplier, otFormula: before.otFormula,
     otHourlyRate: before.otHourlyRate, otHourlyEsic: before.otHourlyEsic, otEsi: before.otEsi,
   };

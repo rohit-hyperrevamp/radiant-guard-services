@@ -82,7 +82,7 @@ export type RawDeduction = { candidate_id: string; deduction_name: string; calcu
 
 export const ADDITION_COLS = "unit_id, candidate_id, addition_type_id, addition_name, calculation_type, amount, installments, status, entry_mode, days, include_in_total_days, affects_days_for, repeat_monthly, prorate_by_days, counts_for_pf, counts_for_esi, formula_expression, per_day_amount, source_kind";
 export const DEDUCTION_COLS = "candidate_id, deduction_name, calculation_type, amount, installments, status, entry_mode, days, include_in_total_days, affects_days_for, source_kind";
-export const RESOURCE_COLS = "id, designation_id, quantity, components, benefits, deductions, employer_contributions, payroll_day_base_id, billing_day_base_id, invoice_present_cap, shift_hours, ot_multiplier, ot_basis, ot_formula, ot_esi, ot_hourly_rate, ot_hourly_esic, round_off_final, round_off_totals, invoice_ed_rate_formula, invoice_ed_per_hour, invoice_ed_label, invoice_day_rate_formula";
+export const RESOURCE_COLS = "id, designation_id, quantity, components, benefits, deductions, employer_contributions, payroll_day_base_id, billing_day_base_id, invoice_present_cap, shift_hours, ot_multiplier, ot_basis, ot_formula, ot_esi, ot_hourly_rate, ot_hourly_esic, round_off_final, round_off_totals, invoice_ed_rate_formula, invoice_ed_per_hour, invoice_ed_label, invoice_day_rate_formula, billing_wo_paid, salary_wo_paid";
 
 /** Everything one site's invoice needs for one period. */
 export type InvoiceUnitData = {
@@ -391,6 +391,7 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
     invoiceEdLabel: (r.invoice_ed_label as string | null | undefined) ?? null,
     otShiftHours: normShift(Number(r.shift_hours)),
     otEsi: normalizeOtEsi(r.ot_esi),
+    ...(r.billing_wo_paid === true ? { weeklyOffPaid: true } : {}),
     roundOffFinal: r.round_off_final === true,
     roundOffTotals: (r.round_off_totals ?? {}) as Record<string, boolean>,
     payrollDayBase: r.payroll_day_base_id ? pdbMap.get(String(r.payroll_day_base_id)) ?? null : null,
@@ -526,6 +527,8 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
     // Day adjustments, PH cash and additions are applied once — on the last rate window.
     const carriesAdjustments = isPrimary && (!rateWindow || rateWindow.last);
     const isRegular = !p.reliever;
+    const line = lineFor(c.id, did, p.shift);
+    const resource = rateWindow?.resource ?? line.resource;
     const totals = computeAttendanceTotals(
       c.id,
       rateWindow ? periodDates.filter(inWindow) : periodDates,
@@ -536,7 +539,8 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
         : null,
       c.preferred_joining_date ?? null,
       unitPh?.dayValue ?? null,
-      woAsPresent,
+      // Weekly offs are billed by the whole contract, or by this role's Billing switch in this rate.
+      woAsPresent || resource?.weeklyOffPaid === true,
     );
     if (carriesAdjustments) {
       const adj = dayAdjustmentByCandidate.get(c.id);
@@ -550,8 +554,6 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
       const phDisplay = phDisplayCountByCandidate.get(c.id) ?? 0;
       if (phDisplay) totals.phDays = totals.phDays + phDisplay;
     }
-    const line = lineFor(c.id, did, p.shift);
-    const resource = rateWindow?.resource ?? line.resource;
     const phOverride = carriesAdjustments ? phCashByCandidate.get(c.id) : undefined;
     const wages = resource
       ? computeWages(totals, resource, periodDates.length, {

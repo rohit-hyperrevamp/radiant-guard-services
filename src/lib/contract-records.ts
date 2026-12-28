@@ -749,7 +749,7 @@ export function useContractResources(contractId: string | null) {
       const { data, error } = await supabase
         .from("contract_resources" as never)
         .select(
-          "id,designation_id,role_key,service_type_id,quantity,shift_hours,components,sort_order,payroll_day_base_id,billing_day_base_id,invoice_present_cap,benefits,deductions,employer_contributions,round_off_final,round_off_totals,ot_multiplier,ot_basis,ot_formula,ot_esi,ot_hourly_rate,ot_hourly_esic,invoice_ed_rate_formula,invoice_ed_per_hour,invoice_ed_label,invoice_day_rate_formula,salary_structure,experience_band,experience_pair_designation_id",
+          "id,designation_id,role_key,service_type_id,quantity,shift_hours,components,sort_order,payroll_day_base_id,billing_day_base_id,invoice_present_cap,benefits,deductions,employer_contributions,round_off_final,round_off_totals,ot_multiplier,ot_basis,ot_formula,ot_esi,ot_hourly_rate,ot_hourly_esic,invoice_ed_rate_formula,invoice_ed_per_hour,invoice_ed_label,invoice_day_rate_formula,salary_structure,billing_wo_paid,salary_wo_paid,experience_band,experience_pair_designation_id",
         )
         .eq("contract_id", contractId)
         .order("sort_order");

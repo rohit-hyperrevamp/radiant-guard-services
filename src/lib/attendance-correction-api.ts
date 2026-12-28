@@ -1,6 +1,7 @@
 // Reads, saves and what-if amounts for "Client sent a correction" (rules in attendance-correction.ts, database in
 // 20261226021000_attendance_corrections.sql). The bill and pay differences are the invoice and payroll engines'
 // own results with the proposed days, minus their result as it stands — never separate maths.
+import { fetchWeeklyOffRules } from "@/lib/weekly-off-paid";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { openFileInViewer } from "@/components/FileViewer";
@@ -102,6 +103,9 @@ export async function loadMuster(unitId: string, start: string, end: string): Pr
   ]);
   const site = inputs.sites[0] ?? {};
   const { chooseFlagContract } = await import("@/lib/invoice-engine-bulk");
+  const contract = chooseFlagContract(inputs.contracts, start, end);
+  const woRules = contract ? await fetchWeeklyOffRules(String(contract.id), start, end, "salary") : [];
+  const roleNames = new Map(designations.map((d) => [String(d.id), String(d.name)]));
   const dates = invoicePeriodDates(start, end);
   const ph = site.ph_enabled ? [...holidayMapForDates(dates, holidays, clientHolidays, unitId).keys()] as string[] : [];
   const dv = site.ph_day_value;
@@ -113,10 +117,10 @@ export async function loadMuster(unitId: string, start: string, end: string): Pr
       phDayValue: !site.ph_enabled ? 0 : dv == null || Number.isNaN(Number(dv)) ? null : Number(dv),
       phExcluded: ((site.ph_excluded_candidate_ids ?? []) as unknown[]).map(String),
       phExcludedDays: ((site.ph_excluded_days ?? []) as unknown[]).map(String),
-      woAsPresent: Boolean(chooseFlagContract(inputs.contracts, start, end)?.wo_as_present),
+      woAsPresent: Boolean(contract?.wo_as_present), woRules, roleName: (id) => roleNames.get(id),
     },
     people: new Map([...inputs.people.values()].map((p) => [String(p.id), { code: String(p.employee_code ?? ""), name: String(p.full_name ?? "") }])),
-    roles: new Map(designations.map((d) => [String(d.id), String(d.name)])),
+    roles: roleNames,
   };
 }
 

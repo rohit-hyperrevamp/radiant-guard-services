@@ -79,6 +79,7 @@ const rpc = async (fn: string, args: Record<string, unknown>) => {
 const withRev = (res: Row, rev: Row): Row => {
   const row: Row = { ...res };
   for (const f of REV_FIELDS) if (f in rev && (f !== "salary_structure" || rev[f])) row[f] = rev[f];
+  for (const f of ["billing_wo_paid", "salary_wo_paid"]) if (typeof rev[f] === "boolean") row[f] = rev[f];
   return row;
 };
 
@@ -162,7 +163,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
   const contractsQ = useQuery({
     queryKey: ["crm", "client", unitId, "contracts"], enabled: session,
     queryFn: async (): Promise<Contract[]> => {
-      const { data, error } = await db.from("client_contracts").select("id, contract_code, prospect_code, status, start_date, end_date, record_type, payroll_window_id").eq("unit_id", unitId).order("start_date", { ascending: true });
+      const { data, error } = await db.from("client_contracts").select("id, contract_code, prospect_code, status, start_date, end_date, record_type, payroll_window_id, wo_as_present").eq("unit_id", unitId).order("start_date", { ascending: true });
       if (error) throw new Error(error.message);
       return ((data ?? []) as Contract[]).filter((c) => (c.record_type ?? "client") === "client" || c.id === initialContractId);
     },
@@ -435,6 +436,9 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
                   <Chip label="People">{String(Number(role.res.quantity) || 0)}</Chip>
                   <Chip label="Billing days">{refQ.data?.days.get(String(period.row.billing_day_base_id)) ?? "—"}</Chip>
                   <Chip label="Payroll days">{refQ.data?.payDays.get(String(period.row.payroll_day_base_id)) ?? "Not set"}</Chip>
+                  {period.row.billing_wo_paid || period.row.salary_wo_paid ? (
+                    <Chip label="Weekly off (WO)">{period.row.billing_wo_paid && period.row.salary_wo_paid ? "Billed and paid" : period.row.billing_wo_paid ? "Billed, not paid" : "Paid, not billed"}</Chip>
+                  ) : null}
                 </div>
                 {period.kind === "draft" ? (
                   <p className="rounded-[var(--r-inner)] bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">Revised rate — not in use until the client accepts and leadership approves.</p>
@@ -457,6 +461,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
                       canEdit={canDraft}
                       approveViaWorkflow
                       Editor={ResourceFormDialog}
+                      contractWoPaid={(contract as { wo_as_present?: boolean | null } | undefined)?.wo_as_present === true}
                       contractStartDate={cStart}
                       contractEndDate={cEnd}
                       onPresentChanged={() => qc.invalidateQueries({ queryKey: ["crm", "client", contract?.id] })}

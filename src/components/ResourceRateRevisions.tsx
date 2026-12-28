@@ -43,6 +43,9 @@ type Rev = {
   created_at?: string | null;
   /** Salary structure of this rate (null/{} = salary follows billing). */
   salary_structure?: unknown;
+  /** "Weekly off is paid" of this rate; null = the role's. */
+  billing_wo_paid?: boolean | null;
+  salary_wo_paid?: boolean | null;
 };
 
 type EditorProps = {
@@ -52,6 +55,7 @@ type EditorProps = {
   onSubmit: (r: ContractResource) => void;
   /** Only rates are saved here: a role without a service type must not be stopped for one. */
   rateOnly?: boolean;
+  contractWoPaid?: boolean;
 };
 
 const sum = (arr: { amount?: unknown }[] | undefined) =>
@@ -81,6 +85,8 @@ function revToResource(base: ContractResource, r: Rev): ContractResource {
     payrollDayBaseId: r.payroll_day_base_id,
     billingDayBaseId: r.billing_day_base_id,
     shiftHours: normShift(Number(r.shift_hours)),
+    billingWoPaid: r.billing_wo_paid ?? base.billingWoPaid,
+    salaryWoPaid: r.salary_wo_paid ?? base.salaryWoPaid,
     salaryStructure: r.salary_structure === undefined ? base.salaryStructure ?? null : salaryLinesFromJson<ResourceComponent, BenefitItem>({ salary_structure: r.salary_structure }),
   };
 }
@@ -97,7 +103,10 @@ export function ResourceRateRevisions({
   approveViaWorkflow = false,
   autoEdit = false,
   onDraftSaved,
+  contractWoPaid = false,
 }: {
+  /** The contract counts every weekly off as Present (both sides). */
+  contractWoPaid?: boolean;
   resource: ContractResource;
   label: string;
   canEdit: boolean;
@@ -218,6 +227,8 @@ export function ResourceRateRevisions({
       payroll_day_base_id: resource.payrollDayBaseId,
       billing_day_base_id: resource.billingDayBaseId,
       shift_hours: resource.shiftHours,
+      billing_wo_paid: resource.billingWoPaid,
+      salary_wo_paid: resource.salaryWoPaid,
     } as never);
     setBusy(false);
     if (error) {
@@ -244,6 +255,8 @@ export function ResourceRateRevisions({
         payroll_day_base_id: r.payrollDayBaseId,
         billing_day_base_id: r.billingDayBaseId,
         shift_hours: r.shiftHours,
+        billing_wo_paid: r.billingWoPaid,
+        salary_wo_paid: r.salaryWoPaid,
         salary_structure: salaryLinesToJson(r.salaryStructure) ?? {},
         updated_at: new Date().toISOString(),
       } as never)
@@ -292,6 +305,8 @@ export function ResourceRateRevisions({
           payroll_day_base_id: r.payrollDayBaseId ?? "",
           billing_day_base_id: r.billingDayBaseId ?? "",
           shift_hours: r.shiftHours,
+          billing_wo_paid: r.billingWoPaid,
+          salary_wo_paid: r.salaryWoPaid,
           salary_structure: salaryLinesToJson(r.salaryStructure) ?? {},
         }
       : null;
@@ -543,7 +558,7 @@ export function ResourceRateRevisions({
       )}
 
       {editOpen && draftResource && (
-        <Editor rateOnly open={editOpen} onOpenChange={setEditOpen} initial={draftResource} onSubmit={saveDraft} />
+        <Editor contractWoPaid={contractWoPaid} rateOnly open={editOpen} onOpenChange={setEditOpen} initial={draftResource} onSubmit={saveDraft} />
       )}
 
       <Dialog open={compareOpen} onOpenChange={(open) => { setCompareOpen(open); if (!open) setCompareRevId(null); }}>
@@ -623,7 +638,7 @@ export function ResourceRateRevisions({
       </Dialog>
 
       {editUpcoming && (
-        <Editor rateOnly open onOpenChange={(o) => { if (!o) setEditUpcomingId(null); }} initial={revRes(resource, editUpcoming)} onSubmit={(r) => updateUpcoming(editUpcoming.id, editUpcoming.effective_from ?? "", editUpcoming.effective_to ?? "", r)} />
+        <Editor contractWoPaid={contractWoPaid} rateOnly open onOpenChange={(o) => { if (!o) setEditUpcomingId(null); }} initial={revRes(resource, editUpcoming)} onSubmit={(r) => updateUpcoming(editUpcoming.id, editUpcoming.effective_from ?? "", editUpcoming.effective_to ?? "", r)} />
       )}
 
       <Dialog open={!!datesUpcomingId} onOpenChange={(o) => { if (!o) setDatesUpcomingId(null); }}>

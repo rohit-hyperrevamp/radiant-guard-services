@@ -1,5 +1,6 @@
 // "Client sent a correction": what changed between the approved muster and the client's corrected list, and what
 // that does to the bill and to each guard's pay. Pure: the amounts come from the invoice and payroll engines.
+import { weeklyOffPaidOn, type WeeklyOffRule } from "@/lib/weekly-off-paid";
 import { computeAttendanceTotals, type AttendanceCodeLike } from "./payroll-calc";
 import type { DutyFeed } from "./guard-duty-count";
 import type { PeriodInputs } from "./invoice-engine-bulk";
@@ -70,6 +71,9 @@ export type DutyRules = {
   /** "<employee>|<date>": the holiday credit is switched off for that person that day. */
   phExcludedDays: string[];
   woAsPresent: boolean;
+  /** Roles whose weekly off is paid in salary (role switch), by day. */
+  woRules?: WeeklyOffRule[];
+  roleName?: (id: string) => string | undefined;
 };
 export type LineTotals = { line: MusterLine; present: number; ed: number; ph: number; total: number };
 
@@ -82,7 +86,8 @@ export function lineTotals(entries: MusterEntry[], rules: DutyRules): Map<string
     const line = list[0];
     const credit = rules.ph && !line.is_reliever && !rules.phExcluded.includes(line.candidate_id)
       ? { ...rules.ph, dates: rules.ph.dates.filter((d) => !rules.phExcludedDays.includes(`${line.candidate_id}|${d}`)) } : null;
-    const t = computeAttendanceTotals(line.candidate_id, rules.dates, list, rules.codes, credit, null, rules.phDayValue, rules.woAsPresent);
+    const t = computeAttendanceTotals(line.candidate_id, rules.dates, list, rules.codes, credit, null, rules.phDayValue,
+      rules.woAsPresent || ((date) => weeklyOffPaidOn(rules.woRules ?? [], line.designation_id, line.shift_hours, date, rules.roleName)));
     out.set(k, { line, present: t.pDays, ed: t.otDays, ph: t.phDays, total: t.tDays });
   }
   return out;

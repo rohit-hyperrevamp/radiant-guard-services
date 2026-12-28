@@ -7,6 +7,7 @@ import {
   type AttendanceCodeLike,
   type AttendanceEntryLike,
 } from "@/lib/payroll-calc";
+import { weeklyOffPaidOn, type WeeklyOffRule } from "@/lib/weekly-off-paid";
 import { roundDutyDays } from "@/lib/duty-days";
 import { holidayMapForDates, type PublicHoliday } from "@/lib/public-holidays";
 import type {
@@ -29,6 +30,8 @@ export type RawClientSheet = {
     ph_off_people: string[];
     ph_off_days: string[];
     wo_as_present: boolean;
+    /** Roles whose weekly off is billed (role switch), by day. */
+    wo_roles?: WeeklyOffRule[];
     public_holidays: { month: number; day: number }[];
     site_holidays: string[];
   };
@@ -86,7 +89,8 @@ export function buildClientSheet(raw: RawClientSheet, start: string, end: string
   }
 
   const rows = [...lines.values()].map((list): ClientSheetRow => {
-    const [id, , , designation, shiftHours, relief] = list[0]!;
+    const [id, , designationId, designation, shiftHours, relief] = list[0]!;
+    const woBilled = (date: string) => raw.rules.wo_as_present || weeklyOffPaidOn(raw.rules.wo_roles ?? [], designationId, shiftHours, date);
     const person = people.get(id);
     const byDate = new Map(list.map((e) => [e[1], e]));
     const earned =
@@ -109,12 +113,16 @@ export function buildClientSheet(raw: RawClientSheet, start: string, end: string
         : null,
       person?.joined ?? null,
       raw.rules.ph_enabled ? raw.rules.ph_day_value : 0,
-      raw.rules.wo_as_present,
+      woBilled,
     );
     let weeklyOff = 0;
+    let billedOff = 0;
     for (const e of list)
-      if (e[6] === "WO" || e[6] === "W")
-        weeklyOff += Number(codeMap.get(e[6])?.day_value ?? 1) || 1;
+      if (e[6] === "WO" || e[6] === "W") {
+        const value = Number(codeMap.get(e[6])?.day_value ?? 1) || 1;
+        weeklyOff += value;
+        if (woBilled(e[1])) billedOff += value;
+      }
     return {
       name: person?.name ?? "—",
       employeeId: person?.employee_id ?? "",
@@ -125,7 +133,7 @@ export function buildClientSheet(raw: RawClientSheet, start: string, end: string
       extra: dates.map((d) => Number(byDate.get(d)?.[7]) || 0),
       totals: {
         // The shared total counts paid weekly offs inside Present; like the staff sheet they get their own column.
-        present: raw.rules.wo_as_present ? r2(t.pDays - weeklyOff) : t.pDays,
+        present: r2(t.pDays - billedOff),
         weeklyOff,
         holiday: t.phDays,
         extra: t.otDays,

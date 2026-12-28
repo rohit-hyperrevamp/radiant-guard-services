@@ -101,7 +101,7 @@ function context(site: string, people: string[], start: string, days: number): A
     maxPDaysByDesignation: new Map(),
     unitMaxPDays: null,
     unitPhDayValue: null,
-    woAsPresent: false,
+    woPaidOn: () => false,
     rights: { canMark: true, canApprove: false },
   };
 }

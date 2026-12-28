@@ -8,6 +8,7 @@ import { computePayrollUnitsTotals, type PayrollUnitRow } from "@/lib/payroll-en
 import { computeAttendanceTotals, type AttendanceEntryLike } from "@/lib/payroll-calc";
 import { dropDaysAfterLeaving } from "@/lib/attendance-roster-eligibility";
 import { attendanceEntryLineKey } from "@/lib/attendance-fetch";
+import { weeklyOffPaidOn, weeklyOffRules, type WeeklyOffSide } from "@/lib/weekly-off-paid";
 import { roundDutyDays } from "@/lib/duty-days";
 import { fetchAllPages, fetchInChunks } from "@/lib/supabase-batch";
 import type { FinanceSharedContext } from "@/lib/finance-shared-context";
@@ -23,7 +24,7 @@ export const MONTH_CHECK_BATCH = 120;
 type Entry = AttendanceEntryLike & { designation_id: string | null; shift_hours?: number | null; is_reliever?: boolean | null };
 
 /** Duties of saved marks, counted line by line with the shared formula (no holiday or Sunday credit). */
-function markedDuties(entries: Entry[], periodDates: string[], codes: Parameters<typeof computeAttendanceTotals>[3], phValue: number | null, woAsPresent: boolean) {
+function markedDuties(entries: Entry[], periodDates: string[], codes: Parameters<typeof computeAttendanceTotals>[3], phValue: number | null, woPaid: (e: Entry, date: string) => boolean) {
   const lines = new Map<string, Entry[]>();
   for (const e of entries) {
     const key = attendanceEntryLineKey({ ...e, entry_date: "" });
@@ -35,7 +36,7 @@ function markedDuties(entries: Entry[], periodDates: string[], codes: Parameters
   let total = 0;
   for (const list of lines.values()) {
     const id = list[0].candidate_id;
-    const t = computeAttendanceTotals(id, periodDates, list, codes, null, null, phValue, woAsPresent).tDays;
+    const t = computeAttendanceTotals(id, periodDates, list, codes, null, null, phValue, (date) => woPaid(list[0], date)).tDays;
     if (t <= 0) continue;
     total += t;
     byPerson.set(id, (byPerson.get(id) ?? 0) + t);
@@ -61,7 +62,11 @@ export async function loadSiteMoney(periods: Periods, db: Db = supabase, context
       const ids = new Set(roster.map((c) => c.id));
       const saved = data.entries as unknown as Entry[];
       const counted = new Set(dropDaysAfterLeaving(saved.filter((e) => ids.has(e.candidate_id)), roster));
-      const count = (list: Entry[]) => markedDuties(list, result.periodDates, codes, data.unitPh?.dayValue ?? null, data.woAsPresent);
+      // A weekly off is a marked duty only when both payroll and the invoice count it (role switches may differ).
+      const wo = (side: WeeklyOffSide) => weeklyOffRules(data.resources, data.revisions ?? [], result.periodDates[0], result.periodDates.at(-1)!, side);
+      const billed = wo("billing"), paidOff = wo("salary");
+      const both = (e: Entry, date: string) => data.woAsPresent || [billed, paidOff].every((r) => weeklyOffPaidOn(r, e.designation_id, e.shift_hours, date));
+      const count = (list: Entry[]) => markedDuties(list, result.periodDates, codes, data.unitPh?.dayValue ?? null, both);
       const all = count(saved);
       const missed = count(saved.filter((e) => !counted.has(e)));
       const names = new Map(roster.map((c) => [c.id, c.full_name ?? ""]));

@@ -192,7 +192,7 @@ function designationRowsFor(all: AnyRow[], ids: string[]): { id: string; name: s
 }
 
 const PAYROLL_RESOURCE_COLS =
-  "id, designation_id, quantity, components, benefits, deductions, employer_contributions, payroll_day_base_id, shift_hours, ot_multiplier, ot_basis, ot_formula, ot_esi, ot_hourly_rate, ot_hourly_esic, round_off_totals, sort_order, salary_structure";
+  "id, designation_id, quantity, components, benefits, deductions, employer_contributions, payroll_day_base_id, shift_hours, ot_multiplier, ot_basis, ot_formula, ot_esi, ot_hourly_rate, ot_hourly_esic, round_off_totals, sort_order, salary_structure, salary_wo_paid";
 const PAYROLL_CANDIDATE_COLS =
   "id, employee_code, full_name, designation_id, gender, is_disabled, bank_account_holder, bank_account_number, bank_ifsc, bank_name, bank_branch, approved_at, preferred_joining_date, application_date, pan_number, compliance, is_enabled, status, offboarded_at";
 
@@ -786,6 +786,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       // Salary structure lines paid quarterly / half-yearly / yearly (toSalaryRow).
       salaryDeferred: Array.isArray(r.salary_deferred) ? (r.salary_deferred as DeferredLine[]) : [],
       salaryMissing: r.salary_missing === true,
+      ...(r.salary_wo_paid === true ? { weeklyOffPaid: true } : {}),
     };
   }
   const segmentsByShiftKey = new Map<string, PreparedPayrollRateSegment[]>();
@@ -966,6 +967,13 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
     // appear on: a reliever line (designation other than their own) must not
     // earn a second PH credit in the same unit.
     const isPrimaryLine = carrierByCandidate.get(c.id) === pairKey(p.candidateId, p.designationId, p.shift);
+    const contractResource = resourceForLine(c.id, did, p.shift);
+    const resource = contractOnly ? contractResource : withContractEdRule(resourceByCandidate.get(c.id), contractResource) ?? contractResource;
+    const resolvedShift = resource?.otShiftHours ?? p.shift;
+    const applicableSegments = segmentsByShiftKey.get(shiftKey(did, resolvedShift)) ?? [];
+    // Weekly offs are paid by the whole contract, or by this role's Salary switch in the rate of that day.
+    const woPaid = woAsPresent || (contractOnly && applicableSegments.some((s) => s.resource.weeklyOffPaid)
+      ? (date: string) => applicableSegments.some((s) => s.resource.weeklyOffPaid === true && date >= s.from && date <= s.to) : false);
     const totals = computeAttendanceTotals(
       c.id,
       periodDates,
@@ -976,7 +984,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
         : null,
       (c as { preferred_joining_date?: string | null }).preferred_joining_date ?? null,
       unitPh?.dayValue ?? null,
-      woAsPresent,
+      woPaid,
     );
     // Apply per-employee day adjustments from additions/deductions that opted into
     // "Include in total days" — only on the candidate's primary designation line.
@@ -994,9 +1002,6 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       const phDisplay = phDisplayCountByCandidate.get(c.id) ?? 0;
       if (phDisplay) totals.phDays = totals.phDays + phDisplay;
     }
-    const contractResource = resourceForLine(c.id, did, p.shift);
-    const resource = contractOnly ? contractResource : withContractEdRule(resourceByCandidate.get(c.id), contractResource) ?? contractResource;
-    const resolvedShift = resource?.otShiftHours ?? p.shift;
     // Professional Tax follows the state's slab in Control Center: the amount saved on the contract line is
     // the full-month figure, never charged flat for a few days. A typed contract amount or own formula wins.
     const usesPtSlab = !contractOnly || (Boolean((ptState ?? "").trim()) && (resource?.deductions ?? []).some(contractPtFollowsSlab));
@@ -1008,7 +1013,6 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
     // duty — e.g. a 0.5 ED reliever line beside P — and are paid, not blocked.
     const codedDates = lineEntries.filter((e) => String(e.code ?? "").trim() !== "").map((e) => e.entry_date);
     if (contractOnly && new Set(codedDates).size !== codedDates.length) calculationIssues.push({ kind: "possible_duplicate", side: "attendance", component: "Same-day duties", detail: "Attendance overlaps after resolving the saved designation and shift. No duty was silently dropped or counted twice; review the source sheet.", blocking: true });
-    const applicableSegments = segmentsByShiftKey.get(shiftKey(did, resolvedShift)) ?? [];
     if (contractOnly && resource && lineEntries.some((e) => (Boolean(e.code) || Number(e.ot_hours) > 0) && !applicableSegments.some((s) => e.entry_date >= s.from && e.entry_date <= s.to))) calculationIssues.push({ kind: "missing_setting", side: "contract", component: "Dated designation / shift rate", detail: "An attended date has no saved rate for this designation and shift. No duty was silently omitted from payroll.", blocking: true });
     if (contractOnly && resource && lineEntries.some((e) => (Boolean(e.code) || Number(e.ot_hours) > 0) && applicableSegments.some((s) => s.resource.salaryMissing && e.entry_date >= s.from && e.entry_date <= s.to))) calculationIssues.push({ kind: "missing_setting", side: "contract", component: designationName, detail: "No salary structure for this designation. Payroll pays only the salary structure — open the contract designation and copy the billing lines into Salary (or build it).", blocking: true });
     if (contractOnly && !resource) calculationIssues.push({ kind: "missing_setting", side: "contract", component: designationName, detail: "No saved contract rate for this attended designation and shift.", blocking: true });
@@ -1029,7 +1033,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
               (codes ?? []) as AttendanceCodeLike[],
               isPrimaryLine && !(unitPh?.excluded ?? []).includes(String(c.id)) && phConfig ? { ...phConfig, dates: phConfig.dates.filter((d) => d >= from && d <= to && !(unitPh?.excludedDays ?? []).includes(`${c.id}|${d}`)) } : null,
               (c as { preferred_joining_date?: string | null }).preferred_joining_date ?? null,
-              unitPh?.dayValue ?? null, woAsPresent,
+              unitPh?.dayValue ?? null, woPaid,
             ),
           });
           wages = segmented.wages;

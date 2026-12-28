@@ -173,7 +173,7 @@ export async function fetchLiveContractDeductions(args: {
   const { data: savedResources } = await supabase
     .from("contract_resources")
     // salary_structure is newer than the generated types; the row shape is unchanged otherwise.
-    .select("designation_id, quantity, components, benefits, deductions, employer_contributions, payroll_day_base_id, salary_structure" as "designation_id, components, benefits, deductions, employer_contributions, payroll_day_base_id")
+    .select("designation_id, quantity, components, benefits, deductions, employer_contributions, payroll_day_base_id, salary_structure, salary_wo_paid" as "designation_id, components, benefits, deductions, employer_contributions, payroll_day_base_id")
     .eq("contract_id", contractId);
   // Salary structure (payroll copy of each line), as the payroll register uses.
   const rawResources = (savedResources ?? []).map((r) => toSalaryRow(r as Record<string, unknown>) as typeof r);
@@ -216,6 +216,7 @@ export async function fetchLiveContractDeductions(args: {
     if (!did) continue;
     resourceByDesignation.set(did, {
       designationId: did,
+      weeklyOffPaid: (r as { salary_wo_paid?: boolean | null }).salary_wo_paid === true,
       components: Array.isArray(r.components) ? (r.components as ContractResourceLike["components"]) : [],
       benefits: Array.isArray(r.benefits) ? (r.benefits as ContractResourceLike["benefits"]) : [],
       deductions: Array.isArray(r.deductions) ? (r.deductions as ContractResourceLike["deductions"]) : [],
@@ -295,6 +296,8 @@ export async function fetchLiveContractDeductions(args: {
       periodDates,
       lineEntries as AttendanceEntryLike[],
       (codes ?? []) as AttendanceCodeLike[],
+      null, null, null,
+      resource.weeklyOffPaid,
     );
     const wages = computeWages(totals, resource, periodDates.length, { periodDates: periodDates.map((d) => new Date(d)), dayBases, epfCapEnabled });
 
