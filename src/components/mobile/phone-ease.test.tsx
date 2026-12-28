@@ -8,7 +8,9 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ to, children, search, ...rest }: { to: string; search?: Record<string, unknown>; children?: ReactNode }) => <a href={to} data-search={search ? JSON.stringify(search) : undefined} {...rest}>{children}</a>,
 }));
 vi.mock("@/lib/rbac", () => ({ useCurrentPermissions: () => ({ can: () => true, roleKey: "guard", isLoading: false, isSuperAdmin: false }) }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: { auth: { getSession: async () => ({ data: { session: null } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }) } },
+}));
 
 vi.mock("@/lib/supabase-ready", () => ({ useHasSupabaseSession: () => false }));
 
