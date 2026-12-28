@@ -567,12 +567,23 @@ export function fillPostsFirst<E extends TopUpEntry>(
         }, 0);
         // A guard who kept the post all period on his own always has his Sunday, whoever covered his weekly offs.
         const whole = regulars.filter((g) => g.days < base && dates.every((d) => isSunday(d) || g.duty.has(d) || g.off.has(d))).length;
-        // A working day nobody regular kept is made good first by the post's other duties (a second duty, a worked
-        // weekly off, a stand-in's night): the Sunday completes the month only when all of them still leave it
-        // short (owner 28-Dec, L&T's revised MIS). When every working day was kept, stand-ins' OT stays OT.
+        // Every working day kept by the post's regular guards: the regular guard has one of the 5 Sundays as Present,
+        // also when another regular guard worked his missed days (owner 28-Dec, CLI4408: 22 + 1 + 3 = 26, rest OT).
+        // Only a Sunday the main guards worked themselves uses it up; the other's Sunday duty and all OT stay OT.
         const kept = dates.every((d) => isSunday(d) || (byDay.get(d) ?? 0) >= posts - 1e-9);
-        const allDuties = (kept ? regulars : ranked).reduce((sum, g) => sum + g.present + g.ph + g.ot, 0);
-        creditsLeft = Math.min(creditsLeft, Math.max(whole * perPost, Math.floor(base * posts - Math.max(regularDays, allDuties) + 1e-9)));
+        const mains = new Set(ranked.filter((g) => g.regular).slice(0, posts).map((g) => g.id));
+        const mainSundays = new Map<string, number>();
+        for (const g of regulars) if (mains.has(g.id)) for (const e of g.list) {
+          const d = String(e.entry_date).slice(0, 10);
+          if (isSunday(d)) mainSundays.set(d, (mainSundays.get(d) ?? 0) + presentOf(e) + phOf(e));
+        }
+        const keptDays = dates.reduce((sum, d) => sum + Math.min(posts, (isSunday(d) ? mainSundays : byDay).get(d) ?? 0), 0);
+        // A working day no regular guard kept is made good first by the post's other duties (a second duty, a worked
+        // weekly off, a stand-in's night): the Sunday completes the month only when all of them still leave it
+        // short (owner 28-Dec, L&T's revised MIS; CLI4206 stays at 3 OT).
+        const allDuties = ranked.reduce((sum, g) => sum + g.present + g.ph + g.ot, 0);
+        const used = kept ? keptDays : Math.max(regularDays, allDuties);
+        creditsLeft = Math.min(creditsLeft, Math.max(whole * perPost, Math.floor(base * posts - used + 1e-9)));
       }
     }
     for (const g of ranked) {

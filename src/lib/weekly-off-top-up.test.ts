@@ -479,6 +479,15 @@ describe("Main invoice = days × deployment, rest OT (contract switch, owner 23-
     expect(sum(bill([...reg.slice(0, 19), ...cover, ...extra], true), ["reg", "cover", "extra"])).toEqual({ main: 26, ot: 2 });
   });
 
+  it("CLI4408: the regular guard keeps his 5th Sunday when another regular guard worked his 3 missed days (owner 28-Dec)", () => {
+    const missed = ["2026-12-03", "2026-12-04", "2026-12-05"];
+    const milan = [...work("milan", DEC_WORK.filter((d) => !missed.includes(d))), { ...work("milan", ["2026-11-22"])[0], code: "WO", ot_hours: 1 }]
+      .map((e) => (e.entry_date === "2026-11-24" ? { ...e, ot_hours: 1 } : e));
+    const arun = work("arun", ["2026-11-22", ...missed]);
+    // 22 + 1 Sunday + 3 = 26; the 2 OT and the other guard's Sunday duty stay OT.
+    expect(sum(bill([...milan, ...arun], true), ["milan", "arun"])).toEqual({ main: 26, ot: 3 });
+  });
+
   it("a guard who did all 25 working days keeps his Sunday, even when a second regular guard worked one (CLI4290)", () => {
     const e = [...work("a", DEC_WORK), ...work("b", [...DEC_WORK.slice(0, 8), DEC.filter(sun)[3]])];
     expect(sum(bill(e, true), ["a", "b"])).toEqual({ main: 26, ot: 9 });
