@@ -5569,6 +5569,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           onSetEd={compareEditable ? compareSetEd : undefined}
           renderCompareGrid={renderCompareGrid}
           onCheckNames={canUpload ? checkNamesWithCard : undefined}
+          editable={editable && !invoiceLock}
+          uploadBlocked={blockedByUpload}
           onAddEmployee={
             compareEditable
               ? () => {

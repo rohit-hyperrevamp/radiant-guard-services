@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ClipboardList, Columns2, Eye, FileImage, Trash2, UserCheck } from "lucide-react";
+import { CheckCircle2, ClipboardList, Columns2, Eye, FileImage, Trash2, Upload, UserCheck } from "lucide-react";
 import { AttendanceCompareDialog, type CompareSheet } from "@/components/AttendanceCompareDialog";
 import { Button } from "@/components/ui/button";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -60,6 +60,8 @@ export async function replaceAttendanceCard(params: {
   label: string;
   /** Sheet sequence (employee IDs) and the totals written on it, kept for Compare. */
   checkSummary?: { order?: string[]; sheet_total?: number | null; people?: number } | null;
+  /** Add the file beside the cards already attached instead of replacing them. */
+  keepOld?: boolean;
 }) {
   const { unitId, periodStart, periodEnd, label } = params;
   const files = params.files.filter((f) => f.size > 0 && f.size <= MAX_BYTES);
@@ -98,7 +100,7 @@ export async function replaceAttendanceCard(params: {
     if (stored.length) await supabase.storage.from(BUCKET).remove(stored.map((s) => s.path));
     throw e;
   }
-  const oldRows = (old ?? []) as { id: string; storage_path: string }[];
+  const oldRows = (params.keepOld ? [] : (old ?? [])) as { id: string; storage_path: string }[];
   if (oldRows.length) {
     await db
       .from("attendance_card_copies")
@@ -167,6 +169,8 @@ export function AttendanceCardSection({
   renderCompareGrid,
   onAddEmployee,
   onCheckNames,
+  editable,
+  uploadBlocked,
 }: {
   unitId: string;
   periodStart: string;
@@ -181,6 +185,10 @@ export function AttendanceCardSection({
   onAddEmployee?: () => void;
   /** Compare the names on the attached sheet with the people saved here ("!" on a difference). */
   onCheckNames?: () => Promise<void>;
+  /** The sheet is open (not approved / invoice-locked): a file can be uploaded by hand. */
+  editable?: boolean;
+  /** True (with its own message) while a scan is still being read into this sheet. */
+  uploadBlocked?: () => boolean;
 }) {
   const session = useHasSupabaseSession();
   const viewFile = useFileViewer();
@@ -190,6 +198,9 @@ export function AttendanceCardSection({
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [checkingNames, setCheckingNames] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [picked, setPicked] = useState<File[] | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [compare, setCompare] = useState<{
     id: string;
     url: string;
@@ -250,6 +261,24 @@ export function AttendanceCardSection({
       name: r.file_name,
       kind: mime.startsWith("image/") ? "image" : /pdf/i.test(mime) ? "pdf" : "other",
     });
+  };
+  /** Upload by hand: only the file is kept as the attendance card, no mark on the sheet changes. */
+  const attach = async (files: File[], keepOld: boolean) => {
+    if (uploadBlocked?.()) return;
+    const tooBig = files.find((f) => !f.size || f.size > MAX_BYTES);
+    if (tooBig) return void toast.error(`${tooBig.name} is ${tooBig.size ? "larger than 20 MB" : "empty"}`);
+    setUploading(true);
+    try {
+      const when = new Date().toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+      await replaceAttendanceCard({ unitId, periodStart, periodEnd, files, label: `Uploaded ${when}`, keepOld });
+      toast.success(keepOld ? "Attendance file added" : "Attendance file uploaded");
+      setPicked(null);
+      await qc.invalidateQueries({ queryKey: qk });
+    } catch (e) {
+      toast.error(errorText(e, "Could not upload the attendance file"));
+    } finally {
+      setUploading(false);
+    }
   };
   const remove = async (r: Row) => {
     setRemovingId(r.id);
@@ -372,12 +401,42 @@ export function AttendanceCardSection({
         <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
           Attendance card
         </span>
+        <span className="ml-auto" />
+        {editable !== undefined && canUpload ? (
+          <>
+            <input
+              ref={fileInput}
+              type="file"
+              multiple
+              className="hidden"
+              aria-label="Attendance file"
+              accept="image/*,application/pdf,.pdf,.xlsx,.xls,.xlsm,.csv"
+              onChange={(e) => {
+                const files = [...(e.target.files ?? [])];
+                e.target.value = "";
+                if (!files.length) return;
+                // A file is already attached: ask whether the new one takes its place.
+                if (rows.length) setPicked(files);
+                else void attach(files, false);
+              }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!editable || uploading || !q.isSuccess}
+              title={editable ? "Attach the attendance file by hand. The marks on the sheet do not change." : "The sheet is locked. Reopen it to upload a file."}
+              onClick={() => fileInput.current?.click()}
+            >
+              <Upload className="mr-1.5 h-4 w-4" /> {uploading ? "Uploading…" : "Upload"}
+            </Button>
+          </>
+        ) : null}
         {onCheckNames && (rows.length || (legacyQ.data ?? []).length) ? (
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="ml-auto"
             disabled={checkingNames}
             title="Compare the names on the attached sheet with the names in Radiant. Attendance is not changed."
             onClick={() => {
@@ -389,13 +448,29 @@ export function AttendanceCardSection({
           </Button>
         ) : null}
       </div>
+      {picked ? (
+        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
+          <span className="min-w-0 flex-1 truncate text-sm max-sm:basis-full" title={picked.map((f) => f.name).join(", ")}>
+            {picked.length === 1 ? picked[0]!.name : `${picked.length} files`}
+          </span>
+          <Button type="button" size="sm" disabled={uploading || !editable} onClick={() => void attach(picked, false)}>
+            Replace the old file
+          </Button>
+          <Button type="button" size="sm" variant="outline" disabled={uploading || !editable} onClick={() => void attach(picked, true)}>
+            Keep both
+          </Button>
+          <Button type="button" size="sm" variant="ghost" disabled={uploading} onClick={() => setPicked(null)}>
+            Cancel
+          </Button>
+        </div>
+      ) : null}
       {q.isLoading ? (
         <div className="text-sm text-muted-foreground">Loading…</div>
       ) : !rows.length ? (
         <div className="space-y-2">
           <span className="block text-sm text-muted-foreground">
-            No attendance card for this period yet. Use Scan attendance above — the scanned sheet is
-            kept here automatically.
+            No attendance card for this period yet. Scan attendance fills the sheet and keeps the file here;
+            Upload only attaches the file.
           </span>
           {(legacyQ.data ?? []).map((r) => (
             <div key={r.id} className="flex flex-wrap items-stretch gap-2 sm:flex-nowrap">
