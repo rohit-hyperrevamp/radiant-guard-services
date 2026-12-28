@@ -470,6 +470,20 @@ describe("Main invoice = days × deployment, rest OT (contract switch, owner 23-
     expect(r).toEqual({ main: 26, ot: 35 });
   });
 
+  it("CLI4206: 20 P with a Sunday + 6 days of cover already make 26 → no extra Sunday, 3 OT (owner 28-Dec)", () => {
+    const reg = work("reg", [...DEC_WORK.slice(0, 19), DEC.filter(sun)[4]]);
+    const cover = work("cover", DEC_WORK.slice(19), true);
+    const extra = work("extra", [DEC.filter(sun)[1], DEC_WORK[7], DEC_WORK[8]], true);
+    expect(sum(bill([...reg, ...cover, ...extra], true), ["reg", "cover", "extra"])).toEqual({ main: 26, ot: 3 });
+    // The same month without the worked Sunday is one short: the 5th Sunday completes it.
+    expect(sum(bill([...reg.slice(0, 19), ...cover, ...extra], true), ["reg", "cover", "extra"])).toEqual({ main: 26, ot: 3 });
+  });
+
+  it("a guard who did all 25 working days keeps his Sunday, even when a second regular guard worked one (CLI4290)", () => {
+    const e = [...work("a", DEC_WORK), ...work("b", [...DEC_WORK.slice(0, 8), DEC.filter(sun)[3]])];
+    expect(sum(bill(e, true), ["a", "b"])).toEqual({ main: 26, ot: 9 });
+  });
+
   it("switch off: only Present days fill the post (today's rule)", () => {
     const r = sum(bill(all, false), ["reg", "rel", "night"]);
     expect(r.main).toBe(17);

@@ -549,6 +549,26 @@ export function fillPostsFirst<E extends TopUpEntry>(
       // Days on duty per post (a Sunday worked in place of a weekday off counts) must reach the working days.
       const postDays = dates.reduce((a, d) => a + Math.min(posts, onDuty.get(d) ?? 0), 0);
       postCovered = postDays >= workingDays * posts - 1e-9;
+      // The Sunday only completes the month (owner 28-Dec, CLI4206): the post's regular duties are the days its
+      // regular guards were Present (a Sunday too) plus the working days someone else stood in while they were
+      // away. Cover on their weekly off is OT and never uses it up (CLI4509: 25 P + 35 OT = 26 + 35).
+      const regulars = Array.from(guards.values()).filter((g) => g.regular);
+      if (regulars.length) {
+        const byDay = new Map<string, number>();
+        for (const g of regulars) for (const e of g.list) {
+          const v = presentOf(e) + phOf(e), d = String(e.entry_date).slice(0, 10);
+          if (v > 0) byDay.set(d, (byDay.get(d) ?? 0) + v);
+        }
+        const regularDays = dates.reduce((sum, d) => {
+          const own = Math.min(posts, byDay.get(d) ?? 0);
+          if (isSunday(d)) return sum + own;
+          const off = regulars.filter((g) => g.off.has(d)).length;
+          return sum + own + Math.min(Math.max(0, posts - own - off), Math.max(0, (onDuty.get(d) ?? 0) - own));
+        }, 0);
+        // A guard who kept the post all period on his own always has his Sunday, whoever covered his weekly offs.
+        const whole = regulars.filter((g) => g.days < base && dates.every((d) => isSunday(d) || g.duty.has(d) || g.off.has(d))).length;
+        creditsLeft = Math.min(creditsLeft, Math.max(whole * perPost, Math.floor(base * posts - regularDays + 1e-9)));
+      }
     }
     for (const g of ranked) {
       // Payroll / attendance sheet (owner 23-Dec): every guard is paid on his own — his Present days
