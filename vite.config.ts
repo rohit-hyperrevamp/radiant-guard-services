@@ -16,6 +16,8 @@ const PRODUCTION_SUPABASE_CLIENT = {
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVqZ21sb2x6b2tid3VidGhxcWFsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3Mjc5NjAsImV4cCI6MjExMzMwMzk2MH0.6dmF3ZmkTPMcOWzDjD4Cex7LHxynY89LCf1fasKQWxs",
 };
 
+const RELEASE = (process.env.VERCEL_GIT_COMMIT_SHA ?? String(Date.now())).slice(0, 12);
+
 const define = {
   ...Object.fromEntries(
     Object.entries(PRODUCTION_SUPABASE_CLIENT).map(([key, value]) => [
@@ -25,7 +27,7 @@ const define = {
   ),
   // Stylesheet links carry the build id: the ?url CSS file names can stay the same after a
   // change, and they are served "immutable", so browsers kept the old styles.
-  __STYLE_VERSION__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA ?? String(Date.now())).slice(0, 12)),
+  __STYLE_VERSION__: JSON.stringify(RELEASE),
 };
 
 export default defineConfig(({ command, mode }) => {
@@ -92,6 +94,14 @@ export default defineConfig(({ command, mode }) => {
       // Server bundle for Vercel (build only, as before).
       ...(command === "build" ? [nitro({ preset: process.env.NITRO_PRESET_OVERRIDE || "vercel" })] : []),
       viteReact(),
+      // The live release number, read by pages left open (src/lib/release-watch.ts).
+      {
+        name: "release-file",
+        applyToEnvironment: (env: { name: string }) => env.name === "client",
+        generateBundle(this: { emitFile: (f: { type: "asset"; fileName: string; source: string }) => void }) {
+          this.emitFile({ type: "asset", fileName: "release.txt", source: RELEASE });
+        },
+      },
     ],
   };
 });

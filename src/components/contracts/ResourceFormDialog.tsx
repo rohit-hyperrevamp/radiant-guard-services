@@ -97,6 +97,7 @@ import {
   type ResourceComponent,
   type SalaryLines,
   salaryLinesFromBilling,
+  withOtTicks,
   type SalarySettled,
   serializeContractResources,
   settleSalaryLines,
@@ -1402,8 +1403,16 @@ export function ResourceFormDialog({
     });
   };
 
+  // The same tick decides the guards' overtime: salary follows (copied lines follow through their link).
+  const tickSalaryOt = (names: (string | undefined)[], on: boolean) => {
+    if (isWages || !canUnlessDenied("contracts", "salary_structure", "edit")) return;
+    setSalaryLines((prev) => withOtTicks(prev, names, on, (l) => salaryLinkRef.current.get(`components|${payKey(l)}`) === lineFingerprint(l)));
+  };
+
   const toggleOtComponent = (index: number) => {
     preserveDialogScroll(() => {
+      const line = components[index];
+      if (line) tickSalaryOt([line.name], line.includeInOt === false);
       setComponents((prev) =>
         prev.map((c, i) =>
           i === index
@@ -1416,6 +1425,7 @@ export function ResourceFormDialog({
 
   const setAllOtComponents = (on: boolean) => {
     preserveDialogScroll(() => {
+      tickSalaryOt(components.map((c) => c.name), on);
       setComponents((prev) => prev.map((c) => ({ ...c, includeInOt: on })));
     });
   };

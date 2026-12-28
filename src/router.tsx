@@ -1,5 +1,6 @@
 import { QueryClient, type Query } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
+import { watchRelease } from "@/lib/release-watch";
 import { routeTree } from "./routeTree.gen";
 import { PageSkeleton } from "@/components/Skeletons";
 
@@ -84,6 +85,8 @@ export const getRouter = () => {
     // The router's own default keeps a loading picture up for 500 ms even when the page is ready.
     defaultPendingMinMs: 0,
   });
+
+  if (typeof window !== "undefined") watchRelease(router);
 
   return router;
 };

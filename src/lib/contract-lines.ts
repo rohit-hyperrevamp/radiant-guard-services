@@ -571,6 +571,22 @@ export function linkIdenticalSalaryLines(salary: SalaryLines | null, billing: Sa
   return m;
 }
 
+/**
+ * The Extra Duty ticks are one choice for the role: the guards' overtime (salary) follows the same tick as the bill
+ * (owner 28-Dec, CLI2098). A salary line under another name keeps its own tick; `skip` = linked lines, which follow by themselves.
+ */
+export function withOtTicks(salary: SalaryLines | null, names: (string | undefined)[], on: boolean, skip: (l: ResourceComponent) => boolean = () => false): SalaryLines | null {
+  if (!salary) return salary;
+  const keys = new Set(names.map((name) => payKey({ name })));
+  let changed = false;
+  const components = salary.components.map((c) => {
+    if (!keys.has(payKey(c)) || (c.includeInOt !== false) === on || skip(c)) return c;
+    changed = true;
+    return { ...c, includeInOt: on };
+  });
+  return changed ? { ...salary, components } : salary;
+}
+
 export function salaryLinesFromBilling(
   billing: SalaryLines,
   pick: (section: keyof SalaryLines, line: ResourceComponent | BenefitItem) => boolean,

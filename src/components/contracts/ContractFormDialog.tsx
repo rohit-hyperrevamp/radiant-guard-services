@@ -649,13 +649,21 @@ export function ContractFormDialog({
       const later = when === "next" ? new Set(rateChanges.filter(needsStartChoice).map((c) => c.resourceId)) : new Set<string>();
       const saved = new Map(existingResources.map((r) => [String(r.id), r]));
       const resourcesToSave = resources.map((r) => (r.id && later.has(String(r.id)) ? cloneContractResource(keepOldRate(cloneContractResource(saved.get(String(r.id))!), cloneContractResource(r))) : cloneContractResource(r)));
+      // The rate that bills now is changed first: if that is refused, nothing is saved, so role and rate never differ.
+      const now = rateChanges.filter((c) => !later.has(c.resourceId));
+      const reached: [RoleRateChange, string][] = [];
+      for (const c of now) {
+        try { reached.push([c, await applyRoleRateChange(c, "current")]); }
+        catch (e) { toast.error(`Not saved. The rate of ${roleName(c.designationId)} could not be changed: ${(e as { message?: string })?.message ?? "please try again"}`, { duration: 15000 }); return; }
+      }
       const err = await onSubmit(payload, resourcesToSave);
-      if (err) toast.error(err);
+      if (err) toast.error(reached.some(([, from]) => from !== "role") ? `${err} The billed rate is already changed, please save the contract again.` : err);
       else {
-        for (const c of rateChanges) {
+        for (const [c, from] of reached) if (from !== "role") toast.success(`${roleName(c.designationId)}: the rate billed from ${from} is changed too`);
+        for (const c of rateChanges.filter((x) => later.has(x.resourceId))) {
           try {
-            const from = await applyRoleRateChange(c, later.has(c.resourceId) ? "next" : "current");
-            if (from !== "role") toast.success(later.has(c.resourceId) ? `${roleName(c.designationId)}: new rate starts ${from}` : `${roleName(c.designationId)}: the rate billed from ${from} is changed too`);
+            const from = await applyRoleRateChange(c, "next");
+            if (from !== "role") toast.success(`${roleName(c.designationId)}: new rate starts ${from}`);
           } catch (e) {
             toast.error(`The contract is saved, but the new rate of ${roleName(c.designationId)} is not: ${(e as { message?: string })?.message ?? "please try again"}`, { duration: 15000 });
           }
