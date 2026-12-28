@@ -474,7 +474,6 @@ function PayrollDaysManagerPage() {
             <thead className="bg-secondary/60 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
               <tr>
                 <th className="px-5 py-3">Name</th>
-                <th className="px-5 py-3">Code</th>
                 <th className="px-5 py-3">Method</th>
                 <th className="px-5 py-3">Logic</th>
                 <th className="px-5 py-3">Default</th>
@@ -496,18 +495,17 @@ function PayrollDaysManagerPage() {
                         <div>
                           <div>{i.name}</div>
                           {i.description && (
-                            <div className="text-xs text-muted-foreground">{i.description}</div>
+                            <div className="max-w-[15rem] truncate text-xs text-muted-foreground" title={i.description}>{i.description}</div>
                           )}
                         </div>
                       </div>
                     </td>
-                    <td className="px-5 py-3 font-mono text-xs text-foreground/80">{i.code}</td>
                     <td className="px-5 py-3">
                       <Badge variant="outline" className="rounded-full border-border">
                         {meta.label}
                       </Badge>
                     </td>
-                    <td className="px-5 py-3 text-xs text-muted-foreground">{describeMethod(i)}</td>
+                    <td className="px-5 py-3 text-xs text-muted-foreground"><div className="max-w-[17rem] truncate" title={describeMethod(i)}>{describeMethod(i)}</div></td>
                     <td className="px-5 py-3">
                       {i.isDefault ? (
                         <Badge className="gap-1 rounded-full bg-amber-500/15 text-amber-600 hover:bg-amber-500/20 dark:text-amber-400">
@@ -581,7 +579,7 @@ function PayrollDaysManagerPage() {
               })}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-5 py-12 text-center text-sm text-muted-foreground">
+                  <td colSpan={6} className="px-5 py-12 text-center text-sm text-muted-foreground">
                     No payroll day bases found.
                   </td>
                 </tr>
