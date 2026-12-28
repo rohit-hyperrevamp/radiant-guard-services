@@ -63,14 +63,20 @@ export const topFreePeople = (rows: FreePerson[], leaveOut: string | null, max =
 
 export const searchDutySites = (q: string) => rpc<DutySite[]>("duty_assign_sites", { _q: q });
 export const fetchDutySiteRoles = (unitId: string) => rpc<DutyRole[]>("duty_assign_site_roles", { _unit: unitId });
+/** The chosen contract role. One role can have two duty lengths (8 h and 12 h): without a length it is only clear when there is one. */
+export function dutyRoleOf(roles: readonly DutyRole[], designationId: string | null, hours: number | null): DutyRole | null {
+  const same = roles.filter((r) => r.designation_id === designationId);
+  return (hours == null ? null : same.find((r) => r.shift_hours === hours)) ?? (same.length === 1 ? same[0] : null);
+}
 export const fetchDuties = (mode: "mine" | "sent") => rpc<DutyRow[]>("duty_assignments_list", { _mode: mode });
 
 export const assignDuty = (a: {
-  candidateId: string; unitId: string; from: string; to: string; shift: DutyShift; start: string; designationId: string; note?: string; replacesId?: string | null;
+  candidateId: string; unitId: string; from: string; to: string; shift: DutyShift; start: string; designationId: string; dutyHours?: number; note?: string; replacesId?: string | null;
 }) =>
   rpc<string>("duty_assign", {
     _candidate: a.candidateId, _unit: a.unitId, _date: a.from, _end: a.to, _shift: a.shift, _start: a.start,
     _designation: a.designationId, _note: a.note ?? null, _replaces: a.replacesId ?? null,
+    ...(a.dutyHours ? { _duty_hours: a.dutyHours } : {}),
   });
 
 export const respondDuty = (id: string, accept: boolean, reason?: string, note?: string) =>

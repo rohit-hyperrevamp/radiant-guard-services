@@ -56,7 +56,7 @@ export function DutiesSentCard({ openNew = 0 }: { /** Goes up by one each time t
     home_unit_id: r.home_unit_id, home_code: r.home_code, home: r.home_name,
   });
   const reassign = (r: DutyRow, to?: DutyPerson) =>
-    setDialog({ open: true, prefill: { person: to ?? personOf(r), site: { unit_id: r.unit_id, code: r.unit_code, name: r.unit_name, org: null }, designationId: r.designation_id, replacesId: r.id, from: r.duty_date } });
+    setDialog({ open: true, prefill: { person: to ?? personOf(r), site: { unit_id: r.unit_id, code: r.unit_code, name: r.unit_name, org: null }, designationId: r.designation_id, dutyHours: r.duty_hours, replacesId: r.id, from: r.duty_date } });
   const nextDuty = (r: DutyRow) => setDialog({ open: true, prefill: { person: personOf(r), from: addDay(r.end_date), replacesId: null } });
 
   return (

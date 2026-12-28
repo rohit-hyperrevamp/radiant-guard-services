@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dutyDatesLabel, dutyDays, dutyTimeLabel } from "./duty-assignments";
+import { dutyDatesLabel, dutyDays, dutyRoleOf, dutyTimeLabel } from "./duty-assignments";
 
 describe("duty assignment labels", () => {
   it("counts days inclusively", () => {
@@ -14,5 +14,20 @@ describe("duty assignment labels", () => {
     expect(dutyTimeLabel("19:00:00")).toBe("7:00 PM");
     expect(dutyTimeLabel("07:30")).toBe("7:30 AM");
     expect(dutyTimeLabel("00:15")).toBe("12:15 AM");
+  });
+});
+
+describe("role on the contract with two duty lengths", () => {
+  const roles = [
+    { designation_id: "sg", designation: "Security Guard", shift_hours: 8, people: 3 },
+    { designation_id: "sg", designation: "Security Guard", shift_hours: 12, people: 1 },
+    { designation_id: "hg", designation: "Head Guard", shift_hours: 8, people: 1 },
+  ];
+  it("keeps the length that was picked and never guesses one", () => {
+    expect(dutyRoleOf(roles, "sg", 12)).toBe(roles[1]);
+    expect(dutyRoleOf(roles, "sg", null)).toBeNull();
+    expect(dutyRoleOf(roles, "hg", null)).toBe(roles[2]);
+    expect(dutyRoleOf(roles, "hg", 12)).toBe(roles[2]);
+    expect(dutyRoleOf(roles, null, null)).toBeNull();
   });
 });

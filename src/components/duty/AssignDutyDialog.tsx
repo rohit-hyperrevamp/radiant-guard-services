@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
 import { cn } from "@/lib/utils";
 import {
-  assignDuty, DUTY_SHIFTS, dutyDays, fetchDutySiteRoles, searchDutyPeople, searchDutySites, SENT_DUTIES_KEY, todayIST,
+  assignDuty, DUTY_SHIFTS, dutyDays, dutyRoleOf, fetchDutySiteRoles, searchDutyPeople, searchDutySites, SENT_DUTIES_KEY, todayIST,
   type DutyPerson, type DutyShift, type DutySite,
 } from "@/lib/duty-assignments";
 
@@ -17,6 +17,7 @@ export type AssignDutyPrefill = {
   person?: DutyPerson | null;
   site?: DutySite | null;
   designationId?: string | null;
+  dutyHours?: number | null;
   replacesId?: string | null;
   from?: string;
 };
@@ -36,6 +37,7 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
   const [changingSite, setChangingSite] = useState(false);
   const [siteQ, setSiteQ] = useState("");
   const [roleId, setRoleId] = useState<string | null>(null);
+  const [roleHours, setRoleHours] = useState<number | null>(null);
   const [from, setFrom] = useState(todayIST());
   const [to, setTo] = useState(todayIST());
   const [shift, setShift] = useState<DutyShift>("general");
@@ -51,6 +53,7 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
     setChangingSite(false);
     setSiteQ("");
     setRoleId(prefill?.designationId ?? null);
+    setRoleHours(prefill?.dutyHours ?? null);
     const d = prefill?.from && prefill.from >= todayIST() ? prefill.from : todayIST();
     setFrom(d);
     setTo(d);
@@ -83,18 +86,21 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
 
   // Pick the person's own role when the site's contract has it; else the only role.
   useEffect(() => {
-    if (!rolesQ.data || (roleId && rolesQ.data.some((r) => r.designation_id === roleId))) return;
+    if (!rolesQ.data || dutyRoleOf(rolesQ.data, roleId, roleHours)) return;
     const own = person?.designation ? rolesQ.data.find((r) => (r.designation ?? "").toLowerCase() === person.designation!.toLowerCase()) : null;
-    setRoleId(own?.designation_id ?? (rolesQ.data.length === 1 ? rolesQ.data[0].designation_id : null));
-  }, [rolesQ.data, person?.designation, roleId]);
+    const pick = dutyRoleOf(rolesQ.data, own?.designation_id ?? null, null) ?? (rolesQ.data.length === 1 ? rolesQ.data[0] : null);
+    setRoleId(pick?.designation_id ?? null);
+    setRoleHours(pick?.shift_hours ?? null);
+  }, [rolesQ.data, person?.designation, roleId, roleHours]);
 
-  const role = roles.find((r) => r.designation_id === roleId) ?? null;
+  // The same role with two duty lengths is two choices: the officer picks the length.
+  const role = dutyRoleOf(roles, roleId, roleHours);
   const days = to >= from ? dutyDays(from, to) : 0;
   const isSelf = !!person && person.candidate_id === candidateId;
 
   const save = useMutation({
     mutationFn: () =>
-      assignDuty({ candidateId: person!.candidate_id, unitId: site!.unit_id, from, to, shift, start, designationId: roleId!, note, replacesId: prefill?.replacesId ?? null }),
+      assignDuty({ candidateId: person!.candidate_id, unitId: site!.unit_id, from, to, shift, start, designationId: role!.designation_id, dutyHours: roles.filter((r) => r.designation_id === role!.designation_id).length > 1 ? role!.shift_hours : undefined, note, replacesId: prefill?.replacesId ?? null }),
     onSuccess: () => {
       toast.success(isSelf ? "You are on this duty" : `Duty sent to ${person?.name ?? "the employee"} — waiting for them to accept`);
       void qc.invalidateQueries({ queryKey: SENT_DUTIES_KEY });
@@ -103,7 +109,7 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const ready = !!person && !!site && !!roleId && days >= 1 && days <= 63 && !!start;
+  const ready = !!person && !!site && !!role && days >= 1 && days <= 63 && !!start;
   const minDate = todayIST();
 
   const shownSites = useMemo(() => sitesQ.data ?? [], [sitesQ.data]);
@@ -222,15 +228,15 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
                     <button
                       key={`${r.designation_id}-${r.shift_hours}`}
                       type="button"
-                      onClick={() => setRoleId(r.designation_id)}
+                      onClick={() => { setRoleId(r.designation_id); setRoleHours(r.shift_hours); }}
                       className={cn(
                         "flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm",
-                        roleId === r.designation_id ? "border-primary bg-primary/10 outline outline-2 outline-primary" : "hover:bg-secondary/50",
+                        r === role ? "border-primary bg-primary/10 outline outline-2 outline-primary" : "hover:bg-secondary/50",
                       )}
                     >
                       <span className="min-w-0 truncate font-medium">{r.designation}</span>
                       <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-                        {r.shift_hours}-hour duty {roleId === r.designation_id && <Check className="h-3.5 w-3.5 text-primary" />}
+                        {r.shift_hours}-hour duty {r === role && <Check className="h-3.5 w-3.5 text-primary" />}
                       </span>
                     </button>
                   ))}
