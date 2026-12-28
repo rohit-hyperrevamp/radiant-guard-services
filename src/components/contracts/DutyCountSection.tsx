@@ -61,6 +61,7 @@ export const DUTY_COUNT_HELP: Record<"section" | "invoice" | "guard" | "second" 
     why: [
       "OT: only one duty a day can be regular. Example: morning at site 1 and night at site 2 on 5 December = 1 regular + 1 OT.",
       "Regular: both duties count towards his 26 until it is full.",
+      "Each client follows its own choice, for the duty done at that client.",
     ],
     tone: "info",
   },

@@ -99,7 +99,7 @@ export function presentValue(code: string, codes: Map<string, DutyCode>): number
  * Everyone else is left out of the result, so their salary is worked out exactly as before.
  *
  * Order: the site with most duties fills first, then the next, dates in order. One regular duty a day
- * (a second duty the same day is OT unless every contract involved says otherwise). OT marked on a
+ * (a second duty the same day is OT unless the contract of the site where it was done says it is regular). OT marked on a
  * Present day or in the OT row, a worked weekly off and a hand-chosen "Reliever (OT)" stay OT. PH, leave,
  * offs untouched. Regular duties at a site without the option stay as they are and use up his number first.
  *
@@ -166,7 +166,6 @@ export function countGuardDuties(feed: DutyFeed, codeList: DutyCode[], opts: { a
     // One site and no number of its own: the designation's payroll days already do this job.
     if (bySite.size < 2 && chosen == null) continue;
     const base = chosen ?? lineOf.get(`${order[0]}|${mainRole}`)?.base ?? null;
-    const twicePerDay = order.every((u) => sites.get(u)!.secondDuty === "regular");
     const rank = new Map([...order].sort((a, b) => Number(locked.has(b)) - Number(locked.has(a))).map((u, i) => [u, i]));
     const sorted = [...items].sort((a, b) =>
       (rank.get(a.r.unitId) ?? 99) - (rank.get(b.r.unitId) ?? 99) || (a.r.date < b.r.date ? -1 : a.r.date > b.r.date ? 1 : 0) || b.marked - a.marked);
@@ -202,7 +201,8 @@ export function countGuardDuties(feed: DutyFeed, codeList: DutyCode[], opts: { a
     for (const x of sorted) {
       const { r } = x;
       const taken = dayTaken.get(r.date) ?? 0;
-      const dayRoom = twicePerDay ? Infinity : Math.max(0, 1 - taken);
+      // Each site follows its own contract (owner 29-Dec: L&T counts it as regular until 26, other clients do not).
+      const dayRoom = sites.get(r.unitId)!.secondDuty === "regular" ? Infinity : Math.max(0, 1 - taken);
       const kept = locked.get(r.unitId);
       const fits = kept != null ? Math.min(x.can, kept) : Math.min(x.can, left, dayRoom);
       // Whole marks only: a full day, or a half day when the half-day code exists.

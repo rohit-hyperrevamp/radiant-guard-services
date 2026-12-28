@@ -84,6 +84,17 @@ describe("guard duty count over all sites", () => {
     expect(one(feed(rows))!.rows[2].secondDuty).toBe(true);
     expect(one(feed(rows, { sd: "regular" }))).toMatchObject({ regular: 3, overtime: 0 });
   });
+  it("each site follows its own choice for a second duty on the same day, never above the number", () => {
+    const own = (f: ReturnType<typeof feed>, sd: Record<string, "ot" | "regular">) => ({ ...f, sites: f.sites.map((s) => ({ ...s, secondDuty: sd[s.unitId] ?? s.secondDuty })) });
+    // Main site A says OT, B says regular: his duty at B on the same day is regular.
+    const rows = [row("A", 0), row("A", 1), moved("B", 1)];
+    expect(one(own(feed(rows), { B: "regular" }))).toMatchObject({ regular: 3, overtime: 0 });
+    // The other way round the second duty is at A's choice of site only: B says OT, so it stays OT.
+    expect(one(own(feed(rows), { A: "regular" }))).toMatchObject({ regular: 2, overtime: 1 });
+    // 20 days at A with 10 same-day duties at B: 26 regular, 4 OT.
+    const many = [...range(0, 20).map((i) => row("A", i)), ...range(0, 10).map((i) => moved("B", i))];
+    expect(one(own(feed(many), { B: "regular" }))).toMatchObject({ regular: 26, overtime: 4 });
+  });
   it("one site, option off at the other site, or another salary period: not touched", () => {
     expect(one(feed(range(0, 30).map((i) => row("A", i))))).toBeUndefined();
     expect(one(feed(owner, { on: ["A"] }))).toBeUndefined();
