@@ -19,6 +19,11 @@ describe("one register column per kind of deduction", () => {
     expect(ledgerItemName("Multiple employees - Name Plate - 2026-12-01")).toBe("Name Plate");
     expect(ledgerItemName("50227 - Salary Advance - 2026-12-01 (EMI 1/3)")).toBe("Salary Advance");
   });
+  it("covers the older import formats", () => {
+    for (const n of ["49298-Canteen-01-08-2026", "K5108-Canteen-46235", "26448-Canteen-15.06.2021", "48205 - Canteen - 01/07/2026"])
+      expect(deductionColumnHeader(n)).toBe("EE Canteen");
+    expect(ledgerItemName("Manager Product Issue - 2 items")).toBe("Manager Product Issue - 2 items");
+  });
   it("keeps the part number on the payslip but not in the heading", () => {
     const a = recoveryLineName(recoveryDue(debt("1", "Uniform", 900, 3), 0)!);
     expect(a).toBe("Uniform — part 1 of 3");

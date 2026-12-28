@@ -431,21 +431,22 @@ function AdminLayout() {
     { prefix: "/admin/org-settings", module: "control_center" },
     { prefix: "/admin/contract-expiry-alerts", module: "control_center" },
   ];
-  useEffect(() => {
-    if (!isReady || permsLoading || !user) return;
-    // Re-read the verified login snapshot at effect execution time. An effect
-    // queued by the pre-RBAC render must not redirect a restored administrator
-    // to the employee dashboard after the correct dashboard navigation.
+  // Staff with a secondary billable posting (e.g. FO also a Security Guard)
+  // get their guard pages merged into their own menu.
+  const { postings: secondaryPostings, hasSecondary } = useSecondaryPostings(!!user && !isSuperAdmin);
+  // Where this person must go instead of this page (null = the page is theirs).
+  const sendTo = ((): string | null => {
+    if (!isReady || permsLoading || !user) return null;
+    // Read the verified login snapshot too: a restored administrator must not be
+    // sent to the employee dashboard before the permissions have caught up.
     if (readStoredAuthUser()?.role === "super_admin") {
       // A Super Admin left on the personal page (old bookmark, sign-in hand-off) goes back to the main dashboard.
-      if (pathname === "/admin/employee-dashboard") navigate({ to: "/admin/dashboard", replace: true });
-      return;
+      return pathname === "/admin/employee-dashboard" ? "/admin/dashboard" : null;
     }
-    if (pathname === "/admin/hr/recruitment/interviews" || /^\/admin\/hr\/recruitment\/candidates\/[^/]+$/.test(pathname)) return;
+    if (pathname === "/admin/hr/recruitment/interviews" || /^\/admin\/hr\/recruitment\/candidates\/[^/]+$/.test(pathname)) return null;
     // Recover managers stranded by old personal-dashboard bookmarks/fallbacks.
     if (!isGuardRole && !isFieldOfficerRole(roleKey) && !hasSecondary && pathname === "/admin/employee-dashboard") {
-      navigate({ to: "/admin/dashboard", replace: true });
-      return;
+      return "/admin/dashboard";
     }
     // Guards have no module-based permissions; restrict them to their personal pages.
     if (isGuardRole) {
@@ -461,12 +462,10 @@ function AdminLayout() {
         pathname === "/admin/notifications" ||
         pathname.startsWith("/admin/my-inventory/") ||
         pathname.startsWith("/admin/notifications/");
-      if (!allowed) navigate({ to: "/admin/employee-dashboard", replace: true });
-      return;
-
+      return allowed ? null : "/admin/employee-dashboard";
     }
     const hit = pathToModule.find((p) => pathname === p.prefix || pathname.startsWith(p.prefix + "/"));
-    if (!hit) return;
+    if (!hit) return null;
     if (hit.module === "inventory" && roleKey === "field_officer" && (
       pathname === "/admin/inventory" ||
       pathname === "/admin/inventory/" ||
@@ -475,35 +474,45 @@ function AdminLayout() {
       pathname.startsWith("/admin/inventory/collections") ||
       pathname.startsWith("/admin/inventory/issuances")
     )) {
-      return;
+      return null;
     }
+    // The old client list address is the Clients & Contracts list for Contracts viewers (owner 15-Dec).
+    if (pathname.replace(/\/$/, "") === "/admin/sales/clients" && can("contracts")) return "/admin/contracts/client-contracts";
     // One client's page (rate revision links) is the same view Clients & Contracts opens — Contracts viewers may open it.
-    if (/^\/admin\/sales\/clients\/[^/]+$/.test(pathname) && can("contracts")) return;
+    if (/^\/admin\/sales\/clients\/[^/]+$/.test(pathname) && can("contracts")) return null;
     // An approver named in Workflow Manager may have no Sales access: the same deal opens in Approvals.
     if (!can(hit.module) && /^\/admin\/sales\/prospects\/[^/]+$/.test(pathname)) {
-      navigate({ to: "/admin/approvals", replace: true });
-      return;
+      return "/admin/approvals";
     }
     if (!can(hit.module)) {
       // Never hop to an unrelated module: a denied page returns the user to
       // their own dashboard, so a link never appears to open a different tool.
-      navigate({ to: dashboardHref, replace: true });
-      return;
+      return dashboardHref;
     }
     // Sub-module gating: enforce canSub for any known sub-module path.
     const subHit = subPathList.find((p) => pathname === p.prefix || pathname.startsWith(p.prefix + "/"));
     if (subHit) {
-      if (subHit.module === "inventory" && ["demands", "goods_receipts", "collections", "issuances"].includes(subHit.sub) && roleKey === "field_officer") return;
+      if (subHit.module === "inventory" && ["demands", "goods_receipts", "collections", "issuances"].includes(subHit.sub) && roleKey === "field_officer") return null;
       if (!canSub(subHit.module, subHit.sub)) {
         // Return to the actual module hub. Never choose the first child route,
         // which previously sent denied Control Center links to Deduction Types.
         const modulePath = RBAC_MODULES.find((m) => m.key === subHit.module)?.path;
         const dest = modulePath && can(subHit.module) ? modulePath : dashboardHref;
-        navigate({ to: dest, replace: true });
+        return dest;
       }
     }
+    return null;
+  })();
+  // The page is not drawn from here until the new one has loaded: the address changes at once, but the old page would
+  // still be shown for a moment, and one that redirects too sent the person back, over and over, until it crashed.
+  const arrived = useRouterState({ select: (s) => s.resolvedLocation?.pathname === s.location.pathname });
+  const leaving = useRef(false);
+  if (sendTo && sendTo !== pathname) leaving.current = true;
+  else if (arrived) leaving.current = false;
+  useEffect(() => {
+    if (sendTo && sendTo !== pathname) navigate({ to: sendTo, replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname, permsLoading, isSuperAdmin, isReady, roleKey]);
+  }, [sendTo, pathname]);
 
 
   useEffect(() => {
@@ -563,9 +572,6 @@ function AdminLayout() {
 
   const isActive = (path: string) => pathname === path || pathname.startsWith(path + "/");
   const isFieldOfficer = !isSuperAdmin && roleKey === "field_officer";
-  // Staff with a secondary billable posting (e.g. FO also a Security Guard)
-  // get their guard pages merged into their own menu.
-  const { postings: secondaryPostings, hasSecondary } = useSecondaryPostings(!!user && !isSuperAdmin);
   const secondaryDutyLabel = hasSecondary ? `My ${secondaryPostings[0].designation_name} Duty` : "";
   const isControlCenterRole = roleKey === "control_center_head" || roleKey === "control_center";
 
@@ -1053,7 +1059,7 @@ function AdminLayout() {
             key={pathname}
             className={!movedRef.current ? undefined : pathname.startsWith("/admin/payroll/") ? "page-fade" : "page-enter"}
           >
-            {isReady && user && !permsLoading ? (
+            {isReady && user && !permsLoading && !leaving.current ? (
               <RoutePermissionGuard>
                 <SaveConfirmGuard />
                 <MyClientsBanner />

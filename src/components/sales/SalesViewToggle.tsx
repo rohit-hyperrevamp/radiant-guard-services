@@ -3,13 +3,13 @@ import { useCurrentPermissions } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 
 /** Prospects | Clients | Contracts — one place for sales and contracts (owner 15-Dec). Each tab follows its own
- *  access: Prospects = Sales view, Clients = `sales_marketing::clients`, Contracts = Contracts view. A person with
+ *  access: Prospects = `sales_marketing::prospects`, Clients = `sales_marketing::clients`, Contracts = Contracts view. A person with
  *  only one of them sees no switch. */
 export function SalesViewToggle({ active }: { active: "prospects" | "clients" | "contracts" }) {
   const { can, canSub, isLoading, isSuperAdmin } = useCurrentPermissions();
   if (isLoading) return null;
   const tabs = [
-    { key: "prospects", label: "Prospects", to: "/admin/sales/prospects", show: isSuperAdmin || can("sales_marketing") },
+    { key: "prospects", label: "Prospects", to: "/admin/sales/prospects", show: isSuperAdmin || (can("sales_marketing") && canSub("sales_marketing", "prospects")) },
     // Clients and Contracts are one list for anyone with Contracts view (owner 15-Dec); Sales-only people keep Clients.
     { key: "clients", label: "Clients", to: "/admin/sales/clients", show: !isSuperAdmin && !can("contracts") && can("sales_marketing") && canSub("sales_marketing", "clients") },
     { key: "contracts", label: "Clients & Contracts", to: "/admin/contracts/client-contracts", show: isSuperAdmin || can("contracts") },

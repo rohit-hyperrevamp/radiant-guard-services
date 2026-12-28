@@ -94,7 +94,10 @@ export function isHiddenAllowanceChoice(name: string): boolean {
 export function ledgerItemName(raw: string | null | undefined): string {
   const s = String(raw ?? "").trim();
   const m = s.match(/^.+?\s+-\s+(.+?)\s+-\s+\d{4}-\d{2}-\d{2}\b(?:\s*\(EMI[^)]*\))?(\s+—\s+part\s+\d+(?:\s+of\s+\d+)?)?$/i);
-  return m ? `${m[1].trim()}${m[2] ?? ""}` : s;
+  if (m) return `${m[1].trim()}${m[2] ?? ""}`;
+  // Older imports: "49298-Canteen-01-08-2026", "26448-Uniform-15.06.2021", "9975-GPAIP-45658" (Excel day number).
+  const old = s.match(/^[A-Z]{0,4}\d+\s*-\s*([A-Za-z].*?)\s*-\s*(?:\d{1,2}[-./]\d{1,2}[-./]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{5})$/i);
+  return old ? old[1].trim() : s;
 }
 
 /** Payroll register / export heading for one employee deduction: one column per kind of deduction, never per person. */
