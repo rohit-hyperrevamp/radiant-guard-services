@@ -3,7 +3,7 @@ import { ChevronRight, ShieldCheck } from "lucide-react";
 import { DutyScreen, useMyDuties } from "@/components/duty/my-duties";
 import { useDutyLanguage } from "@/lib/duty-language";
 import { cn } from "@/lib/utils";
-import { dutyDatesLabel, dutyTimeLabel, todayIST, type DutyRow } from "@/lib/duty-assignments";
+import { dutyDatesLabel, dutyLength, dutyTimeLabel, todayIST, type DutyRow } from "@/lib/duty-assignments";
 
 /** Employee home: upcoming duties (waiting and accepted), each opening the full duty screen again. */
 export function MyDutiesCard() {
@@ -30,7 +30,7 @@ export function MyDutiesCard() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{d.unit_code} {d.unit_name}</span>
                   <span className="block truncate text-xs text-muted-foreground">
-                    {dutyDatesLabel(d.duty_date, d.end_date, lang)} · {dutyTimeLabel(d.start_time)} · {t("hoursShort", { hours: d.duty_hours })}{d.role ? ` · ${d.role}` : ""}
+                    {dutyDatesLabel(d.duty_date, d.end_date, lang)} · {dutyTimeLabel(d.start_time)} · {`${d.is_ot ? `${t("otDuty")} ` : ""}${t("hoursShort", { hours: dutyLength(d) })}`}{d.role ? ` · ${d.role}` : ""}
                   </span>
                 </span>
                 <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",

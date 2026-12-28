@@ -18,6 +18,9 @@ export type AssignDutyPrefill = {
   site?: DutySite | null;
   designationId?: string | null;
   dutyHours?: number | null;
+  /** Set for an OT duty: how many hours of OT. */
+  otHours?: number | null;
+  start?: string | null;
   replacesId?: string | null;
   from?: string;
 };
@@ -43,6 +46,8 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
   const [shift, setShift] = useState<DutyShift>("general");
   const [start, setStart] = useState("09:00");
   const [note, setNote] = useState("");
+  const [isOt, setIsOt] = useState(false);
+  const [otHours, setOtHours] = useState<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -58,7 +63,9 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
     setFrom(d);
     setTo(d);
     setShift("general");
-    setStart("09:00");
+    setStart(prefill?.start ?? "09:00");
+    setIsOt(!!prefill?.otHours);
+    setOtHours(prefill?.otHours ?? null);
     setNote("");
   }, [open, prefill]);
 
@@ -96,11 +103,13 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
   // The same role with two duty lengths is two choices: the officer picks the length.
   const role = dutyRoleOf(roles, roleId, roleHours);
   const days = to >= from ? dutyDays(from, to) : 0;
+  // OT hours: up to one full duty of the role.
+  const otLength = isOt && role ? Math.min(otHours ?? role.shift_hours, role.shift_hours) : null;
   const isSelf = !!person && person.candidate_id === candidateId;
 
   const save = useMutation({
     mutationFn: () =>
-      assignDuty({ candidateId: person!.candidate_id, unitId: site!.unit_id, from, to, shift, start, designationId: role!.designation_id, dutyHours: roles.filter((r) => r.designation_id === role!.designation_id).length > 1 ? role!.shift_hours : undefined, note, replacesId: prefill?.replacesId ?? null }),
+      assignDuty({ candidateId: person!.candidate_id, unitId: site!.unit_id, from, to, shift, start, designationId: role!.designation_id, dutyHours: roles.filter((r) => r.designation_id === role!.designation_id).length > 1 ? role!.shift_hours : undefined, note, replacesId: prefill?.replacesId ?? null, otHours: otLength }),
     onSuccess: () => {
       toast.success(isSelf ? "You are on this duty" : `Duty sent to ${person?.name ?? "the employee"} — waiting for them to accept`);
       void qc.invalidateQueries({ queryKey: SENT_DUTIES_KEY });
@@ -109,7 +118,7 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const ready = !!person && !!site && !!role && days >= 1 && days <= 63 && !!start;
+  const ready = !!person && !!site && !!role && days >= 1 && days <= 63 && !!start && (!isOt || !!otLength);
   const minDate = todayIST();
 
   const shownSites = useMemo(() => sitesQ.data ?? [], [sitesQ.data]);
@@ -259,6 +268,28 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
                   <Input type="date" min={from} value={to} onChange={(e) => setTo(e.target.value)} />
                 </label>
               </div>
+              <div className="grid grid-cols-2 gap-2">
+                {[false, true].map((ot) => (
+                  <button
+                    key={String(ot)}
+                    type="button"
+                    aria-pressed={isOt === ot}
+                    onClick={() => setIsOt(ot)}
+                    className={cn("rounded-xl border px-3 py-2 text-left text-sm", isOt === ot ? "border-primary bg-primary/10 font-medium outline outline-2 outline-primary" : "hover:bg-secondary/50")}
+                  >
+                    {ot ? "OT duty" : "Normal duty"}
+                    <span className="block text-xs font-normal text-muted-foreground">{ot ? "Extra hours after the normal duty" : "The day's regular duty"}</span>
+                  </button>
+                ))}
+              </div>
+              {isOt && role && (
+                <label className="flex items-center gap-3 text-sm">
+                  OT hours
+                  <select value={otLength ?? ""} onChange={(e) => setOtHours(Number(e.target.value))} className="h-10 rounded-md border border-input bg-background px-3 text-sm">
+                    {Array.from({ length: role.shift_hours }, (_, i) => i + 1).map((h) => <option key={h} value={h}>{h} {h === 1 ? "hour" : "hours"}</option>)}
+                  </select>
+                </label>
+              )}
               <div className="grid grid-cols-4 gap-2">
                 {DUTY_SHIFTS.map((s) => (
                   <button
@@ -274,7 +305,7 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
               <label className="flex items-center gap-3 text-sm">
                 <Clock className="h-4 w-4 text-muted-foreground" /> Starts at
                 <Input type="time" value={start} onChange={(e) => setStart(e.target.value)} className="w-32" />
-                {role && <span className="text-muted-foreground">· {role.shift_hours}-hour duty</span>}
+                {role && <span className="text-muted-foreground">· {isOt ? `${otLength} hours OT` : `${role.shift_hours}-hour duty`}</span>}
               </label>
               <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for the employee (optional) — whom to report to, gate number…" rows={2} />
             </section>

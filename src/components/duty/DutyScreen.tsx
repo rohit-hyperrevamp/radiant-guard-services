@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { DutyLanguageSwitch } from "@/components/duty/DutyLanguageSwitch";
 import { useDutyLanguage } from "@/lib/duty-language";
 import { cn } from "@/lib/utils";
-import { DUTY_DECLINE_REASONS, DUTY_SHIFTS, dutyDatesLabel, dutyTimeLabel, type DutyRow } from "@/lib/duty-assignments";
+import { DUTY_DECLINE_REASONS, DUTY_SHIFTS, dutyDatesLabel, dutyLength, dutyTimeLabel, type DutyRow } from "@/lib/duty-assignments";
 
 export function DutyScreen({
   duty, mode, busy, onAccept, onDecline, onLater, onClose,
@@ -55,7 +55,7 @@ export function DutyScreen({
           <h2 id="duty-screen-title" className="relative mt-3 text-center font-display text-[26px] font-medium">{title}</h2>
           <p className="relative mx-auto mt-1 max-w-xs text-center text-sm text-white/70">{lead}</p>
           <div className="relative mt-5 rounded-2xl bg-white/10 p-4 text-center ring-1 ring-white/15">
-            <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-white/60">{t("reportTo")}</div>
+            <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-white/60">{duty.is_ot ? `${t("otDuty")} · ${t("reportTo")}` : t("reportTo")}</div>
             <div className="mt-1 text-lg font-semibold leading-snug">{site}</div>
             <div className="mt-1 text-sm text-white/70">{dates} · {t("fromTime", { time: dutyTimeLabel(duty.start_time) })}</div>
           </div>
@@ -64,7 +64,7 @@ export function DutyScreen({
         {/* Details */}
         <div className="space-y-3 px-6 py-5">
           <Row icon={CalendarDays} label={t("date")} value={dates} />
-          <Row icon={Clock} label={t("shift")} value={`${shiftLabel} · ${dutyTimeLabel(duty.start_time)} · ${t("hourDuty", { hours: duty.duty_hours })}`} />
+          <Row icon={Clock} label={t("shift")} value={`${duty.is_ot ? t("otDuty") : shiftLabel} · ${dutyTimeLabel(duty.start_time)} · ${duty.is_ot ? t("otWhen", { from: dutyTimeLabel(duty.start_time), hours: dutyLength(duty) }) : t("hourDuty", { hours: duty.duty_hours })}`} />
           {duty.role && <Row icon={ShieldCheck} label={t("workAs")} value={duty.role} />}
           <Row icon={Building2} label={t("site")} value={site} />
           {duty.address && <Row icon={MapPin} label={t("address")} value={duty.address} />}

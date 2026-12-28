@@ -417,16 +417,16 @@ function MusterRollPage() {
       const { data: raw, error } = await supabase
         .from("units")
         .select(
-          "id, code, name, location, is_billable, epf_cap_enabled, branch_id, customer_id, billing_state, ph_enabled, ph_multiplier, ph_day_value, ph_excluded_candidate_ids, ph_excluded_days, reporting_officers, shipping_address1, shipping_address2, shipping_city, shipping_district, shipping_state, shipping_pincode, billing_address1, billing_address2, billing_city, billing_district, billing_pincode, customers(name)" as never,
+          "id, code, name, location, is_billable, epf_cap_enabled, branch_id, customer_id, billing_state, ph_enabled, ph_multiplier, ph_day_value, ph_excluded_candidate_ids, ph_excluded_days, reporting_officers, shipping_address1, shipping_address2, shipping_city, shipping_district, shipping_state, shipping_pincode, billing_address1, billing_address2, billing_city, billing_district, billing_pincode, customers(name, is_own_company)" as never,
         )
         .eq("id", unitId)
         .maybeSingle();
       if (error) throw error;
       // Customer name is embedded in the same read (was a second, sequential request).
-      const withCustomer = (raw ?? null) as (AttendanceUnitRow & { customers?: { name?: string | null } | null }) | null;
+      const withCustomer = (raw ?? null) as (AttendanceUnitRow & { customers?: { name?: string | null; is_own_company?: boolean | null } | null }) | null;
       if (!withCustomer) return null;
       const { customers, ...data } = withCustomer;
-      return { ...(data as AttendanceUnitRow), customer_name: customers?.name ?? "" };
+      return { ...(data as AttendanceUnitRow), customer_name: customers?.name ?? "", is_own_company: customers?.is_own_company === true };
     },
   });
 
@@ -1307,6 +1307,7 @@ function MusterRollPage() {
   const editable = attendanceSheetEditable({ status, amendment }, { canMark, canApprove });
 
   const [offContractMsg, setOffContractMsg] = useState<string | null>(null);
+  const noPostMsg = /\bno post\b/i.test(offContractMsg ?? "");
   useEffect(() => {
     const on = (e: Event) => setOffContractMsg(String((e as CustomEvent).detail ?? ""));
     window.addEventListener(OFF_CONTRACT_EVENT, on);
@@ -1321,10 +1322,17 @@ function MusterRollPage() {
   const [uploadingProof, setUploadingProof] = useState(false);
 
   const offContractRef = useRef<{ name: string; designationName: string; days: number }[]>([]);
+  const noPostRef = useRef<{ name: string; days: number }[]>([]);
+  /** Attendance without a post cannot be billed: never submitted, never approved (owner 28-Dec; the database checks the same). */
+  const refuseWithoutPost = (doing: "submitted" | "approved") => {
+    const rows = noPostRef.current;
+    if (rows.length) throw new Error(`NO_POST: This sheet can't be ${doing} yet. ${rows.length === 1 ? "1 person has" : `${rows.length} people have`} no post, so their days cannot be billed: ${rows.map((l) => `${l.name} (${l.days} day${l.days === 1 ? "" : "s"})`).join(", ")}.`);
+  };
   const approvedHereRef = useRef<string | null>(null);
   const transitionSheet = useMutation({
     mutationFn: async (next: { status: SheetStatus; reason?: string; proofFile?: File | null }) => {
       if (next.status !== "draft" && attendanceUploads.activeFor(sheetKey)) throw new Error("A sheet is being read into this attendance. Wait for it to finish.");
+      if (next.status === "submitted" || next.status === "approved") refuseWithoutPost(next.status);
       if ((next.status === "submitted" || next.status === "approved") && offContractRef.current.length) {
         throw new Error(
           `OFF_CONTRACT_ROLE: This sheet can't be ${next.status === "submitted" ? "submitted" : "approved"} - ${offContractRef.current.length} line(s) are on a designation this site's contract doesn't have (${offContractRef.current.map((l) => `${l.name}: ${l.designationName}, ${l.days} day(s)`).join("; ")}). First add the designation to the contract, or switch these people to a contract designation (red rows with the info icon).`,
@@ -1611,6 +1619,7 @@ function MusterRollPage() {
   const moveAmendment = useMutation({
     mutationFn: async (next: AmendmentStatus) => {
       if (!sheet?.id) throw new Error("Attendance sheet not found");
+      if (next === "submitted" || next === "approved") refuseWithoutPost(next);
       await setAmendmentStatus(sheet.id, next);
       return next;
     },
@@ -2596,6 +2605,23 @@ function MusterRollPage() {
     return Array.from(out.values());
   }, [entries, contractDesignations, allDesigNames, employees]);
   offContractRef.current = offContractLines;
+  // Worked days saved without any post at a client site: they cannot be billed until a post is chosen.
+  const ownSite = !!(unit as { is_own_company?: boolean } | null | undefined)?.is_own_company;
+  const noPostLines = useMemo(() => {
+    const out = new Map<string, { key: string; candidateId: string; designationId: string; name: string; designationName: string; days: number }>();
+    if (ownSite) return [];
+    const counts = new Set(codes.filter((c) => c.counts_as_present || c.code === "PH").map((c) => c.code));
+    for (const e of entries ?? []) {
+      if (e.designation_id || !(counts.has(e.code) || Number(e.ot_hours) > 0)) continue;
+      const key = `${e.candidate_id}|`;
+      const emp = (employees ?? []).find((x) => x.id === e.candidate_id);
+      const row = out.get(key) ?? { key, candidateId: String(e.candidate_id), designationId: "", name: `${emp?.employee_code ? `${emp.employee_code} ` : ""}${emp?.full_name ?? ""}`.trim() || "An employee not on this list", designationName: "no post", days: 0 };
+      row.days += 1;
+      out.set(key, row);
+    }
+    return Array.from(out.values());
+  }, [entries, codes, employees, ownSite]);
+  noPostRef.current = noPostLines;
   const offContractKeys = useMemo(() => new Set(offContractLines.map((l) => l.key)), [offContractLines]);
 
   // Saved attendance for people this sheet cannot show (disabled / inactive /
@@ -2663,14 +2689,14 @@ function MusterRollPage() {
     if (!target || blockedByUpload()) return;
     setMovingKey(line.key);
     try {
-      const { error } = await supabase
+      const lines = supabase
         .from("attendance_entries")
         .update({ designation_id: target } as never)
         .eq("unit_id", unitId)
         .eq("candidate_id", line.candidateId)
-        .eq("designation_id", line.designationId)
         .gte("entry_date", periodStart)
         .lte("entry_date", periodEnd);
+      const { error } = await (line.designationId ? lines.eq("designation_id", line.designationId) : lines.is("designation_id", null));
       if (error) throw error;
       await queryClient.invalidateQueries({ queryKey: entriesQK });
       await queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] });
@@ -5426,10 +5452,16 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       <AlertDialog open={!!offContractMsg} onOpenChange={(o) => !o && setOffContractMsg(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>This designation isn&apos;t on the contract</AlertDialogTitle>
+            <AlertDialogTitle>{noPostMsg ? "Some people have no post" : <>This designation isn&apos;t on the contract</>}</AlertDialogTitle>
             <AlertDialogDescription>
-              {offContractMsg} Attendance on a designation the contract doesn&apos;t have can&apos;t be billed, so it can&apos;t be saved.
-              Choose one of the contract designations for this person, or add the designation with its rate to the contract first.
+              {noPostMsg ? (
+                <>{offContractMsg} Choose a post for each of them in the red box on this page, then submit again.</>
+              ) : (
+                <>
+                  {offContractMsg} Attendance on a designation the contract doesn&apos;t have can&apos;t be billed, so it can&apos;t be saved.
+                  Choose one of the contract designations for this person, or add the designation with its rate to the contract first.
+                </>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -5477,13 +5509,16 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           </ul>
         </details>
       ) : null}
-      {offContractLines.length > 0 ? (
-        <div className="rounded-xl border border-red-300/70 bg-red-50 p-3 text-xs text-red-900 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-200">
+      {([
+        { rows: noPostLines, text: `${noPostLines.length === 1 ? "1 person has" : `${noPostLines.length} people have`} attendance without a post, so it cannot be billed and the sheet cannot be submitted or approved. Choose the post for each:`, action: "Set post", busy: "Saving…" },
+        { rows: offContractLines, text: `${offContractLines.length} line(s) are on a designation this site's contract doesn't have, so they would bill 0. Move each to a contract designation:`, action: "Move", busy: "Moving…" },
+      ] as const).map((g) => g.rows.length > 0 ? (
+        <div key={g.action} className="rounded-xl border border-red-300/70 bg-red-50 p-3 text-xs text-red-900 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-200">
           <div className="font-semibold">
-            {offContractLines.length} line(s) are on a designation this site&apos;s contract doesn&apos;t have, so they would bill 0. Move each to a contract designation:
+            {g.text}
           </div>
           <div className="mt-2 space-y-1.5">
-            {offContractLines.map((line) => (
+            {g.rows.map((line) => (
               <div key={line.key} className="flex flex-wrap items-center gap-2">
                 <span className="min-w-[220px]">{line.name} — <span className="font-semibold">{line.designationName}</span> ({line.days} day{line.days === 1 ? "" : "s"})</span>
                 <span>→</span>
@@ -5496,14 +5531,14 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                   </SelectContent>
                 </Select>
                 <Button size="sm" variant="outline" className="h-7 text-xs" disabled={!editable || !moveTarget[line.key] || movingKey === line.key} onClick={() => void moveOffContractLine(line)}>
-                  {movingKey === line.key ? "Moving…" : "Move"}
+                  {movingKey === line.key ? g.busy : g.action}
                 </Button>
               </div>
             ))}
           </div>
           {!editable ? <div className="mt-1.5 text-[11px]">Reopen the sheet to move these lines.</div> : null}
         </div>
-      ) : null}
+      ) : null)}
 
       {periodUnitId ? <TempIdNotice unitId={unitId} periodStart={periodStart} periodEnd={periodEnd} /> : null}
 

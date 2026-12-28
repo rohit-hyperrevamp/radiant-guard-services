@@ -1,3 +1,4 @@
+import { PREVIOUS_PERIOD_TAG } from "@/lib/statutory-heads";
 import { countsAtThisSite } from "@/lib/ledger-site";
 import { applyWeeklyOffTopUp, codesWithPhValue, notCountedByLine, presentCodeFor, WEEKLY_OFF_CREDIT, withWeeklyOffCredits, type TopUpCode, type TopUpEntry } from "./weekly-off-top-up";
 import { guardCountApplies } from "@/lib/guard-count-applies";
@@ -499,7 +500,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
     // Carry-forward from an amended earlier payroll: flag it on the line so
     // the register shows it came from a previous month.
     const carryLabel = (name: string, sourceKind: string | null | undefined) =>
-      sourceKind === "payroll_amendment" ? `${name} — previous period` : name;
+      sourceKind === "payroll_amendment" ? `${name} — ${PREVIOUS_PERIOD_TAG}` : name;
 
     const candidatesWithPriorAttendance = new Set(
       ((priorAttendanceRes.data ?? []) as { candidate_id: string }[]).map((row) => row.candidate_id),

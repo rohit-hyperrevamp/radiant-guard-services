@@ -126,6 +126,23 @@ export const DUTY_WORDS = {
     hi: "आपकी {hours} घंटे की ड्यूटी पूरी हो गई — आपने {worked} काम किया। इसके बाद का समय ओवरटाइम माना जाएगा ({overtime})।",
   },
 
+  dutyTimeOver: { en: "Your duty time is over", hi: "आपकी ड्यूटी का समय पूरा हो गया" },
+  dutyTimeOverText: {
+    en: "Your {hours}-hour duty is complete — you have worked {worked}. Please end your duty now. OT counts only when your officer sends you an OT duty.",
+    hi: "आपकी {hours} घंटे की ड्यूटी पूरी हो गई — आपने {worked} काम किया। कृपया अभी ड्यूटी खत्म करें। ओवरटाइम तभी गिना जाएगा जब आपके ऑफिसर आपको ओवरटाइम ड्यूटी भेजें।",
+  },
+
+  // ---- OT duty sent by the officer ----
+  otDuty: { en: "OT duty", hi: "ओवरटाइम ड्यूटी" },
+  otWhen: { en: "From {from}, {hours} hours", hi: "{from} से, {hours} घंटे" },
+  otStart: { en: "Start OT duty", hi: "ओवरटाइम ड्यूटी शुरू करें" },
+  otEnd: { en: "End OT duty", hi: "ओवरटाइम ड्यूटी खत्म करें" },
+  otStartAsk: { en: "Start OT duty now?", hi: "अभी ओवरटाइम ड्यूटी शुरू करें?" },
+  otEndAsk: { en: "End OT duty now?", hi: "अभी ओवरटाइम ड्यूटी खत्म करें?" },
+  otOpensAt: { en: "You can start it from {time}.", hi: "इसे {time} से शुरू कर सकते हैं।" },
+  otEndNormalFirst: { en: "End your normal duty first. Then you can start this OT duty.", hi: "पहले अपनी सामान्य ड्यूटी खत्म करें। फिर यह ओवरटाइम ड्यूटी शुरू कर सकते हैं।" },
+  otDone: { en: "OT duty finished. You worked {time}.", hi: "ओवरटाइम ड्यूटी पूरी हो गई। आपने {time} काम किया।" },
+
   // ---- Start / end confirmation ----
   startNowAsk: { en: "Start duty now?", hi: "अभी ड्यूटी शुरू करें?" },
   endNowAsk: { en: "End duty now?", hi: "अभी ड्यूटी खत्म करें?" },

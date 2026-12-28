@@ -190,12 +190,13 @@ export function computeAttendanceTotals(
 export type FixedCalcMethod = "flat" | "per_duty";
 export type FixedDutyBucket = "p_days" | "ot_days" | "ph_days" | "other_paid_days";
 /**
- * Duties a "per duty" line counts. Nothing ticked = every regular paid duty
- * (present, paid holiday, other paid days) — never zero (owner 18-Dec: 47 saved
- * lines such as ER PF / ESIC / management fee had no ticks and paid nothing).
+ * Duties a "per duty" line counts. Nothing ticked = every duty the salary pays
+ * (present, paid holiday) — never zero (owner 18-Dec: 47 saved lines such as ER PF /
+ * ESIC / management fee had no ticks and paid nothing). A weekly off counts only when
+ * the site's weekly offs are switched on, and is then already in p_days (owner 28-Dec).
  * Extra Duty counts only when ticked, like every other deduction base.
  */
-export const DEFAULT_PER_DUTY_BUCKETS: FixedDutyBucket[] = ["p_days", "ph_days", "other_paid_days"];
+export const DEFAULT_PER_DUTY_BUCKETS: FixedDutyBucket[] = ["p_days", "ph_days"];
 export function perDutyBuckets(list: unknown): FixedDutyBucket[] {
   const picked = Array.isArray(list) ? (list.filter((b) => b === "p_days" || b === "ot_days" || b === "ph_days" || b === "other_paid_days") as FixedDutyBucket[]) : [];
   return picked.length ? picked : DEFAULT_PER_DUTY_BUCKETS;

@@ -7,6 +7,7 @@ import {
   inLedgerScope,
   payrollRunIsProcessed,
   type LedgerScope,
+  isPreviousPeriodLine,
 } from "@/lib/statutory-heads";
 
 export type MonthDed = {
@@ -80,8 +81,8 @@ export async function fetchComplianceMonth(ym: string) {
     return run && r.source_kind === "payroll_run" && !payrollRunIsProcessed(status.get(run)) ? { ...r, status: "payroll_reopened" } : r;
   };
   return {
-    deds: deds.map((r) => live({ ...r, unit_id: originalUnitId(r, map) })),
-    contribs: contribs.map((r) => live({ ...r, unit_id: originalUnitId(r, map) })),
+    deds: deds.filter((r) => !isPreviousPeriodLine(r.deduction_name)).map((r) => live({ ...r, unit_id: originalUnitId(r, map) })),
+    contribs: contribs.filter((r) => !isPreviousPeriodLine(r.contribution_name)).map((r) => live({ ...r, unit_id: originalUnitId(r, map) })),
   };
 }
 export const complianceMonthQuery = (ym: string, scope: LedgerScope = "posted") => ({

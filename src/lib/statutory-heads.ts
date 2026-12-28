@@ -17,19 +17,30 @@ export function statutoryHead(name: string | null | undefined): StatutoryHead | 
     return "wc";
   return null;
 }
+/**
+ * A processed payroll correction is kept twice in the books: as its own `payroll_amendment` entry (and in the revised
+ * payslip), and again as "… — previous period" on the next payslip that settles it. PF / ESIC / PT / LWF totals count
+ * the correction once, so the settling line is left out of every one of them (owner 28-Dec).
+ */
+export const PREVIOUS_PERIOD_TAG = "previous period";
+export function isPreviousPeriodLine(name: unknown): boolean {
+  return String(name ?? "").toLowerCase().includes(PREVIOUS_PERIOD_TAG);
+}
 export function ledgerStage(row: {
   status?: string | null;
   source_kind?: string | null;
 }): "posted" | "pending" | "cancelled" {
   const status = (row.status ?? "").toLowerCase();
   if (["cancelled", "canceled", "void", "deleted"].includes(status)) return "cancelled";
+  // A correction is written only when it is processed, so it is posted from the start.
+  if (row.source_kind === "payroll_amendment") return "posted";
   return ["completed", "processed", "paid"].includes(status) ? "posted" : "pending";
 }
 /** Payroll status values meaning the run's money is final (posted to the ledgers). */
 export function payrollRunIsProcessed(status: string | null | undefined): boolean {
   return ["processed", "completed"].includes(String(status ?? "").toLowerCase());
 }
-export function inLedgerScope(row: { status?: string | null }, scope: LedgerScope): boolean {
+export function inLedgerScope(row: { status?: string | null; source_kind?: string | null }, scope: LedgerScope): boolean {
   const stage = ledgerStage(row);
   return stage !== "cancelled" && (scope === "all" || stage === scope);
 }

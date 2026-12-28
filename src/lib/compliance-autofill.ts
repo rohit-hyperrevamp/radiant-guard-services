@@ -1,6 +1,6 @@
 import { digitalKey, type DigitalForm, type DigitalField, type DigitalPage } from './compliance-digital';
 import { prefillStatutoryForm, formDate, personalPfNumber, type EmployeeFormSource } from './statutory-form-data';
-import { inLedgerScope, ledgerAmount, statutoryHead } from './statutory-heads';
+import { inLedgerScope, isPreviousPeriodLine, ledgerAmount, statutoryHead } from './statutory-heads';
 import type { MonthDed, MonthContrib } from './compliance-month';
 import { complianceFieldMappings } from './compliance-field-mappings';
 import { dailyRate, deductionKind, wageSplit, type RegisterPayRow } from './site-registers';
@@ -116,7 +116,7 @@ const fig=(n:number)=>{const r=Math.round(n*100)/100;return Number.isInteger(r)?
 export function payrollAutofillFacts(row:Pick<RegisterPayRow,'paidDays'|'edDays'|'gross'|'netPay'|'earnings'|'deductions'>):AutofillFacts {
   const s=wageSplit(row.earnings);
   let pf=0,esi=0,pt=0,fines=0,damage=0,advances=0,total=0;
-  for(const d of row.deductions){const a=Number(d.amount)||0;if(!a)continue;total+=a;const h=statutoryHead(d.name);
+  for(const d of row.deductions){const a=Number(d.amount)||0;if(!a)continue;total+=a;const h=isPreviousPeriodLine(d.name)?null:statutoryHead(d.name);
     if(h==='epf')pf+=a;else if(h==='esic')esi+=a;else if(h==='pt')pt+=a;else{const k=deductionKind(d.name);if(k==='fines')fines+=a;else if(k==='damage')damage+=a;else if(k==='advances')advances+=a;}}
   const rate=dailyRate(row);
   return {paidDays:fig(Number(row.paidDays)||0),edDays:Number(row.edDays)?fig(Number(row.edDays)):'',rate:rate?fig(rate):'',wageMode:'Monthly',

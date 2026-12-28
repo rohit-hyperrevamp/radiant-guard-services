@@ -56,6 +56,7 @@ import {
   isStillWorkingDue,
   istDayLabel,
   istTimeLabel,
+  GUARD_REMIND_MS,
   overtimeMs,
   readStillWorking,
   shouldGreet,
@@ -175,7 +176,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
   const officeEnd = sp.officeEnd;
   const overtime = officeEnd
     ? officeOvertimeMs(punch?.check_in_at, punch?.check_out_at, now, officeEnd)
-    : overtimeMs(worked, sp.shiftHours);
+    : sp.isGuard ? 0 : overtimeMs(worked, sp.shiftHours);
 
   // ---- "Are you still working?" (persisted per person + work day) ----
   const swKey = punch?.punch_date ? stillWorkingKey(candidateId, punch.punch_date) : null;
@@ -204,7 +205,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
     !sp.loggingOut &&
     (officeEnd
       ? endPromptDue(now, officeEnd, true, sw.continuedAt)
-      : isStillWorkingDue(punch, sp.shiftHours, sw, now));
+      : isStillWorkingDue(punch, sp.shiftHours, sw, now, sp.isGuard ? GUARD_REMIND_MS : undefined));
   // Opens with all its buttons in place: the "reliever has not come" answer is read first (a failed read never holds it back).
   const relieverQ = useMyRelieverWait(stillWorkingDue && !officeEnd);
   const stillWorkingOpen = stillWorkingDue && (!!officeEnd || relieverQ.isFetched || relieverQ.isError || relieverQ.failureCount > 0);
@@ -249,7 +250,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
   const workedText = formatHoursMinutes(worked, lang);
   const otLabel =
     overtime >= 60_000 ? t("overtimePlus", { time: formatHoursMinutes(overtime, lang) }) : null;
-  const shiftDone = t(otLabel ? "shiftCompleteOt" : "shiftComplete", {
+  const shiftDone = t(sp.isGuard ? "dutyTimeOverText" : otLabel ? "shiftCompleteOt" : "shiftComplete", {
     hours: sp.shiftHours,
     overtime: otLabel ?? "",
   }).split("{worked}");
@@ -477,7 +478,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
             <Timer className="h-7 w-7" />
           </div>
           <DialogTitle className="font-display text-2xl font-medium text-foreground">
-            {officeEnd ? "Your duty time is over" : t("stillWorkingTitle")}
+            {officeEnd ? "Your duty time is over" : t(sp.isGuard ? "dutyTimeOver" : "stillWorkingTitle")}
           </DialogTitle>
           <DialogDescription className="!block text-[15px] text-muted-foreground">
             {officeEnd ? (
@@ -498,13 +499,16 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
             )}
           </DialogDescription>
           <div className="grid gap-2">
-            <Button className="h-12 w-full rounded-full" onClick={keepWorking}>
-              {officeEnd ? "Continue working (overtime)" : t("stillWorkingYes")}
-            </Button>
+            {/* A guard has no "continue" (owner 28-Dec): OT is only an OT duty from his officer. */}
+            {!sp.isGuard && (
+              <Button className="h-12 w-full rounded-full" onClick={keepWorking}>
+                {officeEnd ? "Continue working (overtime)" : t("stillWorkingYes")}
+              </Button>
+            )}
             {!officeEnd && <RelieverNotCome now={now} compact />}
             <Button
-              variant="outline"
-              className="h-12 w-full rounded-full"
+              variant={sp.isGuard ? "default" : "outline"}
+              className={cn("h-12 w-full rounded-full", sp.isGuard && "order-first")}
               disabled={sp.loggingOut}
               onClick={() => {
                 // If the confirmation is cancelled they are still working: ask again in an hour.

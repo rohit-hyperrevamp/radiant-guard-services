@@ -182,6 +182,8 @@ export type PoLineInput = { item_id: string; size_value?: string; ordered_qty: n
 export const savePo = (p: { id?: string | null; vendor_id: string; warehouse_id?: string | null; expected_date?: string | null; notes?: string; lines: PoLineInput[] }) =>
   rpc<string>("inv_po_save", { _p: p });
 export const submitPo = (poId: string) => rpc<string>("inv_po_submit", { _po_id: poId });
+export type PoDecision = { can_decide: boolean; why?: string; total?: number | null; lines?: { name: string; size: string; qty: number; price: number | null; tax: number | null; total: number | null }[] };
+export const poDecision = (poId: string) => rpc<PoDecision | null>("inv_po_decision", { _po_id: poId });
 export const decidePo = (poId: string, approve: boolean, reason = "") => rpc<string>("inv_po_decide", { _po_id: poId, _approve: approve, _reason: reason });
 export const closePo = (poId: string, reason: string) => rpc<string>("inv_po_close", { _po_id: poId, _reason: reason });
 export const receivePo = (poId: string, p: {

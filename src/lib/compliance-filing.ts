@@ -5,7 +5,7 @@
  * (payroll_run_snapshots). Nothing here recalculates pay; wage bases are read back from the
  * posted contribution (EPF 12%, ESIC 0.75% / 3.25%) so the file always matches what was deducted.
  */
-import { statutoryHead } from "@/lib/statutory-heads";
+import { isPreviousPeriodLine, statutoryHead } from "@/lib/statutory-heads";
 
 /** Statutory rates and ceilings used only to read wage bases back from posted amounts. */
 export const EPF_EE_RATE = 0.12;
@@ -86,7 +86,7 @@ export function headAmount(lines: SnapshotLine[] | null | undefined, head: Filin
   let total = 0;
   for (const l of lines ?? []) {
     const name = String(l.name ?? "");
-    if (statutoryHead(name) !== head) continue;
+    if (statutoryHead(name) !== head || isPreviousPeriodLine(name)) continue;
     if (head === "epf" && /\badmin|\bedli\b|\beps\b/i.test(name)) continue;
     total += num(l.amount);
   }

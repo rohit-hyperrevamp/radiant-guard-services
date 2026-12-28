@@ -35,6 +35,7 @@ import { DashboardShell } from "@/components/LiveFeed";
 import { TasksSummaryTile, useTaskSummary } from "@/components/TasksSummaryTile";
 import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
 import { MyDutiesCard } from "@/components/duty/MyDutiesCard";
+import { OtDutyCard } from "@/components/duty/OtDutyCard";
 import { MyPendingItems } from "@/components/MyPendingItems";
 import { RingDial } from "@/components/Gauge";
 import { CardFill } from "@/components/ModuleDashKit";
@@ -730,6 +731,7 @@ function EmployeeDashboard() {
             </div>
           </header>
 
+          <OtDutyCard candidateId={me.id} name={me.full_name} />
           <div className="flex flex-col gap-3 sm:gap-4 lg:flex-row">
           <div className="min-w-0 lg:flex-[3] [&>*]:h-full">
             {isGuard ? (

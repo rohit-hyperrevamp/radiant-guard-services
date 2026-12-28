@@ -56,7 +56,7 @@ export function DutiesSentCard({ openNew = 0 }: { /** Goes up by one each time t
     home_unit_id: r.home_unit_id, home_code: r.home_code, home: r.home_name,
   });
   const reassign = (r: DutyRow, to?: DutyPerson) =>
-    setDialog({ open: true, prefill: { person: to ?? personOf(r), site: { unit_id: r.unit_id, code: r.unit_code, name: r.unit_name, org: null }, designationId: r.designation_id, dutyHours: r.duty_hours, replacesId: r.id, from: r.duty_date } });
+    setDialog({ open: true, prefill: { person: to ?? personOf(r), site: { unit_id: r.unit_id, code: r.unit_code, name: r.unit_name, org: null }, designationId: r.designation_id, dutyHours: r.duty_hours, otHours: r.is_ot ? r.ot_hours : null, start: r.is_ot ? r.start_time.slice(0, 5) : null, replacesId: r.id, from: r.duty_date } });
   const nextDuty = (r: DutyRow) => setDialog({ open: true, prefill: { person: personOf(r), from: addDay(r.end_date), replacesId: null } });
 
   return (
@@ -82,7 +82,8 @@ export function DutiesSentCard({ openNew = 0 }: { /** Goes up by one each time t
                     {r.unit_code} {r.unit_name} · {r.role ?? "—"}
                   </div>
                   <div className="truncate text-xs text-muted-foreground">
-                    {dutyDatesLabel(r.duty_date, r.end_date)} · {dutyTimeLabel(r.start_time)} · {r.duty_hours} h
+                    {dutyDatesLabel(r.duty_date, r.end_date)} · {dutyTimeLabel(r.start_time)} · {r.is_ot ? `OT ${r.ot_hours} h` : `${r.duty_hours} h`}
+                    {r.is_ot && r.ot_started_at ? (r.ot_ended_at ? " · OT done" : " · OT running") : ""}
                   </div>
                   {r.status === "declined" && (
                     <div className="mt-1 text-xs text-red-600 dark:text-red-300">

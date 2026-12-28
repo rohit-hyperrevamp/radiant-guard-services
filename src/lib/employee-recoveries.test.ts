@@ -208,8 +208,8 @@ describe("Owed to us register", () => {
 
 describe("per-duty lines with nothing ticked", () => {
   it("count every regular paid duty instead of paying zero", () => {
-    expect(perDutyBuckets([])).toEqual(["p_days", "ph_days", "other_paid_days"]);
-    expect(perDutyBuckets(null)).toEqual(["p_days", "ph_days", "other_paid_days"]);
+    expect(perDutyBuckets([])).toEqual(["p_days", "ph_days"]);
+    expect(perDutyBuckets(null)).toEqual(["p_days", "ph_days"]);
     expect(perDutyBuckets(["ot_days"])).toEqual(["ot_days"]);
     const w = computeWages(
       { pDays: 25, phDays: 1, otDays: 2, otHours: 0, otherPaidDays: 0, tDays: 28 },

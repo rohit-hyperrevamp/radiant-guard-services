@@ -15,7 +15,7 @@ import { isMonthlyFlatPayrollLine, payrollLiabilityKey } from "@/lib/payroll-con
 import type { PayrollUnitRow } from "@/lib/payroll-engine";
 import { lineMonthlyLimit } from "@/lib/payroll-rate-segments";
 import type { PeriodStatus } from "@/lib/period-status";
-import { statutoryHead } from "@/lib/statutory-heads";
+import { isPreviousPeriodLine, statutoryHead } from "@/lib/statutory-heads";
 
 export type CheckPayrollRow = Pick<PayrollUnitRow, "id" | "name" | "designation" | "totals" | "wages" | "resource" | "hasContract" | "calculationBasis" | "calculationIssues" | "rateBreakdown">;
 /** One person's line on an invoice about to be generated. `contractRate` null = no rate per duty (fixed amount). */
@@ -44,7 +44,7 @@ type Side = (typeof SIDES)[number];
 const SIDE_WORD: Record<Side, string> = { deductions: "employee", employerContributions: "employer" };
 const HEADS = [["epf", "PF"], ["esic", "ESIC"]] as const;
 /** Carried over from an earlier month: not this month's PF / ESIC. */
-const isCarried = (l: { name: string }) => /previous period/i.test(l.name);
+const isCarried = (l: { name: string }) => isPreviousPeriodLine(l.name);
 /** First finding in full, the rest as a count, so the card stays short. */
 const firstOf = (list: string[]) => (list.length > 1 ? `${list[0]} ${list.length - 1} more like this.` : list[0]);
 

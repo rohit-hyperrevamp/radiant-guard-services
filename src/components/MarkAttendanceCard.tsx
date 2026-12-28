@@ -216,7 +216,7 @@ export function MarkAttendanceCard({
   // Office staff: overtime is the time after the office end, the same figure the top bar shows.
   const overtime = sp.officeEnd
     ? officeOvertimeMs(punch?.check_in_at, punch?.check_out_at, now, sp.officeEnd)
-    : overtimeMs(worked, sp.shiftHours);
+    : sp.isGuard ? 0 : overtimeMs(worked, sp.shiftHours);
   const duration = punch?.check_in_at ? (state === "in" ? formatClock(worked) : formatHoursMinutes(worked, lang)) : "";
   const overtimeText = formatHoursMinutes(overtime, lang);
   // Phones / the app (owner 16-Dec): the floating button is the attendance punch — tap, selfie + location, done.

@@ -17,7 +17,11 @@ export type DutyRow = {
   responded_at: string | null; followed_up: boolean; candidate_id: string; unit_id: string; designation_id: string | null;
   note: string | null; home_unit_id: string | null; home_code: string | null; home_name: string | null; last_day: boolean;
   person_mobile?: string | null;
+  /** OT duty (owner 28-Dec): its own hours, started and ended apart from the normal duty. */
+  is_ot?: boolean; ot_hours?: number | null; ot_started_at?: string | null; ot_ended_at?: string | null;
 };
+/** Hours of this duty: the OT hours for an OT duty, else the role's duty hours. */
+export const dutyLength = (d: Pick<DutyRow, "is_ot" | "ot_hours" | "duty_hours">) => (d.is_ot ? (d.ot_hours ?? d.duty_hours) : d.duty_hours);
 export type DutyShift = "morning" | "general" | "evening" | "night";
 
 export const DUTY_SHIFTS: Array<{ key: DutyShift; label: string; start: string }> = [
@@ -71,12 +75,13 @@ export function dutyRoleOf(roles: readonly DutyRole[], designationId: string | n
 export const fetchDuties = (mode: "mine" | "sent") => rpc<DutyRow[]>("duty_assignments_list", { _mode: mode });
 
 export const assignDuty = (a: {
-  candidateId: string; unitId: string; from: string; to: string; shift: DutyShift; start: string; designationId: string; dutyHours?: number; note?: string; replacesId?: string | null;
+  candidateId: string; unitId: string; from: string; to: string; shift: DutyShift; start: string; designationId: string; dutyHours?: number; note?: string; replacesId?: string | null; otHours?: number | null;
 }) =>
   rpc<string>("duty_assign", {
     _candidate: a.candidateId, _unit: a.unitId, _date: a.from, _end: a.to, _shift: a.shift, _start: a.start,
     _designation: a.designationId, _note: a.note ?? null, _replaces: a.replacesId ?? null,
     ...(a.dutyHours ? { _duty_hours: a.dutyHours } : {}),
+    ...(a.otHours ? { _is_ot: true, _ot_hours: a.otHours } : {}),
   });
 
 export const respondDuty = (id: string, accept: boolean, reason?: string, note?: string) =>

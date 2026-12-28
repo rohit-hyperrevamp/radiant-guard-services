@@ -99,7 +99,7 @@ export function LoginCelebration({ d, onClose }: { d: Extract<CelebrationDetail,
 
 export function LogoutCelebration({ d, onClose }: { d: Extract<CelebrationDetail, { kind: "out" }>; onClose: () => void }) {
   const { lang, t } = useDutyLanguage();
-  const c = logoutCelebration(d.firstName, d.workedMs, d.shiftHours, lang);
+  const c = logoutCelebration(d.firstName, d.workedMs, d.shiftHours, lang, d.noOvertime);
   return (
     <Shell confetti={c.celebrate} onClose={onClose}>
       <Hero icon={c.celebrate ? Trophy : LogOut} eyebrow={t(c.celebrate ? "dutyComplete" : "dutyEnded")} title={c.title} accent={c.celebrate ? "text-amber-300" : "text-white/80"} />

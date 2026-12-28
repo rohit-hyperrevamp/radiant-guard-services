@@ -32,7 +32,7 @@ import { useCurrentPermissions } from "@/lib/rbac";
 import { useItemSizeOptions, type ItemSizeOptions } from "@/lib/inv-sizes";
 import { cn } from "@/lib/utils";
 import {
-  bestVendorPrices, closePo, decidePo, inr, linkRequestPo, listRequests, newRequestKey, poTimeline, productName,
+  poDecision, bestVendorPrices, closePo, decidePo, inr, linkRequestPo, listRequests, newRequestKey, poTimeline, productName,
   receivePo, savePo, splitEvenly, submitPo, trancheProgress, useCanViewCosts,
   type PoTimeline, type RequestRow, type TrancheStatus,
 } from "@/lib/inventory-api";
@@ -573,7 +573,12 @@ function PoFormDialog({
     }
     return null;
   };
-  const vendorProblem = (): string | null => (vendorId ? null : "Pick a vendor");
+  // Price is mandatory (owner 28-Dec). Someone who cannot read saved prices back may leave it blank on an old order: the saved one stays.
+  const vendorProblem = (): string | null => {
+    if (!vendorId) return "Pick a vendor";
+    const i = lines.findIndex((l, n) => !(lineUnit(l, n).price > 0) && (canCosts || !editId || l.price.trim() !== ""));
+    return i < 0 ? null : `Type the price per piece for ${lineName(lines[i])}`;
+  };
   const deliveryProblem = (): string | null => {
     for (const l of lines) {
       if (!l.split) continue;
@@ -588,9 +593,9 @@ function PoFormDialog({
   const reviewProblem = (): string | null => (warehouseId ? null : "Choose where the goods will be delivered");
   const steps: GuidedFormStep[] = [
     { key: "items", label: "What do you need?", caption: "Product, size and how many" },
-    { key: "vendor", label: "Pick vendor", caption: canCosts ? "Compare vendor prices and choose" : "Choose who will supply it" },
+    { key: "vendor", label: "Pick vendor", caption: canCosts ? "Compare vendor prices and choose" : "Choose who will supply it and type the prices" },
     { key: "delivery", label: "Delivery plan", caption: "When should it arrive?" },
-    { key: "review", label: "Check and send", caption: "Look it over, then send to the vendor" },
+    { key: "review", label: "Check and send", caption: "Look it over, then send for approval" },
   ];
   const problemFor = (key: string) => (key === "items" ? itemsProblem() : key === "vendor" ? vendorProblem() : key === "delivery" ? deliveryProblem() : reviewProblem());
   const stepIndexOf = (key: string) => steps.findIndex((s) => s.key === key);
@@ -630,8 +635,8 @@ function PoFormDialog({
           item_id: l.item_id,
           size_value: l.size_value.trim(),
           ordered_qty: l.qty,
-          unit_price: canCosts && l.price.trim() !== "" ? Number(l.price) || 0 : null,
-          tax_percent: canCosts && l.tax.trim() !== "" ? Number(l.tax) || 0 : null,
+          unit_price: l.price.trim() !== "" ? Number(l.price) || 0 : null,
+          tax_percent: l.tax.trim() !== "" ? Number(l.tax) || 0 : null,
           schedules: l.split
             ? l.tranches.filter((t) => t.qty > 0).map((t) => ({ due_date: t.due_date || null, qty: t.qty }))
             : [{ due_date: (l.date || expectedDate) || null, qty: l.qty }],
@@ -656,7 +661,7 @@ function PoFormDialog({
           try { await linkRequestPo(request.id, id); }
           catch (e) { toast.error(`Order made, but could not link it to the request: ${errorText(e, "")}`); }
         }
-        if (status === "pending_approval") toast.success("Saved. It needs a manager's approval before it goes to the vendor.");
+        if (status === "pending_approval") toast.success("Saved. Another store person has to approve it before it goes to the vendor.");
         else toast.success("Order sent to the vendor");
       } else {
         toast.success("Draft saved — you can send it later");
@@ -691,7 +696,7 @@ function PoFormDialog({
           savingDraft={busy === "draft"}
           onSubmit={() => void persist(true)}
           saving={busy === "send"}
-          submitLabel="Send to vendor"
+          submitLabel="Send for approval"
         >
           {editId && draftQ.isLoading && <p className="mb-3 text-sm text-muted-foreground">Loading the draft…</p>}
           {request && (
@@ -850,11 +855,11 @@ function PoFormDialog({
                     </div>
                   </div>
                 )}
-                {!canCosts && <p className="text-xs text-muted-foreground">Prices come from the vendor's price list automatically.</p>}
+                
               </div>
-              {canCosts && vendor && (
+              {vendor && (
                 <div className="space-y-2">
-                  <p className="text-sm font-medium">Prices for {vendor.name} <span className="font-normal text-muted-foreground">— change only if the vendor quoted differently</span></p>
+                  <p className="text-sm font-medium">Prices for {vendor.name} <span className="font-normal text-muted-foreground">{canCosts ? "— change only if the vendor quoted differently" : editId ? "— leave blank to keep the saved price" : "— type the vendor's price for every item"}</span></p>
                   <div className="divide-y divide-border rounded-xl border border-border">
                     {lines.map((l, i) => {
                       const rc = priceByLine[i]?.get(vendor.id);
@@ -863,7 +868,7 @@ function PoFormDialog({
                         <div key={l.key} className="grid gap-2 p-3 sm:grid-cols-[minmax(0,1fr)_8rem_6rem_7rem] sm:items-end">
                           <div className="min-w-0">
                             <span className="block truncate font-medium">{lineName(l)}</span>
-                            <span className="text-xs text-muted-foreground">{pcs(l.qty)}{!rc && " · not in price list"}</span>
+                            <span className="text-xs text-muted-foreground">{pcs(l.qty)}{canCosts && !rc && " · not in price list"}</span>
                           </div>
                           <FormField label="Price / piece ₹">
                             <Input type="number" min={0} step="0.01" inputMode="decimal" className="text-right" value={l.price} placeholder={rc ? String(rc.unit_price) : "0"} onChange={(e) => patchLine(l.key, { price: e.target.value })} />
@@ -877,7 +882,7 @@ function PoFormDialog({
                     })}
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    {lines.some((l, i) => l.price.trim() !== "" && !priceByLine[i]?.has(vendor.id)) ? (
+                    {canCosts && lines.some((l, i) => l.price.trim() !== "" && !priceByLine[i]?.has(vendor.id)) ? (
                       <label className="flex items-center gap-2 text-sm text-muted-foreground">
                         <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={savePrices} onChange={(e) => setSavePrices(e.target.checked)} />
                         Save new prices to {vendor.name}'s price list
@@ -941,7 +946,7 @@ function PoFormDialog({
                 ))}
               </div>
               <FormField label="Note for the vendor" optional><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></FormField>
-              <p className="text-xs text-muted-foreground">"Send to vendor" places the order. Big orders first go to a manager for approval. "Draft" keeps it for later.</p>
+              <p className="text-xs text-muted-foreground">"Send for approval" sends it to another store person, who checks the prices and approves. "Draft" keeps it for later.</p>
             </div>
           )}
         </GuidedForm>
@@ -1036,7 +1041,6 @@ function PoTimelineSheet({ poId, autoReceive, onAutoReceiveDone, onClose, onChan
   const { canSub } = useCurrentPermissions();
   const canCosts = useCanViewCosts();
   const canEdit = canSub("inventory", "purchase_orders", "edit");
-  const canApprove = canSub("inventory", "purchase_orders", "approve");
   const canReceive = canSub("inventory", "goods_receipts", "edit");
   const tlQ = useQuery({
     queryKey: ["inv", "po-timeline", poId],
@@ -1044,6 +1048,13 @@ function PoTimelineSheet({ poId, autoReceive, onAutoReceiveDone, onClose, onChan
     queryFn: () => poTimeline(poId as string),
   });
   const tl = tlQ.data ?? null;
+  // Who may approve (store team, never the maker) and the prices to check come from the database.
+  const decisionQ = useQuery({
+    queryKey: ["inv", "po-decision", poId, tl?.po.status],
+    enabled: sessionReady && tl?.po.status === "pending_approval",
+    queryFn: () => poDecision(poId as string),
+  });
+  const decision = decisionQ.data ?? null;
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [reason, setReason] = useState<null | "reject" | "close">(null);
   const [costOpen, setCostOpen] = useState(false);
@@ -1098,7 +1109,24 @@ function PoTimelineSheet({ poId, autoReceive, onAutoReceiveDone, onClose, onChan
               {isReceivable(st) && canReceive && (
                 <Button className="rounded-full" onClick={() => setReceiveOpen(true)}><PackageCheck className="h-4 w-4" />Receive a delivery</Button>
               )}
-              {st === "pending_approval" && canApprove && (
+              {st === "pending_approval" && decision && !decision.can_decide && (
+                <p className="w-full rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">Waiting for approval by the store team. {decision.why}.</p>
+              )}
+              {st === "pending_approval" && decision?.can_decide && (
+                <div className="w-full rounded-xl border border-border p-3 text-sm">
+                  <p className="font-medium">Check the prices before you approve</p>
+                  <ul className="mt-2 divide-y divide-border">
+                    {(decision.lines ?? []).map((l, i) => (
+                      <li key={i} className="flex items-center justify-between gap-3 py-1.5">
+                        <span className="min-w-0 truncate">{l.name}{l.size ? ` · size ${l.size}` : ""} <span className="text-muted-foreground">· {pcs(l.qty)} × {inr(l.price)}{l.tax ? ` + ${l.tax}% tax` : ""}</span></span>
+                        <span className="shrink-0 tabular-nums">{inr(l.total)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 flex justify-between font-semibold"><span>Total</span><span className="tabular-nums">{inr(decision.total)}</span></p>
+                </div>
+              )}
+              {st === "pending_approval" && decision?.can_decide && (
                 <>
                   <Button className="rounded-full" disabled={!!busy} onClick={() => void run("approve", () => decidePo(tl.po.id, true), "Approved — the order is open")}><ThumbsUp className="h-4 w-4" />{busy === "approve" ? "Approving…" : "Approve"}</Button>
                   <Button variant="outline" className="rounded-full" disabled={!!busy} onClick={() => setReason("reject")}><X className="h-4 w-4" />Reject</Button>
@@ -1108,8 +1136,8 @@ function PoTimelineSheet({ poId, autoReceive, onAutoReceiveDone, onClose, onChan
                 <>
                   <Button className="rounded-full" disabled={!!busy} onClick={() => void run("send", async () => {
                     const res = await submitPo(tl.po.id);
-                    if (res === "pending_approval") toast.info("It needs a manager's approval before it goes to the vendor.");
-                  }, "Order saved")}><Send className="h-4 w-4" />{busy === "send" ? "Sending…" : "Send to vendor"}</Button>
+                    if (res === "pending_approval") toast.info("Another store person has to approve it before it goes to the vendor.");
+                  }, "Order saved")}><Send className="h-4 w-4" />{busy === "send" ? "Sending…" : "Send for approval"}</Button>
                   <Button variant="outline" className="rounded-full" onClick={() => onEdit(tl.po.id)}><Pencil className="h-4 w-4" />Edit</Button>
                 </>
               )}
@@ -1134,7 +1162,7 @@ function PoTimelineSheet({ poId, autoReceive, onAutoReceiveDone, onClose, onChan
               <TimelineStep tone="done" title="Order made" when={fmtDate(tl.po.created_at)}>
                 <span className="text-muted-foreground">{tl.po.created_by_name ? `by ${tl.po.created_by_name}` : ""}{tl.po.notes ? ` · ${tl.po.notes}` : ""}</span>
               </TimelineStep>
-              {tl.po.approval_status === "pending" && <TimelineStep tone="warn" title="Waiting for a manager's approval" />}
+              {tl.po.approval_status === "pending" && <TimelineStep tone="warn" title="Waiting for the store team's approval" />}
               {tl.po.approval_status === "approved" && <TimelineStep tone="done" title="Approved" />}
               {tl.po.approval_status === "rejected" && <TimelineStep tone="bad" title="Rejected">{tl.po.rejection_reason}</TimelineStep>}
               {st === "draft" && <TimelineStep tone="muted" title="Not sent to the vendor yet" />}

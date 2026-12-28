@@ -1,3 +1,7 @@
+import { headAmount } from "./compliance-filing";
+import { snapshotStatutory } from "./compliance-client";
+import { payrollAutofillFacts } from "./compliance-autofill";
+import { isPreviousPeriodLine, ledgerStage } from "./statutory-heads";
 import { describe, it, expect } from "vitest";
 import { statutoryHead, ledgerAmount, inLedgerScope, originalUnitId } from "./statutory-heads";
 describe("statutory aliases do not change liability", () => {
@@ -52,5 +56,20 @@ describe("statutory aliases do not change liability", () => {
       ),
     ).toBe("old-site");
     expect(originalUnitId({}, new Map())).toBeNull();
+  });
+});
+
+describe("a payroll correction counts once (owner 28-Dec)", () => {
+  const lines = [{ name: "ESIC", amount: 100 }, { name: "ESIC — amendment v2 (Nov) — previous period", amount: 12 }];
+  it("PF / ESIC of a payslip leave out the line that settles an earlier month", () => {
+    expect(headAmount(lines, "esic")).toBe(100);
+    expect(snapshotStatutory({ deductions: lines, employer_contributions: [] }).esicEe).toBe(100);
+    expect(payrollAutofillFacts({ paidDays: 26, edDays: 0, gross: 1000, netPay: 888, earnings: [], deductions: lines }).totalDeductions).toBe("112");
+  });
+  it("the correction's own entry is posted, the copy on the next payslip is recognised", () => {
+    expect(ledgerStage({ status: "active", source_kind: "payroll_amendment" })).toBe("posted");
+    expect(ledgerStage({ status: "cancelled", source_kind: "payroll_amendment" })).toBe("cancelled");
+    expect(ledgerStage({ status: "active", source_kind: "payroll_run" })).toBe("pending");
+    expect(lines.map((l) => isPreviousPeriodLine(l.name))).toEqual([false, true]);
   });
 });

@@ -70,7 +70,7 @@ export function loginCelebration(firstName: string, nowMs: number, lang: DutyLan
  * Log-out summary: same day rule as the database (full shift = 1 duty P, the time after it as OT
  * duties to the nearest half (`overtimeDaysForShift`); half or more = HD; less = A). The line grows with overtime.
  */
-export function logoutCelebration(firstName: string, workedMs: number, shiftHours: number, lang: DutyLang = "en"): {
+export function logoutCelebration(firstName: string, workedMs: number, shiftHours: number, lang: DutyLang = "en", /** A guard: time after the duty is not OT. */ noOvertime = false): {
   title: string; line: string; duties: number; otDuties: number; code: "P" | "HD" | "A"; celebrate: boolean; overtimeMs: number;
 } {
   const shift = (shiftHours > 0 ? shiftHours : 8) * 3_600_000;
@@ -79,8 +79,8 @@ export function logoutCelebration(firstName: string, workedMs: number, shiftHour
     const code = workedMs >= shift / 2 ? "HD" : "A";
     return { title: `${dutyText(lang, "seeYouTomorrow")}${who}`, line: dutyText(lang, code === "HD" ? "halfDayLine" : "shortDutyLine"), duties: code === "HD" ? 0.5 : 0, otDuties: 0, code, celebrate: false, overtimeMs: 0 };
   }
-  const ot = workedMs - shift;
-  const otDuties = overtimeDaysForShift(workedMs / 3_600_000, shift / 3_600_000);
+  const ot = noOvertime ? 0 : workedMs - shift;
+  const otDuties = noOvertime ? 0 : overtimeDaysForShift(workedMs / 3_600_000, shift / 3_600_000);
   const duties = 1 + otDuties;
   const otH = ot / 3_600_000;
   const line =
@@ -94,7 +94,7 @@ export function logoutCelebration(firstName: string, workedMs: number, shiftHour
 /* ---- celebration bus: the punch hook announces, the companion shows the full screen ---- */
 export type CelebrationDetail =
   | { kind: "in"; firstName: string; checkInAt: string; location: string; shiftHours: number; /** Office staff: fixed office end time ("HH:MM"). */ officeEnd?: string | null }
-  | { kind: "out"; firstName: string; checkInAt: string | null; checkOutAt: string; workedMs: number; shiftHours: number; location: string | null };
+  | { kind: "out"; firstName: string; checkInAt: string | null; checkOutAt: string; workedMs: number; shiftHours: number; location: string | null; noOvertime?: boolean };
 const EVENT = "radiant:punch-celebrate";
 let listeners = 0;
 /** Returns false when no celebration screen is mounted (caller falls back to its toast). */

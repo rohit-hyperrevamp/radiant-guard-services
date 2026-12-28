@@ -1,4 +1,4 @@
-import { statutoryHead } from "./statutory-heads";
+import { isPreviousPeriodLine, statutoryHead } from "./statutory-heads";
 
 /**
  * Client-wise compliance for one month: which documents a client's sites need, worked out from
@@ -138,7 +138,7 @@ export function snapshotStatutory(snap: { deductions?: unknown; employer_contrib
   const t = { epfEe: 0, epfEr: 0, esicEe: 0, esicEr: 0, pt: 0, lwfEe: 0, lwfEr: 0 };
   for (const l of lines(snap.deductions)) {
     const a = Number(l.amount) || 0;
-    const h = statutoryHead(String(l.name ?? ""));
+    const h = isPreviousPeriodLine(l.name) ? null : statutoryHead(String(l.name ?? ""));
     if (h === "epf") t.epfEe += a;
     else if (h === "esic") t.esicEe += a;
     else if (h === "pt") t.pt += a;
@@ -146,7 +146,7 @@ export function snapshotStatutory(snap: { deductions?: unknown; employer_contrib
   }
   for (const l of lines(snap.employer_contributions)) {
     const a = Number(l.amount) || 0;
-    const h = statutoryHead(String(l.name ?? ""));
+    const h = isPreviousPeriodLine(l.name) ? null : statutoryHead(String(l.name ?? ""));
     if (h === "epf") t.epfEr += a;
     else if (h === "esic") t.esicEr += a;
     else if (h === "lwf") t.lwfEr += a;

@@ -12,6 +12,8 @@ const HOUR_MS = 3_600_000;
 
 /** Ask again this long after "Yes, I'm still working". */
 export const STILL_WORKING_REPEAT_MS = HOUR_MS;
+/** A guard cannot continue on his own (owner 28-Dec): a closed "your duty time is over" comes back after this. */
+export const GUARD_REMIND_MS = 10 * 60_000;
 
 function istDate(at: Date | number): Date {
   return new Date((typeof at === "number" ? at : at.getTime()) + IST_OFFSET_MS);
@@ -108,13 +110,14 @@ export function nextStillWorkingAt(
   punch: { check_in_at: string | null; check_out_at: string | null } | null | undefined,
   shiftHours: number,
   state: StillWorkingState | null | undefined,
+  repeatMs: number = STILL_WORKING_REPEAT_MS,
 ): number | null {
   if (!punch?.check_in_at || punch.check_out_at) return null;
   const start = new Date(punch.check_in_at).getTime();
   if (!Number.isFinite(start)) return null;
   const shiftEnd = start + (shiftHours > 0 ? shiftHours : 8) * HOUR_MS;
   if (state?.continuedAt && state.continuedAt >= start) {
-    return Math.max(shiftEnd, state.continuedAt + STILL_WORKING_REPEAT_MS);
+    return Math.max(shiftEnd, state.continuedAt + repeatMs);
   }
   return shiftEnd;
 }
@@ -124,8 +127,9 @@ export function isStillWorkingDue(
   shiftHours: number,
   state: StillWorkingState | null | undefined,
   nowMs: number,
+  repeatMs: number = STILL_WORKING_REPEAT_MS,
 ): boolean {
-  const due = nextStillWorkingAt(punch, shiftHours, state);
+  const due = nextStillWorkingAt(punch, shiftHours, state, repeatMs);
   return due != null && nowMs >= due;
 }
 

@@ -1,3 +1,5 @@
+import { MY_OT_DUTY_KEY } from "@/lib/ot-duty";
+import { isGuardRole } from "@/lib/role-keys";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -207,6 +209,8 @@ export function useSelfPunch({
   });
   const firstName = firstNameOf(meNameQ.data?.full);
   const workdayQ = useMyWorkday(!!candidateId);
+  /** A guard gets OT only from an OT duty the officer assigned (owner 28-Dec), never from logging out late. */
+  const isGuard = !!workdayQ.data && isGuardRole(workdayQ.data.role_key?.trim() || "guard");
 
   const punchQ = useQuery({
     queryKey: selfPunchTodayKey(candidateId),
@@ -414,6 +418,7 @@ export function useSelfPunch({
   };
 
   const refresh = () => {
+    void qc.invalidateQueries({ queryKey: MY_OT_DUTY_KEY });
     void qc.invalidateQueries({ queryKey: selfPunchTodayKey(candidateId) });
     void qc.invalidateQueries({ queryKey: ["self-attendance-month", candidateId] });
     void qc.invalidateQueries({ queryKey: ["attendance-person-month"] });
@@ -615,10 +620,11 @@ export function useSelfPunch({
         workedMs: worked,
         shiftHours: shift,
         location: (allowedUnits ?? []).find((u) => u.id === row.unit_id)?.name ?? null,
+        noOvertime: isGuard,
       });
       if (!shown)
         void notifySaved({
-          ...logoutSummary(firstName, worked, overtimeMs(worked, shift), lang),
+          ...logoutSummary(firstName, worked, isGuard ? 0 : overtimeMs(worked, shift), lang),
           actionText: t("done"),
         });
       refresh();
@@ -643,6 +649,7 @@ export function useSelfPunch({
     firstName,
     workday: workdayQ.data ?? null,
     shiftHours: shiftHoursForPunch(workdayQ.data, punch?.unit_id),
+    isGuard,
     /** Office staff: role office hours ("HH:MM"), else null. */
     officeStart: rule?.shift_start ?? null,
     officeEnd: rule?.shift_end ?? null,

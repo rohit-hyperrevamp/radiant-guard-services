@@ -52,6 +52,7 @@ import { readStoredAuthUser } from "@/lib/auth";
 import { PeopleInsightsCard } from "@/components/PeopleInsightsCard";
 import { usePeopleInsights } from "@/lib/people-insights";
 import { MarkAttendanceCard } from "@/components/MarkAttendanceCard";
+import { OtDutyCard } from "@/components/duty/OtDutyCard";
 import { FieldShortcuts } from "@/components/field/FieldShortcuts";
 import { PhoneFold } from "@/components/mobile/PhoneFold";
 import { TravelTracker } from "@/components/field/TravelTracker";
@@ -893,6 +894,7 @@ function FieldOfficerDashboard() {
         {/* Pending sits under the overview tiles, not at the top. */}
         <MyPendingItems />
 
+        <OtDutyCard candidateId={data?.meId ?? null} />
         <MarkAttendanceCard candidateId={data?.meId ?? null} />
         {data?.meId && <FieldSenseSummary candidateId={data.meId} />}
         {data?.meId && <div id="my-travel" className="scroll-mt-20"><TravelTracker /></div>}
