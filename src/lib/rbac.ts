@@ -3,7 +3,7 @@ import type { PermissionAction } from "@/lib/rbac-modules";
 import { moduleSupportsApprove } from "@/lib/rbac-modules";
 
 /** Modules the "admin" role reaches only through Access Control (not automatically). */
-export const ADMIN_FOLLOWS_ACCESS_CONTROL = new Set(["invoice"]);
+export const ADMIN_FOLLOWS_ACCESS_CONTROL = new Set(["invoice", "assets"]);
 
 export type RoleRow = {
   key: string;
@@ -164,6 +164,8 @@ export function useCurrentPermissions(): {
   canWidget: (widgetKey: string) => boolean;
   /** Leadership-only widget: only an Access Control row (View) shows it — the "admin" role included. */
   canWidgetGranted: (widgetKey: string) => boolean;
+  /** Sees and decides employees' documents: Recruitment team (and Super Admin). */
+  canReviewDocuments: boolean;
   canExport: (moduleKey: string) => boolean;
   /** Explicit-grant switch: only an Access Control row (View) allows it. */
   canExplicit: (moduleKey: string, subKey: string) => boolean;
@@ -312,6 +314,9 @@ export function useCurrentPermissions(): {
   const canWidgetGranted = (widgetKey: string) =>
     (isSuperAdmin && !isAdminRoleOnly) || map.get(`dashboard::w_${widgetKey}`)?.can_view === true;
 
+  // Employees' documents: the Recruitment team only (owner 28-Dec) — the same switch the database checks.
+  const canReviewDocuments = (isSuperAdmin && !isAdminRoleOnly) || map.get("employees::document_review")?.can_approve === true;
+
   // Export: explicit <module>::export row wins, else follows module View.
   const canExport = (moduleKey: string) => {
     if (full(moduleKey)) return true;
@@ -352,6 +357,7 @@ export function useCurrentPermissions(): {
     canAction,
     canWidget,
     canWidgetGranted,
+    canReviewDocuments,
     canExport,
     canExplicit,
     canSwitch,

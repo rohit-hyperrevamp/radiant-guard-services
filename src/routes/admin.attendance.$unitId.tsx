@@ -166,6 +166,7 @@ import { useExplicitFab } from "@/components/mobile/MobileActions";
 import { useMobileApp } from "@/components/mobile/mobile-app";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { CorrectionButton, CorrectionHistory } from "@/components/AttendanceCorrection";
+import { useCorrectionState } from "@/lib/attendance-correction-api";
 import {
   AttendanceCardSection,
   loadAttendanceProofFiles,
@@ -1294,6 +1295,8 @@ function MusterRollPage() {
   });
 
   const amendmentOpen = amendment === "open";
+  // Only leadership opens or approves a revised copy of approved attendance; everyone else asks with a correction.
+  const leadershipDecides = !!useCorrectionState(status === "approved" ? unitId : null, periodStart, periodEnd).data?.can_decide;
   const amendmentSubmitted = amendment === "submitted";
   const amendmentApproved = amendment === "approved";
   const amendmentActive = amendmentOpen || amendmentSubmitted || amendmentApproved;
@@ -3915,7 +3918,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       { key: "total_paid", header: "Total Paid Days" },
     ];
     const code = unit?.code || "site";
-    const filename = `Attendance_${code}_${MONTH_NAMES[monthIdx]}_${year}`;
+    // A sheet changed after approval says so on every copy that leaves the system.
+    const filename = `Attendance_${code}_${MONTH_NAMES[monthIdx]}_${year}${currentVersion > 1 ? `_REVISED_copy_${currentVersion}` : ""}`;
     // One Export button: the chooser offers attendance + proof PDF, attendance-only PDF, Excel and Print.
     requestExport({
       filename,
@@ -3953,7 +3957,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           run: () => {
             const sheet = document.getElementById("form-xvi-print");
             if (!sheet) return;
-            void printDocument("Muster roll", () => pageElementHtml(sheet, `Muster roll ${unit?.code ?? ""} ${periodStart} to ${periodEnd}`, "A4 landscape"));
+            void printDocument("Muster roll", () => pageElementHtml(sheet, `Muster roll ${unit?.code ?? ""} ${periodStart} to ${periodEnd}${currentVersion > 1 ? ` (REVISED copy ${currentVersion})` : ""}`, "A4 landscape"));
           },
         },
       ],
@@ -5259,7 +5263,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           </span>
           {currentVersion > 1 && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 dark:bg-indigo-500/15 px-3 py-1 text-xs font-semibold text-indigo-800 dark:text-indigo-200">
-              <HistoryIcon className="h-3.5 w-3.5" /> Version {currentVersion}
+              <HistoryIcon className="h-3.5 w-3.5" /> Revised copy {currentVersion}
               {amendmentOpen && " — amendment open"}
               {amendmentSubmitted && " — awaiting approval"}
               {amendmentApproved && " — approved, pending payroll"}
@@ -5342,7 +5346,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             <CorrectionButton unitId={periodUnitId} start={periodStart} end={periodEnd} siteLabel={[unit?.code, unit?.name].filter(Boolean).join(" ")} />
           )}
           {/* Payroll already paid this period — amend instead of reopen. */}
-          {status === "approved" && payrollProcessed && !amendmentActive && canAmend && !invoiceLock && (
+          {status === "approved" && payrollProcessed && !amendmentActive && canAmend && leadershipDecides && !invoiceLock && (
             <Button size="sm" variant="outline" onClick={() => setAmendOpen(true)}>
               <GitCompare className="mr-1.5 h-4 w-4" /> Amend attendance (v{currentVersion + 1})
             </Button>
@@ -5357,7 +5361,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               <Send className="mr-1.5 h-4 w-4" /> Submit v{currentVersion} for approval
             </Button>
           )}
-          {amendmentSubmitted && canApprove && (
+          {amendmentSubmitted && canApprove && leadershipDecides && (
             <Button
               size="sm"
               className="bg-emerald-600 hover:bg-emerald-700"
@@ -5367,9 +5371,9 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               <CheckCircle2 className="mr-1.5 h-4 w-4" /> Approve v{currentVersion}
             </Button>
           )}
-          {amendmentSubmitted && !canApprove && (
+          {amendmentSubmitted && !(canApprove && leadershipDecides) && (
             <span className="text-xs text-muted-foreground">
-              Amendment awaiting approver action
+              Revised copy sent — waiting for leadership
             </span>
           )}
           {amendmentApproved && (
@@ -6097,7 +6101,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         <div className="text-center">
           <div className="text-base font-bold">Form XVI</div>
           <div className="text-[10px] italic">[ See Rule 78 (1) (a) (i) ]</div>
-          <div className="mt-1 text-sm font-bold tracking-wide">MUSTER ROLL</div>
+          <div className="mt-1 text-sm font-bold tracking-wide">MUSTER ROLL{currentVersion > 1 ? ` (REVISED COPY ${currentVersion})` : ""}</div>
         </div>
 
         {/* Mobile: stacked meta cards to prevent overflow */}

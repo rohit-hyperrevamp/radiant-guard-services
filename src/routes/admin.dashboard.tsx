@@ -412,7 +412,7 @@ function DashboardPage() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
-  const { can, canSub, canWidget, canExplicit, canAction, isLoading: permsLoading, roleKey, isSuperAdmin } = useCurrentPermissions();
+  const { can, canSub, canWidget, canExplicit, canAction, canReviewDocuments, isLoading: permsLoading, roleKey, isSuperAdmin } = useCurrentPermissions();
   // Notification link "/admin/dashboard?arrears=<site>" opens that client's arrears screen.
   const arrearsParam = useRouterState({ select: (st) => {
     const v = (st.location.search as Record<string, unknown>).arrears;
@@ -1050,7 +1050,7 @@ function DashboardPage() {
       // Read order a manager scans in: this period's pipeline first, then the
       // follow-ups that are overdue, then the directory counts.
       // (The panel renders nothing without Recruitment + its widget, so it gets no grid cell then.)
-      if (can("recruitment") && canWidget("document_followup"))
+      if (can("recruitment") && canWidget("document_followup") && canReviewDocuments)
         t.push({
           key: "docs",
           module: "employees" as never,
@@ -1083,6 +1083,7 @@ function DashboardPage() {
     periodSelection.selectedKey,
     can,
     canWidget,
+    canReviewDocuments,
     opsFocus,
     operationsOverview,
     liveOfficerCount,
@@ -1326,7 +1327,7 @@ function DashboardPage() {
   // dashboard::w_commercial (on for Leadership only by default) on top of Invoice access.
   const canSeeCommercial = can("invoice") && canWidget("commercial");
   // DocumentFollowupPanel renders nothing without these, so it must not hold a grid cell.
-  const showDocsTile = can("recruitment") && canWidget("document_followup");
+  const showDocsTile = can("recruitment") && canWidget("document_followup") && canReviewDocuments;
   // Column spans that close every row of the tile grid at each breakpoint (2 / 3 / 4 columns),
   // whatever subset of tiles this person's permissions leave visible.
   const tileSpans = closeTileRows(

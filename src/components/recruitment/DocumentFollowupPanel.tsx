@@ -24,7 +24,7 @@ import { EmploymentLetters } from "@/components/EmploymentLetters";
 
 export function DocumentFollowupPanel({ compact = false, tile = false, initialType = "all", initialOverdue = false, initialStatus = "active" }: { compact?: boolean; tile?: boolean; initialType?: string; initialOverdue?: boolean; initialStatus?: string }) {
   const perms=useCurrentPermissions(); const session=useHasSupabaseSession(); const qc=useQueryClient();
-  const enabled=session && perms.can("recruitment") && perms.canWidget("document_followup");
+  const enabled=session && perms.can("recruitment") && perms.canWidget("document_followup") && perms.canReviewDocuments;
   const [type,setType]=useState(initialType);const [purpose,setPurpose]=useState("all");const [search,setSearch]=useState("");const term=useDeferredValue(search);const [page,setPage]=useState(0);
   const [overdueOnly,setOverdueOnly]=useState(initialOverdue);const [status,setStatus]=useState(initialStatus);
   const [period,setPeriod]=useState<DocumentDatePeriod>("all");
@@ -47,7 +47,7 @@ export function DocumentFollowupPanel({ compact = false, tile = false, initialTy
       toast.success(messages[data?.status]??"Request completed");
     } catch(error){toast.error(error instanceof Error?error.message:"Could not send reminder");}finally{setNotifying(false);}
   }
-  if (!enabled) return tile || compact ? null : <p className="rounded-xl bg-card p-6 text-sm text-muted-foreground">You do not have access to employee documents. Ask your admin to turn it on in Access Control.</p>;
+  if (!enabled) return tile || compact ? null : <p className="rounded-xl bg-card p-6 text-sm text-muted-foreground">You do not have access to employee documents. The Recruitment team handles them.</p>;
   const peopleCount=q.data?.people??0;const overdueCount=q.data?.overdue??0;
   const counts=new Map<string,number>(Object.entries(q.data?.types??{}));const detailCounts=new Map<string,number>(Object.entries(q.data?.details??{}));
   const rows=list.data?.rows??[];const total=list.data?.total??0;
