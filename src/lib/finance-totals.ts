@@ -142,7 +142,7 @@ export function splitSavedRegisterTotals(
 export type RegisterSavedMoney = { invoice_amount: number; payroll_cost: number; deductions: number; net_pay: number; employer_contribution: number; computed_invoice_amount?: number; invoice_sync_gap?: number | null };
 export type RegisterLiveMoney = {
   engine: Map<string, { invoice_amount: number }>;
-  pay: Map<string, { gross: number; deductions: number; net: number; employer: number }>;
+  pay: Map<string, { gross: number; deductions: number; net: number; employer: number; /** Bonus etc. built up this month minus pay-outs. */ periodicAdj?: number }>;
 };
 export type RegisterMoney = {
   invoiceAmount: number; payrollAmount: number; deductionAmount: number; netPayrollAmount: number; employerCost: number;
@@ -169,7 +169,7 @@ export function registerMoney(unitId: string, saved: RegisterSavedMoney | null |
     deductionAmount: saved?.deductions ?? pay?.deductions ?? 0,
     netPayrollAmount: saved?.net_pay ?? pay?.net ?? 0,
     // Same actual-cost separation as the dashboard; billing add-ons stay inside revenue.
-    employerCost: saved?.employer_contribution ?? pay?.employer ?? 0,
+    employerCost: saved?.employer_contribution ?? (pay ? Math.round((pay.employer + (pay.periodicAdj ?? 0)) * 100) / 100 : 0),
     invoiceSyncGap: saved?.invoice_sync_gap ?? null,
     source: saved ? "saved" : "live",
   };
