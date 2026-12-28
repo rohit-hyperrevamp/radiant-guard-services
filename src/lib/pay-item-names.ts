@@ -86,3 +86,27 @@ export function mergePayItems(
 export function isHiddenAllowanceChoice(name: string): boolean {
   return /\(\s*japan\s+tubular\s*\)/i.test(String(name ?? ""));
 }
+
+/**
+ * Ledger rows are saved as "<employee code> - <item> - <date>" (Add Deduction form, imports).
+ * Payslips and registers need the item only, otherwise every employee gets a column of their own.
+ */
+export function ledgerItemName(raw: string | null | undefined): string {
+  const s = String(raw ?? "").trim();
+  const m = s.match(/^.+?\s+-\s+(.+?)\s+-\s+\d{4}-\d{2}-\d{2}\b(?:\s*\(EMI[^)]*\))?(\s+—\s+part\s+\d+(?:\s+of\s+\d+)?)?$/i);
+  return m ? `${m[1].trim()}${m[2] ?? ""}` : s;
+}
+
+/** Payroll register / export heading for one employee deduction: one column per kind of deduction, never per person. */
+export function deductionColumnHeader(name: string): string {
+  const item = ledgerItemName(name).replace(/\s+—\s+part\s+\d+(?:\s+of(?:\s+\d+)?)?$/i, "");
+  const n = item.toLowerCase();
+  if (/\b(e)?pf\b/.test(n)) return "EE EPF";
+  if (/\besi(c)?\b/.test(n)) return "EE ESIC";
+  if (/professional\s*tax|\bpt\b/.test(n)) return "EE PT";
+  if (/\blwf\b|labour\s*welfare/.test(n)) return "EE LWF";
+  // The shared pay-item list calls a bare "Uniform" an allowance; on this side it is money taken.
+  if (/^uniform(\s+(allowance|deduction))?$/.test(n)) return "EE Uniform Deduction";
+  const clean = item.replace(/\(.*?\)/g, "").replace(/employee\s*contribution/gi, "").replace(/\bnet\b/gi, "").trim().replace(/\s+/g, " ");
+  return `EE ${clean || item}`;
+}

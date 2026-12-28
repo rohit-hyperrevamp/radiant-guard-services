@@ -23,7 +23,7 @@ import { usePlatformFlag, PLATFORM_SETTING_KEYS, platformFlagQueryKey } from "@/
 import { Switch } from "@/components/ui/switch";
 import { fetchPeriodContract } from "@/lib/period-contract";
 import { fetchAttendedCandidateIds } from "@/lib/period-roster";
-import { mergePayItems, payItemKey, standardPayItemName } from "@/lib/pay-item-names";
+import { deductionColumnHeader, mergePayItems, payItemKey, standardPayItemName } from "@/lib/pay-item-names";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useJumpFab } from "@/components/mobile/use-jump";
 import { useDeferredValue, Fragment, useEffect, useMemo, useRef, useState } from "react";
@@ -169,16 +169,6 @@ function lookupAmount(items: NamedAmount[] | undefined, label: string): number {
 
 const sumAmounts = (items: NamedAmount[] | undefined, names: string[]) =>
   names.reduce((s, n) => s + lookupAmount(items, n), 0);
-
-function deductionHeaderOf(name: string): string {
-  const n = name.toLowerCase();
-  if (/\b(e)?pf\b/.test(n)) return "EE EPF";
-  if (/\besi(c)?\b/.test(n)) return "EE ESIC";
-  if (/professional\s*tax|\bpt\b/.test(n)) return "EE PT";
-  if (/\blwf\b|labour\s*welfare/.test(n)) return "EE LWF";
-  const clean = name.replace(/\(.*?\)/g, "").replace(/employee\s*contribution/gi, "").replace(/\bnet\b/gi, "").trim().replace(/\s+/g, " ");
-  return clean ? `EE ${clean}` : `EE ${name.trim()}`;
-}
 
 function employerHeaderOf(name: string): string {
   const n = name.toLowerCase();
@@ -998,7 +988,7 @@ function PayrollUnitPage() {
     )) > 0.005));
     const deductionGroups = groupColsByHeader(
       collect((r) => r.wages?.deductions as NamedAmount[] | undefined),
-      deductionHeaderOf,
+      deductionColumnHeader,
     ).filter((g) => rows.some((r) => Math.abs(sumAmounts(r.wages?.deductions as NamedAmount[] | undefined, g.names)) > 0.005));
     const employerGroups = groupColsByHeader(
       collect((r) => r.wages?.employerContributions as NamedAmount[] | undefined),
@@ -1080,15 +1070,6 @@ function PayrollUnitPage() {
       return Array.from(seen.values());
     };
 
-    const formatDeductionHeader = (name: string): string => {
-      const n = name.toLowerCase();
-      if (/\b(e)?pf\b/.test(n)) return "EE EPF";
-      if (/\besi(c)?\b/.test(n)) return "EE ESIC";
-      if (/professional\s*tax|\bpt\b/.test(n)) return "EE PT";
-      if (/\blwf\b|labour\s*welfare/.test(n)) return "EE LWF";
-      const clean = name.replace(/\(.*?\)/g, "").replace(/employee\s*contribution/gi, "").replace(/\bnet\b/gi, "").trim().replace(/\s+/g, " ");
-      return clean ? `EE ${clean}` : `EE ${name.trim()}`;
-    };
     const formatEmployerHeader = (name: string): string => {
       const n = name.toLowerCase();
       if (/\b(e)?pf\b/.test(n)) return "ER EPF";
@@ -1122,12 +1103,12 @@ function PayrollUnitPage() {
       (r.wages as unknown as { additions?: { name: string; amount: number }[] } | null)?.additions,
     );
     const EMPLOYER_CONTRIB_COLS = collectUnique((r) => r.wages?.employerContributions);
-    const DEDUCTION_GROUPS = groupByHeader(DEDUCTION_COLS, formatDeductionHeader);
+    const DEDUCTION_GROUPS = groupByHeader(DEDUCTION_COLS, deductionColumnHeader);
     const EMP_CONTRIB_GROUPS = groupByHeader(EMPLOYER_CONTRIB_COLS, formatEmployerHeader);
 
     // Drop component columns that are zero/blank across every row, so a
     // client only sees columns its contract actually configures. Headers
-    // are canonicalized via formatDeductionHeader / formatEmployerHeader
+    // are canonicalized via deductionColumnHeader / formatEmployerHeader
     // so naming variants ("PF 12%", "EPF Employee", "ESI") collapse to
     // the same column — the table SHAPE is consistent across clients
     // even though the column SET adapts per contract.

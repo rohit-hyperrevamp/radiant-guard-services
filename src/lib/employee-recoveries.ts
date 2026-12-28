@@ -17,6 +17,7 @@
 // - total deductions on a payslip stay within half of the earned gross
 //   (Payment of Wages Act s.7(3)) and net pay never goes below zero; the rest
 //   carries to the next month.
+import { ledgerItemName } from "@/lib/pay-item-names";
 
 export type RecoverableDeduction = {
   id: string;
@@ -147,7 +148,7 @@ export function recoveryDue(d: RecoverableDeduction, recovered: number, partsDon
   const ofParts = partsDone != null ? done + left : instalments;
   return {
     id: d.id,
-    name: d.deduction_name,
+    name: ledgerItemName(d.deduction_name),
     date: d.deduction_date,
     due: round2(due),
     total,
