@@ -68,7 +68,7 @@ import {
 import { confirmAction, useConfirm } from "@/components/ConfirmProvider";
 import { ReopenRequest } from "@/components/ReopenRequest";
 import { OFF_CONTRACT_EVENT, toast } from "@/lib/attendance-toast";
-import { createEntryWriter, entryRowKey, lineVariant, NULL_DESIG, parseVariant, rowKey, type AttendanceCode, type EntryRow, type PreparedEntryWrite, type UnitLine } from "@/lib/attendance-entry-writes";
+import { createEntryWriter, entryRowKey, lineVariant, NULL_DESIG, parseVariant, punchesWithoutMark, rowKey, type AttendanceCode, type EntryRow, type PreparedEntryWrite, type UnitLine } from "@/lib/attendance-entry-writes";
 import { attendanceSheetEditable, createAttendanceUploadTask, saveSheetAsCard, type AttendanceImportContext } from "@/lib/attendance-import";
 import { attendanceUploads, sheetKeyOf, useAttendanceUploads, useSheetUploadResult, type MissingSheetPerson } from "@/lib/attendance-uploads";
 import { UploadProgress } from "@/components/attendance/AttendanceUploadTray";
@@ -1732,6 +1732,8 @@ function MusterRollPage() {
       const { data, error } = await supabase
         .from("self_attendance_punches")
         .select("candidate_id, punch_date, check_in_at, check_out_at")
+        // Only duties worked at this site: a relief duty elsewhere belongs to that site's sheet.
+        .eq("unit_id", unitId)
         .in("candidate_id", selfPunchCandidateIds)
         .gte("punch_date", periodStart)
         .lte("punch_date", periodEnd);
@@ -1780,7 +1782,7 @@ function MusterRollPage() {
     };
     const today = istDateOf();
     const rows: EntryRow[] = [];
-    for (const p of selfPunches) {
+    for (const p of punchesWithoutMark(selfPunches, entriesLoaded ? savedEntries : null, status === "approved" && amendment !== "open")) {
       if (!p.check_in_at) continue;
       // Wait for checkout before counting attendance.
       // If the punch date has already passed and the officer never checked out,
@@ -1822,7 +1824,7 @@ function MusterRollPage() {
       });
     }
     return rows;
-  }, [selfPunches, employees, shiftMap, unitId]);
+  }, [selfPunches, employees, shiftMap, unitId, savedEntries, entriesLoaded, status, amendment]);
 
   const entryMap = useMemo(() => {
     const m = new Map<string, EntryRow>();
@@ -1843,22 +1845,7 @@ function MusterRollPage() {
     editable && canMark && status !== "approved" && !payrollProcessed;
   useEffect(() => {
     if (!unitId || !derivedSelfEntries.length || !punchPersistAllowed) return;
-    const stored = new Set(entries.map((x) => `${entryRowKey(x)}|${x.entry_date}`));
-    // The punch DB trigger may already have written this day on a different
-    // shift line (e.g. shift 0 vs the posting's 8/12). Any non-reliever row for
-    // the same person + designation + date counts as "already recorded" —
-    // otherwise one check-in becomes two present days.
-    const dayKey = (x: { candidate_id: string; designation_id?: string | null; entry_date: string }) =>
-      `${x.candidate_id}|${x.designation_id ?? ""}|${x.entry_date}`;
-    const storedRegularDays = new Set(
-      entries
-        .filter((x) => !(x as { is_reliever?: boolean | null }).is_reliever)
-        .map(dayKey),
-    );
-    const toPersist = derivedSelfEntries.filter(
-      (e) => !stored.has(`${entryRowKey(e)}|${e.entry_date}`) && !storedRegularDays.has(dayKey(e)),
-    );
-    if (!toPersist.length) return;
+    const toPersist = derivedSelfEntries; // already only days with no saved mark (punchesWithoutMark)
     let cancelled = false;
     (async () => {
       try {
@@ -6665,13 +6652,13 @@ function mobileEntriesSignature(rowEntries: Array<EntryRow | undefined>): string
   return rowEntries.map((e) => (e ? `${e.code ?? ""}~${Number(e.ot_hours) || 0}` : "")).join(",");
 }
 
-function ghostButtonProps(className: string, label: string) {
+function ghostButtonProps(className: string) {
   return {
     "data-slot": "button",
     "data-variant": "ghost",
     "data-size": "default",
-    // Same rule as Button: no visible text = icon-only metadata.
-    "data-icon-only": label.trim().length > 0 ? "false" : "true",
+    // A blank day is a plain empty cell, never an icon button (those are painted as blue circles in tables).
+    "data-icon-only": "false",
     className: cn(buttonVariants({ variant: "ghost", className })),
   } as const;
 }
@@ -6683,7 +6670,7 @@ const MobileMusterRow = memo(function MobileMusterRow(p: MobileMusterRowProps) {
       <tr className="bg-card">
         <td
           className={cn(
-            "sticky left-0 z-20 w-[176px] min-w-[176px] border-b border-r border-border bg-card px-2 py-1.5 text-left shadow-sm",
+            "sticky left-0 z-20 w-[176px] min-w-[176px] border-b border-r border-border !bg-card px-2 py-1.5 text-left shadow-sm",
             p.selected && "ring-2 ring-inset ring-primary/30",
             !otOnly && editable && "cursor-pointer",
           )}
@@ -6727,7 +6714,7 @@ const MobileMusterRow = memo(function MobileMusterRow(p: MobileMusterRowProps) {
             <td
               key={date}
               className={cn(
-                "border-b border-r border-border p-0",
+                "border-b border-r border-border !p-0",
                 date === p.mobileDate && "bg-primary/5",
               )}
             >
@@ -6735,10 +6722,9 @@ const MobileMusterRow = memo(function MobileMusterRow(p: MobileMusterRowProps) {
                 type="button"
                 {...ghostButtonProps(
                   cn(
-                    "h-11 w-10 min-w-10 rounded-none p-0 text-xs font-medium",
+                    "h-11 !w-full !min-w-11 rounded-none p-0 text-xs font-medium",
                     !entry?.code && displayCode === "A" && "text-muted-foreground",
                   ),
-                  displayCode,
                 )}
                 disabled={blocked}
                 aria-label={`${fullName}, ${date}: ${displayCode || "not marked"}`}
@@ -6764,7 +6750,7 @@ const MobileMusterRow = memo(function MobileMusterRow(p: MobileMusterRowProps) {
         </td>
       </tr>
       <tr className="bg-muted/25">
-        <td className="sticky left-0 z-20 w-[176px] min-w-[176px] border-b border-r border-border bg-card px-3 py-1 text-left text-[9px] font-medium text-muted-foreground shadow-sm">
+        <td className="sticky left-0 z-20 w-[176px] min-w-[176px] border-b border-r border-border !bg-card px-3 py-1 text-left text-[9px] font-medium text-muted-foreground shadow-sm">
           Extra duty
         </td>
         {p.periodCells.map((cell, i) => {
@@ -6778,13 +6764,13 @@ const MobileMusterRow = memo(function MobileMusterRow(p: MobileMusterRowProps) {
             <td
               key={cell.date}
               className={cn(
-                "border-b border-r border-border p-0",
+                "border-b border-r border-border !p-0",
                 hours > 0 && "bg-secondary",
               )}
             >
               <button
                 type="button"
-                {...ghostButtonProps("h-8 w-10 min-w-10 rounded-none p-0 text-[10px] font-medium text-secondary-foreground", label)}
+                {...ghostButtonProps("h-8 !w-full !min-w-11 rounded-none p-0 text-[10px] font-medium text-secondary-foreground")}
                 disabled={blocked}
                 aria-label={`${fullName}, ${cell.date}: ${hours || 0} Extra Duty hours`}
                 onClick={() => handlers.pickOt(rowKey, cell.date)}

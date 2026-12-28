@@ -87,6 +87,20 @@ export const rowKey = (candidateId: string, designationId: string | null, varian
 export const entryRowKey = (e: { candidate_id: string; designation_id: string | null; shift_hours?: number | null; is_reliever?: boolean | null }) =>
   rowKey(e.candidate_id, e.designation_id, lineVariant(e.shift_hours, e.is_reliever));
 
+/**
+ * Log-ins that may still fill a day on the sheet: only days where the person has no saved mark at
+ * this site on ANY line (the database may have put the duty on another role, length or the reliever
+ * line — filling the regular line too would count one duty twice). Nothing while the marks are still
+ * loading (null) or once the sheet is approved: the screen must show what payroll counts.
+ */
+export function punchesWithoutMark<T extends { candidate_id: string; punch_date: string }>(
+  punches: readonly T[], saved: ReadonlyArray<{ candidate_id: string; entry_date: string }> | null, locked: boolean,
+): T[] {
+  if (!saved || locked) return [];
+  const marked = new Set(saved.map((e) => `${e.candidate_id}|${e.entry_date}`));
+  return punches.filter((p) => !marked.has(`${p.candidate_id}|${p.punch_date}`));
+}
+
 export type EntryWriterContext = {
   unitId: string;
   periodStart: string;
