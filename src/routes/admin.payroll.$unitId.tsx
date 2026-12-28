@@ -574,7 +574,9 @@ function PayrollUnitPage() {
       ? <WhyHint why={whyPayLineZero({ names, side, contract: r.resource as never, wages: r.wages as never })} />
       : null;
   const isLoading = isPending && data === undefined;
-  const pg = usePagination(rows);
+  // The Totals row covers everyone, so everyone is listed together (100 a page). At 20 a page the
+  // new joiners sat on page 2: page 1 read ₹0 on every row above a GPAIP / recruitment total.
+  const pg = usePagination(rows, 100);
 
   // ---- Form XVI wage slips -------------------------------------------------
   const [slipBusy, setSlipBusy] = useState<string | null>(null);
@@ -1970,7 +1972,7 @@ function PayrollUnitPage() {
                 <tr>
                   {showHoldColumn && <td className="px-3 py-3" />}
                   <td className="px-4 py-3" />
-                  <td className="px-4 py-3" colSpan={3}>Totals</td>
+                  <td className="px-4 py-3" colSpan={3}>{pg.pageCount > 1 ? `Totals (all ${rows.length} rows, every page)` : "Totals"}</td>
                   <td className="px-4 py-3 text-left tabular-nums">{formatDutyDays(dutyTotals.pDays)}</td>
                   {showExtraDutyDays && <td className="px-4 py-3 text-left tabular-nums">{formatDutyDays(dutyTotals.otDays)}</td>}
                   {showPhDays && <td className="px-4 py-3 text-left tabular-nums">{formatDutyDays(dutyTotals.phDays)}</td>}
