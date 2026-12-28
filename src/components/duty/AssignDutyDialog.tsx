@@ -313,7 +313,7 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
 
           {ready && (
             <p className="rounded-xl bg-secondary/60 p-3 text-sm">
-              <b>{isSelf ? "You" : person!.name}</b> → {site!.code} {site!.name} as <b>{role?.designation}</b>, {days === 1 ? "1 day" : `${days} days`}, {DUTY_SHIFTS.find((s) => s.key === shift)?.label.toLowerCase()} shift from {start} ({role?.shift_hours} h).
+              <b>{isSelf ? "You" : person!.name}</b> → {site!.code} {site!.name} as <b>{role?.designation}</b>, {days === 1 ? "1 day" : `${days} days`}, {DUTY_SHIFTS.find((s) => s.key === shift)?.label.toLowerCase()} shift from {start} ({isOt ? `${otLength} h OT` : `${role?.shift_hours} h`}).
             </p>
           )}
 
