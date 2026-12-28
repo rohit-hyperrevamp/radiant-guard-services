@@ -25,7 +25,8 @@ export function useRehirePipeline(opts?: { mineOnly?: boolean; requestedByCandid
   const candidateId = opts?.requestedByCandidateId ?? null;
 
   return useQuery({
-    queryKey: ["rehire-pipeline", mineOnly, candidateId],
+    // One read for every card; "mine" is picked from it, so the list is not read again once the person is known.
+    queryKey: ["rehire-pipeline"],
     refetchInterval: () => pollMs(30_000),
     queryFn: async () => {
       const wf = await fetchWorkflowByKey(REHIRE_WORKFLOW_KEY);
@@ -37,6 +38,9 @@ export function useRehirePipeline(opts?: { mineOnly?: boolean; requestedByCandid
         ((roleRows ?? []) as Array<{ key: string; name: string }>).map((r) => [r.key, r.name]),
       );
 
+      return { steps, all, roleName };
+    },
+    select: ({ steps, all, roleName }) => {
       let rows: RehireRequest[] = all;
       if (mineOnly && candidateId) {
         rows = all.filter((r) => r.requested_by_candidate_id === candidateId);

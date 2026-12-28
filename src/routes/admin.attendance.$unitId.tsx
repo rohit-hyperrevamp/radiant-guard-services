@@ -912,10 +912,15 @@ function MusterRollPage() {
   const periodStart = periodCells[0]?.date ?? ymd(year, monthIdx, 1);
   const periodEnd =
     periodCells[periodCells.length - 1]?.date ?? ymd(year, monthIdx, daysInMonth(year, monthIdx));
+  // The dates are only right once the contract's payroll window is read. Everything kept per period waits for that,
+  // otherwise the calendar month was read first and the real period (21 to 20) all over again.
+  const periodKnown = Boolean(search.start && search.end) || !contractInfoLoading;
+  const periodUnitId = periodKnown ? unitId : "";
 
   // Contract switch: count Weekly Off (WO) as paid Present days in this period.
   const { data: woAsPresent = false } = useQuery({
     queryKey: ["attendance-wo-as-present", unitId, periodStart, periodEnd],
+    enabled: Boolean(periodUnitId),
     queryFn: async () => {
       const { data } = await supabase
         .from("client_contracts")
@@ -947,7 +952,7 @@ function MusterRollPage() {
         end: periodEnd,
       }) as Promise<EntryRow[]>;
     },
-    enabled: Boolean(unitId),
+    enabled: Boolean(periodUnitId),
     // Contract Payroll Days edits re-shape stored attendance; never show a
     // cached copy from before the edit.
     refetchOnMount: "always",
@@ -963,7 +968,7 @@ function MusterRollPage() {
   const { data: nameMismatchRows = [] } = useQuery({
     queryKey: nameMismatchQK,
     queryFn: () => fetchNameMismatches(unitId, periodStart, periodEnd),
-    enabled: Boolean(unitId),
+    enabled: Boolean(periodUnitId),
   });
   const nameMismatchByCandidate = useMemo(
     () => new Map(nameMismatchRows.map((r) => [r.candidate_id, r])),
@@ -1245,7 +1250,7 @@ function MusterRollPage() {
       if (error) throw error;
       return data as unknown as SheetRow | null;
     },
-    enabled: Boolean(unitId && periodStart && periodEnd),
+    enabled: Boolean(periodUnitId && periodStart && periodEnd),
   });
   const status: SheetStatus = sheet?.status ?? "draft";
   const currentVersion = Math.max(1, Number(sheet?.current_version) || 1);
@@ -1262,7 +1267,7 @@ function MusterRollPage() {
   const payrollRunQK = ["attendance-payroll-run", unitId, periodStart, periodEnd];
   const { data: payrollRun, isFetched: payrollRunLoaded } = useQuery({
     queryKey: payrollRunQK,
-    enabled: Boolean(unitId && periodStart && periodEnd),
+    enabled: Boolean(periodUnitId && periodStart && periodEnd),
     queryFn: async (): Promise<PayrollRunLite | null> => {
       const { data, error } = await supabase
         .from("payroll_runs" as never)
@@ -1278,13 +1283,13 @@ function MusterRollPage() {
   const sentToPayroll = ["submitted", "approved"].includes(payrollRun?.status ?? "");
   const payrollProcessed = payrollRun?.payroll_status === "processed";
   // Finalised invoice for this period: attendance cannot be reopened or amended until the invoice is reopened.
-  const { data: invoiceLock } = usePeriodInvoiceLock(unitId, periodStart, periodEnd);
+  const { data: invoiceLock } = usePeriodInvoiceLock(periodUnitId, periodStart, periodEnd);
 
   // Frozen versions of this muster roll (v1 = the sheet that payroll paid).
   const versionsQK = ["attendance-versions", unitId, periodStart, periodEnd];
   const { data: versions = [] } = useQuery({
     queryKey: versionsQK,
-    enabled: Boolean(unitId && periodStart && periodEnd),
+    enabled: Boolean(periodUnitId && periodStart && periodEnd),
     queryFn: () => fetchAttendanceVersions(unitId, periodStart, periodEnd),
   });
 
@@ -4757,7 +4762,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
 
   return (
     <div className="space-y-3 px-0 py-2 sm:space-y-4 sm:px-6 sm:py-6">
-      <PeriodStepBar unitId={unitId} start={periodStart} end={periodEnd} current="attendance" />
+      <PeriodStepBar unitId={periodUnitId} start={periodStart} end={periodEnd} current="attendance" />
       <div className="mobile-glass-surface rounded-xl border border-border/60 bg-card/80 p-2.5 shadow-sm sm:rounded-2xl sm:p-4 print:hidden">
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 sm:flex sm:flex-wrap sm:justify-between">
           <Link
@@ -5334,7 +5339,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             </>
           )}
           {status === "approved" && !amendmentOpen && !amendmentSubmitted && (
-            <CorrectionButton unitId={unitId} start={periodStart} end={periodEnd} siteLabel={[unit?.code, unit?.name].filter(Boolean).join(" ")} />
+            <CorrectionButton unitId={periodUnitId} start={periodStart} end={periodEnd} siteLabel={[unit?.code, unit?.name].filter(Boolean).join(" ")} />
           )}
           {/* Payroll already paid this period — amend instead of reopen. */}
           {status === "approved" && payrollProcessed && !amendmentActive && canAmend && !invoiceLock && (
@@ -5496,10 +5501,10 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         </div>
       ) : null}
 
-      {unitId ? <TempIdNotice unitId={unitId} periodStart={periodStart} periodEnd={periodEnd} /> : null}
+      {periodUnitId ? <TempIdNotice unitId={unitId} periodStart={periodStart} periodEnd={periodEnd} /> : null}
 
       {/* Attendance card: the client card this sheet was checked against */}
-      {unitId ? (
+      {periodUnitId ? (
         <AttendanceCardSection
           unitId={unitId}
           periodStart={periodStart}
@@ -5520,7 +5525,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         />
       ) : null}
 
-      {unitId ? <CorrectionHistory unitId={unitId} start={periodStart} end={periodEnd} /> : null}
+      {periodUnitId ? <CorrectionHistory unitId={unitId} start={periodStart} end={periodEnd} /> : null}
 
       {/* Version history + change log */}
       {(versions.length > 0 || amendmentActive) && (

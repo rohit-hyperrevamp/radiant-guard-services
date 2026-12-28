@@ -4,6 +4,7 @@ import { CardInfo } from "@/components/WhyHint";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Building2, CalendarCheck, ChevronRight, FileSignature, MapPin, Users } from "lucide-react";
 import { SlitDial } from "@/components/viz/Viz";
+import { useAuth } from "@/lib/auth";
 import { fetchDashboardMasterCounts } from "@/lib/dashboard-master-counts";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -37,8 +38,10 @@ const pct = (done: number, all: number) => (all ? Math.round((done / all) * 100)
  */
 export function TeamOverview({ team, stages, waiting, monthLabel, period }: { team: "hr" | "finance"; stages?: TeamStages; /** The stages are still loading: keep the card's place. */ waiting?: boolean; monthLabel?: string; period?: StagePeriod }) {
   const session = useHasSupabaseSession();
+  const { user } = useAuth();
   const { can, isSuperAdmin } = useCurrentPermissions();
-  const q = useQuery({ queryKey: ["team-overview-counts"], enabled: session, staleTime: 120_000, queryFn: () => fetchDashboardMasterCounts() });
+  // Same key as the dashboard's own unscoped counts, so the database counts once.
+  const q = useQuery({ queryKey: ["dashboard-counts-masters-v1", user?.phone, null], enabled: session && !!user, staleTime: 120_000, queryFn: () => fetchDashboardMasterCounts() });
   const c = q.data;
   const pay = useClientPayDates();
   const next = pay.upcoming[0];

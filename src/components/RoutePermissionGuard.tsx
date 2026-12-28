@@ -140,6 +140,23 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
     );
   }
 
+  // A joiner or rehire notice opened after the decision: nothing waits here any more, which is not "access denied".
+  if (!allow && joiners && !myJoiners.isError && /[?&](review|rehire)=/.test(location.searchStr ?? "")) {
+    return (
+      <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
+        <div className="space-y-1">
+          <div className="text-lg font-semibold text-foreground">Nothing waits for you here</div>
+          <div className="text-sm text-muted-foreground">
+            This request has already been decided, or it is with another approver now.
+          </div>
+        </div>
+        <Link to="/admin/approvals" className="rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background">
+          Open Approvals
+        </Link>
+      </div>
+    );
+  }
+
   if (!allow) {
     return (
       <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center gap-4 px-6 text-center">

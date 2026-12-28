@@ -11,7 +11,7 @@ export type DepartmentTeam = { isHead: boolean; departments: string[]; total: nu
 export function useDepartmentTeam(search = '', filter = 'all', page = 0, date = indiaDate(), enabled = true) {
   const ready = useHasSupabaseSession(); const { user } = useAuth(); const { canWidget, isLoading } = useCurrentPermissions();
   return useQuery({
-    queryKey: ['department-team', user?.phone, date, search, filter, page], enabled: enabled && ready && !isLoading && canWidget('my_team'),
+    queryKey: ['department-team', user?.phone, date, search, filter, page], enabled: enabled && ready && !!user && !isLoading && canWidget('my_team'),
     staleTime: 30_000, refetchInterval: () => (date === indiaDate() ? pollMs(60_000) : false),
     queryFn: async () => {
       const { data, error } = await supabase.rpc('dashboard_department_team' as never, { _date: date, _search: search, _filter: filter, _page: page } as never);
