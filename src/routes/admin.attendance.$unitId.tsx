@@ -4375,7 +4375,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                                 (() => {
                                   const s = parseVariant(mr.variant ?? "0").shift;
                                   return s ? (
-                                    <span className="rounded-full bg-primary/10 px-1.5 py-px text-[10px] font-semibold text-primary">
+                                    <span className="whitespace-nowrap rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-white" title={`${s}-hour duty`}>
                                       {s}h
                                     </span>
                                   ) : null;
@@ -4799,7 +4799,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     return (
       <>
         {selectionBars}
-        <div data-compare-grid className="min-w-max bg-white p-1 text-slate-900">
+        <div data-compare-grid className="paper-light min-w-max bg-white p-1 text-slate-900">
           {renderMusterTable(keys.flatMap((k) => byKey.get(k) ?? []), compareEditable, true)}
         </div>
       </>
@@ -6149,7 +6149,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       {/* Muster Roll Sheet */}
       <div
         id="form-xvi-print"
-        className="hidden rounded-xl border border-border/60 bg-white p-3 text-[11px] text-slate-900 shadow-sm print:block print:rounded-none print:border-0 print:shadow-none sm:block sm:p-6"
+        className="paper-light hidden rounded-xl border border-border/60 bg-white p-3 text-[11px] text-slate-900 shadow-sm print:block print:rounded-none print:border-0 print:shadow-none sm:block sm:p-6"
       >
         <div className="text-center">
           <div className="text-base font-bold">Form XVI</div>

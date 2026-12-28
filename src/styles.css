@@ -2,7 +2,8 @@
 @source "../src";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
+/* .paper-light = a white sheet (muster roll) that stays white in dark mode: no dark: styles, light tokens (below). */
+@custom-variant dark (&:is(.dark *):not(:where(.paper-light, .paper-light *)));
 /* Laptop-height screens: the greeting, menu rows and top charts shrink so the work list starts higher. */
 @custom-variant short (@media (min-width: 1024px) and (max-height: 1000px));
 
@@ -284,6 +285,15 @@
   --surface-border-alpha: 1;
 }
 
+
+/* White paper in dark mode: labels on it use the light theme's ink, never the dark theme's. */
+.paper-light {
+  --foreground: #111111; --card: #ffffff; --card-foreground: #111111;
+  --primary: #191919; --primary-foreground: #ffffff; --secondary: #efefef; --secondary-foreground: #111111;
+  --muted: #f1f1f1; --muted-foreground: #767676; --accent: #1677f2; --brand-soft: #e7f1ff;
+  --success: #2f9e4f; --warning: #d98b06; --destructive: #e5484d;
+  --border: #ebebeb; --input: #e4e4e4; --background: #ffffff;
+}
 
 @layer base {
   * {
