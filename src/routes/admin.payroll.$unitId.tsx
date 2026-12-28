@@ -28,7 +28,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useJumpFab } from "@/components/mobile/use-jump";
 import { useDeferredValue, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { SiteRegistersDialog } from "@/components/statutory/SiteRegisters";
-import type { RegisterPayRow } from "@/lib/site-registers";
+import { payslipEarnings, type RegisterPayRow } from "@/lib/site-registers";
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { usePeriodInvoiceLock } from "@/lib/final-invoice";
 import { PayArrearsPanel } from "@/components/PayArrearsPanel";
@@ -781,7 +781,7 @@ function PayrollUnitPage() {
           edDays: Number(s.ed_days) || 0,
           gross: Number(s.gross) || 0,
           netPay: Number(s.net_pay) || 0,
-          earnings: (s.earnings ?? []) as RegisterPayRow["earnings"],
+          earnings: payslipEarnings(s.earnings, s.additions),
           deductions: (s.deductions ?? []) as RegisterPayRow["deductions"],
           employer: employerLines(s.employer_contributions),
           designation: live.get(id)?.designation ?? null,
@@ -807,7 +807,7 @@ function PayrollUnitPage() {
           edDays: r.edDays,
           gross: r.gross,
           netPay: r.netPay,
-          earnings: r.earnings,
+          earnings: payslipEarnings(r.earnings, r.additions),
           deductions: r.deductions,
           employer: employerLines(r.employerContributions),
           designation: line?.designation ?? null,

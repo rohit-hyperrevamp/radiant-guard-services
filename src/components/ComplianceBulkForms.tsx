@@ -126,7 +126,7 @@ export function ComplianceBulkForms({ initialForm, initialMonth, canViewHidden, 
       let slips = new Map<string, BulkSnapshot>();
       if (processedRuns.length) {
         try {
-          slips = latestSnapshots(await fetchInChunks<BulkSnapshot>(processedRuns.map(r => r.id), (chunk, a, b) => supabase.from('payroll_run_snapshots').select('payroll_run_id,candidate_id,version,paid_days,ed_days,gross,net_pay,earnings,deductions').in('payroll_run_id', chunk).order('id').range(a, b)));
+          slips = latestSnapshots(await fetchInChunks<BulkSnapshot>(processedRuns.map(r => r.id), (chunk, a, b) => supabase.from('payroll_run_snapshots').select('payroll_run_id,candidate_id,version,paid_days,ed_days,gross,net_pay,earnings,additions,deductions').in('payroll_run_id', chunk).order('id').range(a, b)));
         } catch { toast.warning('Payslips could not be read (needs Payroll view) — pay lines stay blank.'); }
       }
       const byId = new Map(people.map(p => [String(p.id), p]));

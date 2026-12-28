@@ -46,7 +46,7 @@ import {
 import { resolveLwf } from "@/lib/lwf-lookup";
 import { writeXlsx } from "@/lib/csv-export";
 import { buildMisSheet, loadMisDisabledCustomerIds, loadMisTemplateForCustomer, loadMisUnitValues } from "@/lib/mis-template";
-import { misBillingLine } from "@/lib/mis-billing";
+import { misBillingLine, misExtraChargeRow } from "@/lib/mis-billing";
 import { DOUBLE_SHIFT_LINE_KIND, exactDayRateFor, invoiceDutyBillingLines, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
 import { gstinStateCode } from "@/lib/gstin";
 import { fetchAttendanceEntriesForPeriod } from "@/lib/attendance-fetch";
@@ -935,6 +935,14 @@ function PayrollUnitPage() {
         },
       };
     });
+
+    // Extra charges are part of the invoice, so they get their own rows and the totals agree.
+    const site = sourceRows[0]?.values;
+    if (site) {
+      for (const c of activeExtras) {
+        if (c.amount) sourceRows.push({ unitId, values: { ...misExtraChargeRow(site, c, { intraState: isIntraState, gstOption }), sr_no: sourceRows.length + 1 } as never });
+      }
+    }
 
     const sheet = buildMisSheet({ template, sourceRows, unitValues });
 

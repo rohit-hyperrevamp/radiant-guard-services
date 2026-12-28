@@ -106,6 +106,18 @@ function isTextIdentifierHeader(header: string): boolean {
   return TEXT_ID_RE.test(header);
 }
 
+// PF / ESI / GST headings name either a number on a card or an amount ("ER ESIC", "CGST @9%").
+const SURE_ID_RE =
+  /account|a\/?c|ifsc|uan|aadhaar|aadhar|\bpan\b|phone|mobile|contact|whatsapp|pin\s*code|\bzip\b|\bcode\b|number|\bno\.?\b|\bid\b/i;
+
+/** Identifier columns stay text; a PF / ESI / GST column holding real numbers is money, so Excel can add it up. */
+export function isTextColumn(header: string, values: unknown[]): boolean {
+  if (!isTextIdentifierHeader(header)) return false;
+  if (SURE_ID_RE.test(header)) return true;
+  const filled = values.filter((v) => v !== null && v !== undefined && v !== "");
+  return !filled.length || !filled.every((v) => typeof v === "number");
+}
+
 // A digit-only string that is long (>=8) or has a leading zero should be
 // kept as text — otherwise Excel turns it into a number and strips leading
 // zeros or shows it in scientific notation.
@@ -121,7 +133,7 @@ function detectNumericColumns(
   columns: ExportColumn[],
 ): boolean[] {
   return columns.map((c) => {
-    if (isTextIdentifierHeader(String(c.header))) return false;
+    if (isTextColumn(String(c.header), rows.map((r) => r[c.key as string]))) return false;
     let hits = 0;
     let total = 0;
     let longIds = 0;
@@ -167,7 +179,7 @@ export async function writeXlsx(payload: ExportRequestPayload, progress?: Export
   // Build the array-of-arrays, coercing numeric strings to numbers so Excel
   // right-aligns them and totals work correctly.
   const aoa: unknown[][] = [columns.map((c) => c.header)];
-  const textCols = columns.map((c) => isTextIdentifierHeader(String(c.header)));
+  const textCols = columns.map((c) => isTextColumn(String(c.header), rows.map((r) => r[c.key as string])));
   for (const [i, r] of rows.entries()) {
     if (i % ROWS_PER_STEP === 0) await progress?.step("Reading rows", { done: i, total: rows.length });
     aoa.push(

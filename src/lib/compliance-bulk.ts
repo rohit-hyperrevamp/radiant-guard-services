@@ -1,6 +1,6 @@
 import { ageAtMonthEnd, contextualAutofillFacts, employeeAutofillFacts, payrollAutofillFacts, type AutofillFacts } from './compliance-autofill';
 import { withoutHiddenDetails } from './sensitive';
-import type { RegisterLine } from './site-registers';
+import { payslipEarnings, type RegisterLine } from './site-registers';
 
 /**
  * Forms that are one copy per employee, so they can be generated for everyone at the chosen sites.
@@ -37,7 +37,7 @@ export const isBulkForm = (id: string) => id in BULK_FORMS;
 
 export type BulkUnit = { id: string; name: string; code: string; shipping_address1?: string | null; shipping_address2?: string | null };
 export type BulkRun = { id: string; unit_id: string; period_start: string; period_end: string; payroll_status: string | null };
-export type BulkSnapshot = { payroll_run_id: string; candidate_id: string; version: number; paid_days: number | null; ed_days: number | null; gross: number | null; net_pay: number | null; earnings: unknown; deductions: unknown };
+export type BulkSnapshot = { payroll_run_id: string; candidate_id: string; version: number; paid_days: number | null; ed_days: number | null; gross: number | null; net_pay: number | null; earnings: unknown; additions?: unknown; deductions: unknown };
 
 /** The site's payroll period ending in the month (its own cycle, e.g. 21st–20th), else the calendar month. */
 export function bulkPeriod(runs: BulkRun[], unitId: string, ym: string): { start: string; end: string; run: BulkRun | null } {
@@ -73,7 +73,7 @@ export function bulkEmployeeFacts(input: {
     ...contextualAutofillFacts(input.month, { name: input.unit.name, code: input.unit.code, address }, [], [], String(input.person.id ?? ''), input.unit.id),
     serial: String(input.serial),
     age: ageAtMonthEnd(source.date_of_birth, input.month),
-    ...(input.snapshot ? payrollAutofillFacts({ paidDays: Number(input.snapshot.paid_days) || 0, edDays: Number(input.snapshot.ed_days) || 0, gross: Number(input.snapshot.gross) || 0, netPay: Number(input.snapshot.net_pay) || 0, earnings: lines(input.snapshot.earnings), deductions: lines(input.snapshot.deductions) }) : {}),
+    ...(input.snapshot ? payrollAutofillFacts({ paidDays: Number(input.snapshot.paid_days) || 0, edDays: Number(input.snapshot.ed_days) || 0, gross: Number(input.snapshot.gross) || 0, netPay: Number(input.snapshot.net_pay) || 0, earnings: payslipEarnings(lines(input.snapshot.earnings), lines(input.snapshot.additions)), deductions: lines(input.snapshot.deductions) }) : {}),
   };
 }
 

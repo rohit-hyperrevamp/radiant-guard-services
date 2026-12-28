@@ -119,3 +119,8 @@ describe("register renders saved totals and computes only stale sites", () => {
     expect(registerMoney("s", undefined, undefined)).toBeNull();
   });
 });
+
+it("the live figure counts pay built up for later, exactly like the saved one", () => {
+  const live = { engine: new Map([["p", { invoice_amount: 1000 }]]), pay: new Map([["p", { gross: 700, deductions: 0, net: 700, employer: 100, periodicAdj: 58.31 }]]) };
+  expect(registerMoney("p", null, live)?.employerCost).toBe(158.31);
+});

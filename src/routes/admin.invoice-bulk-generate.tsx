@@ -142,10 +142,11 @@ function BulkGeneratePage() {
   const rows = checkQ.data ?? [];
   // The list shows at once; amounts and "Ready" only once every check has answered.
   const shown: (Listed & Partial<Checked>)[] = checkQ.data ?? listed;
-  const ready = useMemo(() => rows.filter((r) => r.ready), [rows]);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState({ done: 0, failed: 0, total: 0 });
   const [results, setResults] = useState<Record<string, string>>({});
+  // A site invoiced in this sitting is no longer waiting; a failed one may be tried again.
+  const ready = useMemo(() => rows.filter((r) => r.ready && (!results[r.id] || results[r.id].startsWith("Failed:"))), [rows, results]);
   const invoiceDate = istDateISO();
 
   const runAll = async () => {

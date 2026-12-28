@@ -251,7 +251,7 @@ function LineRuleActions({
         type="button"
         size="sm"
         variant={editing ? "secondary" : "ghost"}
-        className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+        className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
         onClick={onToggle}
         aria-label={`Edit ${label} rule`}
         title="Change amount, percentage or formula"
@@ -263,7 +263,7 @@ function LineRuleActions({
           type="button"
           size="sm"
           variant="ghost"
-          className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+          className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
           onClick={onReset}
           aria-label={`Reset ${label} to master`}
           title="Reset to the master rule"
@@ -2515,7 +2515,7 @@ export function ResourceFormDialog({
                 {showSalaryTick ? <col className="w-24" /> : null}
                 <col />
                 <col className="w-[13.5rem]" />
-                <col className="w-[6.5rem]" />
+                <col className="w-28" />
               </colgroup>
               <thead>
                 {showSalaryTick ? (
@@ -2585,7 +2585,7 @@ export function ResourceFormDialog({
                       </td>
                       <td className="px-2 py-1.5">
                         {!readOnly ? (
-                          <div className="flex items-center justify-end gap-1">
+                          <div className="flex items-center justify-end gap-1 [&>*]:shrink-0">
                             <button type="button" onClick={() => setRuleEditKey((k) => (k === fKey ? null : fKey))} className={cn("grid h-7 w-7 place-items-center rounded-full", ruleEditKey === fKey ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary hover:bg-primary/20")} title="Edit formula" aria-label={`Edit formula for ${name}`}>
                               <Pencil className="h-3.5 w-3.5" />
                             </button>
@@ -2636,7 +2636,7 @@ export function ResourceFormDialog({
                       </td>
                       <td className="px-2 py-1.5">
                         {!readOnly ? (
-                          <div className="flex items-center justify-end gap-1">
+                          <div className="flex items-center justify-end gap-1 [&>*]:shrink-0">
                             <GridMoveButtons label={name} onUp={() => setBenefits((p) => moveLine(p, b, -1, (x) => !isBillingAddOn(x)))} onDown={() => setBenefits((p) => moveLine(p, b, 1, (x) => !isBillingAddOn(x)))} />
                             <button type="button" onClick={() => removeBenefit(b)} className="text-muted-foreground hover:text-destructive" aria-label={`Remove ${name}`}>
                               <X className="h-3.5 w-3.5" />
@@ -2696,7 +2696,7 @@ export function ResourceFormDialog({
                         <td data-label="Amount" className="px-3 py-1.5 text-right">{amountInput}</td>
                         <td className="px-2 py-1.5">
                           {!readOnly ? (
-                            <div className="flex items-center justify-end gap-1">
+                            <div className="flex items-center justify-end gap-1 [&>*]:shrink-0">
                               <LineRuleActions
                                 editing={ruleEditKey === key}
                                 onToggle={() => setRuleEditKey((k) => (k === key ? null : key))}
@@ -2772,7 +2772,7 @@ export function ResourceFormDialog({
                         </td>
                         <td className="px-2 py-1.5">
                           {!readOnly ? (
-                            <div className="flex items-center justify-end gap-1">
+                            <div className="flex items-center justify-end gap-1 [&>*]:shrink-0">
                               <LineRuleActions
                                 editing={ruleEditKey === key}
                                 onToggle={() => setRuleEditKey((k) => (k === key ? null : key))}
@@ -2890,7 +2890,7 @@ export function ResourceFormDialog({
                           </td>
                           <td className="px-2 py-1.5">
                             {item && !readOnly ? (
-                              <div className="flex items-center justify-end gap-1">
+                              <div className="flex items-center justify-end gap-1 [&>*]:shrink-0">
                                 {item.contractOverride ? <ContractOverrideBadge /> : null}
                                 <LineRuleActions
                                   editing={ruleEditKey === key}

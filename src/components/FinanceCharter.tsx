@@ -47,7 +47,7 @@ import { useCurrentPermissions } from "@/lib/rbac";
 import { filterCharterUnitsBySearch, type CharterUnitRow } from "@/lib/charter-units";
 import { payrollPeriodForMonth, type PayrollWindow } from "@/lib/payroll-period";
 import { buildMisSheet, loadMisDisabledCustomerIds, loadSharedMisTemplate, type MisSourceRow } from "@/lib/mis-template";
-import { billingRatePerDay, misBillingLine, periodDateList, resolveBillingDivisor } from "@/lib/mis-billing";
+import { billingRatePerDay, misBillingLine, misExtraChargeRow, periodDateList, resolveBillingDivisor } from "@/lib/mis-billing";
 import { splitInvoiceDuties } from "@/lib/invoice-duty-rates";
 import { buildTallyVoucherRows, tallyBranchName, writeTallyBillingXlsx } from "@/lib/tally-billing";
 import { loadGstBillingBranches, normalizeState, resolveGstBillingBranch } from "@/lib/gst-billing";
@@ -1196,12 +1196,13 @@ export function FinanceCharter({
           ? [u.customer_name, unitRow.name].filter(Boolean).join(", ")
           : unitRow.name || unitRow.code;
         const contractedPosts = unitEngine?.committed_strength ?? 0;
+        const provisionalNo = `PROVISIONAL ${String(period.end).slice(5, 7)}${String(period.end).slice(2, 4)}-${u.code.toUpperCase()}`;
         for (const line of lines) {
           // Exactly the invoice page's MIS maths for this employee line.
           // A finalised invoice (each part has its own) carries its number and date; anything not
           // yet finalised is clearly marked provisional.
           const finalised = finalsQ.data?.get(unitPeriodKey(u.id, period.start, period.end, line.partKey));
-          const invoiceNo = finalised?.invoice_no ?? `PROVISIONAL ${String(period.end).slice(5, 7)}${String(period.end).slice(2, 4)}-${u.code.toUpperCase()}`;
+          const invoiceNo = finalised?.invoice_no ?? provisionalNo;
           const invoiceDate = String(finalised?.invoice_date || period.end).slice(0, 10).split("-").reverse().join("-");
           const misLine = misBillingLine({
             perDay: line.perDay,
@@ -1282,6 +1283,23 @@ export function FinanceCharter({
             },
           });
         }
+        // Extra charges are part of the invoice, so they get their own rows and the totals agree.
+        const siteRow = sourceRows[sourceRows.length - 1].values;
+        for (const part of unitEngine?.parts ?? []) {
+          for (const c of part.extraCharges ?? []) {
+            if (!c.amount) continue;
+            const issued = finalsQ.data?.get(unitPeriodKey(u.id, period.start, period.end, part.key));
+            sourceRows.push({
+              unitId: u.id,
+              values: {
+                ...misExtraChargeRow(siteRow, c, { intraState, gstOption: gstOptions.get(u.id) }),
+                sr_no: serial++,
+                invoice_no: issued?.invoice_no ?? provisionalNo,
+                invoice_date: String(issued?.invoice_date || period.end).slice(0, 10).split("-").reverse().join("-"),
+              },
+            });
+          }
+        }
       }
 
       if (sourceRows.length === 0) {
@@ -1294,7 +1312,7 @@ export function FinanceCharter({
         rows: sheet.rows,
         columns: sheet.columns,
       }, progress);
-      return `MIS export ready — ${targets.length} site${targets.length === 1 ? "" : "s"} added, ${sourceRows.length} billable employee rows.`;
+      return `MIS export ready — ${targets.length} site${targets.length === 1 ? "" : "s"} added, ${sourceRows.length} billable rows.`;
     });
     setMisBusy(false);
   };

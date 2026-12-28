@@ -1,6 +1,7 @@
 import { computeWages, esiCeilingDecision, esiFormulaStopsForMonth, EXTRA_DUTY_COMPONENT_RE, zeroEsiAboveCeiling, isMissingStandardPayItemVar, isOptionalAllowanceVar, unknownFormulaVariables, type AttendanceTotals, type ContractResourceLike, type WageComponent, type WageComputation } from "./payroll-calc";
 import { isBillingAddOn } from "./contract-billing-addons";
 import { isMonthlyFlatPayrollLine, lineMonthlyLimit, payrollComponentKey, payrollLiabilityKey, prepareContractPayrollResource, savedPayrollPfCap, type PayrollContractIssue } from "./payroll-contract-rules";
+import { deferredEarned } from "./salary-structure";
 import { errorText } from "@/lib/form-copy";
 
 export type PreparedPayrollRateSegment = { from: string; to: string; resource: ContractResourceLike };
@@ -29,6 +30,8 @@ export function computeContractRateSegments(input: {
   let activeWeight = 0;
   let first: WageComputation | null = null;
   let totalOt = 0, totalOtDuties = 0;
+  // Bonus and other pay built up for later: each window on its own rate and duties, then added up.
+  const builtUp: Record<string, number> = {};
   for (const segment of input.segments) {
     const weight = input.periodDates.filter((d) => d >= segment.from && d <= segment.to).length / input.periodDates.length;
     const prepared = prepareContractPayrollResource(segment.resource);
@@ -86,6 +89,7 @@ export function computeContractRateSegments(input: {
         monthLimits.set(key, Math.max(monthLimits.get(key) ?? 0, limit));
       }
     }
+    for (const l of deferredEarned((prepared.resource.salaryDeferred ?? []).filter((d) => !d.held), wages, (n) => EXTRA_DUTY_COMPONENT_RE.test(n))) builtUp[l.name] = cents((builtUp[l.name] ?? 0) + l.amount);
     totalOt += wages.totalOtAmount;
     totalOtDuties += totals.otDays;
     for (const side of ["components", "benefits", "deductions", "employerContributions", "billingAddOns"] as const) {
@@ -144,6 +148,6 @@ export function computeContractRateSegments(input: {
   const totalDeductions = cents(deductions.reduce((s, l) => s + l.amount, 0));
   const totalEmployerContributions = cents(employerContributions.reduce((s, l) => s + l.amount, 0));
   const billingAddOns = [...amounts.billingAddOns.values()];
-  const wages: WageComputation = { ...first, components, benefits, deductions, employerContributions, billingAddOns, totalBillingAddOns: cents(billingAddOns.reduce((s, l) => s + l.amount, 0)), earnedGross, totalDeductions, totalEmployerContributions, netPay: Math.max(0, cents(earnedGross - totalDeductions)), employerCost: cents(earnedGross + totalEmployerContributions), totalOtAmount: cents(totalOt), otDuties: totalOtDuties };
+  const wages: WageComputation = { ...first, components, benefits, deductions, employerContributions, billingAddOns, totalBillingAddOns: cents(billingAddOns.reduce((s, l) => s + l.amount, 0)), earnedGross, totalDeductions, totalEmployerContributions, netPay: Math.max(0, cents(earnedGross - totalDeductions)), employerCost: cents(earnedGross + totalEmployerContributions), totalOtAmount: cents(totalOt), otDuties: totalOtDuties, ...(windowsWithPay > 1 && Object.keys(builtUp).length ? { deferredFormulaEarned: builtUp } : {}) };
   return { wages, issues, breakdown };
 }
