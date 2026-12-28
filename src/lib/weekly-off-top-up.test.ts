@@ -461,7 +461,7 @@ describe("Main invoice = days × deployment, rest OT (contract switch, owner 23-
   it("switch on: the post bills 26, everything else is OT (Cambridge 17 + 31 OT → 26 + 22 OT)", () => {
     const r = sum(bill(all, true), ["reg", "rel", "night"]);
     expect(r.main).toBe(26);
-    expect(r.main + r.ot).toBe(17 + 9 + 19 + 1); // + the 5th Sunday: every working day was covered
+    expect(r.main + r.ot).toBe(17 + 9 + 19); // days the regular guard missed: real duties fill the 26, no Sunday on top (owner 28-Dec)
   });
 
   it("CLI4509: 25 P + 5 worked Sundays + 23 and 7 night duties → 26 on the main invoice, all 35 OT stay OT", () => {
@@ -475,13 +475,27 @@ describe("Main invoice = days × deployment, rest OT (contract switch, owner 23-
     const cover = work("cover", DEC_WORK.slice(19), true);
     const extra = work("extra", [DEC.filter(sun)[1], DEC_WORK[7], DEC_WORK[8]], true);
     expect(sum(bill([...reg, ...cover, ...extra], true), ["reg", "cover", "extra"])).toEqual({ main: 26, ot: 3 });
-    // The same month without the worked Sunday is one short: the 5th Sunday completes it.
-    expect(sum(bill([...reg.slice(0, 19), ...cover, ...extra], true), ["reg", "cover", "extra"])).toEqual({ main: 26, ot: 3 });
+    // Without the worked Sunday the 28 real duties still make the month: 26 + 2 (L&T's revised MIS, 28-Dec).
+    expect(sum(bill([...reg.slice(0, 19), ...cover, ...extra], true), ["reg", "cover", "extra"])).toEqual({ main: 26, ot: 2 });
   });
 
   it("a guard who did all 25 working days keeps his Sunday, even when a second regular guard worked one (CLI4290)", () => {
     const e = [...work("a", DEC_WORK), ...work("b", [...DEC_WORK.slice(0, 8), DEC.filter(sun)[3]])];
     expect(sum(bill(e, true), ["a", "b"])).toEqual({ main: 26, ot: 9 });
+  });
+
+  it("a missed working day is made good by the post's own extra duties before the 5th Sunday is added (owner 28-Dec)", () => {
+    // 24 working days + a worked weekly off + a second duty = 26 duties: the month is complete, nothing is added.
+    const reg = [...work("reg", DEC_WORK.slice(0, 24)), ...work("reg", [DEC.filter(sun)[0]], true)];
+    const second = work("night", [DEC_WORK[3]], true);
+    expect(sum(bill([...reg, ...second], true), ["reg", "night"])).toEqual({ main: 26, ot: 0 });
+    // One duty fewer: the Sunday completes it.
+    expect(sum(bill(reg, true), ["reg"])).toEqual({ main: 26, ot: 0 });
+  });
+
+  it("three regular guards keeping every working day between them still earn the Sunday; the night stand-in stays OT (CLI4224)", () => {
+    const e = [...work("a", DEC_WORK.slice(0, 7)), ...work("b", DEC_WORK.slice(7, 18)), ...work("c", DEC_WORK.slice(18)), ...work("n", DEC_WORK.slice(8, 13), true)];
+    expect(sum(bill(e, true), ["a", "b", "c", "n"])).toEqual({ main: 26, ot: 5 });
   });
 
   it("switch off: only Present days fill the post (today's rule)", () => {

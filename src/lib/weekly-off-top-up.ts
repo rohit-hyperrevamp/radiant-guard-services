@@ -567,7 +567,12 @@ export function fillPostsFirst<E extends TopUpEntry>(
         }, 0);
         // A guard who kept the post all period on his own always has his Sunday, whoever covered his weekly offs.
         const whole = regulars.filter((g) => g.days < base && dates.every((d) => isSunday(d) || g.duty.has(d) || g.off.has(d))).length;
-        creditsLeft = Math.min(creditsLeft, Math.max(whole * perPost, Math.floor(base * posts - regularDays + 1e-9)));
+        // A working day nobody regular kept is made good first by the post's other duties (a second duty, a worked
+        // weekly off, a stand-in's night): the Sunday completes the month only when all of them still leave it
+        // short (owner 28-Dec, L&T's revised MIS). When every working day was kept, stand-ins' OT stays OT.
+        const kept = dates.every((d) => isSunday(d) || (byDay.get(d) ?? 0) >= posts - 1e-9);
+        const allDuties = (kept ? regulars : ranked).reduce((sum, g) => sum + g.present + g.ph + g.ot, 0);
+        creditsLeft = Math.min(creditsLeft, Math.max(whole * perPost, Math.floor(base * posts - Math.max(regularDays, allDuties) + 1e-9)));
       }
     }
     for (const g of ranked) {
