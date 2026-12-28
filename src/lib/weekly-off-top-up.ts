@@ -252,7 +252,7 @@ export function weeklyOffCredits(opts: {
 
 /**
  * The entries with the credits added: a regular guard's credited Sunday becomes a Present day on
- * his line (replacing an off mark saved there, e.g. WO, so a date is never counted twice); a
+ * his line (replacing an off mark saved there, e.g. WO; OT worked on that Sunday stays OT); a
  * reliever's credit is one Extra Duty on his reliever line. Returns new arrays; inputs untouched.
  */
 export function withWeeklyOffCredits<E extends TopUpEntry>(
@@ -271,9 +271,13 @@ export function withWeeklyOffCredits<E extends TopUpEntry>(
       if (!cur || (cur.is_reliever && !e.is_reliever)) lineOf.set(k, e);
     }
   }
-  const kept = entries.filter(
-    (e) => !(regular.has(key(e.candidate_id, e.designation_id, String(e.entry_date).slice(0, 10))) && !e.is_reliever),
-  );
+  const otKept = new Map<string, number>();
+  const kept = entries.filter((e) => {
+    const k = key(e.candidate_id, e.designation_id, String(e.entry_date).slice(0, 10));
+    if (!regular.has(k) || e.is_reliever) return true;
+    otKept.set(k, (otKept.get(k) ?? 0) + (Number(e.ot_hours) || 0));
+    return false;
+  });
   const added = credits.map((c) => {
     const t =
       (c.shiftHours ? lineOf.get(`${c.candidateId}|${c.designationId ?? ""}|${c.shiftHours}`) : undefined) ??
@@ -284,7 +288,7 @@ export function withWeeklyOffCredits<E extends TopUpEntry>(
       designation_id: c.designationId,
       entry_date: c.date,
       code: c.extraDuty ? "" : presentCode,
-      ot_hours: c.extraDuty ? 1 : 0,
+      ot_hours: c.extraDuty ? 1 : otKept.get(key(c.candidateId, c.designationId, c.date)) ?? 0,
       is_reliever: c.extraDuty ? true : false,
       shift_hours: t?.shift_hours ?? null,
       id: `${WEEKLY_OFF_CREDIT}:${c.candidateId}:${c.date}`,
@@ -453,8 +457,8 @@ export function dropAboveFixedDays<E extends TopUpEntry>(
  *  2. The 5th Sunday is credited only to a regular guard who was on the post the whole period — every
  *     day other than Sundays worked or a weekly off, no absence, no undeployed day — and only to bring
  *     his Present days up to `base`: a PH-marked Sunday fills it; a worked weekly off or a second shift
- *     is OT and does not (25 P + 3 OT = 26 + 3 OT); a guard who worked every Sunday has no Sunday to
- *     credit, and his post still fills to `base` from his OT (25 P + 5 worked Sundays = 26 + 4).
+ *     is OT and does not (25 P + 3 OT = 26 + 3 OT). The Sunday is ADDED, never taken from his OT (owner
+ *     28-Dec, CLI4509): a guard who worked all 5 Sundays as OT gets 26 P + 5 OT, not 26 + 4.
  *  3. The posts' `base` × posts working days are filled guard by guard — regular first, then most
  *     duties — each guard at most `base`; every duty beyond that is Extra Duty (OT), whoever worked it.
  *
@@ -556,8 +560,8 @@ export function fillPostsFirst<E extends TopUpEntry>(
       // The 5th Sunday tops up days on duty only: a PH or a worked weekly off fills it, a second shift does not.
       // With the contract switch the post earns it when all its working days were covered (checked above).
       if ((wholePeriod || (allDuty && postCovered && (g.regular || ranked[0] === g))) && creditsLeft > 0) {
-        // Only a Sunday (or swapped weekly off) he did not work can carry the credit.
-        const worked = new Set(g.list.filter((e) => presentOf(e) + phOf(e) + otOf(e) > 0).map((e) => String(e.entry_date).slice(0, 10)));
+        // Any Sunday not marked Present (or a swapped weekly off) can carry the credit; OT worked on it stays OT.
+        const worked = new Set(g.list.filter((e) => presentOf(e) + phOf(e) > 0).map((e) => String(e.entry_date).slice(0, 10)));
         const free = sundays.filter((d) => !worked.has(d)).length + dates.filter((d) => !isSunday(d) && g.off.has(d) && !worked.has(d)).length;
         // The Sunday tops up Present days (his own OT stays OT on top of it).
         const room = allDuty ? Math.min(base, capLeft) - g.days : base - g.days;
@@ -633,7 +637,10 @@ export function fillPostsFirst<E extends TopUpEntry>(
         const taken = new Set<string>();
         for (const e of [...g.list, ...added.filter((a) => a.candidate_id === g.id && belongs(a))])
           if (presentOf(e) + phOf(e) + otOf(e) > 0) taken.add(String(e.entry_date).slice(0, 10));
-        const days = [...sundays.filter((d) => !taken.has(d)), ...dates.filter((d) => !isSunday(d) && g.off.has(d) && !taken.has(d))];
+        const present = new Set<string>();
+        for (const e of [...g.list, ...added.filter((a) => a.candidate_id === g.id && belongs(a))])
+          if (presentOf(e) + phOf(e) > 0) present.add(String(e.entry_date).slice(0, 10));
+        const days = [...sundays.filter((d) => !taken.has(d)), ...dates.filter((d) => !isSunday(d) && g.off.has(d) && !taken.has(d)), ...sundays.filter((d) => taken.has(d) && !present.has(d))];
         for (let i = 0; i < credit && i < days.length; i++) {
           credits.push({ candidateId: g.id, designationId: did, date: days[i], extraDuty: false, ...(pool.shift != null ? { shiftHours: pool.shift } : {}) });
           creditsLeft -= 1;

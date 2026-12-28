@@ -349,11 +349,19 @@ describe("Days minus 4 — posts filled first (client MIS rule)", () => {
     expect(tot("g1", run(entries).entries)).toEqual({ p: 26, ot: 3 });
   });
 
-  it("25 P + every Sunday worked as OT → 25 + 5: marked OT is never billed as regular (owner 23-Dec)", () => {
-    const r = run(fullMonth("g1").map((x) => (sun(x.entry_date) ? e("g1", x.entry_date, "WO", 1) : x)));
+  it("25 P + every Sunday worked as OT → 26 + 5: the 5th Sunday is added, never taken from the OT (owner 28-Dec, CLI4509)", () => {
+    const entries = fullMonth("g1").map((x) => (sun(x.entry_date) ? e("g1", x.entry_date, "WO", 1) : x));
+    for (const r of [run(entries), runPayroll(entries)]) {
+      expect(r.credits).toHaveLength(1);
+      expect(r.asPresent).toHaveLength(0);
+      expect(tot("g1", r.entries)).toEqual({ p: 26, ot: 5 });
+    }
+  });
+
+  it("Sundays marked Present already fill the post: no extra Sunday", () => {
+    const r = runPayroll(fullMonth("g1", "P"));
     expect(r.credits).toHaveLength(0);
-    expect(r.asPresent).toHaveLength(0);
-    expect(tot("g1", r.entries)).toEqual({ p: 25, ot: 5 });
+    expect(tot("g1", r.entries)).toEqual({ p: 26, ot: 4 });
   });
 
   it("one post: Present days fill 26 regular first, the rest (and all marked OT) is OT", () => {
@@ -454,6 +462,12 @@ describe("Main invoice = days × deployment, rest OT (contract switch, owner 23-
     const r = sum(bill(all, true), ["reg", "rel", "night"]);
     expect(r.main).toBe(26);
     expect(r.main + r.ot).toBe(17 + 9 + 19 + 1); // + the 5th Sunday: every working day was covered
+  });
+
+  it("CLI4509: 25 P + 5 worked Sundays + 23 and 7 night duties → 26 on the main invoice, all 35 OT stay OT", () => {
+    const day = [...work("day", DEC_WORK), ...DEC.filter(sun).map((d) => ({ ...work("day", [d])[0], code: "WO", ot_hours: 1 }))];
+    const r = sum(bill([...day, ...work("n1", DEC.slice(0, 23), true), ...work("n2", DEC.slice(23, 30), true)], true), ["day", "n1", "n2"]);
+    expect(r).toEqual({ main: 26, ot: 35 });
   });
 
   it("switch off: only Present days fill the post (today's rule)", () => {

@@ -191,7 +191,10 @@ export function countGuardDuties(feed: DutyFeed, codeList: DutyCode[], opts: { a
         if (new Date(`${d}T00:00:00Z`).getUTCDay() === 0 && !mine.some((e) => e.entry_date === d))
           mine.push({ candidate_id: candidateId, designation_id: mainRole, entry_date: d, code: "", ot_hours: 1, is_reliever: false, shift_hours: mine[0]?.shift_hours ?? null });
       sundays = fillPostsFirst(mine, { periodDates, codes: codesWithPhValue(codeList as TopUpCode[], sites.get(order[0])!.phValue ?? null), roles: new Map([[mainRole, { base, posts: 1, fillPosts: true }]]) })
-        .credits.map((c) => c.date).filter((d) => !elsewhere.has(d));
+        .credits.map((c) => c.date)
+        // No free Sunday left: the credit sits on a Sunday he worked here as OT (that OT stays), never on another site's day.
+        .map((d) => (elsewhere.has(d) ? mine.find((e) => !elsewhere.has(e.entry_date) && Number(e.ot_hours) > 0 && !presentValue(String(e.code ?? ""), codes) && new Date(`${e.entry_date}T00:00:00Z`).getUTCDay() === 0)?.entry_date ?? d : d))
+        .filter((d) => !elsewhere.has(d));
     }
     let left = base == null ? Infinity : Math.max(0, r4(base - usedElsewhere - sundays.length));
     const done = new Map<DutyRow, CountedRow>();
