@@ -44,7 +44,7 @@ export function RateStartChoiceDialog({ changes, nameOf, onChoose, onClose }: {
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Go back</Button>
-          <Button disabled={!when} onClick={() => when && onChoose(when)}>Save changes</Button>
+          <Button data-no-confirm disabled={!when} onClick={() => when && onChoose(when)}>Save changes</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
