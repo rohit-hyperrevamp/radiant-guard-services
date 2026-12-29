@@ -36,7 +36,8 @@ async function loadOfficeSalaries() {
   const byPerson = new Map<string, OfficeWageRow[]>();
   for (const w of wages as OfficeWageRow[]) byPerson.set(w.candidate_id, [...(byPerson.get(w.candidate_id) ?? []), w]);
   return people
-    .filter((p) => byPerson.has(p.id!) || !FIELD_ROLES.has(p.role_key ?? ""))
+    // Only people of our own offices: someone placed at a client site is paid there.
+    .filter((p) => (office.has(p.unit_id ?? "") || linkOf.has(p.id!)) && (byPerson.has(p.id!) || !FIELD_ROLES.has(p.role_key ?? "")))
     .map((p) => officeSalary({
       id: p.id!, employee_code: p.employee_code, full_name: p.full_name, designation: names.get(p.designation_id ?? "") ?? "—",
       office: office.get(p.unit_id ?? "") ?? office.get(linkOf.get(p.id!) ?? "") ?? "—",
@@ -75,7 +76,7 @@ export function OfficeSalaries() {
         <thead><tr>
           <th className="text-left">Employee</th><th className="text-left">Designation</th><th className="text-left">Office</th>
           <th className="text-right">Basic</th><th className="text-right">HRA</th><th className="text-right">Other</th>
-          <th className="text-right">Salary / month</th><th className="text-left">Deductions</th><th className="text-left">Paid on</th><th />
+          <th className="text-right">Salary / month</th><th className="text-left">Deductions</th><th />
         </tr></thead>
         <tbody>
           {rows.map((r) => (
@@ -88,7 +89,6 @@ export function OfficeSalaries() {
               <td data-label="Other" className="text-right tabular-nums" title={r.otherNames || undefined}>{r.saved ? inr(r.other) : "—"}</td>
               <td data-label="Salary / month" className="text-right font-semibold tabular-nums">{r.saved ? inr(r.total) : "Not saved"}</td>
               <td data-label="Deductions">{r.deductions || "—"}</td>
-              <td data-label="Paid on">{r.days || "—"}</td>
               <td data-col="actions" className="text-right">
                 <Button asChild size="sm" variant="outline" className="h-8 rounded-full">
                   <Link to="/admin/candidates/$id/details" params={{ id: r.id }}>{canEdit ? "Open to edit" : "View"}</Link>
@@ -97,7 +97,7 @@ export function OfficeSalaries() {
             </tr>
           ))}
           {rows.length === 0 ? (
-            <tr><td colSpan={10} className="py-8 text-center text-muted-foreground">
+            <tr><td colSpan={9} className="py-8 text-center text-muted-foreground">
               {q.isLoading ? "Loading salaries…" : q.error ? `Could not load the salaries: ${(q.error as Error).message}` : text ? "Nobody matches this search." : "Nobody here."}
             </td></tr>
           ) : null}

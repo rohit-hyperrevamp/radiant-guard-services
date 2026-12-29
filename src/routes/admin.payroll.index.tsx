@@ -1,5 +1,7 @@
 import { useJumpToRegister } from "@/components/mobile/use-jump";
 import { RadiantOfficesToggle } from "@/components/RadiantOfficesToggle";
+import { OurStaffTabs } from "@/components/attendance/OurStaffTabs";
+import { OfficeSalaries } from "@/components/payroll/OfficeSalaries";
 import { TemporaryClientsToggle } from "@/components/TemporaryClientsToggle";
 import { pickTemporary, useTemporaryClientIds } from "@/lib/temporary-clients";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -50,6 +52,8 @@ const searchSchema = z.object({
   year: z.coerce.number().optional().catch(undefined),
   status: z.string().optional(),
   dashboard: z.boolean().optional(),
+  /** Radiant's own offices instead of clients. */
+  own: z.boolean().optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/admin/payroll/")({
@@ -106,13 +110,19 @@ function PayrollUnitsPage() {
 
   const foScope = useOperationalUnitScope();
   const rawUnits = useMemo(() => data?.units ?? [], [data?.units]);
-  const [showOffices, setShowOffices] = useSessionState<boolean>("admin.payroll:offices", false);
+  // "Our staff" lives in the address, so Back and the menu always behave (owner 30-Dec).
+  const showOffices = search.own === true;
+  const setShowOffices = (on: boolean) => {
+    setOrgFilter([]);
+    setUnitFilter([]);
+    void navigate({ to: ".", search: ((prev: Record<string, unknown>) => ({ ...prev, own: on || undefined })) as never });
+  };
   const [onlyTemporary, setOnlyTemporary] = useSessionState<boolean>("admin.payroll:temporary", false);
   const temporaryIds = useTemporaryClientIds();
   const units = useMemo(
     () => {
       const scoped = foScope.isScoped ? rawUnits.filter((u) => foScope.unitIds.has(u.id)) : rawUnits;
-      // Clients only; "Radiant offices" switches to Radiant's own sites (owner 21-Dec).
+      // Clients only; "Our staff" switches to Radiant's own sites (owner 21-Dec).
       return showOffices ? ownSites(scoped) : pickTemporary(clientSites(scoped), onlyTemporary, temporaryIds, (u) => u.id);
     },
     [rawUnits, foScope.isScoped, foScope.unitIds, showOffices, onlyTemporary, temporaryIds],
@@ -127,14 +137,14 @@ function PayrollUnitsPage() {
   const { monthIdx, year, selectedKey, windowsByUnit, unitIdsForWindow } = periodSelection;
   // A site is listed only for months its contract covers (expired, unrenewed contracts drop out afterwards).
   const windowUnits = useMemo(
-    () =>
+    () => showOffices ? units :
       unitsCoveringMonth(
         units.filter((unit) => unitIdsForWindow.has(unit.id)),
         year,
         monthIdx,
         windowsByUnit,
       ),
-    [units, unitIdsForWindow, year, monthIdx, windowsByUnit],
+    [units, unitIdsForWindow, year, monthIdx, windowsByUnit, showOffices],
   );
   const unitOptions = useMemo(
     () =>
@@ -193,11 +203,13 @@ function PayrollUnitsPage() {
           </div>
         </div>
         <div data-period-controls className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
-          <PayrollWindowPeriodPicker
-            options={periodSelection.options}
-            selectedKey={selectedKey}
-            onWindowChange={periodSelection.selectWindow}
-          />
+          {showOffices ? null : (
+            <PayrollWindowPeriodPicker
+              options={periodSelection.options}
+              selectedKey={selectedKey}
+              onWindowChange={periodSelection.selectWindow}
+            />
+          )}
           {showOffices ? null : <TemporaryClientsToggle on={onlyTemporary} count={temporaryCount} onChange={setOnlyTemporary} />}
           <RadiantOfficesToggle on={showOffices} count={officeCount} onChange={setShowOffices} />
           <MonthYearPicker
@@ -217,8 +229,8 @@ function PayrollUnitsPage() {
         </div>
       </div>
 
-      <PayrollTabs />
-      <ExitPayDue />
+      {showOffices ? <OurStaffTabs active="payroll" /> : <PayrollTabs />}
+      {showOffices ? null : <ExitPayDue />}
 
       {isLoading ? (
         <div className="space-y-4" aria-busy="true" aria-label="Loading payroll">
@@ -290,6 +302,7 @@ function PayrollUnitsPage() {
           }
         />
       )}
+      {showOffices ? <OfficeSalaries /> : null}
     </div>
   );
 }

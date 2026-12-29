@@ -10,9 +10,9 @@ import { periodSteps, type StepKey } from "@/lib/period-steps";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 
-export function PeriodStepBar({ unitId, start, end, current }: { unitId: string; start: string; end: string; current: StepKey }) {
+export function PeriodStepBar({ unitId, start, end, current, billed = true }: { unitId: string; start: string; end: string; current: StepKey; /** False at our own offices: attendance and payroll only. */ billed?: boolean }) {
   const { can } = useCurrentPermissions();
-  const canInvoice = can("invoice");
+  const canInvoice = billed && can("invoice");
   const ok = !!unitId && !!start && !!end;
   const statusQ = useQuery({ queryKey: [PERIOD_STATUS_QK, "step-bar", unitId, start, end], enabled: ok, staleTime: 15_000, refetchOnWindowFocus: true, queryFn: async () => (await fetchPeriodStatuses([unitId], start, end)).get(unitId) ?? null });
   const payQ = useQuery({ queryKey: [INVOICE_PAYMENTS_QK, "step-bar", unitId, start, end], enabled: ok && canInvoice, staleTime: 15_000, refetchOnWindowFocus: true, queryFn: () => sitePayment(unitId, start, end) });

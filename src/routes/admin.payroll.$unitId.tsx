@@ -1311,7 +1311,7 @@ function PayrollUnitPage() {
     return (
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link to="/admin/payroll" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
+          <Link to="/admin/payroll" search={(contractPayroll ? {} : { own: true }) as never} className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
             <ChevronLeft className="h-4 w-4" /> Back to payroll list
           </Link>
         </div>
@@ -1335,10 +1335,11 @@ function PayrollUnitPage() {
 
   return (
     <div className="space-y-4">
-      <PeriodStepBar unitId={unitId} start={start} end={end} current="payroll" />
+      <PeriodStepBar unitId={unitId} start={start} end={end} current="payroll" billed={contractPayroll} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           to="/admin/payroll"
+          search={(contractPayroll ? {} : { own: true }) as never}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
         >
           <ChevronLeft className="h-4 w-4" /> Back to payroll list

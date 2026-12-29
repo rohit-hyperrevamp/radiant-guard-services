@@ -1,3 +1,4 @@
+import { OurStaffTabs } from "@/components/attendance/OurStaffTabs";
 import { DayProofsDialog } from "@/components/DayProofsDialog";
 import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
@@ -113,14 +114,17 @@ function StaffAttendance() {
       prevToday.current = today;
     }
   }, [today, date, setDate]);
-  const [group, setGroup] = useSessionState("admin.live-staff:group", "staff");
   const [department, setDepartment] = useSessionState("admin.live-staff:department", "all");
   const [filter, setFilter] = useState(LEGACY_FILTER[initial.status] ?? initial.status);
   const [search, setSearch] = useSessionState("admin.live-staff:search", "");
   const [page, setPage] = useState(0);
   const deferredSearch = useDeferredValue(search);
   const session = useHasSupabaseSession();
-  const { can, canWidget, isSuperAdmin } = useCurrentPermissions();
+  const { can, canWidget, canExplicit, isSuperAdmin } = useCurrentPermissions();
+  // Our own staff only (owner 30-Dec). People limited to their own sites (field officers) can still look at their guards.
+  const siteLimited = !isSuperAdmin && !canExplicit("attendance", "all_units");
+  const [pickedGroup, setGroup] = useSessionState("admin.live-staff:group", "staff");
+  const group = siteLimited ? pickedGroup : "staff";
   const allowed = session && (isSuperAdmin || can("dashboard")) && canWidget("attendance_today");
 
   const q = useQuery({
@@ -171,7 +175,7 @@ function StaffAttendance() {
         kpis={
           <>
             <PageStat
-              label={group === "guards" ? "Guards" : group === "all" ? "Everyone" : "Staff"}
+              label={group === "guards" ? "Guards" : group === "all" ? "Everyone" : "Our staff"}
               value={fmt(d?.total)}
               onClick={() => pick("all")}
               active={filter === "all"}
@@ -200,6 +204,7 @@ function StaffAttendance() {
           </>
         }
       />
+      <OurStaffTabs active="daily" />
       <RegisterCard
         title="Attendance"
         subtitle={
@@ -258,6 +263,7 @@ function StaffAttendance() {
         }
         filters={
           <div className="flex flex-col gap-2 sm:flex-row">
+            {siteLimited ? (
             <SearchSelect
               className="w-full rounded-full sm:w-48"
               ariaLabel="People"
@@ -268,11 +274,12 @@ function StaffAttendance() {
                 setPage(0);
               }}
               options={[
-                { value: "staff", label: "Office staff" },
+                { value: "staff", label: "Our staff" },
                 { value: "guards", label: "Guards" },
                 { value: "all", label: "Everyone" },
               ]}
             />
+            ) : null}
             <SearchSelect
               className="w-full rounded-full sm:w-60"
               ariaLabel="Department"

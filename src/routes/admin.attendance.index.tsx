@@ -1,5 +1,6 @@
 import { useJumpToRegister } from "@/components/mobile/use-jump";
 import { RadiantOfficesToggle } from "@/components/RadiantOfficesToggle";
+import { OurStaffTabs } from "@/components/attendance/OurStaffTabs";
 import { TemporaryClientsToggle } from "@/components/TemporaryClientsToggle";
 import { pickTemporary, useTemporaryClientIds } from "@/lib/temporary-clients";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -33,6 +34,8 @@ const searchSchema = z.object({
   year: z.coerce.number().optional().catch(undefined),
   status: z.string().optional(),
   dashboard: z.boolean().optional(),
+  /** Radiant's own offices instead of clients. */
+  own: z.boolean().optional().catch(undefined),
   // Employee ID: opens "more than 31 duties" on that person (Morning brief).
   over: z.coerce.string().optional(),
 });
@@ -140,13 +143,20 @@ function AttendanceUnitsPage() {
   const foScope = useOperationalUnitScope();
   const { canSwitch } = useCurrentPermissions();
   const rawUnits = useMemo(() => data?.units ?? [], [data?.units]);
-  const [showOffices, setShowOffices] = useSessionState<boolean>("admin.attendance:offices", false);
+  // "Our staff" lives in the address, so Back and the menu always behave (owner 30-Dec).
+  const showOffices = search.own === true;
+  const setShowOffices = (on: boolean) => {
+    setOrgFilter([]);
+    setUnitFilter([]);
+    setStateFilter([]);
+    void navigate({ to: ".", search: ((prev: Record<string, unknown>) => ({ ...prev, own: on || undefined })) as never });
+  };
   const [onlyTemporary, setOnlyTemporary] = useSessionState<boolean>("admin.attendance:temporary", false);
   const temporaryIds = useTemporaryClientIds();
   const units = useMemo(
     () => {
       const scoped = foScope.isScoped ? rawUnits.filter((u) => foScope.unitIds.has(u.id)) : rawUnits;
-      // Clients only; "Radiant offices" switches to Radiant's own sites (owner 21-Dec).
+      // Clients only; "Our staff" switches to Radiant's own sites (owner 21-Dec).
       return showOffices ? ownSites(scoped) : pickTemporary(clientSites(scoped), onlyTemporary, temporaryIds, (u) => u.id);
     },
     [rawUnits, foScope.isScoped, foScope.unitIds, showOffices, onlyTemporary, temporaryIds],
@@ -161,8 +171,8 @@ function AttendanceUnitsPage() {
   const { monthIdx, year, selectedKey, windowsByUnit, unitIdsForWindow } = periodSelection;
   // A site is listed only for months its contract covers (expired, unrenewed contracts drop out afterwards).
   const windowUnits = useMemo(
-    () => unitsCoveringMonth(units.filter((unit) => unitIdsForWindow.has(unit.id)), year, monthIdx, windowsByUnit),
-    [units, unitIdsForWindow, year, monthIdx, windowsByUnit],
+    () => showOffices ? units : unitsCoveringMonth(units.filter((unit) => unitIdsForWindow.has(unit.id)), year, monthIdx, windowsByUnit),
+    [units, unitIdsForWindow, year, monthIdx, windowsByUnit, showOffices],
   );
   const unitOptions = useMemo(
     () =>
@@ -251,11 +261,13 @@ function AttendanceUnitsPage() {
           </div>
         </div>
         <div data-period-controls className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
-          <PayrollWindowPeriodPicker
-            options={periodSelection.options}
-            selectedKey={selectedKey}
-            onWindowChange={periodSelection.selectWindow}
-          />
+          {showOffices ? null : (
+            <PayrollWindowPeriodPicker
+              options={periodSelection.options}
+              selectedKey={selectedKey}
+              onWindowChange={periodSelection.selectWindow}
+            />
+          )}
           {showOffices ? null : <TemporaryClientsToggle on={onlyTemporary} count={temporaryCount} onChange={setOnlyTemporary} />}
           <RadiantOfficesToggle on={showOffices} count={officeCount} onChange={setShowOffices} />
           <MonthYearPicker
@@ -268,7 +280,7 @@ function AttendanceUnitsPage() {
           />
         </div>
       </div>
-      <AttendanceViewSwitch active="client" month={`${year}-${String(monthIdx + 1).padStart(2, "0")}`} />
+      {showOffices ? <OurStaffTabs active="sheets" /> : <AttendanceViewSwitch active="client" month={`${year}-${String(monthIdx + 1).padStart(2, "0")}`} />}
 
       <div>
         {isLoading ? (

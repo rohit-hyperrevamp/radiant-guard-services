@@ -1566,7 +1566,8 @@ function MusterRollPage() {
           entityType: "payroll_runs",
           entityId: payrollRun?.id ?? "",
         }).catch(() => undefined),
-        notifyApprovers({
+        // Our own offices are never billed.
+        unitIsNonBillable ? null : notifyApprovers({
           moduleKey: "invoice",
           unitId,
           type: "invoice_pending",
@@ -1580,7 +1581,7 @@ function MusterRollPage() {
     },
     onSuccess: (_d, { quiet }) => {
       queryClient.invalidateQueries({ queryKey: payrollRunQK });
-      if (!quiet) toast.success("Sent for Payroll & Invoice");
+      if (!quiet) toast.success(unitIsNonBillable ? "Sent for Payroll" : "Sent for Payroll & Invoice");
     },
     onError: (e: unknown, { quiet }) => {
       if (!quiet) toast.error(errorText(e, "Failed to send"));
@@ -4808,11 +4809,12 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
 
   return (
     <div className="space-y-3 px-0 py-2 sm:space-y-4 sm:px-6 sm:py-6">
-      <PeriodStepBar unitId={periodUnitId} start={periodStart} end={periodEnd} current="attendance" />
+      <PeriodStepBar unitId={periodUnitId} start={periodStart} end={periodEnd} current="attendance" billed={!unitIsNonBillable} />
       <div className="mobile-glass-surface rounded-xl border border-border/60 bg-card/80 p-2.5 shadow-sm sm:rounded-2xl sm:p-4 print:hidden">
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 sm:flex sm:flex-wrap sm:justify-between">
           <Link
             to="/admin/attendance"
+            search={(unitIsNonBillable ? { own: true } : {}) as never}
             className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-muted-foreground hover:text-foreground"
           >
             <ChevronLeft className="h-4 w-4" /> Back

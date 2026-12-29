@@ -1,25 +1,20 @@
-import { Building2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Building2, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
- * Registers list clients only (owner 21-Dec: one active-client count everywhere). Radiant's own sites — HO,
- * office staff, drivers — are switched in here to run their payroll / attendance; they never join client totals.
+ * "Clients | Our staff" (owner 30-Dec). Registers list clients only (one active-client count everywhere); Radiant's own
+ * offices — HO, Pune, Bangalore, drivers — are switched in here for our staff's attendance and payroll. They never join
+ * client totals and are never invoiced, so the invoice register has no such switch.
  */
 export function RadiantOfficesToggle({ on, count, onChange }: { on: boolean; count: number; onChange: (v: boolean) => void }) {
   if (count === 0 && !on) return null;
+  const item = (active: boolean) =>
+    cn("flex h-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors",
+      active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground");
   return (
-    <Button
-      type="button"
-      variant={on ? "default" : "outline"}
-      aria-pressed={on}
-      className={cn("h-10 shrink-0 rounded-full")}
-      onClick={() => onChange(!on)}
-      title={on ? "Back to clients" : "Show Radiant's own sites (office payroll) instead of clients"}
-    >
-      <Building2 className="h-4 w-4" />
-      <span className="hidden sm:inline">{on ? "Showing Radiant offices" : "Radiant offices"}</span>
-      <span className="tabular-nums">{count}</span>
-    </Button>
+    <div role="group" aria-label="Clients or our staff" className="inline-flex h-11 shrink-0 rounded-full bg-secondary p-1">
+      <button type="button" aria-pressed={!on} className={item(!on)} onClick={() => onChange(false)}><Building2 className="h-4 w-4" /> Clients</button>
+      <button type="button" aria-pressed={on} className={item(on)} onClick={() => onChange(true)} title="Radiant's own offices: attendance and payroll, no invoice"><Users className="h-4 w-4" /> Our staff</button>
+    </div>
   );
 }
