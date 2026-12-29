@@ -32,6 +32,7 @@ import { payslipEarnings, type RegisterPayRow } from "@/lib/site-registers";
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { usePeriodInvoiceLock } from "@/lib/final-invoice";
 import { PayArrearsPanel } from "@/components/PayArrearsPanel";
+import { OfficeSalaries } from "@/components/payroll/OfficeSalaries";
 import { PeriodicPayPanel } from "@/components/PeriodicPayPanel";
 import { UnappliedDeductionsBanner } from "@/components/UnappliedDeductionsBanner";
 import { AutoLinesPanel } from "@/components/AutoLinesPanel";
@@ -1327,6 +1328,7 @@ function PayrollUnitPage() {
             </Link>
           </div>
         </div>
+        {!contractPayroll && unit ? <OfficeSalaries /> : null}
       </div>
     );
   }
@@ -2017,6 +2019,7 @@ function PayrollUnitPage() {
       <div id="payroll-employer-contrib-section" className="scroll-mt-24">
         <EmployerContribSection rows={rows as unknown as DeductionSourceRow[]} />
       </div>
+      {!contractPayroll && unit ? <OfficeSalaries /> : null}
     </div>
   );
 }

@@ -1325,14 +1325,13 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
   }
 
   // Client payroll shows only people with attendance in this period, and
-  // never Field Officers (non-billable; paid from the Radiant home unit).
-  const FO_HOME_UNIT_ID = "92541381-14d3-4be6-ae8c-078b79c2e0f1";
+  // never Field Officers (non-billable; paid from Radiant's own offices).
   const isFoDesignation = (id: string | null | undefined) =>
     isFieldOfficerDesignationName((id && desigMap.get(id)) || "");
   const visibleRows = rows.filter((r) => {
     const t = r.totals;
     if ((t.pDays + t.phDays + t.otDays + t.otherPaidDays) <= 0) return false;
-    if (unitId !== FO_HOME_UNIT_ID) {
+    if (contractOnly) {
       const c = rosterById.get(r.id);
       // A Field Officer may hold a secondary billable posting here (e.g. as
       // Security Guard): only lines in a Field Officer designation are hidden.
@@ -1540,6 +1539,10 @@ export async function computePayrollUnitsTotals(
   const dedCandidate = new Map(deductions.map((d) => [s(d.id), s(d.candidate_id)]));
   const recoveryHistory = await fetchRecoveryHistory(deductions.filter((d) => isRecoverable(d as never)).map((d) => s(d.id)), db);
   const siteById = new Map(inputs.sites.map((u) => [s(u.id), u]));
+  // Radiant's own offices (site switch "not billed") pay from each person's own salary, never contract rates.
+  const { data: ownSites, error: ownSitesError } = await db.from("units").select("id").eq("is_billable", false);
+  if (ownSitesError) throw ownSitesError;
+  const ownSiteIds = new Set((ownSites ?? []).map((u) => s(u.id)));
 
   // Roster per site (the page's rule), then the people-wide reads in batches.
   type Prepared = { unitId: string; start: string; end: string; src: Omit<PayrollUnitSource, "employeeWages" | "otherSitePt" | "ptAllocated">; rosterIds: string[] };
@@ -1670,7 +1673,8 @@ export async function computePayrollUnitsTotals(
         ptPincode: u?.pt_state ? null : ((u?.billing_pincode as string | null) ?? null),
         epfCapEnabled: (u?.epf_cap_enabled as boolean | null) ?? true,
         esiRoundUp, woAsPresent: Boolean(flags?.wo_as_present), unitPh, phConfig, ptSlabs, pincodeRanges, lwfRows,
-        isBillable: !flags?.is_internal,
+        // Same rule as the payroll page: a site that is not billed (Radiant's own offices) pays from each person's salary.
+        isBillable: !ownSiteIds.has(x.unitId) && !flags?.is_internal,
       }, { ...x.src, employeeWages: x.rosterIds.flatMap((id) => wagesByCand.get(id) ?? []), otherSitePt, ptAllocated, dutyFeed: dutyFeeds.get(month) });
       const isBlocked = rows.some((r) => r.calculationIssues.some((i) => i.blocking));
       opts?.onRows?.(x.unitId, rows, isBlocked ? payrollBlockedReason(rows.flatMap((r) => r.calculationIssues.filter((i) => i.blocking))) : null);

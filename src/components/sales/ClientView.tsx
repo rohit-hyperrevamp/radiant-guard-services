@@ -45,6 +45,7 @@ import { errorText } from "@/lib/form-copy";
 import { summariseArrears, type RoleArrears } from "@/lib/rate-revision-backdate";
 import { previewRevisionArrears, submitRateRevision, type RevisionArrearsPreview } from "@/lib/rate-revision-submit.functions";
 import type { RoleCompare } from "@/lib/rate-revision-compare";
+import { OfficeSalaries } from "@/components/payroll/OfficeSalaries";
 import { SiteReadyChecklist } from "@/components/sales/SiteReadyChecklist";
 import { cn } from "@/lib/utils";
 
@@ -153,11 +154,11 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
   const unitQ = useQuery({
     queryKey: ["crm", "client", unitId, "unit"], enabled: session,
     queryFn: async () => {
-      const { data, error } = await db.from("units").select("id, code, name, customer_id, billing_state, client_state").eq("id", unitId).maybeSingle();
+      const { data, error } = await db.from("units").select("id, code, name, customer_id, billing_state, client_state, is_billable").eq("id", unitId).maybeSingle();
       if (error) throw new Error(error.message);
       let customer: string | null = null;
       if (data?.customer_id) customer = (await db.from("customers").select("name").eq("id", data.customer_id).maybeSingle()).data?.name ?? null;
-      return { ...(data ?? {}), customer } as { code?: string; name?: string; billing_state?: string; client_state?: string; customer: string | null };
+      return { ...(data ?? {}), customer } as { code?: string; name?: string; billing_state?: string; client_state?: string; is_billable?: boolean | null; customer: string | null };
     },
   });
   const contractsQ = useQuery({
@@ -303,6 +304,8 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
   }, [openRevise, journey, canDraft, resQ.isLoading]);
   const refreshRates = () => void qc.invalidateQueries({ queryKey: ["crm", "client", contract?.id] });
 
+  // Radiant's own office: people are paid from their own salary and nobody is billed.
+  const ownOffice = unitQ.data?.is_billable === false;
   const multi = !!role && role.periods.length > 1;
   return (
     <div className={onBack ? "" : "space-y-4"}>
@@ -336,12 +339,12 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
         </div>
       ) : null}
       {mode !== "review" ? <SiteReadyChecklist unitId={unitId} hideWhenReady /> : null}
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+      {ownOffice ? null : <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <MetricTile loading={loadingFigures} icon={Users} tone="slate" label="People" value={String(totalsNow.people)} sub={`${roles.length} ${roles.length === 1 ? "designation" : "designations"}`} />
         <MetricTile loading={loadingFigures} icon={IndianRupee} tone="blue" label="Billing / month" value={inr(totalsNow.billing)} sub="what the client pays" />
         <MetricTile loading={loadingFigures} icon={Wallet} tone="emerald" label="Cost / month" value={inr(totalsNow.salary)} sub="salary + reliever charge" />
         <MetricTile loading={loadingFigures} icon={Sparkles} tone="violet" label="Margin / month" value={inr(totalsNow.billing - totalsNow.salary)} sub={`${fmtMargin(marginOnBill(totalsNow.billing, totalsNow.billing - totalsNow.salary))} of billing`} />
-      </div>
+      </div>}
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <FactGroup title="Contract" action={contracts.length > 1 ? <span className="text-xs text-muted-foreground">{contracts.length} contracts</span> : null}>
@@ -375,7 +378,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
           onRevise={() => setRevise("roles")} onSend={() => setRevise("send")} onSubmit={() => setSubmitting(true)} />
       ) : null}
 
-      <section>
+      {ownOffice ? <OfficeSalaries /> : <section>
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border/70">
           <div className="flex gap-5" role="tablist" aria-label="Show">
             {([["rates", "Rate structure", Table2], ["agreement", "Agreement", FileSignature]] as const).map(([k, label, Icon]) => (
@@ -472,7 +475,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
             ) : null}
           </div>
         ) : null}
-      </section>
+      </section>}
       </div>
 
       {editingContract && contract ? (
