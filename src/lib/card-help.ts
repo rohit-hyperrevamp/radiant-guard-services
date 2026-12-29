@@ -358,6 +358,13 @@ export const CARD_HELP = {
     covers: "The chosen month and window. A running period counts only the days passed so far. Sites with no attendance are listed apart.",
     fix: "Send guards to the site, or mark the attendance that is missing.",
   },
+  compliance: {
+    title: "Compliance",
+    shows: "How far the month is: payroll, government files, then the files for each client.",
+    from: "Payroll that is approved and processed, files uploaded in Monthly Challan, and client files generated or marked as sent.",
+    covers: "The month shown on the card, all payroll windows together. Clients with no attendance are listed apart.",
+    fix: "Do what the Next line says. Each step opens when the one before it is complete.",
+  },
   rate_revisions: {
     title: "Rate revisions & arrears",
     shows: "New rates being agreed with clients, and arrears that still have to be billed or paid.",

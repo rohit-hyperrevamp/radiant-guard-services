@@ -10,6 +10,7 @@ import { readDashboardFinance } from "@/lib/finance-summary-read";
 import { MorningBriefCard } from "@/components/MorningBrief";
 import { DutyShortfallCard } from "@/components/DutyShortfallCard";
 import { InvoicePaymentBoard } from "@/components/InvoicePaymentBoard";
+import { ComplianceBoardCard } from "@/components/ComplianceBoardCard";
 import { RateRevisionBoard } from "@/components/RateRevisionBoard";
 import { TeamOverview, pfEsicDue } from "@/components/dashboard/TeamOverview";
 import { HrMonthCard, useClientPayDates } from "@/components/HrExecutiveDashboard";
@@ -412,7 +413,7 @@ function DashboardPage() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
-  const { can, canSub, canWidget, canExplicit, canAction, canReviewDocuments, isLoading: permsLoading, roleKey, isSuperAdmin } = useCurrentPermissions();
+  const { can, canSub, canWidget, canWidgetGranted, canExplicit, canAction, canReviewDocuments, isLoading: permsLoading, roleKey, isSuperAdmin } = useCurrentPermissions();
   // Notification link "/admin/dashboard?arrears=<site>" opens that client's arrears screen.
   const arrearsParam = useRouterState({ select: (st) => {
     const v = (st.location.search as Record<string, unknown>).arrears;
@@ -1509,6 +1510,7 @@ function DashboardPage() {
               filter={isSuperAdmin || roleKey === ROLE_KEYS.LEADERSHIP ? undefined : waitsOnOthers}
               title={isSuperAdmin || roleKey === ROLE_KEYS.LEADERSHIP ? "Waiting across the company" : "Waiting on people"} />
           )}
+          {canWidgetGranted("compliance") && <LazyMount minHeight={300}><ComplianceBoardCard key={`${year}-${month}`} ym={`${year}-${String(month + 1).padStart(2, "0")}`} /></LazyMount>}
           {canWidget("rate_revisions") && (can("contracts") || can("invoice") || can("payroll")) && (
             <RateRevisionBoard openArrears={arrearsParam} />
           )}

@@ -356,6 +356,7 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "w_profitability", label: "Profitability", path: "", icon: LayoutDashboard },
       { key: "w_invoice_payments", label: "Invoice payments & real invoice pending (needs Invoice access)", path: "", icon: LayoutDashboard },
       { key: "w_duty_shortfall", label: "Sites short on duty (10% or more below agreement)", path: "", icon: LayoutDashboard },
+      { key: "w_compliance", label: "Compliance: payroll approved, government files, client files (only where switched on)", path: "", icon: LayoutDashboard },
       { key: "w_rate_revisions", label: "Rate revisions & arrears (in progress, arrears to settle)", path: "", icon: LayoutDashboard },
       { key: "w_commercial", label: "Invoice & profit figures on dashboards (Leadership only by default)", path: "", icon: LayoutDashboard },
       { key: "w_my_brief", label: "My brief: each person's own waiting work and own sites (on for everyone unless switched off)", path: "/admin/morning-brief", icon: Sunrise },

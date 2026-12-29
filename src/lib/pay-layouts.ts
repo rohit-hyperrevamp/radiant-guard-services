@@ -144,6 +144,8 @@ export type LayoutRow = {
   epfWages: number;
   esiWages: number;
   codes: string[];
+  /** Extra duties per date of the period, from the attendance sheet. */
+  ed: number[];
 };
 export type Column = { key: string; label: string };
 export type PayLayoutData = {
@@ -167,7 +169,7 @@ export function buildPayLayoutData(args: { site: PaySite; start: string; end: st
   const grid = musterGrid(dates, args.marks);
   const mismatched: string[] = [];
   const rows = args.rows.map((r): LayoutRow => {
-    const codes = grid.get(r.candidateId)?.codes ?? dates.map(() => "");
+    const codes = grid.get(r.candidateId)?.codes ?? dates.map(() => ""), extraDuty = grid.get(r.candidateId)?.ed ?? dates.map(() => 0);
     const count = (test: (c: string) => boolean) => codes.filter((c) => c && c.split("/").some(test)).length;
     const earned = sumBy(r.earnings.filter((e) => !isOvertimeLine(e.name)), earningHead);
     const overtime = paise(r.earnings.filter((e) => isOvertimeLine(e.name)).reduce((s, e) => s + num(e.amount), 0));
@@ -205,6 +207,7 @@ export function buildPayLayoutData(args: { site: PaySite; start: string; end: st
       epfWages: paise((ded.get(keyOf("EPF"))?.amount ?? 0) / 0.12),
       esiWages: paise((employer.get(keyOf("ESI Employer Contribution"))?.amount ?? 0) / 0.0325),
       codes,
+      ed: extraDuty,
     };
   });
   const cols = (pick: (r: LayoutRow) => Map<string, { label: string; amount: number }>[], first: string[] = []) => {

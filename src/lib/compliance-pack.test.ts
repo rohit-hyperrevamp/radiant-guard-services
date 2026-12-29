@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cutFor, esicRows, esicChallans, fileProblem, filesForState, memberLines, pfRows, readFileFacts, readingText, gstFor, joinDraftPt, ptRows, stateName, summaryTables, type MonthSlip, type PageText } from "./compliance-pack";
+import { cutFor, esicRows, esicChallans, fileProblem, filesForState, memberLines, pfRows, readFileFacts, readingText, gstFor, ptRows, stateName, summaryTables, type MonthSlip, type PageText } from "./compliance-pack";
 import { crc32, safeFileName, zipStore } from "./zip-store";
 
 const slip = (id: string, unitId: string, ded: [string, number][], over: Partial<MonthSlip> = {}): MonthSlip => ({
@@ -97,13 +97,6 @@ describe("summaries", () => {
     expect(pf("2026-11-30", { dob: "1968-11-30" })).toEqual([0, 25000, 3600]);
     expect(pf("2026-11-30", { dob: "1968-12-01" })).toEqual([25000, 25000, 3600]);
     expect(pf("2026-11-30", { epsOff: true })).toEqual([0, 25000, 3600]);
-  });
-  it("a guard at two clients of a draft month pays one month's PT, and his net pay follows", () => {
-    const a = slip("a", "C1", [["PT", 0]]), b = slip("a", "C2", [["PT", 200]]), alone = slip("b", "C1", [["PT", 200]]);
-    const net = b.pay.netPay, slab = (g: number) => (g > a.pay.gross ? 300 : 200);
-    joinDraftPt([a, b, alone], new Map([a, b, alone].map((s) => [s, slab])));
-    expect(ptRows([a, b, alone]).map((r) => r.tax)).toEqual([200, 100, 200]);
-    expect(b.pay.netPay - net).toBe(100);
   });
 });
 

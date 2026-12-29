@@ -125,7 +125,6 @@ export async function imageToPdf(bytes: Uint8Array, png: boolean): Promise<Uint8
 
 /* ------------------------------------------------------------------ payslips (Form XIX) and wage register */
 
-const DRAFT_NOTE = "DRAFT - payroll for this period is not processed yet; figures can still change.";
 const days = (n: number) => String(Math.round(n * 10000) / 10000);
 
 function payLines(r: LayoutRow, d: PayLayoutData) {
@@ -135,7 +134,7 @@ function payLines(r: LayoutRow, d: PayLayoutData) {
   return Array.from({ length: Math.max(earn.length, ded.length) }, (_, i) => ({ e: earn[i], d: ded[i] }));
 }
 
-export async function payslipsPdf(d: PayLayoutData, draft: boolean): Promise<Uint8Array> {
+export async function payslipsPdf(d: PayLayoutData): Promise<Uint8Array> {
   const { doc, autoTable } = await pdf("p", "a4");
   const s = d.site;
   const bold = { fontStyle: "bold" as const };
@@ -164,35 +163,6 @@ export async function payslipsPdf(d: PayLayoutData, draft: boolean): Promise<Uin
       ],
     });
     doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(0).text("This is computer generated payslip hence signature is not required", 32, doc.lastAutoTable.finalY + 12);
-    if (draft) doc.setTextColor(176, 0, 0).text(DRAFT_NOTE, 32, doc.lastAutoTable.finalY + 24);
-  });
-  return bytesOf(doc);
-}
-
-export async function wageRegisterPdf(d: PayLayoutData, draft: boolean): Promise<Uint8Array> {
-  const { doc, autoTable } = await pdf("l", "a3");
-  const sum = (f: (r: LayoutRow) => number) => rs(d.rows.reduce((a, r) => a + f(r), 0));
-  const hasOt = d.rows.some((r) => r.overtime);
-  const earn = d.earnCols.filter((c) => d.rows.some((r) => amountOf(r.earned, c)));
-  const heads = ["Sl", "Emp ID", "Employee Name", "Designation", "UAN", "ESIC No", "Rate", "Duties", "OT", "Reliever", ...earn.map((c) => c.label), ...(hasOt ? ["OverTime Amount"] : []), "Gross", ...d.dedCols.map((c) => c.label), "Total Deductions", "Net Pay", "Bank Acc No", "IFSC", "Signature"];
-  const money = (r: LayoutRow) => [...earn.map((c) => amountOf(r.earned, c)), ...(hasOt ? [r.overtime] : []), r.gross, ...d.dedCols.map((c) => amountOf(r.ded, c)), r.totalDed, r.net];
-  const first = 10, count = money(d.rows[0]).length;
-  autoTable(doc, {
-    startY: 76, margin: { left: 20, right: 20, top: 76, bottom: 28 }, theme: "grid",
-    styles: { font: "helvetica", fontSize: heads.length > 26 ? 5.8 : 6.8, cellPadding: 2.2, lineColor: 0, lineWidth: 0.4, textColor: 0, valign: "middle", minCellHeight: 20 },
-    headStyles: { fillColor: [232, 238, 247], textColor: 0, fontStyle: "bold", halign: "center", lineWidth: 0.4, lineColor: 0 },
-    footStyles: { fillColor: [245, 245, 245], textColor: 0, fontStyle: "bold", halign: "right", lineWidth: 0.4, lineColor: 0 },
-    head: [heads.map(latin)],
-    body: d.rows.map((r, i) => [String(i + 1), r.code, latin(r.name), latin(r.designation), r.person.uan, r.person.esi, rs(r.rate), days(r.duties), days(r.otDays), days(r.relieverDays), ...money(r).map(rs), r.person.account, r.person.ifsc, ""]),
-    foot: [["Total", "", "", "", "", "", "", ...[(r: LayoutRow) => r.duties, (r: LayoutRow) => r.otDays, (r: LayoutRow) => r.relieverDays].map((f) => days(d.rows.reduce((a, r) => a + f(r), 0))), ...Array.from({ length: count }, (_, k) => sum((r) => money(r)[k])), "", "", ""]],
-    showFoot: "lastPage",
-    columnStyles: Object.fromEntries(heads.map((_, c) => [c, c >= 6 && c < first + count ? { halign: "right" as const } : c === heads.length - 1 ? { cellWidth: 60 } : {}])),
-    didDrawPage: () => {
-      doc.setFont("helvetica", "bold").setFontSize(13).setTextColor(0).text(latin(d.site.company), 20, 26);
-      doc.setFontSize(10).text(`WAGE REGISTER STATEMENT FOR ${wageMonth(d.end)}`, 20, 41);
-      doc.setFont("helvetica", "normal").setFontSize(9).text(latin(`${d.site.clientCode}  ${d.site.siteName}   |   Period ${dmy(d.start)} to ${dmy(d.end)}   |   EPF ${d.site.epfReg}   ESIC ${d.site.esiReg}`), 20, 55);
-      if (draft) doc.setTextColor(176, 0, 0).text(DRAFT_NOTE, 20, 67);
-    },
   });
   return bytesOf(doc);
 }

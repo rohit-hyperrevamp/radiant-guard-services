@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Check, Download, Eye, FileSpreadsheet, FileText, HeartPulse, History, Landmark, Loader2, Lock, PiggyBank, Receipt, Trash2, Upload } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -12,10 +13,10 @@ import { openFileInViewer } from "@/components/FileViewer";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { downloadBytes } from "@/lib/csv-export";
 import { filingDueDate } from "@/lib/compliance-filing";
-import { fileProblem, gstFor, gstTables, HEADS, headOf, KIND_LABEL, monthTitle, summaryTables, type FileKind, type Head, type SummaryTable } from "@/lib/compliance-pack";
+import { fileProblem, gstFor, gstTables, HEADS, headOf, KIND_LABEL, monthTitle, summaryTables, type FileKind, type Head, type MonthSlip, type SummaryTable } from "@/lib/compliance-pack";
 import {
-  inspectFile, loadComplianceClients, loadGstInvoices, loadMonthRecords, loadMonthSlips, monthDate, monthLast, recordDownload, removeComplianceFile, saveComplianceFile, signedFileUrl,
-  type ComplianceClient, type FileRow, type MonthSlips, type ReadyFile,
+  inspectFile, loadComplianceClients, loadGstInvoices, loadMonthRecords, loadMonthBoard, loadMonthSlips, monthDate, monthLast, recordDownload, removeComplianceFile, saveComplianceFile, signedFileUrl,
+  type ComplianceClient, type FileRow, type ReadyFile,
 } from "@/lib/compliance-pack-load";
 import { summaryPdf, summaryXlsx } from "@/lib/compliance-pack-docs";
 import { errorText } from "@/lib/form-copy";
@@ -35,6 +36,7 @@ const day = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00` : is
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" });
 export const useMonthRecords = (ym: string) => useQuery({ queryKey: complianceKeys.records(ym), queryFn: () => loadMonthRecords(ym), staleTime: 30_000 });
 export const useComplianceClients = (ym: string) => useQuery({ queryKey: complianceKeys.clients(ym), queryFn: () => loadComplianceClients(ym), staleTime: 5 * 60_000 });
+export const useMonthBoard = (ym: string) => useQuery({ queryKey: ["compliance-month-board", ym], queryFn: () => loadMonthBoard(ym), staleTime: 15_000, refetchOnWindowFocus: true, refetchOnMount: "always" });
 /** Files and ticks are changed only with Payroll or Compliance edit. */
 export function useCanEditCompliance() {
   const { can } = useCurrentPermissions();
@@ -55,8 +57,11 @@ export function ComplianceChallans({ ym }: { ym: string }) {
   const records = useMonthRecords(ym);
   const [open, setOpen] = useState<Head | null>(null);
   const live = records.data?.files.filter((f) => !f.removed_at) ?? [];
+  const board = useMonthBoard(ym);
   return (
     <>
+      {board.data?.closed && <ClosedNote why={board.data.closed} ym={ym} className="mb-4 mt-0" />}
+      {board.error && <p role="alert" className="mb-4 rounded-[var(--r-inner)] bg-destructive/10 px-3 py-2 text-[13px] text-destructive">Could not read the payroll status, so PF, ESIC and PT stay closed. {errorText(board.error, "")}</p>}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {HEADS.map((h) => {
           const Icon = ICON[h.key];
@@ -78,7 +83,7 @@ export function ComplianceChallans({ ym }: { ym: string }) {
                 {h.files.map((k) => <Step key={k} on={have.includes(k)} label={KIND_LABEL[k].replace(/^\w+ /, "")} />)}
               </span>
               <span className="mt-auto flex w-full items-center justify-between pt-4 text-[12px] text-muted-foreground">
-                <span>{due ? `Pay by ${day(due)}` : monthTitle(ym)}</span>
+                <span className="flex items-center gap-1.5">{board.data?.closed && h.key !== "gst" ? <><Lock className="h-3.5 w-3.5" />Opens after payroll</> : due ? `Pay by ${day(due)}` : monthTitle(ym)}</span>
                 <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
               </span>
             </button>
@@ -88,6 +93,17 @@ export function ComplianceChallans({ ym }: { ym: string }) {
       {records.error && <p role="alert" className="mt-3 text-[13px] text-destructive">Could not read this month's files. {errorText(records.error, "")}</p>}
       {open && <ChallanDialog key={`${open}${ym}`} head={open} ym={ym} onClose={() => setOpen(null)} />}
     </>
+  );
+}
+/** Closed until payroll is done, with the way there. */
+export function ClosedNote({ why, ym, className }: { why: string; ym: string; className?: string }) {
+  const { can } = useCurrentPermissions();
+  return (
+    <div role="status" className={cn("mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[var(--r-inner)] bg-warning/12 px-3 py-2.5 text-[13px] text-foreground", className)}>
+      <Lock className="h-4 w-4 shrink-0 text-warning" />
+      <span className="min-w-0 flex-1"><b className="font-medium">Closed right now.</b> {why} It opens when payroll is approved and processed.</span>
+      {can("payroll") && <Button asChild size="sm" variant="outline"><Link to="/admin/payroll" search={{ dashboard: true, month: Number(ym.slice(5)) - 1, year: Number(ym.slice(0, 4)) } as never}>Open payroll</Link></Button>}
+    </div>
   );
 }
 function Step({ on, label }: { on: boolean; label: string }) {
@@ -117,11 +133,13 @@ function ChallanDialog({ head, ym, onClose }: { head: Head; ym: string; onClose:
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState<{ tables: SummaryTable[]; warnings: string[] } | null>(null);
-  const cache = useRef(new Map<string, Promise<MonthSlips>>());
+  const cache = useRef(new Map<string, Promise<MonthSlip[]>>());
 
   const downloads = records.data?.downloads.filter((d) => d.head === head) ?? [];
   const files = records.data?.files.filter((f) => f.head === head) ?? [];
   const unlocked = downloads.length > 0;
+  const board = useMonthBoard(ym);
+  const closed = head === "gst" ? null : board.data?.closed ?? null, waitBoard = head !== "gst" && !board.data;
   const own = useMemo(() => (clients.data ?? []).filter((c) => !c.own), [clients.data]);
   const options = useMemo(() => own.map((c) => ({ value: c.id, label: `${c.code} · ${c.name}` })), [own]);
 
@@ -134,7 +152,7 @@ function ChallanDialog({ head, ym, onClose }: { head: Head; ym: string; onClose:
       const company = org.data?.company_name || "Radiant Guard Services";
       const title = `${h.summary} - ${from === monthDate(ym) && to === monthLast(ym) ? monthTitle(ym) : `${day(from)} to ${day(to)}`}`;
       const warnings: string[] = [];
-      let tables: SummaryTable[], people = 0, clientCount = 0, amount = 0, draft = "";
+      let tables: SummaryTable[], people = 0, clientCount = 0, amount = 0;
       if (head === "gst") {
         const list = gstFor(await loadGstInvoices(from, to), picked);
         tables = gstTables(list);
@@ -146,16 +164,13 @@ function ChallanDialog({ head, ym, onClose }: { head: Head; ym: string; onClose:
         const all = await slipsBetween(from, to);
         const wanted = new Set(picked.length ? picked : own.map((c) => c.id));
         // An old payslip of a client that has since closed still belongs to that month's return.
-        const slips = all.slips.filter((s) => s.end >= from && s.end <= to && (wanted.has(s.unitId) || (!picked.length && s.source !== "draft")));
+        const slips = all.filter((s) => s.end >= from && s.end <= to && (wanted.has(s.unitId) || !picked.length));
         tables = summaryTables(head, slips, (f, v) => (showHidden ? v : maskSensitive(f, v)));
         const first = tables[0];
         const total = (name: string) => Number(tables.find((t) => t.kind === "total")?.rows.find((r) => r[0] === name)?.[1]) || 0;
         clientCount = total("Total Client");
         people = total("Total Employee");
         amount = total(head === "pt" ? "Professional Tax Amount" : "Total Contribution");
-        const drafts = new Set(slips.filter((s) => s.source === "draft").map((s) => s.unitId)).size;
-        if (drafts) { draft = `DRAFT: payroll of ${drafts} client${drafts === 1 ? " is" : "s are"} not processed yet, live figures are used for ${drafts === 1 ? "it" : "them"}.`; warnings.push(draft); }
-        if (all.blocked.length) warnings.push(`${all.blocked.length} client${all.blocked.length === 1 ? " is" : "s are"} not included because payroll cannot be worked out: ${all.blocked.slice(0, 3).map((b) => `${b.client} (${b.reason})`).join("; ")}${all.blocked.length > 3 ? "…" : ""}`);
         const col = head === "pf" ? "UAN No" : "ESI No";
         const at = first.heads.indexOf(col);
         const blank = at < 0 ? 0 : first.rows.filter((r) => !r[at]).length;
@@ -167,10 +182,11 @@ function ChallanDialog({ head, ym, onClose }: { head: Head; ym: string; onClose:
       if (!tables[0].rows.length) return;
       setBusy(`Making the ${format === "pdf" ? "PDF" : "Excel"} (${tables[0].rows.length.toLocaleString("en-IN")} lines)`);
       await new Promise((r) => setTimeout(r, 30));
-      const bytes = format === "xlsx" ? await summaryXlsx(company, title, draft, tables) : await summaryPdf(company, title, draft, tables);
+      const bytes = format === "xlsx" ? await summaryXlsx(company, title, "", tables) : await summaryPdf(company, title, "", tables);
+      // Recorded first: the database refuses a month whose payroll is not finished.
+      await recordDownload({ ym, head, format, from, to, clients: clientCount, people, amount, note: picked.length ? "Selected clients" : "All active clients" });
       await downloadBytes(bytes, `${title}.${format}`, format === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-      await recordDownload({ ym, head, format, from, to, clients: clientCount, people, amount, note: [picked.length ? "Selected clients" : "All active clients", draft && "draft"].filter(Boolean).join(", ") });
-      await qc.invalidateQueries({ queryKey: complianceKeys.records(ym) });
+      await Promise.all([qc.invalidateQueries({ queryKey: complianceKeys.records(ym) }), qc.invalidateQueries({ queryKey: ["compliance-month-board", ym] })]);
       toast.success(`${h.summary} downloaded`);
     } catch (e) {
       toast.error(errorText(e, "Could not make the summary"));
@@ -179,19 +195,18 @@ function ChallanDialog({ head, ym, onClose }: { head: Head; ym: string; onClose:
     }
   };
   /** Payslips of every month the range touches, kept while the window is open so PDF after Excel is instant. */
-  const slipsBetween = async (a: string, b: string): Promise<MonthSlips> => {
-    const out: MonthSlips = { slips: [], blocked: [] };
+  const slipsBetween = async (a: string, b: string): Promise<MonthSlip[]> => {
+    const out: MonthSlip[] = [];
     for (let m = a.slice(0, 7); m <= b.slice(0, 7); m = nextYm(m)) {
+      const why = (await loadMonthBoard(m)).closed;
+      if (why) throw new Error(why);
       let p = cache.current.get(m);
       if (!p) {
-        p = (m === ym ? Promise.resolve(clients.data!) : loadComplianceClients(m)).then((list) =>
-          loadMonthSlips(qc, m, list.filter((c) => !c.own), undefined, (d, t) => setBusy(`Working out ${monthTitle(m)} payroll: ${d.toLocaleString("en-IN")} of ${t.toLocaleString("en-IN")} clients`)));
+        p = (m === ym ? Promise.resolve(clients.data!) : loadComplianceClients(m)).then((list) => loadMonthSlips(m, list.filter((c) => !c.own)));
         cache.current.set(m, p);
         p.catch(() => cache.current.delete(m));
       }
-      const r = await p;
-      out.slips.push(...r.slips);
-      out.blocked.push(...r.blocked);
+      out.push(...(await p));
     }
     return out;
   };
@@ -215,9 +230,11 @@ function ChallanDialog({ head, ym, onClose }: { head: Head; ym: string; onClose:
             <Field label="Clients" className="min-w-[220px] flex-1">
               <MultiSelectFilter options={options} selected={picked} onChange={setPicked} allLabel={clients.data ? `All active clients (${own.length.toLocaleString("en-IN")})` : "Loading clients…"} placeholder="Search client or ID" className="h-10 w-full" />
             </Field>
-            <Button disabled={!mayDownload || !!busy || !clients.data} onClick={() => void download("xlsx")}><FileSpreadsheet className="mr-2 h-4 w-4" />Excel</Button>
-            <Button variant="outline" disabled={!mayDownload || !!busy || !clients.data} onClick={() => void download("pdf")}><FileText className="mr-2 h-4 w-4" />PDF</Button>
+            <Button disabled={!mayDownload || !!busy || !clients.data || !!closed || waitBoard} onClick={() => void download("xlsx")}><FileSpreadsheet className="mr-2 h-4 w-4" />Excel</Button>
+            <Button variant="outline" disabled={!mayDownload || !!busy || !clients.data || !!closed || waitBoard} onClick={() => void download("pdf")}><FileText className="mr-2 h-4 w-4" />PDF</Button>
           </div>
+          {closed && <ClosedNote why={closed} ym={ym} />}
+          {board.error && head !== "gst" && <p role="alert" className="mt-2 text-[12px] text-destructive">Could not read the payroll status. {errorText(board.error, "")}</p>}
           {!mayDownload && <p className="mt-2 text-[12px] text-muted-foreground">Your access does not include downloads for Compliance.</p>}
           {clients.error && <p role="alert" className="mt-2 text-[12px] text-destructive">Could not read the clients. {errorText(clients.error, "")}</p>}
           {busy && <p role="status" className="mt-3 flex items-center gap-2 text-[13px] text-foreground"><Loader2 className="h-4 w-4 animate-spin" />{busy}</p>}
@@ -313,7 +330,7 @@ function UploadBox({ head, kind, ym, files, locked, canEdit, clients }: { head: 
       const members = await saveComplianceFile(ym, head, kind, scope, ready, replaced.map((f) => f.id), (n, of) => setBusy(n === of ? "Uploading" : `Reading page ${n} of ${of}`));
       toast.success(members ? `${KIND_LABEL[kind]} uploaded, ${members.toLocaleString("en-IN")} guards read` : `${KIND_LABEL[kind]} uploaded`);
       setReady(null);
-      await qc.invalidateQueries({ queryKey: complianceKeys.records(ym) });
+      await Promise.all([qc.invalidateQueries({ queryKey: complianceKeys.records(ym) }), qc.invalidateQueries({ queryKey: ["compliance-month-board", ym] })]);
     } catch (e) {
       setError(errorText(e, "The upload did not finish."));
     } finally {
@@ -324,7 +341,7 @@ function UploadBox({ head, kind, ym, files, locked, canEdit, clients }: { head: 
     if (!(await confirm({ title: `Remove ${f.file_name}?`, description: "It leaves every client's file for this month and stays in the history.", confirmText: "Remove", destructive: true }))) return;
     try {
       await removeComplianceFile(f.id);
-      await qc.invalidateQueries({ queryKey: complianceKeys.records(ym) });
+      await Promise.all([qc.invalidateQueries({ queryKey: complianceKeys.records(ym) }), qc.invalidateQueries({ queryKey: ["compliance-month-board", ym] })]);
       toast.success("File removed");
     } catch (e) {
       toast.error(errorText(e, "Could not remove the file"));

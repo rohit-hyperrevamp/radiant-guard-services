@@ -22,6 +22,7 @@ import {
   type FilingPerson,
   type FilingSnapshot,
 } from "@/lib/compliance-filing";
+import { useMonthBoard } from "@/components/ComplianceChallans";
 import { downloadBytes, downloadCsv } from "@/lib/csv-export";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { Switch } from "@/components/ui/switch";
@@ -105,6 +106,9 @@ async function loadFilingData(runIds: string[]) {
 
 export function ComplianceMonthGuide({ ym }: { ym: string }) {
   const readiness = usePayrollReadiness(ym);
+  // Same rule as Monthly Challan: the PF / ESIC upload files open when the whole month's payroll is processed.
+  const board = useMonthBoard(ym);
+  const shut = !board.data || !!board.data.closed;
   const ledger = useQuery({
     ...complianceMonthQuery(ym, "all"),
     select: ({ deds, contribs }) => {
@@ -200,7 +204,7 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
   const today = new Date(todayIST() + "T00:00:00");
   const daysLeft = due ? Math.round((new Date(due + "T00:00:00").getTime() - today.getTime()) / 86_400_000) : null;
   const pct = r && r.total ? Math.round((100 * r.processed) / r.total) : 0;
-  const fileTitle = (head: "epf" | "esic") => (!canIds ? "Needs Employees › View hidden details (UAN / IP numbers)" : !r?.processed ? "Process payroll first" : head === "epf" ? "EPFO ECR upload file + check sheet" : "ESIC monthly contribution file");
+  const fileTitle = (head: "epf" | "esic") => (!canIds ? "Needs Employees › View hidden details (UAN / IP numbers)" : shut ? (board.data?.closed ?? "Reading the payroll status") : !r?.processed ? "Process payroll first" : head === "epf" ? "EPFO ECR upload file + check sheet" : "ESIC monthly contribution file");
   const steps: Array<{ title: string; state: string; done: boolean }> = [
     { title: "Process payroll", state: readiness.isLoading ? "Checking…" : !r?.total ? "No periods this month" : `${r.processed.toLocaleString("en-IN")} of ${r.total.toLocaleString("en-IN")} sites`, done: allProcessed },
     { title: "Check amounts", state: ledger.isLoading ? "—" : `${complianceMoney(totals.posted)} counted`, done: allProcessed && totals.posted > 0 },
@@ -323,7 +327,7 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  disabled={!canIds || !r?.processed || busy !== null}
+                  disabled={!canIds || !r?.processed || busy !== null || shut}
                   title={fileTitle("epf")}
                   onClick={() => void download("epf")}
                   className="inline-flex items-center gap-2 rounded-full bg-accent py-1.5 pl-4 pr-1.5 text-sm text-white disabled:opacity-50"
@@ -335,7 +339,7 @@ export function ComplianceMonthGuide({ ym }: { ym: string }) {
                 </button>
                 <button
                   type="button"
-                  disabled={!canIds || !r?.processed || busy !== null}
+                  disabled={!canIds || !r?.processed || busy !== null || shut}
                   title={fileTitle("esic")}
                   onClick={() => void download("esic")}
                   className="inline-flex items-center gap-2 rounded-full bg-white py-1.5 pl-4 pr-1.5 text-sm text-neutral-900 disabled:opacity-50"

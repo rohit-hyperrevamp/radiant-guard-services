@@ -2,8 +2,9 @@
  * Compliance › Monthly Challan and Monthly Compliances (owner 29-Dec): what each government file is, where a
  * client's guards sit on a PF / ESIC return, and the month's PF / ESIC / PT summaries. Pure logic, no reads.
  *
- * Amounts are the saved payslip deductions (or live payroll, marked DRAFT) and keep their paise.
+ * Amounts are the saved payslip deductions and keep their paise.
  */
+import type { RegisterDoc } from "@/lib/compliance-registers";
 import { EPF_EE_RATE, EPS_RATE, ESIC_EE_RATE, ESIC_ER_RATE, epsStopped, epsWageCeiling, headAmount, type SnapshotLine } from "@/lib/compliance-filing";
 import type { RegisterPayRow } from "@/lib/site-registers";
 
@@ -24,17 +25,38 @@ export const KIND_LABEL: Record<FileKind, string> = {
   gst_return: "GST Return", gst_challan: "GST Challan",
 };
 
-/** What a client can be given; everything except the wage register is ticked until someone changes it. */
-export type ClientDoc = "pf" | "esic" | "pt" | "gst" | "payslips" | "wage_register";
-export const CLIENT_DOCS: { key: ClientDoc; label: string; hint: string }[] = [
-  { key: "pf", label: "PF report", hint: "Challan, TRRN and this client's ECR pages" },
-  { key: "esic", label: "ESIC report", hint: "Challan and this client's ECR pages" },
-  { key: "pt", label: "PT report", hint: "PT challan and return" },
-  { key: "gst", label: "GST return", hint: "GST return and challan" },
-  { key: "payslips", label: "Payslips", hint: "One payslip per guard" },
-  { key: "wage_register", label: "Wage register", hint: "Excel and PDF" },
+/** A client's own papers, uploaded per client and month. */
+export type PaperKind = "client_payment" | "client_joiners" | "client_other";
+export const PAPER_LABEL: Record<PaperKind, string> = { client_payment: "Payment Proof", client_joiners: "New Joiner Forms", client_other: "Other Papers" };
+/** What a client can be given; the common pack of the three samples is ticked until someone changes it. */
+export type ClientDoc = "pf" | "esic" | "pt" | "gst" | "payslips" | "payment_proof" | "joiners" | "other" | RegisterDoc;
+export type DocGroup = "Government files" | "Wages and attendance" | "Registers" | "Client's own papers";
+export const CLIENT_DOCS: { key: ClientDoc; label: string; hint: string; group: DocGroup; paper?: PaperKind }[] = [
+  { key: "pf", label: "PF report", hint: "Challan, TRRN and this client's ECR pages", group: "Government files" },
+  { key: "esic", label: "ESIC report", hint: "Challan and this client's ECR pages", group: "Government files" },
+  { key: "pt", label: "PT report", hint: "PT challan and return", group: "Government files" },
+  { key: "gst", label: "GST return", hint: "GST return and challan", group: "Government files" },
+  { key: "muster_roll", label: "Muster Roll", hint: "Attendance of every guard, day by day", group: "Wages and attendance" },
+  { key: "wage_register", label: "Wage Register", hint: "Wages and deductions of every guard, PDF and Excel", group: "Wages and attendance" },
+  { key: "muster_wage", label: "Muster Cum Wage Register", hint: "Attendance and wages together", group: "Wages and attendance" },
+  { key: "payslips", label: "Payslips", hint: "One payslip per guard", group: "Wages and attendance" },
+  { key: "overtime", label: "Register of Overtime", hint: "Nil when nobody has overtime", group: "Registers" },
+  { key: "fines", label: "Register of Fines", hint: "Nil unless there is a fine", group: "Registers" },
+  { key: "damage", label: "Register of Deductions for Damage or Loss", hint: "Nil unless there is a deduction", group: "Registers" },
+  { key: "advances", label: "Register of Advances", hint: "Nil unless an advance is given", group: "Registers" },
+  { key: "maternity", label: "Maternity Benefit Register", hint: "Form 10. Nil unless filled", group: "Registers" },
+  { key: "accident", label: "Accident Book (ESIC)", hint: "Form 11. Nil unless filled", group: "Registers" },
+  { key: "workmen", label: "Register of Workmen", hint: "Every guard with address and joining date", group: "Registers" },
+  { key: "bonus", label: "Bonus Register", hint: "Form C, from the bonus on the payslips", group: "Registers" },
+  { key: "leave", label: "Leave Register", hint: "Form O, one page per guard", group: "Registers" },
+  { key: "maternity_a", label: "Maternity Muster Roll", hint: "Form A. Nil unless filled", group: "Registers" },
+  { key: "absenteeism", label: "Absenteeism Summary", hint: "Approved and actual duties per post", group: "Registers" },
+  { key: "undertaking", label: "Undertaking Letter", hint: "Letter that all dues are paid", group: "Registers" },
+  { key: "payment_proof", label: "Payment Proof", hint: "Bank statement of the salaries", group: "Client's own papers", paper: "client_payment" },
+  { key: "joiners", label: "New Joiner Forms", hint: "Signed PF, ESIC and nomination forms", group: "Client's own papers", paper: "client_joiners" },
+  { key: "other", label: "Other Papers", hint: "Licence, levy challan or anything else the client asks for", group: "Client's own papers", paper: "client_other" },
 ];
-export const DEFAULT_DOCS: ClientDoc[] = ["pf", "esic", "pt", "gst", "payslips"];
+export const DEFAULT_DOCS: ClientDoc[] = ["pf", "esic", "pt", "gst", "muster_roll", "wage_register", "muster_wage", "payslips", "overtime", "fines", "damage", "advances", "maternity", "accident", "payment_proof"];
 
 const MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const ymOf = (mon: string | undefined, year: string | undefined) => {
@@ -164,7 +186,7 @@ export function cutFor(lines: MemberLine[], ids: Iterable<string>): Cut {
 
 /* ------------------------------------------------------------------ summaries */
 
-export type SlipSource = "processed" | "archive" | "draft";
+export type SlipSource = "processed" | "archive";
 /** One guard's payslip at one client for the month. */
 export type MonthSlip = {
   unitId: string;
@@ -236,36 +258,6 @@ export function esicRows(slips: MonthSlip[]): EsicSummaryRow[] {
 export type PtRow = { slip: MonthSlip; gross: number; tax: number };
 export const ptRows = (slips: MonthSlip[]): PtRow[] =>
   slips.map((slip) => ({ slip, gross: slip.pay.gross, tax: headAmount(lines(slip.pay.deductions), "pt") })).filter((r) => r.tax > 0);
-
-/**
- * PT is one slab a month on a guard's whole pay. Payroll joins his clients once they are processed; for months still
- * in draft each client was worked out alone, so his clients are joined here with the same rule: tax on the pay so far
- * less the tax already taken. `slab` gives the tax of a gross for lines that follow the state slab.
- */
-export function joinDraftPt(slips: MonthSlip[], slab: Map<MonthSlip, (gross: number) => number>): void {
-  const byPerson = new Map<string, MonthSlip[]>();
-  for (const s of slips) if (s.pay.candidateId) byPerson.set(personMonth(s), [...(byPerson.get(personMonth(s)) ?? []), s]);
-  for (const list of byPerson.values()) {
-    if (new Set(list.map((s) => s.unitId)).size < 2 || !list.some((s) => slab.has(s))) continue;
-    // Payslips already made and typed amounts stand; the slab lines take the rest, in the order of the list.
-    const fixed = list.filter((s) => !slab.has(s)), open = list.filter((s) => slab.has(s));
-    let gross = fixed.reduce((t, s) => t + s.pay.gross, 0), paid = fixed.reduce((t, s) => t + headAmount(lines(s.pay.deductions), "pt"), 0);
-    for (const s of open) {
-      gross += s.pay.gross;
-      const now = headAmount(lines(s.pay.deductions), "pt"), tax = Math.max(0, r2(slab.get(s)!(gross) - paid));
-      paid += tax;
-      if (tax === now) continue;
-      let put = false;
-      const deductions = lines(s.pay.deductions).map((l) => {
-        if (headAmount([{ ...l, amount: 1 }], "pt") !== 1) return l;
-        const amount = put ? 0 : tax;
-        put = true;
-        return { ...l, amount };
-      });
-      if (put) s.pay = { ...s.pay, deductions: deductions as RegisterPayRow["deductions"], netPay: r2(s.pay.netPay + now - tax) };
-    }
-  }
-}
 
 export type SummaryCell = string | number;
 export type SummaryTable = { name: string; heads: string[]; rows: SummaryCell[][]; totals: SummaryCell[]; /** Column numbers holding money. */ money: number[]; /** What a sheet lists; "total" is a two-column sheet without a heading row. */ kind?: "lines" | "none" | "clients" | "people" | "states" | "total" };

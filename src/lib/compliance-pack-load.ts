@@ -13,9 +13,11 @@ import { ptForSite } from "@/lib/pt-cross-site";
 import type { PincodeRangeLike, PtSlabLike } from "@/lib/payroll-calc";
 import { PDFJS_ASSETS } from "@/lib/pdfjs-assets";
 import { safeFileName } from "@/lib/zip-store";
+import { fetchContractSiteRoles, fetchContractSites } from "@/lib/contract-structure";
+import { carriedHead, type LeaveMonth, type RegisterEdits, type RegisterPerson, type RoleStrength } from "@/lib/compliance-registers";
 import {
-  cleanIp, cleanUan, joinDraftPt, memberLines, readFileFacts, readingText, stateName,
-  type FileFacts, type FileKind, type GstInvoice, type Head, type MemberLine, type MonthSlip, type PageText,
+  cleanIp, cleanUan, memberLines, readFileFacts, readingText, stateName,
+  type FileFacts, type FileKind, type GstInvoice, type Head, type MemberLine, type MonthSlip, type PageText, type PaperKind,
 } from "@/lib/compliance-pack";
 
 type Row = Record<string, unknown>;
@@ -52,13 +54,12 @@ export async function loadComplianceClients(ym: string): Promise<ComplianceClien
 }
 
 export type MonthSlips = { slips: MonthSlip[]; /** Clients whose payroll could not be worked out, with the reason. */ blocked: { client: string; reason: string }[] };
-const DRAFT_BATCH = 60;
 
 /**
  * The month's payslips, one per guard and client. For each client: the old payroll's saved payslips (months run in
- * Pages), else the processed Radiant payroll, else live payroll marked "draft". `unitIds` limits the reading.
+ * Pages), else the processed Radiant payroll, nothing: compliance is made from approved payroll only. `unitIds` limits the reading.
  */
-export async function loadMonthSlips(qc: QueryClient, ym: string, clients: ComplianceClient[], unitIds?: string[], onStep?: (done: number, total: number) => void): Promise<MonthSlips> {
+export async function loadMonthSlips(ym: string, clients: ComplianceClient[], unitIds?: string[]): Promise<MonthSlip[]> {
   if (!(await supabaseSessionReady())) throw new Error("Log in to Radiant first");
   const [y, m] = ym.split("-").map(Number);
   const only = unitIds ? new Set(unitIds) : null;
@@ -120,42 +121,6 @@ export async function loadMonthSlips(qc: QueryClient, ym: string, clients: Compl
     for (const r of processed) done.add(r.unit_id);
   }
 
-  const open = clients.filter((c) => wanted(c.id) && !done.has(c.id));
-  const blocked: MonthSlips["blocked"] = [];
-  const onSlab = new Set<MonthSlip>();
-  if (open.length) {
-    const [{ computePayrollUnitsTotals, cleanLedgerName }, { getFinanceSharedContext }] = await Promise.all([import("@/lib/payroll-engine"), import("@/lib/finance-shared-context")]);
-    const periods = new Map(open.map((c) => [c.id, { start: c.start, end: c.end }]));
-    const context = await getFinanceSharedContext(qc, periods);
-    for (let i = 0; i < open.length; i += DRAFT_BATCH) {
-      onStep?.(i, open.length);
-      const batch = open.slice(i, i + DRAFT_BATCH);
-      await computePayrollUnitsTotals(new Map(batch.map((c) => [c.id, periods.get(c.id)!])), undefined, context, undefined, {
-        onRows: (unitId, rows, reason) => {
-          const c = byId.get(unitId)!;
-          if (reason) blocked.push({ client: `${c.code} ${c.name}`, reason });
-          for (const r of rows) {
-            const w = r.wages;
-            if (!w || !(num(r.totals?.tDays) > 0)) continue;
-            const additions = (w as unknown as { additions?: { name: string; amount: number }[] }).additions ?? [];
-            const list = (l: { name: string; amount: number }[] | undefined) => (l ?? []).map((x) => ({ name: cleanLedgerName(x.name) || x.name, amount: num(x.amount) }));
-            const made: MonthSlip = {
-              unitId, clientCode: c.code, clientName: c.name, state: c.state, start: c.start, end: c.end, source: "draft", uan: "", ip: "", gender: "",
-              pay: {
-                candidateId: r.id, employeeCode: r.employeeCode, name: r.name, designation: r.designation, paidDays: num(r.totals.tDays), edDays: num(r.totals.otDays), relieverDays: r.isReliever ? num(r.totals.otDays) : 0,
-                gross: num(w.earnedGross), netPay: num(w.netPay), earnings: payslipEarnings((w.components ?? []).map((x) => ({ name: x.name, amount: num(x.amount) })), list(additions)), deductions: list(w.deductions as never), employer: list(w.employerContributions as never),
-                rate: num(w.contractGross), rateLines: (r.resource?.components ?? []).map((x) => ({ name: x.name, amount: num(x.amount) })), fixedDuties: w.baseDays, shiftHours: r.shiftHours,
-              },
-            };
-            out.push(made);
-            if (r.usesPtSlab && r.isPrimary) onSlab.add(made);
-          }
-        },
-      });
-    }
-    onStep?.(open.length, open.length);
-  }
-
   const ids = [...new Set(out.map((s) => s.pay.candidateId).filter(Boolean))];
   const persons = await fetchInChunks<Row & { id: string }>(ids, (c, a, b) => supabase.from("candidates").select("id, gender, date_of_birth, compliance").in("id", c).order("id").range(a, b) as never);
   const person = new Map(persons.map((p) => [p.id, p]));
@@ -174,34 +139,7 @@ export async function loadMonthSlips(qc: QueryClient, ym: string, clients: Compl
     s.esicCode = c?.esicCode;
   }
   out.sort((a, b) => a.clientName.localeCompare(b.clientName) || a.clientCode.localeCompare(b.clientCode) || a.pay.employeeCode.localeCompare(b.pay.employeeCode, undefined, { numeric: true }));
-  if (onSlab.size) await joinPt(out, onSlab);
-  return { slips: out, blocked };
-}
-
-/** A guard's clients in one draft month share one PT slab (payroll does the same as they are processed). */
-async function joinPt(slips: MonthSlip[], onSlab: Set<MonthSlip>): Promise<void> {
-  const clientsOf = new Map<string, Set<string>>();
-  for (const s of slips) clientsOf.set(s.pay.candidateId, (clientsOf.get(s.pay.candidateId) ?? new Set()).add(s.unitId));
-  const shared = [...onSlab].filter((s) => s.pay.candidateId && clientsOf.get(s.pay.candidateId)!.size > 1);
-  if (!shared.length) return;
-  const [slabs, ranges, places] = await Promise.all([
-    getReference<PtSlabLike>("ptSlabs"),
-    getReference<PincodeRangeLike>("pincodeRanges"),
-    fetchInChunks<{ id: string; pt_state: string | null; billing_state: string | null; billing_pincode: string | null }>([...new Set(shared.map((s) => s.unitId))], (c, a, b) => supabase.from("units").select("id, pt_state, billing_state, billing_pincode" as never).in("id", c).order("id").range(a, b) as never),
-  ]);
-  const place = new Map(places.map((p) => [p.id, p]));
-  joinDraftPt(slips, new Map(shared.map((s) => {
-    const p = place.get(s.unitId);
-    return [s, (gross: number) => ptForSite({ state: p?.pt_state || p?.billing_state || null, pincode: p?.pt_state ? null : p?.billing_pincode ?? null, gender: s.gender, siteGross: gross, slabs: slabs ?? [], ranges: ranges ?? [] }).amount];
-  })));
-}
-
-/** The post's standard lines on an old payslip ("Payrate" columns of the wage register). */
-function archiveRate(rate: Row | undefined): Partial<RegisterPayRow> {
-  if (!rate) return {};
-  const parts = ((rate.fixed_earning_components ?? []) as Row[]).map((c) => ({ name: text((c.earning_component as Row | null)?.display_name_in_payslip) || text((c.earning_component as Row | null)?.name), amount: num(c.amount) }));
-  parts.push({ name: "Earnings Leave", amount: num(rate.el_pay) }, { name: "Casual Leave", amount: num(rate.cl_pay) }, { name: "NFH Amount", amount: num(rate.nfh_value) });
-  return { rateLines: parts.filter((l) => l.amount > 0), rate: num(rate.total) || num(rate.gross) };
+  return out;
 }
 
 export async function loadMarks(unitId: string, start: string, end: string): Promise<AttendanceMark[]> {
@@ -239,21 +177,22 @@ export async function loadGstInvoices(from: string, to: string): Promise<GstInvo
 
 /* ------------------------------------------------------------------ history and files */
 
+export type StatusRow = { unit_id: string; month: string; checked_at: string | null; checked_by: string | null; checked_figures: string; sent_at: string | null; sent_by: string | null; sent_via: string; sent_to: string };
 export type DownloadRow = { id: string; month: string; head: string; format: string; range_from: string | null; range_to: string | null; unit_id: string | null; clients: number; people: number; amount: number; note: string; created_by: string | null; created_at: string };
-export type FileRow = { id: string; month: string; head: Head; kind: FileKind; scope: string; storage_path: string; file_name: string; pages: number; facts: FileFacts; created_by: string | null; created_at: string; removed_at: string | null; removed_by: string | null };
+export type FileRow = { id: string; month: string; unit_id: string | null; head: Head; kind: FileKind; scope: string; storage_path: string; file_name: string; pages: number; facts: FileFacts; created_by: string | null; created_at: string; removed_at: string | null; removed_by: string | null };
 const table = (name: string) => supabase.from(name as never) as ReturnType<typeof supabase.from>;
 
-export async function loadMonthRecords(ym: string): Promise<{ downloads: DownloadRow[]; files: FileRow[]; names: Map<string, string> }> {
+export async function loadMonthRecords(ym: string): Promise<{ downloads: DownloadRow[]; files: FileRow[]; statuses: Map<string, StatusRow>; names: Map<string, string> }> {
   await supabaseSessionReady();
-  const [d, f] = await Promise.all([
-    table("compliance_downloads").select("*").eq("month", monthDate(ym)).order("created_at", { ascending: false }).limit(500),
-    table("compliance_files").select("id, month, head, kind, scope, storage_path, file_name, pages, facts, created_by, created_at, removed_at, removed_by").eq("month", monthDate(ym)).order("created_at", { ascending: false }),
+  const cols = "id, month, unit_id, head, kind, scope, storage_path, file_name, pages, facts, created_by, created_at, removed_at, removed_by";
+  // A month can hold several downloads for each of 1,700 clients: every page is read, or a client would look "not downloaded".
+  const [downloads, files, status] = await Promise.all([
+    fetchAllPages<DownloadRow>((a, b) => table("compliance_downloads").select("*").eq("month", monthDate(ym)).order("created_at", { ascending: false }).order("id").range(a, b) as never),
+    fetchAllPages<FileRow>((a, b) => table("compliance_files").select(cols).eq("month", monthDate(ym)).order("created_at", { ascending: false }).order("id").range(a, b) as never),
+    fetchAllPages<StatusRow>((a, b) => table("compliance_client_status").select("*").eq("month", monthDate(ym)).order("unit_id").range(a, b) as never),
   ]);
-  if (d.error) throw d.error;
-  if (f.error) throw f.error;
-  const downloads = (d.data ?? []) as unknown as DownloadRow[], files = (f.data ?? []) as unknown as FileRow[];
-  const users = [...new Set([...downloads.map((x) => x.created_by), ...files.flatMap((x) => [x.created_by, x.removed_by])].filter((x): x is string => !!x))];
-  return { downloads, files, names: await loadUserNames(users) };
+  const users = [...new Set([...downloads.map((x) => x.created_by), ...files.flatMap((x) => [x.created_by, x.removed_by]), ...status.flatMap((x) => [x.checked_by, x.sent_by])].filter((x): x is string => !!x))];
+  return { downloads, files, statuses: new Map(status.map((s) => [s.unit_id, s])), names: await loadUserNames(users) };
 }
 async function loadUserNames(ids: string[]): Promise<Map<string, string>> {
   if (!ids.length) return new Map();
@@ -282,6 +221,14 @@ export async function readPdfText(bytes: Uint8Array, onPage?: (n: number, of: nu
   }
   await doc.destroy();
   return { pages, count };
+}
+
+/** The post's standard lines on an old payslip ("Payrate" columns of the wage register). */
+function archiveRate(rate: Row | undefined): Partial<RegisterPayRow> {
+  if (!rate) return {};
+  const parts = ((rate.fixed_earning_components ?? []) as Row[]).map((c) => ({ name: text((c.earning_component as Row | null)?.display_name_in_payslip) || text((c.earning_component as Row | null)?.name), amount: num(c.amount) }));
+  parts.push({ name: "Earnings Leave", amount: num(rate.el_pay) }, { name: "Casual Leave", amount: num(rate.cl_pay) }, { name: "NFH Amount", amount: num(rate.nfh_value) });
+  return { rateLines: parts.filter((l) => l.amount > 0), rate: num(rate.total) || num(rate.gross) };
 }
 
 export type ReadyFile = { file: File; bytes: Uint8Array; facts: FileFacts; count: number; first: string };
@@ -349,4 +296,111 @@ export async function loadClientDocs(): Promise<Map<string, string[]>> {
 export async function saveClientDocs(unitId: string, docs: string[]) {
   const { error } = await table("compliance_client_docs").upsert({ unit_id: unitId, docs } as never, { onConflict: "unit_id" });
   if (error) throw error;
+}
+
+/* ------------------------------------------------------------------ a client's registers */
+
+export async function loadRegisterPeople(ids: string[]): Promise<Map<string, RegisterPerson>> {
+  const rows = await fetchInChunks<Row & { id: string }>(ids, (c, a, b) => supabase.from("candidates").select("id, permanent_address1, permanent_address2, permanent_city, permanent_state, permanent_pincode, present_address1, present_address2, present_city, present_state, present_pincode, offboarded_at, offboarding_details").in("id", c).order("id").range(a, b) as never);
+  const join = (r: Row, p: string) => [...new Set(["address1", "address2", "city", "state", "pincode"].map((k) => text(r[`${p}_${k}`])).filter((v) => v && !/^null$/i.test(v)))].join(", ");
+  return new Map(rows.map((r) => [r.id, { address: join(r, "permanent"), localAddress: join(r, "present"), exitDate: text(r.offboarded_at).slice(0, 10), exitReason: text((r.offboarding_details as Row | null)?.reason) }]));
+}
+
+/** January to December of the period's year: duties worked, leave taken and leave pay given with the wages. */
+export async function loadLeaveYear(client: ComplianceClient, current: MonthSlip[]): Promise<Map<string, LeaveMonth[]>> {
+  const year = Number(client.end.slice(0, 4)), last = Number(client.end.slice(5, 7));
+  const ids = new Set(current.map((s) => s.pay.candidateId));
+  const [codes, windows, archive] = await Promise.all([
+    supabase.from("attendance_codes").select("code, counts_as_present, is_paid, day_value").then((r) => { if (r.error) throw r.error; return new Map(r.data.map((c) => [text(c.code).toUpperCase(), c])); }),
+    fetchPayrollWindowsByUnit([client.id]),
+    fetchAllPages<Row>((a, b) => supabase.from("pages_payslip_archive" as never).select("id, candidate_id, period_month, duty, earnings").eq("unit_id", client.id).eq("period_year", year).lt("period_month", last).order("id").range(a, b) as never),
+  ]);
+  const periods = Array.from({ length: 12 }, (_, i) => payrollPeriodForMonth(year, i, windows.get(client.id) ?? null));
+  const marks = await loadMarks(client.id, periods[0].start, client.end);
+  const out = new Map([...ids].map((id) => [id, Array.from({ length: 12 }, (): LeaveMonth => ({ days: null, taken: 0, paid: 0 }))]));
+  for (const m of marks) {
+    const row = out.get(m.candidate_id)?.[periods.findIndex((p) => m.entry_date >= p.start && m.entry_date <= p.end)];
+    if (!row) continue;
+    row.days ??= 0;
+    for (const c of text(m.code).toUpperCase().split("/").filter(Boolean)) {
+      const k = codes.get(c);
+      if (k?.counts_as_present) row.days += num(k.day_value);
+      else if (k?.is_paid && /^(L|EL|PL)$/.test(c)) row.taken += num(k.day_value);
+    }
+  }
+  const leavePay = (list: { name: string; amount: number }[]) => list.filter((l) => /leave/i.test(l.name)).reduce((s, l) => s + l.amount, 0);
+  // A payslip's own duties are what was paid, so they stand before counted marks.
+  const paid = new Map<string, { days: number; paid: number }>();
+  const put = (id: string, month: number, days: number, amount: number) => { const k = `${id}|${month}`, p = paid.get(k) ?? { days: 0, paid: 0 }; paid.set(k, { days: p.days + days, paid: p.paid + amount }); };
+  for (const r of archive) put(text(r.candidate_id), num(r.period_month), num(r.duty), leavePay(named(r.earnings)));
+  for (const s of current) put(s.pay.candidateId, last, s.pay.paidDays - s.pay.edDays, leavePay(s.pay.earnings));
+  for (const [k, v] of paid) { const [id, month] = k.split("|"), row = out.get(id)?.[Number(month) - 1]; if (row) Object.assign(row, v); }
+  return out;
+}
+
+export async function loadStrength(client: ComplianceClient): Promise<RoleStrength[]> {
+  const [roles, sites, names] = await Promise.all([fetchContractSiteRoles([client.id]), fetchContractSites([client.id]), supabase.from("designations").select("id, name").then((r) => { if (r.error) throw r.error; return new Map(r.data.map((d) => [d.id, d.name])); })]);
+  const now = new Set(sites.filter((c) => /active|expired/i.test(c.status ?? "") && (!c.start_date || c.start_date <= client.end) && (!c.end_date || c.end_date >= client.end)).map((c) => c.id));
+  return roles.filter((r) => now.has(r.contract_id)).map((r) => ({ designation: names.get(r.designation_id ?? "") ?? "", people: num(r.quantity) })).filter((r) => r.designation && r.people);
+}
+
+export type ClientEdits = { own: Map<string, RegisterEdits>; carried: Map<string, Record<string, string>>; at: string };
+export async function loadRegisterEdits(unitId: string, ym: string): Promise<ClientEdits> {
+  const rows = await fetchAllPages<{ month: string; doc: string; edits: RegisterEdits; updated_at: string }>((a, b) => table("compliance_register_edits").select("month, doc, edits, updated_at").eq("unit_id", unitId).lte("month", monthDate(ym)).order("month").order("doc").range(a, b) as never);
+  const mine = rows.filter((r) => r.month === monthDate(ym)), before = rows.filter((r) => r.month < monthDate(ym));
+  return {
+    own: new Map(mine.map((r) => [r.doc, r.edits])),
+    carried: new Map([...new Set(before.map((r) => r.doc))].map((d) => [d, carriedHead(before.filter((r) => r.doc === d).map((r) => r.edits))])),
+    at: mine.reduce((m, r) => (r.updated_at > m ? r.updated_at : m), ""),
+  };
+}
+export async function saveRegisterEdits(unitId: string, ym: string, doc: string, edits: RegisterEdits) {
+  const { error } = await table("compliance_register_edits").upsert({ unit_id: unitId, month: monthDate(ym), doc, edits } as never, { onConflict: "unit_id,month,doc" });
+  if (error) throw error;
+}
+export async function markClient(unitId: string, ym: string, action: "check" | "uncheck" | "sent" | "unsent", more: { figures?: string; via?: string; to?: string } = {}) {
+  const { error } = await supabase.rpc("compliance_client_mark" as never, { _unit: unitId, _month: monthDate(ym), _action: action, _figures: more.figures ?? "", _via: more.via ?? "", _to: more.to ?? "" } as never);
+  if (error) throw error;
+}
+/** A client's own paper for the month: a PDF or a photo. */
+export async function saveClientPaper(ym: string, unitId: string, kind: PaperKind, file: File) {
+  if (file.size > 50 * 1024 * 1024) throw new Error("This file is larger than 50 MB.");
+  const type = /\.pdf$/i.test(file.name) ? "application/pdf" : /\.png$/i.test(file.name) ? "image/png" : /\.jpe?g$/i.test(file.name) ? "image/jpeg" : "";
+  if (!type) throw new Error("Upload a PDF, JPG or PNG file.");
+  const path = `${ym}/client/${crypto.randomUUID()}-${safeFileName(file.name).replace(/[^\w.() -]+/g, "_")}`;
+  const up = await supabase.storage.from(COMPLIANCE_BUCKET).upload(path, file, { contentType: type });
+  if (up.error) throw up.error;
+  const { error } = await table("compliance_files").insert({ month: monthDate(ym), head: "client", kind, unit_id: unitId, scope: "", storage_path: path, file_name: file.name } as never);
+  if (error) throw error;
+}
+
+/** The company stamp with signature, printed only on checked registers. */
+export async function loadStamp(): Promise<{ path: string; at: string } | null> {
+  const { data, error } = await table("compliance_stamp").select("storage_path, created_at").order("created_at", { ascending: false }).limit(1);
+  if (error) throw error;
+  const r = (data as unknown as { storage_path: string; created_at: string }[])[0];
+  return r ? { path: r.storage_path, at: r.created_at } : null;
+}
+export async function saveStamp(file: File) {
+  if (file.type !== "image/png") throw new Error("Use a PNG picture of the stamp (with a clear background).");
+  const path = `stamp/${crypto.randomUUID()}.png`;
+  const up = await supabase.storage.from(COMPLIANCE_BUCKET).upload(path, file, { contentType: "image/png" });
+  if (up.error) throw up.error;
+  const { error } = await table("compliance_stamp").insert({ storage_path: path } as never);
+  if (error) throw error;
+}
+
+/* ------------------------------------------------------------------ payroll first */
+
+export type MonthBoard = {
+  month: string; old: boolean; closed: string | null; files_missing: string[]; approved: number; waiting: number; none: number; clients: number; clients_all: number;
+  windows: { start: string; end: string; approved: number; waiting: number }[]; summaries: Record<string, string>; files: string[];
+  made: number; checked: number; sent: number; units: Record<string, "approved" | "waiting" | "none">;
+};
+/** Where the month stands: payroll per window, summaries, government files, client files (compliance_month_board). */
+export async function loadMonthBoard(ym: string): Promise<MonthBoard> {
+  await supabaseSessionReady();
+  const { data, error } = await supabase.rpc("compliance_month_board" as never, { _month: monthDate(ym) } as never);
+  if (error) throw error;
+  return data as unknown as MonthBoard;
 }

@@ -1,6 +1,6 @@
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -55,6 +55,10 @@ function CompliancePageGated() {
 }
 
 export const Route = createFileRoute("/admin/compliance")({
+  validateSearch: (q: Record<string, unknown>): { month?: string; section?: "challan" | "monthly" } => ({
+    month: typeof q.month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(q.month) ? q.month : undefined,
+    section: q.section === "challan" || q.section === "monthly" ? q.section : undefined,
+  }),
   component: CompliancePageGated,
   head: () => ({
     meta: [
@@ -135,8 +139,15 @@ function CompliancePage() {
   const now = new Date();
   // Challans are paid in the month after the wages, so the page opens on last month.
   const paying = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const asked = Route.useSearch();
   const [ym, setYm] = useSessionState("admin.compliance:month", `${paying.getFullYear()}-${String(paying.getMonth() + 1).padStart(2, "0")}`);
   const [section, setSection] = useSessionState<"challan" | "monthly" | "full" | "tools">("admin.compliance:section", "challan");
+  // The dashboard card opens its own month and step.
+  useEffect(() => {
+    if (asked.month) setYm(asked.month);
+    if (asked.section) setSection(asked.section);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked.month, asked.section]);
   const [view, setView] = useSessionState<"month" | "client">("admin.compliance:view", "month");
   const [showExceptions, setShowExceptions] = useState(false);
   const [domain, setDomain] = useState<DomainKey | "all">("all");
