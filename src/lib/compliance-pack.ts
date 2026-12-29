@@ -4,7 +4,7 @@
  *
  * Amounts are the saved payslip deductions (or live payroll, marked DRAFT) and keep their paise.
  */
-import { EPF_EE_RATE, EPS_RATE, EPS_WAGE_CEILING, ESIC_EE_RATE, ESIC_ER_RATE, headAmount, type SnapshotLine } from "@/lib/compliance-filing";
+import { EPF_EE_RATE, EPS_RATE, ESIC_EE_RATE, ESIC_ER_RATE, epsStopped, epsWageCeiling, headAmount, type SnapshotLine } from "@/lib/compliance-filing";
 import type { RegisterPayRow } from "@/lib/site-registers";
 
 export type Head = "pf" | "esic" | "pt" | "gst";
@@ -177,25 +177,43 @@ export type MonthSlip = {
   uan: string;
   ip: string;
   gender: string;
+  /** Columns of the old payroll's summaries. */
+  branchCode?: string;
+  branchName?: string;
+  site?: string;
+  esicCode?: string;
+  pfNumber?: string;
+  dob?: string;
+  epsOff?: boolean;
   pay: RegisterPayRow;
 };
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const lines = (l: RegisterPayRow["deductions"] | undefined) => (l ?? []) as SnapshotLine[];
 
-export type PfRow = { slip: MonthSlip; epfWages: number; epsWages: number; ee: number; eps: number; er: number; edli: number; admin: number; total: number };
-/** One line per guard and client. The ₹15,000 pension limit is per guard, shared over all his clients of the month. */
+const wageMonthOf = (s: MonthSlip) => s.end.slice(0, 7);
+const personMonth = (s: MonthSlip) => `${s.pay.candidateId || s.pay.employeeCode}|${wageMonthOf(s)}`;
+/** Regular duties (Extra Duty is not counted), as the old payroll's "PF Duties" / "ESI Duties". */
+const dutiesOf = (s: MonthSlip) => Math.max(0, Math.round((s.pay.paidDays - s.pay.edDays) * 10000) / 10000);
+/** Days of the payroll period without a regular duty. */
+const ncpOf = (s: MonthSlip) => (s.start ? Math.max(0, Math.round(((Date.parse(s.end) - Date.parse(s.start)) / 86400000 + 1 - dutiesOf(s)) * 10000) / 10000) : 0);
+
+export type PfRow = { slip: MonthSlip; epfWages: number; epsWages: number; edliWages: number; ee: number; eps: number; er: number; edli: number; admin: number; employer: number; total: number };
+/** One line per guard and client. The month's pension / EDLI limit is per guard, shared over all his clients. */
 export function pfRows(slips: MonthSlip[]): PfRow[] {
   const left = new Map<string, number>();
   const out: PfRow[] = [];
   for (const slip of slips) {
     const ee = headAmount(lines(slip.pay.deductions), "epf");
     if (ee <= 0) continue;
+    const ym = wageMonthOf(slip), key = personMonth(slip);
     const epfWages = r2(ee / EPF_EE_RATE);
-    const room = left.get(slip.pay.candidateId) ?? EPS_WAGE_CEILING;
-    const epsWages = r2(Math.min(epfWages, room));
-    left.set(slip.pay.candidateId, r2(room - epsWages));
-    const eps = r2(epsWages * EPS_RATE), er = r2(ee - eps), edli = r2(epsWages * 0.005), admin = r2(epfWages * 0.005);
-    out.push({ slip, epfWages, epsWages, ee, eps, er, edli, admin, total: r2(ee + eps + er + edli + admin) });
+    const room = left.get(key) ?? epsWageCeiling(ym);
+    const edliWages = r2(Math.min(epfWages, room));
+    left.set(key, r2(room - edliWages));
+    const epsWages = epsStopped(ym, slip) ? 0 : edliWages;
+    const eps = r2(epsWages * EPS_RATE), er = r2(ee - eps), edli = r2(edliWages * 0.005), admin = r2(epfWages * 0.005);
+    const employer = r2(er + eps + edli + admin);
+    out.push({ slip, epfWages, epsWages, edliWages, ee, eps, er, edli, admin, employer, total: r2(ee + employer) });
   }
   return out;
 }
@@ -219,51 +237,93 @@ export type PtRow = { slip: MonthSlip; gross: number; tax: number };
 export const ptRows = (slips: MonthSlip[]): PtRow[] =>
   slips.map((slip) => ({ slip, gross: slip.pay.gross, tax: headAmount(lines(slip.pay.deductions), "pt") })).filter((r) => r.tax > 0);
 
-export type SummaryCell = string | number;
-export type SummaryTable = { name: string; heads: string[]; rows: SummaryCell[][]; totals: SummaryCell[]; /** Column numbers holding money. */ money: number[] };
-const money2 = (rows: SummaryCell[][], heads: string[], money: number[]): SummaryCell[] =>
-  heads.map((_, i) => (i === 0 ? "Total" : money.includes(i) ? r2(rows.reduce((s, r) => s + (Number(r[i]) || 0), 0)) : ""));
-const table = (name: string, heads: string[], rows: SummaryCell[][], money: number[]): SummaryTable => ({ name, heads, rows, money, totals: money2(rows, heads, money) });
+/**
+ * PT is one slab a month on a guard's whole pay. Payroll joins his clients once they are processed; for months still
+ * in draft each client was worked out alone, so his clients are joined here with the same rule: tax on the pay so far
+ * less the tax already taken. `slab` gives the tax of a gross for lines that follow the state slab.
+ */
+export function joinDraftPt(slips: MonthSlip[], slab: Map<MonthSlip, (gross: number) => number>): void {
+  const byPerson = new Map<string, MonthSlip[]>();
+  for (const s of slips) if (s.pay.candidateId) byPerson.set(personMonth(s), [...(byPerson.get(personMonth(s)) ?? []), s]);
+  for (const list of byPerson.values()) {
+    if (new Set(list.map((s) => s.unitId)).size < 2 || !list.some((s) => slab.has(s))) continue;
+    // Payslips already made and typed amounts stand; the slab lines take the rest, in the order of the list.
+    const fixed = list.filter((s) => !slab.has(s)), open = list.filter((s) => slab.has(s));
+    let gross = fixed.reduce((t, s) => t + s.pay.gross, 0), paid = fixed.reduce((t, s) => t + headAmount(lines(s.pay.deductions), "pt"), 0);
+    for (const s of open) {
+      gross += s.pay.gross;
+      const now = headAmount(lines(s.pay.deductions), "pt"), tax = Math.max(0, r2(slab.get(s)!(gross) - paid));
+      paid += tax;
+      if (tax === now) continue;
+      let put = false;
+      const deductions = lines(s.pay.deductions).map((l) => {
+        if (headAmount([{ ...l, amount: 1 }], "pt") !== 1) return l;
+        const amount = put ? 0 : tax;
+        put = true;
+        return { ...l, amount };
+      });
+      if (put) s.pay = { ...s.pay, deductions: deductions as RegisterPayRow["deductions"], netPay: r2(s.pay.netPay + now - tax) };
+    }
+  }
+}
 
-const who = (s: MonthSlip) => [s.clientCode, s.clientName, s.pay.employeeCode, s.pay.name] as SummaryCell[];
-const WHO = ["Client ID", "Client Name", "Employee ID", "Employee Name"];
+export type SummaryCell = string | number;
+export type SummaryTable = { name: string; heads: string[]; rows: SummaryCell[][]; totals: SummaryCell[]; /** Column numbers holding money. */ money: number[]; /** What a sheet lists; "total" is a two-column sheet without a heading row. */ kind?: "lines" | "none" | "clients" | "people" | "states" | "total" };
+const COUNT_HEAD = /duties|ncp days/i;
+const money2 = (rows: SummaryCell[][], heads: string[], money: number[]): SummaryCell[] =>
+  heads.map((h, i) => (i === 0 ? "Total" : money.includes(i) || COUNT_HEAD.test(h) ? r2(rows.reduce((s, r) => s + (Number(r[i]) || 0), 0)) : ""));
+const table = (name: string, heads: string[], rows: SummaryCell[][], money: number[], kind?: SummaryTable["kind"]): SummaryTable => ({ name, heads, rows, money, totals: money2(rows, heads, money), kind });
+
 function grouped<T extends { slip: MonthSlip }>(rows: T[], key: (r: T) => string) {
   const m = new Map<string, T[]>();
-  for (const r of rows) m.set(key(r), [...(m.get(key(r)) ?? []), r]);
+  for (const r of rows) { const k = key(r), l = m.get(k); if (l) l.push(r); else m.set(k, [r]); }
   return [...m];
 }
-const people = (rows: { slip: MonthSlip }[]) => new Set(rows.map((r) => r.slip.pay.candidateId)).size;
+const people = (rows: { slip: MonthSlip }[]) => new Set(rows.map((r) => r.slip.pay.candidateId || r.slip.pay.employeeCode)).size;
+const monthCell = (s: MonthSlip) => `${s.end.slice(5, 7)}-${s.end.slice(0, 4)}`;
+const CLIENT = ["Client ID", "Client Name", "Site Name"], PERSON = ["Client Employee ID", "Employee ID", "Employee Name"];
+const START = ["SI NO", "Month", "Agency Branch ID", "Agency Branch Name", ...CLIENT, ...PERSON];
+const clientCells = (s: MonthSlip): SummaryCell[] => [s.clientCode, s.clientName, s.site || s.clientName];
+/** "Client Employee ID" and "Is Physically Disabled?" stay blank: Radiant does not hold them, the columns keep their place. */
+const personCells = (s: MonthSlip): SummaryCell[] => ["", s.pay.employeeCode, s.pay.name];
+const startCells = (s: MonthSlip): SummaryCell[] => [monthCell(s), s.branchCode ?? "", s.branchName ?? "", ...clientCells(s), ...personCells(s)];
 
-/** Guard-by-guard sheet, then the same money client by client (and by state for PT). `hide` masks UAN / ESIC numbers. */
+/** The month's summary in the old payroll's own sheets: guard by guard, who has none, client-wise, employee-wise, totals. */
 export function summaryTables(head: "pf" | "esic" | "pt", slips: MonthSlip[], hide: (field: "uan" | "esic_number", v: string) => string): SummaryTable[] {
-  const number = <T,>(rows: T[], f: (r: T) => SummaryCell[]) => rows.map((r, i) => [i + 1, ...f(r)] as SummaryCell[]);
-  const client = <T extends { slip: MonthSlip }>(rows: T[], f: (list: T[]) => number[]) =>
-    grouped(rows, (r) => r.slip.unitId).map(([, l], i) => [i + 1, l[0].slip.clientCode, l[0].slip.clientName, people(l), ...f(l).map(r2)] as SummaryCell[]);
-  const sum = <T,>(l: T[], f: (r: T) => number) => l.reduce((s, r) => s + f(r), 0);
-  if (head === "pf") {
-    const rows = pfRows(slips);
-    const h = ["Gross Wages", "EPF Wages", "EPS Wages", "EDLI Wages", "Employee Share (EE)", "EPS 8.33%", "Employer Share (ER)", "EDLI 0.5%", "Admin 0.5%", "Total"];
-    const f = (r: PfRow) => [r.slip.pay.gross, r.epfWages, r.epsWages, r.epsWages, r.ee, r.eps, r.er, r.edli, r.admin, r.total];
+  type R = { slip: MonthSlip };
+  const make = <T extends R>(o: { short: string; rows: T[]; ids: string[]; idCells: (s: MonthSlip) => SummaryCell[]; lineIds?: string[]; lineCells?: (s: MonthSlip) => SummaryCell[]; tail?: [string, (s: MonthSlip) => SummaryCell]; sums: [string, (r: T) => number][] }): SummaryTable[] => {
+    const heads = o.sums.map((x) => x[0]), lineIds = o.lineIds ?? o.ids, lineCells = o.lineCells ?? o.idCells;
+    const add = (l: T[]) => o.sums.map(([, f]) => Math.round(l.reduce((s, r) => s + f(r), 0) * 10000) / 10000);
+    const cash = (offset: number) => heads.flatMap((h, i) => (COUNT_HEAD.test(h) ? [] : [offset + i]));
+    const listed = new Set(o.rows.map((r) => r.slip)), rest = slips.filter((s) => !listed.has(s));
+    const total: SummaryCell[][] = [["Total Employee", people(o.rows)], ["Total Client", new Set(o.rows.map((r) => r.slip.unitId)).size], ...heads.map((h, i) => [h, r2(add(o.rows)[i])] as SummaryCell[])];
     return [
-      table("EPF Summary", ["Sl No", ...WHO, "UAN", "Paid Days", ...h], number(rows, (r) => [...who(r.slip), hide("uan", r.slip.uan), r.slip.pay.paidDays, ...f(r)]), [7, 8, 9, 10, 11, 12, 13, 14, 15, 16]),
-      table("Client-wise", ["Sl No", "Client ID", "Client Name", "Employees", ...h], client(rows, (l) => h.map((_, i) => sum(l, (r) => f(r)[i]))), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]),
+      table(`${o.short} Summary`, [...START, ...lineIds, ...heads, ...(o.tail ? [o.tail[0]] : [])], o.rows.map((r, i) => [i + 1, ...startCells(r.slip), ...lineCells(r.slip), ...add([r]), ...(o.tail ? [o.tail[1](r.slip)] : [])]), cash(START.length + lineIds.length), "lines"),
+      table(`Non ${o.short} Summary`, [...START, ...lineIds, ...(head === "pt" ? ["Gross Wages"] : []), "Reason"], rest.map((s, i) => [i + 1, ...startCells(s), ...lineCells(s), ...(head === "pt" ? [s.pay.gross] : []), `${o.short} Amount Zero`]), head === "pt" ? [START.length + lineIds.length] : [], "none"),
+      table(`${o.short} Client Wise Summary`, ["SI NO", "Month", ...CLIENT, ...heads], grouped(o.rows, (r) => `${wageMonthOf(r.slip)}|${r.slip.unitId}`).map(([, l], i) => [i + 1, monthCell(l[0].slip), ...clientCells(l[0].slip), ...add(l)]), cash(5), "clients"),
+      table(`${o.short} Employee Wise Summary`, ["SI NO", "Month", ...PERSON, ...o.ids, ...heads], grouped(o.rows, (r) => personMonth(r.slip)).map(([, l], i) => [i + 1, monthCell(l[0].slip), ...personCells(l[0].slip), ...o.idCells(l[0].slip), ...add(l)]), cash(2 + PERSON.length + o.ids.length), "people"),
+      { name: `${o.short} Total Summary`, heads: ["", ""], rows: total, totals: [], money: [1], kind: "total" },
     ];
+  };
+  if (head === "pf") {
+    return make<PfRow>({
+      short: "EPF", rows: pfRows(slips), ids: ["UAN No", "PF No"], idCells: (s) => [hide("uan", s.uan), s.pfNumber ?? ""],
+      sums: [["PF Duties", (r) => dutiesOf(r.slip)], ["NCP Days", (r) => ncpOf(r.slip)], ["Gross Wages", (r) => r.slip.pay.gross], ["EPF Wages", (r) => r.epfWages], ["EPS Wages", (r) => r.epsWages], ["EDLI Wages", (r) => r.edliWages],
+        ["Employee PF Contribution", (r) => r.ee], ["EPF", (r) => r.er], ["EPS", (r) => r.eps], ["EDLI", (r) => r.edli], ["Admin Charges", (r) => r.admin], ["Employer PF Contribution", (r) => r.employer], ["Total Contribution", (r) => r.total]],
+    });
   }
   if (head === "esic") {
-    const rows = esicRows(slips);
-    const h = ["ESIC Wages", "Employee Share 0.75%", "Employer Share 3.25%", "Total"];
-    const f = (r: EsicSummaryRow) => [r.wages, r.ee, r.er, r.total];
-    return [
-      table("ESIC Summary", ["Sl No", ...WHO, "ESIC No", "Paid Days", "Gross Wages", ...h], number(rows, (r) => [...who(r.slip), hide("esic_number", r.slip.ip), r.slip.pay.paidDays, r.slip.pay.gross, ...f(r)]), [7, 8, 9, 10, 11]),
-      table("Client-wise", ["Sl No", "Client ID", "Client Name", "Employees", ...h], client(rows, (l) => h.map((_, i) => sum(l, (r) => f(r)[i]))), [3, 4, 5, 6, 7]),
-    ];
+    return make<EsicSummaryRow>({
+      short: "ESIC", rows: esicRows(slips), ids: [], idCells: () => [], lineIds: ["ESI Sub Code", "ESI No"], lineCells: (s) => [s.esicCode ?? "", hide("esic_number", s.ip)],
+      sums: [["ESI Wages", (r) => r.wages], ["ESI Duties", (r) => dutiesOf(r.slip)], ["Employee Contribution", (r) => r.ee], ["Employer Contribution", (r) => r.er], ["Total Contribution", (r) => r.total]],
+    });
   }
   const rows = ptRows(slips);
-  return [
-    table("PT Summary", ["Sl No", ...WHO, "State", "Gender", "Gross Wages", "Professional Tax"], number(rows, (r) => [...who(r.slip), r.slip.state, r.slip.gender, r.gross, r.tax]), [7, 8]),
-    table("Client-wise", ["Sl No", "Client ID", "Client Name", "Employees", "Gross Wages", "Professional Tax"], client(rows, (l) => [sum(l, (r) => r.gross), sum(l, (r) => r.tax)]), [3, 4, 5]),
-    table("State-wise", ["Sl No", "State", "Employees", "Gross Wages", "Professional Tax"], grouped(rows, (r) => r.slip.state || "State not set").map(([s, l], i) => [i + 1, s, people(l), r2(sum(l, (r) => r.gross)), r2(sum(l, (r) => r.tax))]), [2, 3, 4]),
-  ];
+  const sheets = make<PtRow>({ short: "PT", rows, ids: ["Gender", "Is Physically Disabled?"], idCells: (s) => [s.gender, ""], tail: ["State", (s) => s.state], sums: [["Gross Wages", (r) => r.gross], ["Professional Tax Amount", (r) => r.tax]] });
+  // PT is paid state by state, so its totals are also given by state.
+  const states = grouped(rows, (r) => r.slip.state || "State not set");
+  sheets.splice(4, 0, table("PT State Wise Summary", ["SI NO", "State", "Employees", "Gross Wages", "Professional Tax Amount"], states.map(([s, l], i) => [i + 1, s, people(l), r2(l.reduce((t, r) => t + r.gross, 0)), r2(l.reduce((t, r) => t + r.tax, 0))]), [3, 4], "states"));
+  return sheets;
 }
 
 export type GstInvoice = { number: string; date: string; party: string; state: string; registration: string; taxable: number; cgst: number; sgst: number; igst: number; total: number; units: string[] };

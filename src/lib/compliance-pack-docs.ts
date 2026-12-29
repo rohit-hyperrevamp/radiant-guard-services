@@ -23,22 +23,35 @@ export async function summaryXlsx(company: string, title: string, note: string, 
   const line = { style: "thin", color: { rgb: "BFBFBF" } };
   const border = { top: line, bottom: line, left: line, right: line };
   for (const t of tables) {
-    const aoa = [[company], [title], ...(note ? [[note]] : []), t.heads, ...t.rows, t.totals];
+    if (t.kind === "total") {
+      const ws = XLSX.utils.aoa_to_sheet(t.rows);
+      t.rows.forEach((r, ri) => r.forEach((v, ci) => {
+        const c = ws[XLSX.utils.encode_cell({ r: ri, c: ci })];
+        if (c) c.s = { font: { name: ci ? "Calibri" : "Times New Roman", sz: ci ? 11 : 10, bold: !ci }, border };
+        if (c && ci && ri > 1 && !/duties|days/i.test(String(r[0]))) c.z = "#,##0.00";
+      }));
+      ws["!cols"] = [{ wch: 28 }, { wch: 20 }];
+      XLSX.utils.book_append_sheet(wb, ws, t.name.slice(0, 31));
+      continue;
+    }
+    // The old payroll's sheets start with the heading row, so the team's own formulas keep working on them.
+    const plain = t.kind !== undefined;
+    const aoa = plain ? [t.heads, ...t.rows, t.totals] : [[company], [title], ...(note ? [[note]] : []), t.heads, ...t.rows, t.totals];
     const head = aoa.length - t.rows.length - 2;
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     aoa.forEach((r, ri) => r.forEach((v, ci) => {
       const c = ws[XLSX.utils.encode_cell({ r: ri, c: ci })];
       if (!c) return;
-      const strong = ri <= 1 || ri === head || ri === aoa.length - 1;
+      const strong = (!plain && ri <= 1) || ri === head || ri === aoa.length - 1;
       c.s = {
-        font: { name: "Calibri", sz: ri === 0 ? 14 : 11, bold: strong, ...(ri === 2 && head === 3 ? { color: { rgb: "B00020" } } : {}) },
+        font: { name: "Calibri", sz: !plain && ri === 0 ? 14 : 11, bold: strong, ...(!plain && ri === 2 && head === 3 ? { color: { rgb: "B00020" } } : {}) },
         ...(ri >= head ? { border } : {}),
         ...(ri === head ? { fill: { fgColor: { rgb: "DCE6F1" } }, alignment: { horizontal: "center", vertical: "center", wrapText: true } } : {}),
       };
-      if (ri > head && typeof v === "number" && t.money.includes(ci) && /share|wages|total|value|gst|tax|eps|edli|admin/i.test(t.heads[ci])) c.z = "#,##0.00";
+      if (ri > head && typeof v === "number" && t.money.includes(ci) && (plain || /value|gst/i.test(t.heads[ci]))) c.z = "#,##0.00";
     }));
     const last = t.heads.length - 1;
-    ws["!merges"] = Array.from({ length: head }, (_, r) => ({ s: { r, c: 0 }, e: { r, c: last } }));
+    if (head) ws["!merges"] = Array.from({ length: head }, (_, r) => ({ s: { r, c: 0 }, e: { r, c: last } }));
     ws["!cols"] = t.heads.map((h, i) => ({ wch: Math.min(44, Math.max(String(h).length * 0.75 + 3, ...t.rows.slice(0, 400).map((r) => String(r[i]).length + 2))) }));
     ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: head, c: 0 }, e: { r: head + t.rows.length, c: last } }) };
     XLSX.utils.book_append_sheet(wb, ws, t.name.slice(0, 31));
@@ -49,16 +62,17 @@ export async function summaryXlsx(company: string, title: string, note: string, 
 export async function summaryPdf(company: string, title: string, note: string, tables: SummaryTable[], onStep?: (label: string) => Promise<void> | void): Promise<Uint8Array> {
   const { doc, autoTable } = await pdf("l", tables[0].heads.length > 12 ? "a3" : "a4");
   const w = doc.internal.pageSize.getWidth(), h = doc.internal.pageSize.getHeight();
-  // The short client-wise pages come first, the long guard-by-guard list after them.
-  const order = [...tables.slice(1), tables[0]];
+  // The short pages come first, the long guard-by-guard list last. Who has no deduction is in the Excel only.
+  const rank = (t: SummaryTable) => ["total", "states", "clients", undefined, "people", "lines"].indexOf(t.kind);
+  const order = tables[0].kind ? tables.filter((t) => t.kind !== "none").sort((a, b) => rank(a) - rank(b)) : [...tables.slice(1), tables[0]];
   for (const [i, t] of order.entries()) {
     await onStep?.(`${t.name} (${t.rows.length.toLocaleString("en-IN")} lines)`);
     if (i) doc.addPage();
     autoTable(doc, {
-      head: [t.heads.map(String)],
-      body: t.rows.map((r) => r.map((v, c) => (typeof v === "number" ? (t.money.includes(c) && !/employees|invoices/i.test(t.heads[c]) ? rs(v) : String(v)) : latin(v)))),
-      foot: [t.totals.map((v, c) => (typeof v === "number" ? (/employees|invoices/i.test(t.heads[c]) ? String(v) : rs(v)) : v))],
-      showFoot: "lastPage",
+      ...(t.kind === "total" ? {} : { head: [t.heads.map(String)] }),
+      body: t.rows.map((r) => r.map((v, c) => (typeof v === "number" ? (t.money.includes(c) && !/employees|invoices/i.test(t.heads[c]) && !(t.kind === "total" && /^total (employee|client)|duties|days/i.test(String(r[0]))) ? rs(v) : String(v)) : latin(v)))),
+      foot: [t.totals.map((v, c) => (typeof v === "number" ? (/employees|invoices|duties|days/i.test(t.heads[c]) ? String(v) : rs(v)) : v))],
+      showFoot: t.totals.length ? "lastPage" : "never",
       startY: 62, margin: { left: 24, right: 24, top: 62, bottom: 30 },
       theme: "grid",
       styles: { fontSize: t.heads.length > 12 ? 7 : 8, cellPadding: 2.5, lineColor: [190, 198, 210], lineWidth: 0.4, textColor: 20, overflow: "linebreak" },

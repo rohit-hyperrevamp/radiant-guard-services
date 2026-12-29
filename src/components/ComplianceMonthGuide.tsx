@@ -76,15 +76,15 @@ async function loadFilingData(runIds: string[]) {
   const snaps = await fetchInChunks<FilingSnapshot & { payroll_run_id: string }>(runIds, (ids, a, b) =>
     supabase
       .from("payroll_run_snapshots")
-      .select("payroll_run_id,candidate_id,version,paid_days,gross,deductions,employer_contributions")
+      .select("payroll_run_id,candidate_id,version,paid_days,ed_days,gross,deductions,employer_contributions")
       .in("payroll_run_id", ids)
       .order("id")
       .range(a, b),
   );
   const ids = [...new Set(snaps.map((s) => s.candidate_id))];
-  const raw = await fetchInChunks<{ id: string; full_name: string | null; employee_code: string | null; compliance: Record<string, unknown> | null }>(
+  const raw = await fetchInChunks<{ id: string; full_name: string | null; employee_code: string | null; date_of_birth: string | null; compliance: Record<string, unknown> | null }>(
     ids,
-    (chunk, a, b) => supabase.from("candidates").select("id,full_name,employee_code,compliance").in("id", chunk).order("id").range(a, b),
+    (chunk, a, b) => supabase.from("candidates").select("id,full_name,employee_code,date_of_birth,compliance").in("id", chunk).order("id").range(a, b),
   );
   const people = new Map<string, FilingPerson>(
     raw.map((r) => [
@@ -95,6 +95,8 @@ async function loadFilingData(runIds: string[]) {
         employee_code: r.employee_code,
         uan: String(r.compliance?.uan ?? "") || null,
         esic_number: String(r.compliance?.esic_number ?? "") || null,
+        dob: r.date_of_birth,
+        epsOff: r.compliance?.eps_enabled === false,
       },
     ]),
   );

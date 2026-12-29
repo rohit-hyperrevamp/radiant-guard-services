@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cutFor, esicRows, esicChallans, fileProblem, filesForState, memberLines, pfRows, readFileFacts, readingText, gstFor, stateName, summaryTables, type MonthSlip, type PageText } from "./compliance-pack";
+import { cutFor, esicRows, esicChallans, fileProblem, filesForState, memberLines, pfRows, readFileFacts, readingText, gstFor, joinDraftPt, ptRows, stateName, summaryTables, type MonthSlip, type PageText } from "./compliance-pack";
 import { crc32, safeFileName, zipStore } from "./zip-store";
 
 const slip = (id: string, unitId: string, ded: [string, number][], over: Partial<MonthSlip> = {}): MonthSlip => ({
@@ -79,8 +79,31 @@ describe("summaries", () => {
   });
   it("client-wise and guard-wise totals agree", () => {
     const t = summaryTables("pt", [slip("a", "C1", [["Professional Tax", 200]]), slip("b", "C2", [["PT", 200]], { state: "Telangana" })], (_f, v) => v);
-    expect(t.map((x) => x.totals.at(-1))).toEqual([400, 400, 400]);
-    expect(t[2].rows.map((r) => r[1])).toEqual(["Maharashtra", "Telangana"]);
+    const sum = (kind: string) => { const x = t.find((y) => y.kind === kind)!; return x.totals[x.heads.indexOf("Professional Tax Amount")]; };
+    expect(["lines", "clients", "people", "states"].map(sum)).toEqual([400, 400, 400, 400]);
+    expect(t.find((x) => x.kind === "total")!.rows.at(-1)).toEqual(["Professional Tax Amount", 400]);
+    expect(t.find((x) => x.kind === "states")!.rows.map((r) => r[1])).toEqual(["Maharashtra", "Telangana"]);
+  });
+  it("uses the old payroll's sheets and columns, and lists who has no PF", () => {
+    const t = summaryTables("pf", [slip("a", "C1", [["EPF", 1200]]), slip("b", "C2", [["ESI", 10]])], (_f, v) => v);
+    expect(t.map((x) => x.name)).toEqual(["EPF Summary", "Non EPF Summary", "EPF Client Wise Summary", "EPF Employee Wise Summary", "EPF Total Summary"]);
+    expect(t[0].heads).toHaveLength(25);
+    expect(t[1].rows.map((r) => r.at(-1))).toEqual(["EPF Amount Zero"]);
+  });
+  it("pension limit is 15,000 up to August 2026 and 25,000 after; pension stops at 58, EDLI does not", () => {
+    const pf = (end: string, over = {}) => { const r = pfRows([slip("a", "C1", [["EPF", 3600]], { end, ...over })])[0]; return [r.epsWages, r.edliWages, Math.round((r.eps + r.er) * 100) / 100]; };
+    expect(pf("2026-08-31")).toEqual([15000, 15000, 3600]);
+    expect(pf("2026-09-30")).toEqual([25000, 25000, 3600]);
+    expect(pf("2026-11-30", { dob: "1968-11-30" })).toEqual([0, 25000, 3600]);
+    expect(pf("2026-11-30", { dob: "1968-12-01" })).toEqual([25000, 25000, 3600]);
+    expect(pf("2026-11-30", { epsOff: true })).toEqual([0, 25000, 3600]);
+  });
+  it("a guard at two clients of a draft month pays one month's PT, and his net pay follows", () => {
+    const a = slip("a", "C1", [["PT", 0]]), b = slip("a", "C2", [["PT", 200]]), alone = slip("b", "C1", [["PT", 200]]);
+    const net = b.pay.netPay, slab = (g: number) => (g > a.pay.gross ? 300 : 200);
+    joinDraftPt([a, b, alone], new Map([a, b, alone].map((s) => [s, slab])));
+    expect(ptRows([a, b, alone]).map((r) => r.tax)).toEqual([200, 100, 200]);
+    expect(b.pay.netPay - net).toBe(100);
   });
 });
 

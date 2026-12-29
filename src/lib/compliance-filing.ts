@@ -10,7 +10,15 @@ import { isPreviousPeriodLine, statutoryHead } from "@/lib/statutory-heads";
 /** Statutory rates and ceilings used only to read wage bases back from posted amounts. */
 export const EPF_EE_RATE = 0.12;
 export const EPS_RATE = 0.0833;
-export const EPS_WAGE_CEILING = 15000;
+/** Highest monthly wage pension (EPS) and EDLI are counted on: ₹15,000, raised to ₹25,000 from 17-Sep-2026 (S.O. 5109(E)). */
+export const epsWageCeiling = (ym: string) => (ym >= "2026-09" ? 25000 : 15000);
+/** No pension share once a member is 58 (the whole employer share then goes to PF), or when EPS is switched off for him. */
+export function epsStopped(ym: string, p: { dob?: string | null; epsOff?: boolean } | null | undefined): boolean {
+  if (p?.epsOff) return true;
+  if (!/^\d{4}-\d\d-\d\d/.test(p?.dob ?? "")) return false;
+  const dob = p!.dob!;
+  return `${Number(dob.slice(0, 4)) + 58}${dob.slice(4, 10)}` <= `${ym}-${String(daysInMonth(ym)).padStart(2, "0")}`;
+}
 export const ESIC_EE_RATE = 0.0075;
 export const ESIC_ER_RATE = 0.0325;
 
@@ -53,6 +61,8 @@ export type FilingSnapshot = {
   version?: number | null;
   candidate_id: string;
   paid_days: number | null;
+  /** Extra Duty inside paid_days: not a worked day for the ECR's non-contributing (NCP) days. */
+  ed_days?: number | null;
   gross: number | null;
   deductions: SnapshotLine[] | null;
   employer_contributions: SnapshotLine[] | null;
@@ -63,6 +73,9 @@ export type FilingPerson = {
   employee_code: string | null;
   uan: string | null;
   esic_number: string | null;
+  /** Date of birth and the profile's EPS switch decide whether a pension share is due. */
+  dob?: string | null;
+  epsOff?: boolean;
 };
 
 /** Only the latest version of each payslip counts, or an amended month is filed twice. */
@@ -111,7 +124,7 @@ export type EcrRow = {
 
 /**
  * One ECR line per person (several sites in the month are added together, as the EPFO portal
- * expects one row per UAN). EPF wages = posted employee share ÷ 12%; EPS wages capped at ₹15,000;
+ * expects one row per UAN). EPF wages = posted employee share ÷ 12%; EPS wages up to that month's limit, none from age 58;
  * EPS 8.33% and employer difference = employee share − EPS. Amounts exact to the paisa (owner 20-Dec: no automatic rounding).
  */
 const paise = (n: number) => Math.round(n * 100) / 100;
@@ -124,7 +137,7 @@ export function buildEcrRows(ym: string, snaps: FilingSnapshot[], people: Map<st
     const cur = byPerson.get(s.candidate_id) ?? { gross: 0, ee: 0, days: 0 };
     cur.gross += num(s.gross);
     cur.ee += ee;
-    cur.days += num(s.paid_days);
+    cur.days += Math.max(0, num(s.paid_days) - num(s.ed_days));
     byPerson.set(s.candidate_id, cur);
   }
   const month = daysInMonth(ym);
@@ -133,7 +146,8 @@ export function buildEcrRows(ym: string, snaps: FilingSnapshot[], people: Map<st
     const p = people.get(id);
     const eeShare = paise(v.ee);
     const epfWages = paise(v.ee / EPF_EE_RATE);
-    const epsWages = Math.min(epfWages, EPS_WAGE_CEILING);
+    const edliWages = Math.min(epfWages, epsWageCeiling(ym));
+    const epsWages = epsStopped(ym, p) ? 0 : edliWages;
     const epsShare = paise(epsWages * EPS_RATE);
     const problems: string[] = [];
     const uan = (p?.uan ?? "").replace(/\D/g, "");
@@ -147,7 +161,7 @@ export function buildEcrRows(ym: string, snaps: FilingSnapshot[], people: Map<st
       grossWages: paise(Math.max(v.gross, epfWages)),
       epfWages,
       epsWages,
-      edliWages: epsWages,
+      edliWages,
       eeShare,
       epsShare,
       erShare: Math.max(0, paise(eeShare - epsShare)),

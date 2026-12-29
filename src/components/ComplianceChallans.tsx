@@ -149,13 +149,14 @@ function ChallanDialog({ head, ym, onClose }: { head: Head; ym: string; onClose:
         const slips = all.slips.filter((s) => s.end >= from && s.end <= to && (wanted.has(s.unitId) || (!picked.length && s.source !== "draft")));
         tables = summaryTables(head, slips, (f, v) => (showHidden ? v : maskSensitive(f, v)));
         const first = tables[0];
-        clientCount = tables[1].rows.length;
-        people = tables[1].rows.reduce((s, r) => s + Number(r[3] || 0), 0);
-        amount = Number(first.totals.at(-1)) || 0;
+        const total = (name: string) => Number(tables.find((t) => t.kind === "total")?.rows.find((r) => r[0] === name)?.[1]) || 0;
+        clientCount = total("Total Client");
+        people = total("Total Employee");
+        amount = total(head === "pt" ? "Professional Tax Amount" : "Total Contribution");
         const drafts = new Set(slips.filter((s) => s.source === "draft").map((s) => s.unitId)).size;
         if (drafts) { draft = `DRAFT: payroll of ${drafts} client${drafts === 1 ? " is" : "s are"} not processed yet, live figures are used for ${drafts === 1 ? "it" : "them"}.`; warnings.push(draft); }
         if (all.blocked.length) warnings.push(`${all.blocked.length} client${all.blocked.length === 1 ? " is" : "s are"} not included because payroll cannot be worked out: ${all.blocked.slice(0, 3).map((b) => `${b.client} (${b.reason})`).join("; ")}${all.blocked.length > 3 ? "…" : ""}`);
-        const col = head === "pf" ? "UAN" : "ESIC No";
+        const col = head === "pf" ? "UAN No" : "ESI No";
         const at = first.heads.indexOf(col);
         const blank = at < 0 ? 0 : first.rows.filter((r) => !r[at]).length;
         if (blank) warnings.push(`${blank} line${blank === 1 ? " has" : "s have"} no ${col}. Fill it in the employee record before filing.`);
@@ -258,12 +259,13 @@ function Field({ label, className, children }: { label: string; className?: stri
   return <label className={cn("block min-w-0", className)}><span className="mb-1 block text-[12px] text-muted-foreground">{label}</span>{children}</label>;
 }
 function Totals({ head, tables }: { head: Head; tables: SummaryTable[] }) {
-  const t = tables[0], by = tables[1];
+  const t = tables[0], all = tables.find((x) => x.kind === "total");
+  const sum = (name: string) => Number(all?.rows.find((r) => r[0] === name)?.[1]) || 0;
   const at = (name: string) => Number(t.totals[t.heads.indexOf(name)]) || 0;
   const tiles: [string, string][] = head === "gst"
     ? [["Invoices", t.rows.length.toLocaleString("en-IN")], ["Taxable value", formatINR(at("Taxable Value"))], ["CGST + SGST", formatINR(at("CGST") + at("SGST"))], ["IGST", formatINR(at("IGST"))]]
-    : [["Clients", by.rows.length.toLocaleString("en-IN")], ["Payslips", t.rows.length.toLocaleString("en-IN")],
-      ...(head === "pf" ? [["Employee share", formatINR(at("Employee Share (EE)"))], ["Total to pay", formatINR(at("Total"))]] : head === "esic" ? [["Employee share", formatINR(at("Employee Share 0.75%"))], ["Total to pay", formatINR(at("Total"))]] : [["Professional tax", formatINR(at("Professional Tax"))]]) as [string, string][]];
+    : [["Clients", sum("Total Client").toLocaleString("en-IN")], ["Employees", sum("Total Employee").toLocaleString("en-IN")],
+      ...(head === "pf" ? [["Employee share", formatINR(sum("Employee PF Contribution"))], ["Total to pay", formatINR(sum("Total Contribution"))]] : head === "esic" ? [["Employee share", formatINR(sum("Employee Contribution"))], ["Total to pay", formatINR(sum("Total Contribution"))]] : [["Professional tax", formatINR(sum("Professional Tax Amount"))]]) as [string, string][]];
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       {tiles.map(([l, v]) => <div key={l} className="min-w-0 rounded-[var(--r-inner)] bg-card px-3 py-2.5"><p className="truncate text-[12px] text-muted-foreground">{l}</p><p className="truncate text-[15px] font-medium tabular-nums text-foreground" title={v}>{v}</p></div>)}

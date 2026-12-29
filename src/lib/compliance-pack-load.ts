@@ -8,10 +8,13 @@ import { fetchPayrollWindowsByUnit, payrollPeriodForMonth } from "@/lib/payroll-
 import { payrollRunIsProcessed } from "@/lib/statutory-heads";
 import { payslipEarnings, type AttendanceMark, type RegisterPayRow } from "@/lib/site-registers";
 import { loadGstBillingBranches, resolveGstBillingBranch, taxSplit, normalizeState } from "@/lib/gst-billing";
+import { getReference } from "@/lib/reference-data";
+import { ptForSite } from "@/lib/pt-cross-site";
+import type { PincodeRangeLike, PtSlabLike } from "@/lib/payroll-calc";
 import { PDFJS_ASSETS } from "@/lib/pdfjs-assets";
 import { safeFileName } from "@/lib/zip-store";
 import {
-  cleanIp, cleanUan, memberLines, readFileFacts, readingText, stateName,
+  cleanIp, cleanUan, joinDraftPt, memberLines, readFileFacts, readingText, stateName,
   type FileFacts, type FileKind, type GstInvoice, type Head, type MemberLine, type MonthSlip, type PageText,
 } from "@/lib/compliance-pack";
 
@@ -23,19 +26,20 @@ export const COMPLIANCE_BUCKET = "compliance-files";
 export const monthDate = (ym: string) => `${ym}-01`;
 export const monthLast = (ym: string) => `${ym}-${new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate()}`;
 
-export type ComplianceClient = { id: string; code: string; name: string; alias: string; organisation: string; state: string; start: string; end: string; esicCode: string; own: boolean };
+export type ComplianceClient = { id: string; code: string; name: string; alias: string; organisation: string; state: string; start: string; end: string; esicCode: string; own: boolean; site?: string; branchCode?: string; branchName?: string };
 
 /** Clients whose contract covers the month (the payroll register's rule), Radiant's own offices flagged. */
 export async function loadComplianceClients(ym: string): Promise<ComplianceClient[]> {
   const [y, m] = ym.split("-").map(Number);
-  const [charter, branches] = await Promise.all([
+  const [charter, branches, offices] = await Promise.all([
     fetchCharterUnitsLite(),
     supabase.from("esic_branches").select("id, esic_code").then((r) => { if (r.error) throw r.error; return new Map(r.data.map((b) => [b.id, text(b.esic_code)])); }),
+    supabase.from("branches").select("id, code, name").then((r) => { if (r.error) throw r.error; return new Map(r.data.map((b) => [b.id, b])); }),
   ]);
   const ids = charter.units.map((u) => u.id);
   const [windows, facts] = await Promise.all([
     fetchPayrollWindowsByUnit(ids),
-    fetchInChunks<{ id: string; esic_branch_id: string | null; pt_state: string | null }>(ids, (c, a, b) => supabase.from("units").select("id, esic_branch_id, pt_state" as never).in("id", c).order("id").range(a, b) as never),
+    fetchInChunks<{ id: string; esic_branch_id: string | null; pt_state: string | null; branch_id: string | null; location: string | null }>(ids, (c, a, b) => supabase.from("units").select("id, esic_branch_id, pt_state, branch_id, location" as never).in("id", c).order("id").range(a, b) as never),
   ]);
   const extra = new Map(facts.map((f) => [f.id, f]));
   const clients = new Set(clientSites(charter.units).map((u) => u.id));
@@ -43,7 +47,7 @@ export async function loadComplianceClients(ym: string): Promise<ComplianceClien
     const { start, end } = payrollPeriodForMonth(y, m - 1, windows.get(u.id) ?? null);
     if (!unitCoversPeriod(u, start, end)) return [];
     const f = extra.get(u.id);
-    return [{ id: u.id, code: u.code, name: u.name, alias: u.alias_name ?? "", organisation: u.customer_name, state: stateName(f?.pt_state || u.client_state || u.billing_state), start, end, esicCode: branches.get(f?.esic_branch_id ?? "") ?? "", own: !clients.has(u.id) }];
+    return [{ id: u.id, code: u.code, name: u.name, alias: u.alias_name ?? "", organisation: u.customer_name, state: stateName(f?.pt_state || u.client_state || u.billing_state), start, end, esicCode: branches.get(f?.esic_branch_id ?? "") ?? "", own: !clients.has(u.id), site: text(f?.location), branchCode: text(offices.get(f?.branch_id ?? "")?.code), branchName: text(offices.get(f?.branch_id ?? "")?.name) }];
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -118,6 +122,7 @@ export async function loadMonthSlips(qc: QueryClient, ym: string, clients: Compl
 
   const open = clients.filter((c) => wanted(c.id) && !done.has(c.id));
   const blocked: MonthSlips["blocked"] = [];
+  const onSlab = new Set<MonthSlip>();
   if (open.length) {
     const [{ computePayrollUnitsTotals, cleanLedgerName }, { getFinanceSharedContext }] = await Promise.all([import("@/lib/payroll-engine"), import("@/lib/finance-shared-context")]);
     const periods = new Map(open.map((c) => [c.id, { start: c.start, end: c.end }]));
@@ -134,14 +139,16 @@ export async function loadMonthSlips(qc: QueryClient, ym: string, clients: Compl
             if (!w || !(num(r.totals?.tDays) > 0)) continue;
             const additions = (w as unknown as { additions?: { name: string; amount: number }[] }).additions ?? [];
             const list = (l: { name: string; amount: number }[] | undefined) => (l ?? []).map((x) => ({ name: cleanLedgerName(x.name) || x.name, amount: num(x.amount) }));
-            out.push({
+            const made: MonthSlip = {
               unitId, clientCode: c.code, clientName: c.name, state: c.state, start: c.start, end: c.end, source: "draft", uan: "", ip: "", gender: "",
               pay: {
                 candidateId: r.id, employeeCode: r.employeeCode, name: r.name, designation: r.designation, paidDays: num(r.totals.tDays), edDays: num(r.totals.otDays), relieverDays: r.isReliever ? num(r.totals.otDays) : 0,
                 gross: num(w.earnedGross), netPay: num(w.netPay), earnings: payslipEarnings((w.components ?? []).map((x) => ({ name: x.name, amount: num(x.amount) })), list(additions)), deductions: list(w.deductions as never), employer: list(w.employerContributions as never),
                 rate: num(w.contractGross), rateLines: (r.resource?.components ?? []).map((x) => ({ name: x.name, amount: num(x.amount) })), fixedDuties: w.baseDays, shiftHours: r.shiftHours,
               },
-            });
+            };
+            out.push(made);
+            if (r.usesPtSlab && r.isPrimary) onSlab.add(made);
           }
         },
       });
@@ -150,16 +157,43 @@ export async function loadMonthSlips(qc: QueryClient, ym: string, clients: Compl
   }
 
   const ids = [...new Set(out.map((s) => s.pay.candidateId).filter(Boolean))];
-  const persons = await fetchInChunks<Row & { id: string }>(ids, (c, a, b) => supabase.from("candidates").select("id, gender, compliance").in("id", c).order("id").range(a, b) as never);
+  const persons = await fetchInChunks<Row & { id: string }>(ids, (c, a, b) => supabase.from("candidates").select("id, gender, date_of_birth, compliance").in("id", c).order("id").range(a, b) as never);
   const person = new Map(persons.map((p) => [p.id, p]));
   for (const s of out) {
     const p = person.get(s.pay.candidateId), comp = (p?.compliance ?? {}) as Row;
     s.uan ||= cleanUan(comp.uan);
     s.ip ||= cleanIp(comp.esic_number);
     s.gender = text(p?.gender).replace(/^./, (x) => x.toUpperCase());
+    s.dob = text(p?.date_of_birth);
+    s.epsOff = comp.eps_enabled === false;
+    s.pfNumber = text(comp.pf_number) || text(comp.epf_number);
+    const c = byId.get(s.unitId);
+    s.site = c?.site;
+    s.branchCode = c?.branchCode;
+    s.branchName = c?.branchName;
+    s.esicCode = c?.esicCode;
   }
   out.sort((a, b) => a.clientName.localeCompare(b.clientName) || a.clientCode.localeCompare(b.clientCode) || a.pay.employeeCode.localeCompare(b.pay.employeeCode, undefined, { numeric: true }));
+  if (onSlab.size) await joinPt(out, onSlab);
   return { slips: out, blocked };
+}
+
+/** A guard's clients in one draft month share one PT slab (payroll does the same as they are processed). */
+async function joinPt(slips: MonthSlip[], onSlab: Set<MonthSlip>): Promise<void> {
+  const clientsOf = new Map<string, Set<string>>();
+  for (const s of slips) clientsOf.set(s.pay.candidateId, (clientsOf.get(s.pay.candidateId) ?? new Set()).add(s.unitId));
+  const shared = [...onSlab].filter((s) => s.pay.candidateId && clientsOf.get(s.pay.candidateId)!.size > 1);
+  if (!shared.length) return;
+  const [slabs, ranges, places] = await Promise.all([
+    getReference<PtSlabLike>("ptSlabs"),
+    getReference<PincodeRangeLike>("pincodeRanges"),
+    fetchInChunks<{ id: string; pt_state: string | null; billing_state: string | null; billing_pincode: string | null }>([...new Set(shared.map((s) => s.unitId))], (c, a, b) => supabase.from("units").select("id, pt_state, billing_state, billing_pincode" as never).in("id", c).order("id").range(a, b) as never),
+  ]);
+  const place = new Map(places.map((p) => [p.id, p]));
+  joinDraftPt(slips, new Map(shared.map((s) => {
+    const p = place.get(s.unitId);
+    return [s, (gross: number) => ptForSite({ state: p?.pt_state || p?.billing_state || null, pincode: p?.pt_state ? null : p?.billing_pincode ?? null, gender: s.gender, siteGross: gross, slabs: slabs ?? [], ranges: ranges ?? [] }).amount];
+  })));
 }
 
 /** The post's standard lines on an old payslip ("Payrate" columns of the wage register). */
