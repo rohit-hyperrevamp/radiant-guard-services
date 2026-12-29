@@ -52,7 +52,8 @@ import { useAllowanceTypes, usePayrollDayBases, useCostComponentOptions } from "
 import { SalaryBreakdownTable } from "@/components/contracts/SalaryBreakdownTable";
 import { assertRowSaved } from "@/lib/saved-row";
 import { notifyOnboardingApprovers, notifyUser, createNotification, notifyReportingManagers } from "@/lib/notifications";
-import { createContext, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { hiringSides } from "@/lib/recruitment";
+import { createContext, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Camera,
@@ -2229,6 +2230,10 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
   const canEditEmployees = isSuperAdmin || canAction("employees", "edit", "edit");
   // Internal (non-billable) staff: HR / leadership by Access Control; field officers add billable guards only.
   const canAddNonBillable = isSuperAdmin || canAction("employees", "non_billable", "edit", false);
+  // Recruitment is split in two sides: office staff (non-billable) and guards / field staff (billable).
+  const mySides = hiringSides(canAction);
+  const hiresField = mySides.includes("billable");
+  const hiresStaff = mySides.includes("non_billable");
   // Onboarding approval is scoped to the Employees → Approvals sub-module only.
   // Using the module-level `can("employees","approve")` leaked the button to any
   // role holding approve on ANY sub-module (e.g. Field Officers with Rehire approve).
@@ -2878,11 +2883,13 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       mineScope.unitIds,
     ],
   );
+  const onMyHiringSide = useCallback((c: { non_billable?: boolean | null }) => (c.non_billable ? hiresStaff : hiresField), [hiresStaff, hiresField]);
   const candidateRows = useMemo(
     () =>
       rankHits(rowCandidates.filter((c) => {
         const hasRehire = rehireByCandidate.has(c.id);
         if (isEmployeeStatus(c.status) && !hasRehire) return false;
+        if (!onMyHiringSide(c)) return false;
         if (!matchesSearch(c)) return false;
         if (isFieldOfficer) {
           // FO sees pending/rejected/draft submissions within his units,
@@ -2895,7 +2902,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         return true;
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rowCandidates, rehireByCandidate, searchTest, deferredSearch, searchHayById, isFieldOfficer, currentUserId, scopedUnitIdSet],
+    [rowCandidates, rehireByCandidate, searchTest, deferredSearch, searchHayById, isFieldOfficer, currentUserId, scopedUnitIdSet, onMyHiringSide],
   );
 
   const pgEmployees = usePagination(employees);
@@ -3086,7 +3093,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
   const stats = useMemo(() => {
     // Candidate-tab stats (only non-employee status records)
     const candidateOnly = candidates.filter(
-      (c) => !isEmployeeStatus(c.status) || rehireByCandidate.has(c.id),
+      (c) => (!isEmployeeStatus(c.status) || rehireByCandidate.has(c.id)) && onMyHiringSide(c),
     );
     const candTotal = candidateOnly.length;
     const candDrafts = candidateOnly.filter((c) => c.status === "draft").length;
@@ -3128,7 +3135,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       empBillable,
       empNonBillable,
     };
-  }, [candidates, supersededEmployeeIds, rehireByCandidate, candidatesQuery.inactiveLoaded, candidatesQuery.inactiveCount, isFieldOfficer, scopedUnitIdSet, mineScope, !temporaryPeople]);
+  }, [candidates, supersededEmployeeIds, rehireByCandidate, candidatesQuery.inactiveLoaded, candidatesQuery.inactiveCount, isFieldOfficer, scopedUnitIdSet, mineScope, !temporaryPeople, onMyHiringSide]);
 
   const deleteMut = useMutation({
     mutationFn: async (c: CandidateListItem) => {
@@ -4348,7 +4355,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                     : "Approved joiners will appear here with their employee ID."
                   : "Press Add to start. We first check if they are already in our records."}
               </p>
-              {mode === "candidate" && canAddEmployee && (
+              {mode === "candidate" && canAddEmployee && hiresField && (
                 <Button
                   className="mt-5 h-11 rounded-xl px-4 text-sm font-semibold"
                   onClick={() => setAdding("billable")}
@@ -4357,7 +4364,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                   {canAddNonBillable ? "Add guard / field staff" : "Add joiner"}
                 </Button>
               )}
-              {mode === "candidate" && canAddEmployee && canAddNonBillable && (
+              {mode === "candidate" && canAddEmployee && canAddNonBillable && hiresStaff && (
                 <Button variant="outline" className="mt-2 h-11 rounded-xl px-4 text-sm font-semibold" onClick={() => setAdding("nonbillable")}>
                   <UserPlus className="h-4 w-4" />
                   Add office employee
@@ -4900,7 +4907,6 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       <RehireReviewDialog
         request={rehireReviewTarget}
         steps={rehireStepsQ.data ?? []}
-        roleKey={roleKey}
         isSuperAdmin={isSuperAdmin}
         onClose={() => setRehireReviewTarget(null)}
         onDone={() => {
@@ -5018,7 +5024,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                         Choose type
                       </DropdownMenuLabel>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem
+                      {hiresField && <DropdownMenuItem
                         onClick={() => setAdding("billable")}
                         className="gap-2"
                       >
@@ -5029,8 +5035,8 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                             Client-facing guards / field staff
                           </span>
                         </div>
-                      </DropdownMenuItem>
-                      {canAddNonBillable && (
+                      </DropdownMenuItem>}
+                      {canAddNonBillable && hiresStaff && (
                         <DropdownMenuItem
                           onClick={() => setAdding("nonbillable")}
                           className="gap-2"

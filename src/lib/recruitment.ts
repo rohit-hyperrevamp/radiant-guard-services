@@ -110,6 +110,17 @@ export const REC_DOCUMENT_CATEGORIES: { key: RecCandidateDocumentCategory; label
   { key: "other", label: "Other miscellaneous documents", multiple: true },
 ];
 
+export type HiringSide = "billable" | "non_billable";
+
+/** The sides of hiring a person works on: Access Control `recruitment::staff_hiring` / `field_hiring` (one on = that side only, none on = both).
+ *  Mirrors `current_user_hires` in the database, which enforces it. */
+export function hiringSides(canAction: (m: string, s: string, a: "edit", fallback?: boolean) => boolean): HiringSide[] {
+  const field = canAction("recruitment", "field_hiring", "edit", false);
+  const staff = canAction("recruitment", "staff_hiring", "edit", false);
+  if (field === staff) return ["billable", "non_billable"];
+  return field ? ["billable"] : ["non_billable"];
+}
+
 export const QK = {
   openings: ["rec", "openings"] as const,
   candidates: ["rec", "candidates"] as const,

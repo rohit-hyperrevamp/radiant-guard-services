@@ -114,6 +114,8 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "openings",   label: "Openings", path: "/admin/hr/recruitment/openings", icon: FileText },
       { key: "interviews", label: "Interviews", path: "/admin/hr/recruitment/interviews", icon: Clock },
       { key: "onboarding", label: "Offer approvals", path: "/admin/hr/recruitment/onboarding", icon: UserPlus },
+      { key: "staff_hiring", label: "Staff hiring: non-billable jobs, applicants, joiners and requests from departments (Edit limits the person to this side; neither side ticked = both)", path: "/admin/hr/recruitment/openings#staff-hiring", icon: Users },
+      { key: "field_hiring", label: "Field hiring: billable jobs, applicants, guards added by field officers and their rehires (Edit limits the person to this side; neither side ticked = both)", path: "/admin/hr/recruitment/openings#field-hiring", icon: Users },
     ],
   },
   {

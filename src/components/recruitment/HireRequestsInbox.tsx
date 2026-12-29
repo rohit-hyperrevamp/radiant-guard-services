@@ -10,7 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { errorText } from "@/lib/form-copy";
-import { QK as REC_QK } from "@/lib/recruitment";
+import { hiringSides, QK as REC_QK } from "@/lib/recruitment";
+import { useCurrentPermissions } from "@/lib/rbac";
 import { HIRE_DETAIL_LABELS, decideHireRequest, fetchHireRequests, type HireRequest } from "@/lib/hire-requests";
 
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "");
@@ -68,9 +69,11 @@ export function HireRequestsInbox({ canDecide }: { canDecide: boolean }) {
 
 function DecideDialog({ r, accept, onClose }: { r: HireRequest; accept: boolean; onClose: () => void }) {
   const qc = useQueryClient();
+  const { canAction } = useCurrentPermissions();
+  const sides = hiringSides(canAction);
   const [note, setNote] = useState("");
   const [title, setTitle] = useState(r.designation?.name ?? "");
-  const [billing, setBilling] = useState(r.designation?.billable ? "billable" : "non_billable");
+  const [billing, setBilling] = useState(r.designation?.billable && sides.includes("billable") ? "billable" : "non_billable");
   const [workforce, setWorkforce] = useState(r.designation?.billable ? "blue_collar" : "white_collar");
   const save = useMutation({
     mutationFn: () => decideHireRequest(r.id, accept, { note: note.trim(), billingClass: billing, workforceClass: workforce, title: title.trim() }),
@@ -99,7 +102,7 @@ function DecideDialog({ r, accept, onClose }: { r: HireRequest; accept: boolean;
                   <Label>Billing</Label>
                   <Select value={billing} onValueChange={setBilling}>
                     <SelectTrigger aria-label="Billing"><SelectValue /></SelectTrigger>
-                    <SelectContent><SelectItem value="non_billable">Non-billable (office staff)</SelectItem><SelectItem value="billable">Billable (client site)</SelectItem></SelectContent>
+                    <SelectContent><SelectItem value="non_billable">Non-billable (office staff)</SelectItem>{sides.includes("billable") && <SelectItem value="billable">Billable (client site)</SelectItem>}</SelectContent>
                   </Select>
                 </div>
                 <div className="grid gap-1.5">

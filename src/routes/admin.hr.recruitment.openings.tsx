@@ -20,7 +20,7 @@ import { confirmAction } from "@/components/ConfirmProvider";
 import { plainDbError } from "@/lib/form-copy";
 import { HireRequestsInbox } from "@/components/recruitment/HireRequestsInbox";
 import { useCurrentPermissions } from "@/lib/rbac";
-import { employeeNames, fetchCandidates, fetchMasters, fetchOpenings, inr, QK, recDb, REC_MODULE, type RecOpening } from "@/lib/recruitment";
+import { employeeNames, fetchCandidates, fetchMasters, fetchOpenings, hiringSides, inr, QK, recDb, REC_MODULE, type RecOpening } from "@/lib/recruitment";
 
 export const Route = createFileRoute("/admin/hr/recruitment/openings")({
   head: () => ({
@@ -123,11 +123,13 @@ type RoundDraft = { name: string; default_interviewer_id: string };
 
 function OpeningDialog({ opening, onClose, masters }: { opening: RecOpening | null; onClose: () => void; masters?: Awaited<ReturnType<typeof fetchMasters>> }) {
   const qc = useQueryClient();
+  const { canAction } = useCurrentPermissions();
+  const sides = hiringSides(canAction);
   const [f, setF] = useState({
     title: opening?.title ?? "", designation_id: opening?.designation_id ?? "", department_id: opening?.department_id ?? "",
     branch_id: opening?.branch_id ?? "", positions: String(opening?.positions ?? 1), salary_min: String(opening?.salary_min ?? ""),
     salary_max: String(opening?.salary_max ?? ""), description: opening?.description ?? "", status: opening?.status ?? "open",
-    workforce_class: opening?.workforce_class ?? "white_collar", billing_class: (opening?.billing_class ?? "") as "billable" | "non_billable" | "",
+    workforce_class: opening?.workforce_class ?? (sides.length === 1 && sides[0] === "billable" ? "blue_collar" : "white_collar"), billing_class: (opening?.billing_class ?? (sides.length === 1 ? sides[0] : "")) as "billable" | "non_billable" | "",
   });
   const initialRounds = [...(opening?.rec_opening_rounds ?? [])].sort((a, b) => a.round_no - b.round_no).map((r) => ({ name: r.name, default_interviewer_id: r.default_interviewer_id ?? "" }));
   const [rounds, setRounds] = useState<RoundDraft[]>(initialRounds.length ? initialRounds : [{ name: "HR Screening", default_interviewer_id: "" }]);
@@ -229,7 +231,10 @@ function OpeningDialog({ opening, onClose, masters }: { opening: RecOpening | nu
           <FormField label="Billable or non-billable?" required error={form.errors.billing_class}>
             <Select value={f.billing_class || undefined} onValueChange={(v) => setF({ ...f, billing_class: v as "billable" | "non_billable" })}>
               <SelectTrigger><SelectValue placeholder="Choose…" /></SelectTrigger>
-              <SelectContent><SelectItem value="billable">Billable — works at a client site</SelectItem><SelectItem value="non_billable">Non-billable — internal Radiant staff</SelectItem></SelectContent>
+              <SelectContent>
+                {(sides.includes("billable") || f.billing_class === "billable") && <SelectItem value="billable">Billable — works at a client site</SelectItem>}
+                {(sides.includes("non_billable") || f.billing_class === "non_billable") && <SelectItem value="non_billable">Non-billable — internal Radiant staff</SelectItem>}
+              </SelectContent>
             </Select>
           </FormField>
           <FormField label="Interview rounds">

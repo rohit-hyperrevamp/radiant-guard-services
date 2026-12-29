@@ -1,3 +1,4 @@
+import { useActionableRehireIds } from "@/components/RehirePipelineCard";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -28,14 +29,12 @@ import { errorText } from "@/lib/form-copy";
 export function RehireReviewDialog({
   request,
   steps,
-  roleKey,
   isSuperAdmin,
   onClose,
   onDone,
 }: {
   request: RehireRequest | null;
   steps: WorkflowStep[];
-  roleKey: string | null;
   isSuperAdmin: boolean;
   onClose: () => void;
   onDone: () => void;
@@ -97,11 +96,13 @@ export function RehireReviewDialog({
   });
 
   const currentStep = request ? stepByOrder(steps, request.current_step_order) : null;
+  // The server decides who may act (Workflow Manager step and side of hiring).
+  const actionable = useActionableRehireIds();
   const canAct =
     !!request &&
     request.status === "pending" &&
     !!currentStep &&
-    (isSuperAdmin || currentStep.approver_role_key === roleKey);
+    (isSuperAdmin || actionable.has(request.id));
   const isFinalStep =
     !!currentStep && steps.filter((s) => s.step_order > currentStep.step_order).length === 0;
 
