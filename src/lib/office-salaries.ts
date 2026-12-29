@@ -32,3 +32,16 @@ export function officeSalary(person: OfficePerson, wages: OfficeWageRow[], dayNa
     total, deductions: deductionNames(w?.deductions), days: (w?.payroll_day_base_id && dayNames.get(w.payroll_day_base_id)) || "",
   };
 }
+
+type DayTotals = { pDays: number; otHours: number; otDays: number; phDays: number; otherPaidDays: number; tDays: number };
+/**
+ * Paid days of an own-office person (owner 30-Dec): Present, half days, paid holidays and paid leave (CL/SL/EL).
+ * Absent days, unmarked days and Sundays (WO) are unpaid. Overtime stays noted on the attendance sheet, never paid.
+ */
+export function officePaidDays<T extends DayTotals>(totals: T, entries: { entry_date: string; code?: string | null }[], codes: { code: string; counts_as_present?: boolean | null; is_paid?: boolean | null; day_value?: number | string | null }[]): T {
+  const leaveCodes = new Map(codes.filter((c) => c.is_paid && !c.counts_as_present && !/^(WO?|PH.*)$/.test(c.code)).map((c) => [c.code, c.day_value == null ? 1 : num(c.day_value)]));
+  const byDay = new Map(entries.filter((e) => leaveCodes.has(e.code ?? "")).map((e) => [e.entry_date, leaveCodes.get(e.code ?? "")!]));
+  const leave = Math.min(totals.otherPaidDays, paise([...byDay.values()].reduce((t, n) => t + n, 0)));
+  const pDays = paise(totals.pDays + leave);
+  return { ...totals, pDays, otHours: 0, otDays: 0, otherPaidDays: paise(totals.otherPaidDays - leave), tDays: paise(pDays + totals.phDays) };
+}

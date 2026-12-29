@@ -14,6 +14,7 @@ import { isPayrollReconciliationItem } from "@/lib/payroll-reconciliation";
 import { withContractEdRule } from "@/lib/ed-rule";
 import { fetchPeriodContract } from "@/lib/period-contract";
 import { isFieldOfficerDesignationName } from "@/lib/attendance";
+import { officePaidDays } from "@/lib/office-salaries";
 import { fetchAttendedCandidateIds } from "@/lib/period-roster";
 import { dropDaysAfterLeaving } from "@/lib/attendance-roster-eligibility";
 import { applyRecoveries, isRecoverable, recoveredOutside, recoveredPartsOutside, recoveryDue, recoveryLineName, type AutoLine, type DueRecovery, type RecoverableDeduction, type RecoveryHistoryRow, type RecoveryRecord } from "@/lib/employee-recoveries";
@@ -974,7 +975,7 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
     // Weekly offs are paid by the whole contract, or by this role's Salary switch in the rate of that day.
     const woPaid = woAsPresent || (contractOnly && applicableSegments.some((s) => s.resource.weeklyOffPaid)
       ? (date: string) => applicableSegments.some((s) => s.resource.weeklyOffPaid === true && date >= s.from && date <= s.to) : false);
-    const totals = computeAttendanceTotals(
+    const sheetTotals = computeAttendanceTotals(
       c.id,
       periodDates,
       lineEntries as AttendanceEntryLike[],
@@ -986,6 +987,8 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       unitPh?.dayValue ?? null,
       woPaid,
     );
+    // Own office: overtime is only noted, leave is paid (officePaidDays).
+    const totals = contractOnly ? sheetTotals : officePaidDays(sheetTotals, lineEntries, (codes ?? []) as AttendanceCodeLike[]);
     // Apply per-employee day adjustments from additions/deductions that opted into
     // "Include in total days" — only on the candidate's primary designation line.
     const isPrimaryForAdj = carrierByCandidate.get(c.id) === pairKey(p.candidateId, p.designationId, p.shift);
