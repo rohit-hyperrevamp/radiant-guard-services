@@ -143,6 +143,15 @@ function AttendanceUnitsPage() {
   const foScope = useOperationalUnitScope();
   const { canSwitch } = useCurrentPermissions();
   const rawUnits = useMemo(() => data?.units ?? [], [data?.units]);
+  // Four offices only: a search or filter left over from the clients list must never hide them.
+  useEffect(() => {
+    if (!search.own) return;
+    setQ("");
+    setOrgFilter([]);
+    setUnitFilter([]);
+    setStateFilter([]);
+    setStatusFilter("all");
+  }, [search.own]);
   // "Our staff" lives in the address, so Back and the menu always behave (owner 30-Dec).
   const showOffices = search.own === true;
   const setShowOffices = (on: boolean) => {

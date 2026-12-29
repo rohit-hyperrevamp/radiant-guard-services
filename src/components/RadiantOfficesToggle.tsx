@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 export function RadiantOfficesToggle({ on, count, onChange }: { on: boolean; count: number; onChange: (v: boolean) => void }) {
   if (count === 0 && !on) return null;
   const item = (active: boolean) =>
-    cn("flex h-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors",
+    cn("flex h-full flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors",
       active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground");
   return (
     <div role="group" aria-label="Clients or our staff" className="inline-flex h-11 shrink-0 rounded-full bg-secondary p-1">
