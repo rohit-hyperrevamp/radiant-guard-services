@@ -71,7 +71,7 @@ export function EmployeeDetailsDialog({ candidate, onClose }: { candidate: RecCa
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader><DialogTitle>Employee details · {candidate.full_name}</DialogTitle></DialogHeader>
-        <p className="text-sm text-muted-foreground">These are needed before the offer can be sent. The HR Head only sets up the salary.</p>
+        <p className="text-sm text-muted-foreground">These are needed before the offer can be sent. The last approval creates the employee ID.</p>
         {SECTIONS.filter((s) => s.title === "Present address" || s.fields.some(([k]) => shows(k))).map((s) => (
           <section key={s.title} className="space-y-2">
             <div className="flex items-center justify-between">

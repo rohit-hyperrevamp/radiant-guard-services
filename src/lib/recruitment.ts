@@ -1,7 +1,7 @@
 // Recruitment (HR) data layer — non-billable hiring funnel.
 // Tables are gated by RLS (`current_user_can_recruit()`): Super Admin, plus any
 // role later granted the `recruitment` RBAC module. Interviewers see only their
-// own interviews; HR Head onboarding follows workflow 'recruitment_onboarding'.
+// own interviews; onboarding follows workflow 'recruitment_onboarding'.
 import { supabase } from "@/integrations/supabase/client";
 import { createNotification } from "@/lib/notifications";
 
@@ -55,7 +55,7 @@ export type RecCandidate = {
   employee_details?: Record<string, string | boolean> | null;
 };
 
-/** Fields the recruiter must fill before the offer can go to the HR Head (mirrors rec_send_to_hr_head). */
+/** Fields the recruiter must fill before the offer can go for approval (mirrors rec_send_to_hr_head). */
 export const REQUIRED_EMPLOYEE_DETAILS: [string, string][] = [
   ["date_of_birth", "Date of birth"], ["gender", "Gender"], ["aadhaar_number", "Aadhaar"], ["pan_number", "PAN"],
   ["permanent_address1", "Permanent address"], ["permanent_city", "City"], ["permanent_state", "State"], ["permanent_pincode", "Pincode"],

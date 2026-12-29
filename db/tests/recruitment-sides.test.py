@@ -124,5 +124,19 @@ SELECT tt.chk('guard offer needs a client site','ERR: %client site%',tt.act('dri
 SELECT tt.chk('guard offer refuses an office or closed site','ERR: %client site%',tt.act('driver2',$q$SELECT rec_send_to_hr_head('{ag}','{offhq}')$q$));
 SELECT tt.chk('guard offer with a client site goes through','%-%-%',tt.act('driver2',$q$SELECT rec_send_to_hr_head('{ag}','{offok}')$q$));
 SELECT tt.chk('staff offer needs no client site','%-%-%',tt.act('driver',$q$SELECT rec_send_to_hr_head('{as}','{off}')$q$));
+-- Staff: the recruiter's offer goes to leadership only, and that approval makes the employee.
+SELECT tt.put('sr',tt.see($q$SELECT a.id FROM approval_requests a JOIN rec_onboarding_requests r ON r.id=a.entity_id WHERE r.candidate_id='{as}' AND a.workflow_key='recruitment_onboarding' AND a.status='pending'$q$));
+SELECT tt.chk('staff offer waits at leadership','leadership',tt.see($q$SELECT s.approver_role_key FROM approval_requests a JOIN workflow_definitions d ON d.key=a.workflow_key JOIN workflow_steps s ON s.workflow_id=d.id AND s.step_order=a.current_step AND s.is_active WHERE a.id='{sr}'$q$));
+SELECT tt.chk('shown as step 1 of 1','1/1',tt.act('driver',$q$SELECT step_order||'/'||step_count FROM approval_chain_states('recruitment_onboarding') WHERE request_id='{sr}'$q$));
+SELECT tt.chk('field recruiter does not see the staff offer','0',tt.act('driver2',$q$SELECT count(*) FROM approval_chain_states('recruitment_onboarding') WHERE request_id='{sr}'$q$));
+SELECT tt.chk('recruiter cannot approve the own offer','ERR: %',tt.act('driver',$q$SELECT approval_decide('{sr}','approve','')$q$));
+SELECT tt.chk('the last approval creates the employee','approved',tt.act('admin',$q$SELECT approval_decide('{sr}','approve','')$q$));
+SELECT tt.chk('office staff, ID given, live, may log in','true|true|true|true',tt.see($q$SELECT concat_ws('|',non_billable::text,(employee_code<>'')::text,is_enabled::text,can_phone_login(mobile)::text) FROM candidates WHERE mobile='7000000002'$q$));
+SELECT tt.chk('applicant is closed as onboarded','onboarded',tt.see($q$SELECT stage FROM rec_candidates WHERE id='{as}'$q$));
+SET LOCAL session_replication_role = replica;
+INSERT INTO rec_candidates(full_name,mobile,opening_id,stage,employee_details) SELECT 'App again',mobile,opening_id,'hr_approved',employee_details FROM rec_candidates WHERE id=tt.fill('{as}')::uuid;
+SET LOCAL session_replication_role = origin;
+SELECT tt.put('ax',tt.see($q$SELECT id FROM rec_candidates WHERE full_name='App again'$q$));
+SELECT tt.chk('someone already employed is stopped at the offer','ERR: %already exists%',tt.act('driver',$q$SELECT rec_send_to_hr_head('{ax}','{off}')$q$));
 """
 t.run("recruitment-sides", CHECKS, trips=False)

@@ -156,7 +156,7 @@ function CandidatePage() {
           <div className="flex flex-wrap items-center gap-2">
             {isRecruiter && canSchedule && <Button size="sm" onClick={() => setSchedule(true)}><CalendarPlus className="mr-1 h-4 w-4" />Schedule round {nextRound}</Button>}
             {canEditCandidate && c.stage === "hr_approved" && missing.length > 0 && <Button size="sm" onClick={() => setDetailsOpen(true)}><FileText className="mr-1 h-4 w-4" />Fill employee details</Button>}
-            {isRecruiter && c.stage === "hr_approved" && missing.length === 0 && <Button size="sm" onClick={() => setOfferOpen(true)}><Send className="mr-1 h-4 w-4" />Send to HR Head</Button>}
+            {isRecruiter && c.stage === "hr_approved" && missing.length === 0 && <Button size="sm" onClick={() => setOfferOpen(true)}><Send className="mr-1 h-4 w-4" />Send for approval</Button>}
             <span className="text-xs text-muted-foreground">Round {Math.min(c.rounds_cleared, c.total_rounds)} of {c.total_rounds} approved</span>
           </div>
         </div>
@@ -181,7 +181,7 @@ function CandidatePage() {
           })}
           <div className="flex items-center gap-2">
             <div className={cn("grid h-8 w-8 place-items-center rounded-full border text-xs", ["hr_approved", "pending_onboarding", "onboarded"].includes(c.stage) && "border-primary bg-primary text-primary-foreground")}><UserCheck className="h-4 w-4" /></div>
-            <span className="text-xs font-medium">HR Head</span>
+            <span className="text-xs font-medium">Approval</span>
           </div>
         </div>
       </section>
@@ -253,8 +253,8 @@ function CandidatePage() {
           {isRecruiter && c.stage === "hr_approved" && (
             <p className="text-sm text-muted-foreground">
               {missing.length
-                ? `All rounds approved. Fill the employee details first (missing: ${missing.join(", ")}), then send the offer to the HR Head — they only set the salary.`
-                : "Employee details complete. Send the offer to the HR Head — they only set the salary."}
+                ? `All rounds approved. Fill the employee details first (missing: ${missing.join(", ")}), then send the offer for approval.`
+                : "Employee details complete. Send the offer for approval. The last approval creates the employee ID."}
             </p>
           )}
           {c.stage !== "hr_approved" && c.employee_details && Object.keys(c.employee_details).length > 0 && (
@@ -277,7 +277,7 @@ function CandidatePage() {
             </dl>
           ) : null}
           {(q.data?.onboarding ?? []).filter((o) => o.status === "sent_back").slice(0, 1).map((o) => (
-            <p key={o.id} className="rounded-lg bg-destructive/10 p-2 text-sm text-destructive">Sent back by HR Head: {o.decision_note || "no note"}</p>
+            <p key={o.id} className="rounded-lg bg-destructive/10 p-2 text-sm text-destructive">Sent back: {o.decision_note || "no note"}</p>
           ))}
           {c.stage === "onboarded" && c.employee_candidate_id && (
             <Link to="/admin/candidates/$id/details" params={{ id: c.employee_candidate_id }} className="inline-flex text-sm font-medium text-accent hover:underline">Open employee record →</Link>
@@ -457,11 +457,11 @@ function OfferDialog({ candidate, guard, openingDefaults, masters, onClose }: { 
       if (error) throw error;
       void logActivity({ module: REC_MODULE, action: "submit", entityType: "rec_onboarding_requests", entityId: candidate.id, entityLabel: candidate.code, details: { offer } });
       await qc.invalidateQueries({ queryKey: ["rec"] });
-      toast.success("Sent to HR Head for salary set-up and onboarding");
+      toast.success("Offer sent for approval");
       onClose();
     } catch (e) {
       const err = e as { message?: string; details?: string };
-      setFailed(err?.message || err?.details || "Could not send to HR Head");
+      setFailed(err?.message || err?.details || "Could not send the offer");
     } finally { setBusy(false); }
   }
   const sel = (k: "designation_id" | "department_id" | "branch_id", items: { id: string; name: string }[]) => (
@@ -502,9 +502,9 @@ function OfferDialog({ candidate, guard, openingDefaults, masters, onClose }: { 
           {!guard && <FormField label="Branch">{sel("branch_id", masters?.branches ?? [])}</FormField>}
           <FormField label="Reporting manager"><EmployeePicker value={f.reports_to} onChange={(id) => setF({ ...f, reports_to: id })} /></FormField>
           {!guard && <FormField label="Home unit" className="sm:col-span-2"><Input disabled value="Radiant Guards - Pune Office (non-billable)" /></FormField>}
-          <FormField label="Notes for HR Head" className="sm:col-span-2"><Textarea rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></FormField>
+          <FormField label="Notes for the approver" className="sm:col-span-2"><Textarea rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></FormField>
         </div>
-        <FormFooter onCancel={onClose} onSubmit={() => void send()} submitLabel="Send to HR Head" confirms={form.valid} saving={busy} error={failed} />
+        <FormFooter onCancel={onClose} onSubmit={() => void send()} submitLabel="Send for approval" confirms={form.valid} saving={busy} error={failed} />
       </DialogContent>
     </Dialog>
   );

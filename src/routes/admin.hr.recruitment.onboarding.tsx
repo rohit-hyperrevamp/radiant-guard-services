@@ -50,7 +50,7 @@ function OnboardingQueue() {
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const pageRows = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   const namesQ = useQuery({ queryKey: ["rec", "onb-names", pageRows.map((r) => r.offer?.reports_to ?? "").join(",")], queryFn: () => employeeNames(pageRows.map((r) => r.offer?.reports_to ?? "")) });
-  // Each offer follows the "Recruitment onboarding" chain in Workflow Manager (e.g. HR Head → Leadership).
+  // Each offer follows the "Recruitment onboarding" chain in Workflow Manager (e.g. Leadership).
   const chainQ = useQuery({
     queryKey: ["rec", "offer-chain"],
     refetchInterval: 60_000,
