@@ -70,13 +70,14 @@ export function readFileFacts(text: string): FileFacts {
     const m = t.match(/RETURN STATEMENT[^:]*:\s*([A-Za-z]{3})[a-z]*\s*(\d{4})/i);
     return { kind: "pf_ecr", scope: "", month: ymOf(m?.[1], m?.[2]) };
   }
-  if (/Payment Confirmation Receipt/i.test(t) && /TRRN/i.test(t)) {
-    const m = t.match(/Wage Month\s*:?\s*([A-Za-z]{3})[a-z]*-?\s*(\d{4})/i);
-    return { kind: "pf_trrn", scope: "", month: ymOf(m?.[1], m?.[2]), trrn: t.match(/TRRN\s*:?\s*(\d{13})/i)?.[1], amount: amount(t.match(/Total Amount \(Rs\)\s*:?\s*([\d,.]+)/i)?.[1]) };
-  }
+  // Before the receipt: the challan's own note says "not a payment confirmation receipt".
   if (/CHALLAN FOR WAGE MONTH/i.test(t)) {
     const m = t.match(/CHALLAN FOR WAGE MONTH\s*:?\s*([A-Za-z]{3})[a-z]*\s*(\d{4})/i);
     return { kind: "pf_challan", scope: "", month: ymOf(m?.[1], m?.[2]), trrn: t.match(/\b\d{13}\b/)?.[0] };
+  }
+  if (/Payment Confirmation Receipt/i.test(t) && /TRRN/i.test(t)) {
+    const m = t.match(/Wage Month\s*:?\s*([A-Za-z]{3})[a-z]*-?\s*(\d{4})/i);
+    return { kind: "pf_trrn", scope: "", month: ymOf(m?.[1], m?.[2]), trrn: t.match(/TRRN\s*:?\s*(\d{13})/i)?.[1], amount: amount(t.match(/Total Amount \(Rs\)\s*:?\s*([\d,.]+)/i)?.[1]) };
   }
   if (/Profession(al)?s? ?_?Tax|Tax on Professions/i.test(t)) {
     const state = /Maharashtra/i.test(t) ? "Maharashtra" : /tgct|Telangana/i.test(t) ? "Telangana" : /Gujarat/i.test(t) ? "Gujarat" : /Karnataka/i.test(t) ? "Karnataka" : "";
@@ -104,6 +105,18 @@ export const monthTitle = (ym: string) => new Date(`${ym}-01T00:00:00`).toLocale
 /* ------------------------------------------------------------------ guards on a return */
 
 export type PageText = { page: number; rotate: number; items: { s: string; x: number; y: number; w: number }[] };
+/** A page's words line by line as the eye reads them, then as stored: many government PDFs store labels and values apart. */
+export function readingText(p: PageText): string {
+  const at = (i: PageText["items"][number]) => (p.rotate % 180 ? { row: i.x, col: i.y } : { row: -i.y, col: i.x });
+  const sorted = [...p.items].sort((a, b) => at(a).row - at(b).row);
+  const rows: PageText["items"][] = [];
+  let last = -Infinity;
+  for (const i of sorted) {
+    if (at(i).row - last > 4) { rows.push([]); last = at(i).row; }
+    rows[rows.length - 1].push(i);
+  }
+  return `${rows.map((r) => r.sort((a, b) => at(a).col - at(b).col).map((i) => i.s).join(" ")).join(" \n ")} \n ${p.items.map((i) => i.s).join(" ")}`;
+}
 /** [UAN / IP number, page, x, y, width, height] of the member's whole line, in the PDF page's own coordinates. */
 export type MemberLine = [string, number, number, number, number, number];
 

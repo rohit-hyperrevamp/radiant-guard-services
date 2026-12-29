@@ -149,7 +149,7 @@ function ClientDialog({ client, clients, ym, files, initial, onClose }: { client
 
   return (
     <Dialog open onOpenChange={(v) => !v && !busy && onClose()}>
-      <DialogContent data-workspace="" className="max-h-[94vh] overflow-y-auto">
+      <DialogContent data-workspace="" className="max-h-[94vh] content-start overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{client.name}</DialogTitle>
           <DialogDescription>{[client.code, client.state, `${monthTitle(ym)} (${dmy(client.start)} to ${dmy(client.end)})`].filter(Boolean).join(" · ")}</DialogDescription>
@@ -158,7 +158,7 @@ function ClientDialog({ client, clients, ym, files, initial, onClose }: { client
           {CLIENT_DOCS.map((d) => {
             const on = docs.includes(d.key), s = status(d.key);
             return (
-              <label key={d.key} className={cn("flex min-h-[104px] cursor-pointer items-start gap-3 rounded-[var(--r-tile)] p-4 transition-colors", on ? "bg-brand-soft" : "bg-secondary/60")}>
+              <label key={d.key} className={cn("flex min-h-[104px] cursor-pointer items-start gap-3 rounded-[var(--r-inner)] p-4 transition-colors", on ? "bg-brand-soft" : "bg-secondary/60")}>
                 <Checkbox checked={on} disabled={!!busy} onCheckedChange={(v) => void toggle(d.key, v === true)} className="mt-0.5" aria-label={d.label} />
                 <span className="min-w-0">
                   <span className="block text-[14px] font-medium text-foreground">{d.label}</span>
@@ -180,7 +180,7 @@ function ClientDialog({ client, clients, ym, files, initial, onClose }: { client
               <h3 className="text-[15px] font-medium text-foreground">In the file ({pack.files.length})</h3>
               {pack.files.length > 0 && <Button size="sm" variant="outline" onClick={() => void downloadBytes(pack.zip, pack.name, "application/zip")}><Download className="mr-1.5 h-3.5 w-3.5" />Download again</Button>}
             </div>
-            {pack.draft && <p className="mt-2 rounded-[var(--r-tile)] bg-warning/12 px-3 py-2 text-[12px] text-foreground">DRAFT: payroll for this period is not processed yet, so payslips and the wage register use live figures.</p>}
+            {pack.draft && <p className="mt-2 rounded-[var(--r-inner)] bg-warning/12 px-3 py-2 text-[12px] text-foreground">DRAFT: payroll for this period is not processed yet, so payslips and the wage register use live figures.</p>}
             <ul className="mt-2 divide-y divide-border">
               {pack.files.map((f) => (
                 <li key={f.name} className="flex min-w-0 items-center gap-3 py-1.5">
@@ -191,7 +191,7 @@ function ClientDialog({ client, clients, ym, files, initial, onClose }: { client
               ))}
             </ul>
             {pack.missing.length > 0 && (
-              <div className="mt-3 rounded-[var(--r-tile)] bg-warning/12 p-3">
+              <div className="mt-3 rounded-[var(--r-inner)] bg-warning/12 p-3">
                 <p className="flex items-center gap-1.5 text-[13px] font-medium text-foreground"><AlertTriangle className="h-4 w-4 text-warning" />Not in the file</p>
                 <ul className="mt-1 space-y-1 text-[12px] text-foreground">{pack.missing.map((m) => <li key={m}>{m}</li>)}</ul>
               </div>

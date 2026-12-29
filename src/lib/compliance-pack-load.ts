@@ -11,7 +11,7 @@ import { loadGstBillingBranches, resolveGstBillingBranch, taxSplit, normalizeSta
 import { PDFJS_ASSETS } from "@/lib/pdfjs-assets";
 import { safeFileName } from "@/lib/zip-store";
 import {
-  cleanIp, cleanUan, memberLines, readFileFacts, stateName,
+  cleanIp, cleanUan, memberLines, readFileFacts, readingText, stateName,
   type FileFacts, type FileKind, type GstInvoice, type Head, type MemberLine, type MonthSlip, type PageText,
 } from "@/lib/compliance-pack";
 
@@ -248,7 +248,7 @@ export async function inspectFile(file: File): Promise<ReadyFile> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)) return { file, bytes, facts: readFileFacts(""), count: 1, first: "" };
   const { pages, count } = await readPdfText(bytes, undefined, 2);
-  const first = pages.map((p) => p.items.map((i) => i.s).join(" ")).join(" ");
+  const first = pages.map(readingText).join(" ");
   return { file, bytes, facts: readFileFacts(first), count, first };
 }
 

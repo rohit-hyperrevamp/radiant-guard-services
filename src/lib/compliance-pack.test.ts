@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cutFor, esicRows, esicChallans, fileProblem, filesForState, memberLines, pfRows, readFileFacts, stateName, summaryTables, type MonthSlip, type PageText } from "./compliance-pack";
+import { cutFor, esicRows, esicChallans, fileProblem, filesForState, memberLines, pfRows, readFileFacts, readingText, stateName, summaryTables, type MonthSlip, type PageText } from "./compliance-pack";
 import { crc32, safeFileName, zipStore } from "./zip-store";
 
 const slip = (id: string, unitId: string, ded: [string, number][], over: Partial<MonthSlip> = {}): MonthSlip => ({
@@ -20,6 +20,11 @@ describe("government files are recognised from their own words", () => {
     ["", null, null, ""],
   ])("%s", (text, kind, month, scope) => {
     expect(readFileFacts(text)).toMatchObject({ kind, month, scope });
+  });
+  it("a challan that mentions the receipt is still a challan; labels stored apart from values are read by position", () => {
+    expect(readFileFacts("PROVISIONAL CHALLAN FOR WAGE MONTH : AUG 2026 TRRN : 2609315517238 Note : not a payment confirmation receipt.").kind).toBe("pf_challan");
+    const p: PageText = { page: 1, rotate: 0, items: [{ s: "AUG-2026", x: 300, y: 600, w: 40 }, { s: "Payment Confirmation Receipt", x: 200, y: 700, w: 90 }, { s: "2609315517238", x: 300, y: 650, w: 60 }, { s: "TRRN :", x: 60, y: 651, w: 30 }, { s: "Wage Month :", x: 60, y: 601, w: 50 }] };
+    expect(readFileFacts(readingText(p))).toMatchObject({ kind: "pf_trrn", month: "2026-08", trrn: "2609315517238" });
   });
   it("refuses a file of another kind or month, and a scanned return", () => {
     const ecr = readFileFacts("RETURN STATEMENT ( Regular Return ) : Jul 2026 EMPLOYEE'S PROVIDENT FUND");

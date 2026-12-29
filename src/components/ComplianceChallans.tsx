@@ -198,7 +198,7 @@ function ChallanDialog({ head, ym, onClose }: { head: Head; ym: string; onClose:
 
   return (
     <Dialog open onOpenChange={(v) => !v && !busy && onClose()}>
-      <DialogContent data-workspace="" className="max-h-[94vh] overflow-y-auto">
+      <DialogContent data-workspace="" className="max-h-[94vh] content-start overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-accent"><Icon className="h-5 w-5" /></span>
@@ -224,7 +224,7 @@ function ChallanDialog({ head, ym, onClose }: { head: Head; ym: string; onClose:
           {note && !busy && (
             <div className="mt-3 space-y-2">
               {note.tables[0].rows.length > 0 && <Totals head={head} tables={note.tables} />}
-              {note.warnings.map((w) => <p key={w} className="rounded-[var(--r-tile)] bg-warning/12 px-3 py-2 text-[12px] text-foreground">{w}</p>)}
+              {note.warnings.map((w) => <p key={w} className="rounded-[var(--r-inner)] bg-warning/12 px-3 py-2 text-[12px] text-foreground">{w}</p>)}
             </div>
           )}
         </section>
@@ -263,11 +263,11 @@ function Totals({ head, tables }: { head: Head; tables: SummaryTable[] }) {
   const at = (name: string) => Number(t.totals[t.heads.indexOf(name)]) || 0;
   const tiles: [string, string][] = head === "gst"
     ? [["Invoices", t.rows.length.toLocaleString("en-IN")], ["Taxable value", formatINR(at("Taxable Value"))], ["CGST + SGST", formatINR(at("CGST") + at("SGST"))], ["IGST", formatINR(at("IGST"))]]
-    : [["Clients", by.rows.length.toLocaleString("en-IN")], ["Guards", t.rows.length.toLocaleString("en-IN")],
+    : [["Clients", by.rows.length.toLocaleString("en-IN")], ["Payslips", t.rows.length.toLocaleString("en-IN")],
       ...(head === "pf" ? [["Employee share", formatINR(at("Employee Share (EE)"))], ["Total to pay", formatINR(at("Total"))]] : head === "esic" ? [["Employee share", formatINR(at("Employee Share 0.75%"))], ["Total to pay", formatINR(at("Total"))]] : [["Professional tax", formatINR(at("Professional Tax"))]]) as [string, string][]];
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      {tiles.map(([l, v]) => <div key={l} className="min-w-0 rounded-[var(--r-tile)] bg-card px-3 py-2.5"><p className="truncate text-[12px] text-muted-foreground">{l}</p><p className="truncate text-[15px] font-medium tabular-nums text-foreground" title={v}>{v}</p></div>)}
+      {tiles.map(([l, v]) => <div key={l} className="min-w-0 rounded-[var(--r-inner)] bg-card px-3 py-2.5"><p className="truncate text-[12px] text-muted-foreground">{l}</p><p className="truncate text-[15px] font-medium tabular-nums text-foreground" title={v}>{v}</p></div>)}
     </div>
   );
 }
@@ -331,7 +331,7 @@ function UploadBox({ head, kind, ym, files, locked, canEdit, clients }: { head: 
   };
 
   return (
-    <div className="flex min-w-0 flex-col rounded-[var(--r-tile)] bg-card p-4">
+    <div className="flex min-w-0 flex-col rounded-[var(--r-inner)] bg-card p-4">
       <div className="flex items-center justify-between gap-2">
         <p className="text-[14px] font-medium text-foreground">{KIND_LABEL[kind]}</p>
         {files.length > 0 && <span className="grid h-5 w-5 place-items-center rounded-full bg-success text-white"><Check className="h-3 w-3" /></span>}
@@ -339,7 +339,7 @@ function UploadBox({ head, kind, ym, files, locked, canEdit, clients }: { head: 
       <p className="mt-0.5 text-[12px] text-muted-foreground">{isReturn ? "Each client gets the first page and only the pages with its guards, highlighted." : head === "esic" ? "One for each ESIC branch code." : head === "pf" ? "The same file goes to every client." : "Goes to the clients of its state."}</p>
       <ul className="mt-2 space-y-1.5">
         {files.map((f) => (
-          <li key={f.id} className="flex min-w-0 items-center gap-1 rounded-[var(--r-tile)] bg-secondary/60 py-1 pl-3 pr-1">
+          <li key={f.id} className="flex min-w-0 items-center gap-1 rounded-[var(--r-inner)] bg-secondary/60 py-1 pl-3 pr-1">
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13px] text-foreground" title={f.file_name}>{f.file_name}</span>
               <span className="block truncate text-[11px] text-muted-foreground">{[f.scope || (head === "pf" ? "" : "All clients"), `${f.pages} page${f.pages === 1 ? "" : "s"}`, f.facts.members && `${f.facts.members.toLocaleString("en-IN")} guards`, f.facts.trrn && `TRRN ${f.facts.trrn}`].filter(Boolean).join(" · ")}</span>
@@ -350,7 +350,7 @@ function UploadBox({ head, kind, ym, files, locked, canEdit, clients }: { head: 
         ))}
       </ul>
       {ready && (
-        <div className="mt-3 rounded-[var(--r-tile)] border border-border p-3">
+        <div className="mt-3 rounded-[var(--r-inner)] border border-border p-3">
           <p className="truncate text-[13px] text-foreground" title={ready.file.name}>{ready.file.name}</p>
           <p className="text-[12px] text-muted-foreground">{ready.facts.kind ? `Recognised as ${KIND_LABEL[ready.facts.kind]}${ready.facts.month ? `, ${monthTitle(ready.facts.month)}` : ""}` : "A scan or photo: please check it is the right file."}</p>
           {head !== "pf" && (
