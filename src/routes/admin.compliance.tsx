@@ -24,6 +24,8 @@ import { SlitDial, StepBars, NEGATIVE } from "@/components/viz/Viz";
 import { ComplianceAccessGate } from "@/components/ComplianceAccessGate";
 import { ComplianceMonthGuide } from "@/components/ComplianceMonthGuide";
 import { ComplianceClients } from "@/components/ComplianceClients";
+import { ComplianceChallans } from "@/components/ComplianceChallans";
+import { ComplianceMonthlyClients } from "@/components/ComplianceMonthlyClients";
 import { useSessionState } from "@/lib/use-session-state";
 import { SiteRegistersLauncher } from "@/components/SiteRegistersLauncher";
 import { ComplianceFormLibrary } from "@/components/ComplianceFormLibrary";
@@ -131,8 +133,10 @@ function showRegister() {
 function CompliancePage() {
   const foScope = useOperationalUnitScope();
   const now = new Date();
-  const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const [ym, setYm] = useState(currentYm);
+  // Challans are paid in the month after the wages, so the page opens on last month.
+  const paying = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const [ym, setYm] = useSessionState("admin.compliance:month", `${paying.getFullYear()}-${String(paying.getMonth() + 1).padStart(2, "0")}`);
+  const [section, setSection] = useSessionState<"challan" | "monthly" | "full" | "tools">("admin.compliance:section", "challan");
   const [view, setView] = useSessionState<"month" | "client">("admin.compliance:view", "month");
   const [showExceptions, setShowExceptions] = useState(false);
   const [domain, setDomain] = useState<DomainKey | "all">("all");
@@ -209,12 +213,12 @@ function CompliancePage() {
       <PageHeader
         icon={ShieldCheck}
         title="Compliance"
-        description="What to pay and file for the month — from processed payroll."
+        description="Monthly challans, and one compliance file for each client."
         crumbs={[{ label: "Compliance" }]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <MonthYearPicker value={ym} onChange={setYm} />
-            {showExceptions && (
+            {section === "tools" && showExceptions && (
               <Button
                 variant="outline"
                 size="sm"
@@ -225,7 +229,7 @@ function CompliancePage() {
                 Refresh
               </Button>
             )}
-            {showExceptions && (
+            {section === "tools" && showExceptions && (
               <Button
                 variant="outline"
                 size="sm"
@@ -258,6 +262,31 @@ function CompliancePage() {
         }
       />
 
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div role="tablist" aria-label="Compliance section" className="scrollbar-hide inline-flex max-w-full overflow-x-auto rounded-full bg-card p-1 ring-1 ring-border">
+          {([["challan", "Monthly Challan"], ["monthly", "Monthly Compliances"], ["full", "Full Compliances"]] as const).map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={section === k} onClick={() => setSection(k)}
+              className={cn("shrink-0 rounded-full px-5 py-2 text-sm transition-colors", section === k ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <Button variant={section === "tools" ? "secondary" : "ghost"} size="sm" aria-pressed={section === "tools"} className="ml-auto" onClick={() => setSection(section === "tools" ? "challan" : "tools")}>
+          <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" /> Checklist, registers and forms
+        </Button>
+      </div>
+
+      {section === "challan" && <ComplianceChallans ym={ym} />}
+      {section === "monthly" && <ComplianceMonthlyClients ym={ym} />}
+      {section === "full" && (
+        <div className="rounded-[var(--r-card)] bg-card px-6 py-16 text-center">
+          <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-brand-soft text-accent"><Files className="h-5 w-5" /></span>
+          <p className="mt-3 text-[15px] font-medium text-foreground">Full Compliances is not set up yet</p>
+          <p className="mt-1 text-[13px] text-muted-foreground">Its documents will be added here once they are decided.</p>
+        </div>
+      )}
+      {section === "tools" && (
+      <>
       {/* Two ways in: the whole month, or one client at a time (only clients with processed payroll). */}
       <div role="tablist" aria-label="Compliance view" className="mb-4 inline-flex rounded-full bg-card p-1 ring-1 ring-border">
         {([["month", "Month checklist"], ["client", "By client"]] as const).map(([k, label]) => (
@@ -617,6 +646,8 @@ function CompliancePage() {
             </p>
           )}
         </div>
+      )}
+      </>
       )}
     </div>
   );
