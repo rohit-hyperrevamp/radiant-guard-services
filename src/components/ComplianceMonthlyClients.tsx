@@ -54,13 +54,14 @@ export function ComplianceMonthlyClients({ ym }: { ym: string }) {
         count={`${list.length.toLocaleString("en-IN")} clients`}
       >
         <table className="ios-table w-full">
-          <thead><tr><th>Client</th><th>Organisation</th><th>State</th><th>Payroll period</th><th>Documents</th><th>Last generated</th><th aria-label="Open" /></tr></thead>
+          <thead><tr><th>Client</th><th>Client ID</th><th>Organisation</th><th>State</th><th>Payroll period</th><th>Documents</th><th>Last generated</th><th aria-label="Open" /></tr></thead>
           <tbody>
             {list.slice(0, shown).map((c) => {
               const mine = clean(docs.data?.get(c.id));
               return (
                 <tr key={c.id} className="cursor-pointer" onClick={() => setOpen(c)}>
-                  <td data-label="Client"><RegisterNameCell name={c.name} secondary={c.code} /></td>
+                  <td data-label="Client"><RegisterNameCell name={c.name} /></td>
+                  <td data-label="Client ID" className="tabular-nums">{c.code}</td>
                   <td data-label="Organisation"><span title={c.organisation}>{c.organisation || "-"}</span></td>
                   <td data-label="State">{c.state || "-"}</td>
                   <td data-label="Payroll period" className="tabular-nums">{dmy(c.start)} to {dmy(c.end)}</td>
@@ -71,7 +72,7 @@ export function ComplianceMonthlyClients({ ym }: { ym: string }) {
               );
             })}
             {!list.length && (
-              <tr><td colSpan={7} className="py-10 text-center text-[13px] text-muted-foreground">
+              <tr><td colSpan={8} className="py-10 text-center text-[13px] text-muted-foreground">
                 {clients.isLoading ? "Loading clients…" : clients.error ? `Could not read the clients. ${errorText(clients.error, "")}` : "No client matches."}
               </td></tr>
             )}

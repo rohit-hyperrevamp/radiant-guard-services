@@ -12,7 +12,7 @@ import { openFileInViewer } from "@/components/FileViewer";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { downloadBytes } from "@/lib/csv-export";
 import { filingDueDate } from "@/lib/compliance-filing";
-import { fileProblem, gstTables, HEADS, headOf, KIND_LABEL, monthTitle, summaryTables, type FileKind, type Head, type SummaryTable } from "@/lib/compliance-pack";
+import { fileProblem, gstFor, gstTables, HEADS, headOf, KIND_LABEL, monthTitle, summaryTables, type FileKind, type Head, type SummaryTable } from "@/lib/compliance-pack";
 import {
   inspectFile, loadComplianceClients, loadGstInvoices, loadMonthRecords, loadMonthSlips, monthDate, monthLast, recordDownload, removeComplianceFile, saveComplianceFile, signedFileUrl,
   type ComplianceClient, type FileRow, type MonthSlips, type ReadyFile,
@@ -136,10 +136,9 @@ function ChallanDialog({ head, ym, onClose }: { head: Head; ym: string; onClose:
       const warnings: string[] = [];
       let tables: SummaryTable[], people = 0, clientCount = 0, amount = 0, draft = "";
       if (head === "gst") {
-        const names = new Set(picked.map((id) => own.find((c) => c.id === id)?.name.replace(/\s+/g, " ").toLowerCase()));
-        const list = (await loadGstInvoices(from, to)).filter((i) => !picked.length || names.has(i.party.toLowerCase()));
+        const list = gstFor(await loadGstInvoices(from, to), picked);
         tables = gstTables(list);
-        clientCount = new Set(list.map((i) => i.party)).size;
+        clientCount = new Set(list.flatMap((i) => i.units)).size;
         people = list.length;
         amount = list.reduce((s, i) => s + i.cgst + i.sgst + i.igst, 0);
         if (!list.length) warnings.push("No final invoice is dated in this period.");

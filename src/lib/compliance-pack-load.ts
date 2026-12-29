@@ -176,11 +176,19 @@ export async function loadMarks(unitId: string, start: string, end: string): Pro
 
 /** Final invoices dated in the range, with their tax split by Radiant's GST registration. */
 export async function loadGstInvoices(from: string, to: string): Promise<GstInvoice[]> {
-  const [rows, branches] = await Promise.all([
+  const [rows, links, arrears, branches] = await Promise.all([
     fetchAllPages<Row>((a, b) => supabase.from("final_invoices" as never).select("id, invoice_no, invoice_date, party_name, billing_state, taxable_value, tax_total, total_value").gte("invoice_date", from).lte("invoice_date", to).order("invoice_date").order("id").range(a, b) as never),
+    fetchAllPages<Row>((a, b) => supabase.from("final_invoice_units" as never).select("id, final_invoice_id, unit_id, final_invoices!inner(invoice_date)").gte("final_invoices.invoice_date", from).lte("final_invoices.invoice_date", to).order("id").range(a, b) as never),
+    fetchAllPages<Row>((a, b) => supabase.from("arrears_invoices" as never).select("id, invoice_no, invoice_date, unit_id, taxable, cgst, sgst, igst, total, status, units(name, billing_state)").neq("status", "cancelled").gte("invoice_date", from).lte("invoice_date", to).order("invoice_date").order("id").range(a, b) as never),
     loadGstBillingBranches(),
   ]);
-  return rows.map((r) => {
+  const units = new Map<string, string[]>();
+  for (const l of links) units.set(text(l.final_invoice_id), [...(units.get(text(l.final_invoice_id)) ?? []), text(l.unit_id)]);
+  const late: GstInvoice[] = arrears.map((r) => {
+    const u = (r.units ?? {}) as Row, state = text(u.billing_state);
+    return { number: text(r.invoice_no), date: text(r.invoice_date).split("-").reverse().join("-"), party: text(u.name).replace(/\s+/g, " "), state, registration: resolveGstBillingBranch(branches, state)?.stateName ?? "", taxable: num(r.taxable), cgst: num(r.cgst), sgst: num(r.sgst), igst: num(r.igst), total: num(r.total), units: [text(r.unit_id)] };
+  });
+  return rows.map((r): GstInvoice => {
     const branch = resolveGstBillingBranch(branches, text(r.billing_state));
     const taxable = num(r.taxable_value), tax = num(r.tax_total);
     const intra = normalizeState(branch?.stateName) === normalizeState(text(r.billing_state));
@@ -190,9 +198,9 @@ export async function loadGstInvoices(from: string, to: string): Promise<GstInvo
     const same = Math.abs(split.total - tax) < 0.02;
     return {
       number: text(r.invoice_no), date: text(r.invoice_date).split("-").reverse().join("-"), party: text(r.party_name).replace(/\s+/g, " "), state: text(r.billing_state), registration: branch?.stateName ?? "",
-      taxable, cgst: intra ? (same ? split.cgst : half) : 0, sgst: intra ? (same ? split.sgst : Math.round((tax - half) * 100) / 100) : 0, igst: intra ? 0 : tax, total: num(r.total_value),
+      taxable, cgst: intra ? (same ? split.cgst : half) : 0, sgst: intra ? (same ? split.sgst : Math.round((tax - half) * 100) / 100) : 0, igst: intra ? 0 : tax, total: num(r.total_value), units: units.get(text(r.id)) ?? [],
     };
-  });
+  }).concat(late);
 }
 
 /* ------------------------------------------------------------------ history and files */

@@ -266,7 +266,9 @@ export function summaryTables(head: "pf" | "esic" | "pt", slips: MonthSlip[], hi
   ];
 }
 
-export type GstInvoice = { number: string; date: string; party: string; state: string; registration: string; taxable: number; cgst: number; sgst: number; igst: number; total: number };
+export type GstInvoice = { number: string; date: string; party: string; state: string; registration: string; taxable: number; cgst: number; sgst: number; igst: number; total: number; units: string[] };
+/** An invoice billing several clients counts when any of them is picked; a reopened one bills nobody until it is issued again. */
+export const gstFor = (list: GstInvoice[], picked: string[]) => list.filter((i) => i.units.length && (!picked.length || i.units.some((u) => picked.includes(u))));
 export function gstTables(list: GstInvoice[]): SummaryTable[] {
   const f = (r: GstInvoice) => [r.taxable, r.cgst, r.sgst, r.igst, r.total];
   const h = ["Taxable Value", "CGST", "SGST", "IGST", "Invoice Value"];
