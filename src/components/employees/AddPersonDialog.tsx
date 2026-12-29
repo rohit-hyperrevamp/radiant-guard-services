@@ -10,9 +10,12 @@ import { SensitiveInput } from "@/components/SensitiveValue";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { errorText } from "@/lib/form-copy";
 import { useUnitDesignations } from "@/lib/unit-designations";
 import { cn } from "@/lib/utils";
+import { formatDate } from "@/lib/format";
+import { addDays, lastDay, MAX_TEMPORARY_DAYS, TEMPORARY_PERIODS, todayInIndia } from "@/lib/temporary-access";
 import {
   checkPerson,
   createTemporaryEmployee,
@@ -83,7 +86,13 @@ export function AddPersonDialog({
   const [unitId, setUnitId] = useState("");
   const [designationId, setDesignationId] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
-  const [camera, setCamera] = useState(false);
+  const [camera, setCamera] = useState<"photo" | "front" | "back" | null>(null);
+  const [address, setAddress] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [days, setDays] = useState<number | null>(null);
+  const [otherDays, setOtherDays] = useState(false);
+  const [cards, setCards] = useState<{ front: File | null; back: File | null }>({ front: null, back: null });
+  const today = todayInIndia();
   const [checking, setChecking] = useState(false);
   const [saving, setSaving] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
@@ -91,7 +100,8 @@ export function AddPersonDialog({
   const [rehire, setRehire] = useState<ExistingCandidateMatch | null>(null);
   const [made, setMade] = useState<CreatedPerson | null>(null);
   const requestKey = useRef("");
-  const photoUrl = useRef<{ file: File; url: string } | null>(null);
+  /** A file already saved is not sent twice when Send is pressed again. */
+  const saved = useRef(new Map<File, string>());
   const pick = useRef<HTMLInputElement>(null);
   const asked = useRef(0);
 
@@ -100,7 +110,12 @@ export function AddPersonDialog({
     if (!open) return;
     asked.current += 1;
     requestKey.current = crypto.randomUUID();
-    photoUrl.current = null;
+    saved.current = new Map();
+    setAddress("");
+    setStartDate(todayInIndia());
+    setDays(null);
+    setOtherDays(false);
+    setCards({ front: null, back: null });
     setStep("check");
     setNoAadhaar(false);
     setAadhaar("");
@@ -169,12 +184,20 @@ export function AddPersonDialog({
   };
 
   const lenient = !!sheet;
+  const upload = async (f: File | null) => {
+    if (!f) return "";
+    if (!saved.current.has(f)) saved.current.set(f, await uploadPersonPhoto(f));
+    return saved.current.get(f)!;
+  };
   const form = useFormErrors({
     name: name.trim().length < 2 && "Enter the full name",
     mobile: mobile ? !isMobile(mobile) && "Enter a 10-digit mobile number" : !lenient && "Enter the mobile number",
     photo: !lenient && !photo && "Take a photo of the person",
+    address: !lenient && address.trim().length < 5 && "Enter the address",
     unit: !unitId && "Choose the client site",
     role: !designationId && "Choose the role",
+    start: !lenient && (!startDate || startDate < today || startDate > addDays(today, 30)) && "Choose today or a day in the next 30 days",
+    days: !lenient && (!days || days < 1 || days > MAX_TEMPORARY_DAYS) && (otherDays ? `Enter 1 to ${MAX_TEMPORARY_DAYS} days` : "Choose for how long"),
   });
 
   const place = async (person: CreatedPerson & { created: boolean }) => {
@@ -188,21 +211,18 @@ export function AddPersonDialog({
       // The mobile typed here was not checked yet when the person started with the Aadhaar.
       if (mobile && result?.by !== "mobile") {
         const r = await checkPerson({ mobile });
-        if (r.verdict !== "new" && r.verdict !== "left") {
+        if (r.verdict !== "new" && r.verdict !== "left" && !r.person?.sent_back) {
           setResult(r);
           setStep("check");
           setNoAadhaar(true);
           return;
         }
       }
-      let url = "";
-      if (photo) {
-        if (photoUrl.current?.file !== photo) photoUrl.current = { file: photo, url: await uploadPersonPhoto(photo) };
-        url = photoUrl.current.url;
-      }
+      const [url, front, back] = [await upload(photo), await upload(cards.front), await upload(cards.back)];
       const person = await createTemporaryEmployee({
         fullName: name, mobile, aadhaar, photoUrl: url, unitId, designationId,
-        shiftHours: sheet && designationId === sheet.designationId ? sheet.shiftHours : null, reliever: sheet?.reliever, startDate: sheet?.startDate,
+        shiftHours: sheet && designationId === sheet.designationId ? sheet.shiftHours : null, reliever: sheet?.reliever, startDate: sheet ? sheet.startDate : startDate,
+        ...(sheet ? {} : { days, address, aadhaarFront: front, aadhaarBack: back }),
         kind, fromAttendance: !!sheet, sheetCode: sheet?.sheetCode, requestKey: requestKey.current,
       });
       onCreated?.(person);
@@ -231,6 +251,7 @@ export function AddPersonDialog({
     }
   };
 
+  const onTouch = typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)")?.matches;
   const text = result ? personCheckText(result) : null;
   const person = result?.person;
   const RoleField = (
@@ -247,12 +268,12 @@ export function AddPersonDialog({
       <Dialog open={open} onOpenChange={(o) => { if (!saving) onOpenChange(o); }}>
         <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{sheet ? "Create employee" : step === "done" ? "Temporary employee added" : "Add a person"}</DialogTitle>
+            <DialogTitle>{sheet ? "Create employee" : step === "done" ? (made?.waiting ? "Request sent" : "Temporary guard added") : step === "details" ? "Temporary guard" : "Add a guard or employee"}</DialogTitle>
             <DialogDescription>
               {step === "check" ? "First we check if this person is already in our records."
                 : step === "choose" ? "How is this person joining?"
-                : step === "details" ? (kind === "temporary" ? "Only the basics. The rest can be filled later." : "Save what you know. The rest goes to the To complete list.")
-                : "Attendance can be marked for them now."}
+                : step === "details" ? (kind === "temporary" ? "Only the basics. The guard can send the rest from the app." : "Save what you know. The rest goes to the To complete list.")
+                : made?.waiting ? "Recruitment has the request now." : "Attendance can be marked for them now."}
               {sheet?.note ? ` ${sheet.note}` : ""}
             </DialogDescription>
           </DialogHeader>
@@ -305,11 +326,14 @@ export function AddPersonDialog({
                         {saving ? <Loader2 className="animate-spin" /> : <UserCheck />} Put on this sheet
                       </Button>
                     )}
-                    {onOpenRecord && (result!.verdict === "active" || result!.verdict === "in_progress") && (
+                    {onOpenRecord && (result!.verdict === "active" || result!.verdict === "in_progress") && !person.sent_back && (
                       <Button type="button" variant={sheet ? "outline" : "default"} className="h-11"
                         onClick={() => { onOpenRecord(person, result!.verdict === "active" ? "view" : "continue"); onOpenChange(false); }}>
                         {result!.verdict === "active" ? "View employee" : "Open it"}
                       </Button>
+                    )}
+                    {person.sent_back && !sheet && temporaryReady && (
+                      <Button type="button" className="h-11" onClick={() => { setName(person.full_name); setKind("temporary"); setStep("details"); }}>Correct and send again</Button>
                     )}
                     {/* A mobile number changes hands; an Aadhaar never does. */}
                     {result!.verdict === "left" && result!.by === "mobile" && (
@@ -339,8 +363,8 @@ export function AddPersonDialog({
               {result && <p className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="h-4 w-4" /> {result.verdict === "new" ? "Not in our records — a new person." : "Adding as a different person."}</p>}
               <div className="grid gap-3 sm:grid-cols-2">
                 {([
-                  { k: "temporary", icon: Clock, title: "Temporary", text: "Name, mobile, photo, site and role. Gets a TEMP number and can start today." },
-                  { k: "regular", icon: UserPlus, title: "Regular", text: sheet ? "Save what you know now. Shown under To complete until every detail is filled." : "Full form with documents and bank details, then approval." },
+                  { k: "temporary", icon: Clock, title: "Temporary", text: sheet ? "Gets a TEMP number and goes on the sheet." : "For a few days or weeks. Name, mobile, photo and address only. Recruitment accepts it, then the guard gets the app for those days." },
+                  { k: "regular", icon: UserPlus, title: sheet ? "Regular" : "Permanent", text: sheet ? "Save what you know now. Shown under To complete until every detail is filled." : "Full form with documents and bank details. Recruitment approves, then leadership." },
                 ] as const).map(({ k, icon: Icon, title, text: line }) => (
                   <button key={k} type="button" onClick={() => choose(k)}
                     className="flex min-h-28 flex-col items-start gap-1.5 rounded-2xl border border-border bg-card p-4 text-left transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary">
@@ -382,13 +406,19 @@ export function AddPersonDialog({
                     ? <img src={preview} alt="Photo taken" className="h-20 w-20 shrink-0 rounded-2xl border border-border object-cover" />
                     : <span className="grid h-20 w-20 shrink-0 place-items-center rounded-2xl border border-dashed border-border text-muted-foreground"><Camera className="h-6 w-6" /></span>}
                   <div className="flex flex-wrap gap-2">
-                    <Button type="button" className="h-11" variant={photo ? "outline" : "default"} onClick={() => setCamera(true)}><Camera /> {photo ? "Take again" : "Take photo"}</Button>
-                    <Button type="button" className="h-11" variant="outline" onClick={() => pick.current?.click()}><Upload /> Choose</Button>
+                    <Button type="button" className="h-11" variant={photo ? "outline" : "default"} onClick={() => setCamera("photo")}><Camera /> {photo ? "Take again" : "Take photo"}</Button>
+                    {/* On a phone the photo is taken now; a computer may have no camera. */}
+                    {(sheet || !onTouch) && <Button type="button" className="h-11" variant="outline" onClick={() => pick.current?.click()}><Upload /> Choose</Button>}
                   </div>
                   <input ref={pick} type="file" accept="image/*" className="hidden" aria-label="Choose a photo"
                     onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f?.type.startsWith("image/")) setPhoto(f); else if (f) toast.error("Choose a picture"); }} />
                 </div>
               </FormField>
+              {!sheet && (
+                <FormField label="Address" required error={form.errors.address} hint="Where the guard lives now.">
+                  <Textarea value={address} onChange={(e) => setAddress(e.target.value)} rows={2} maxLength={300} autoComplete="off" />
+                </FormField>
+              )}
               {sheet ? (
                 <FormField label="Client site"><Input value={sheet.siteName} readOnly className="h-11 bg-muted/40" /></FormField>
               ) : (
@@ -398,11 +428,39 @@ export function AddPersonDialog({
                 </FormField>
               )}
               {RoleField}
+              {!sheet && (
+                <>
+                  <FormField label="For how long" required error={form.errors.days}>
+                    <div className="grid grid-cols-3 gap-2" role="group" aria-label="For how long">
+                      {TEMPORARY_PERIODS.map((p) => (
+                        <button key={p.days} type="button" aria-pressed={!otherDays && days === p.days} onClick={() => { setOtherDays(false); setDays(p.days); }}
+                          className={cn("h-11 rounded-xl border text-sm font-medium transition-colors", !otherDays && days === p.days ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:border-primary")}>{p.label}</button>
+                      ))}
+                      <button type="button" aria-pressed={otherDays} onClick={() => { setOtherDays(true); setDays(null); }}
+                        className={cn("h-11 rounded-xl border text-sm font-medium transition-colors", otherDays ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:border-primary")}>Other</button>
+                      {otherDays && <Input autoFocus inputMode="numeric" aria-label="Number of days" placeholder="Number of days" maxLength={2} className="col-span-2 h-11" value={days ?? ""} onChange={(e) => setDays(Number(digits(e.target.value).slice(0, 2)) || null)} />}
+                    </div>
+                  </FormField>
+                  <FormField label="First day" required error={form.errors.start}
+                    hint={days && startDate ? `App works from ${formatDate(startDate)} to ${formatDate(lastDay(startDate, days))}, then closes by itself.` : undefined}>
+                    <Input type="date" className="h-11" value={startDate} min={today} max={addDays(today, 30)} onChange={(e) => setStartDate(e.target.value)} />
+                  </FormField>
+                  <FormField label="Aadhaar card photo" optional hint="The guard can also send it later from the app.">
+                    <div className="grid grid-cols-2 gap-2">
+                      {(["front", "back"] as const).map((side) => (
+                        <Button key={side} type="button" variant="outline" className="h-11" onClick={() => setCamera(side)}>
+                          {cards[side] ? <CheckCircle2 className="text-emerald-600 dark:text-emerald-400" /> : <Camera />} {side === "front" ? "Front" : "Back"}
+                        </Button>
+                      ))}
+                    </div>
+                  </FormField>
+                </>
+              )}
               <DialogFooter className="gap-2 sm:justify-between">
-                <Button type="button" variant="ghost" className="h-11" disabled={saving} onClick={() => setStep("choose")}><ArrowLeft /> Back</Button>
+                <Button type="button" variant="ghost" className="h-11" disabled={saving} onClick={() => setStep(person?.sent_back ? "check" : "choose")}><ArrowLeft /> Back</Button>
                 <Button type="submit" className="h-11" disabled={saving}>
                   {saving && <Loader2 className="animate-spin" />}
-                  {saving ? "Saving…" : sheet ? "Create and put on sheet" : "Add person"}
+                  {saving ? (sheet ? "Saving…" : "Sending…") : sheet ? "Create and put on sheet" : "Send request"}
                 </Button>
               </DialogFooter>
             </form>
@@ -412,16 +470,17 @@ export function AddPersonDialog({
             <div className="grid gap-4">
               <div className="flex items-center gap-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4">
                 <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <div className="min-w-0"><p className="truncate font-semibold">{made.full_name}</p><p className="text-sm">Temporary ID {made.employee_code}</p></div>
+                <div className="min-w-0"><p className="truncate font-semibold">{made.full_name}</p><p className="text-sm">{made.waiting ? "Waiting for Recruitment" : `Temporary ID ${made.employee_code}`}</p></div>
               </div>
-              <p className="text-sm text-muted-foreground">Find them on the Employees page under Temporary. Press Make regular there when their papers are ready. Bank details are needed before they can be paid by bank.</p>
+              <p className="text-sm text-muted-foreground">{made.waiting ? "You get a message when Recruitment accepts it. " : ""}{made.waiting ? "Then the guard" : "The guard"} opens the Radiant app and logs in with this mobile number. It shows only the duty, the start and end photos and the documents, and closes by itself after the last day.</p>
               <DialogFooter><Button type="button" className="h-11" onClick={() => onOpenChange(false)}>Done</Button></DialogFooter>
             </div>
           )}
         </DialogContent>
       </Dialog>
 
-      <CameraCaptureDialog open={camera} onOpenChange={setCamera} onCapture={(f) => { setCamera(false); setPhoto(f); }} />
+      <CameraCaptureDialog open={!!camera} onOpenChange={(o) => !o && setCamera(null)}
+        onCapture={(f) => { if (camera === "photo") setPhoto(f); else if (camera) setCards((c) => ({ ...c, [camera]: f })); setCamera(null); }} />
       <RehireRequestDialog confirmed open={!!rehire} match={rehire} onOpenChange={(o) => !o && setRehire(null)} onSubmitted={() => onOpenChange(false)} />
     </>
   );

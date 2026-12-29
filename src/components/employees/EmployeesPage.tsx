@@ -8,6 +8,8 @@ import { whyNoMobile } from "@/lib/why";
 import { todayIST } from "@/lib/contract-renewals";
 import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
 import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
+import { temporaryRequest } from "@/lib/temporary-access";
+import { formatDate } from "@/lib/format";
 import { normShift } from "@/lib/shift-resources";
 import { matchesSearch as matchesSearchText, buildSearchHay, compileSearch, type SearchHay, rankBySearch } from "@/lib/search-match";
 import { EmployeeRowActions } from "@/components/EmployeeRowActions";
@@ -2255,9 +2257,24 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     return st ? st.can_act : isSuperAdmin || canSub("employees", "approvals", "approve");
   };
   const canApproveOnboarding = isSuperAdmin || canSub("employees", "approvals", "approve");
-  const advanceJoinerStep = async (c: { id: string; full_name?: string | null }) => {
+  const advanceJoinerStep = async (c: { id: string; full_name?: string | null; employee_code?: string | null; onboarding_details?: unknown }) => {
     const st = joinerState(c.id);
     if (!st) return false;
+    // A temporary guard has one approval: it gives the TEMP ID and opens the app for the chosen days.
+    const temp = temporaryRequest(c);
+    if (temp) {
+      if (!(await confirmAction({
+        title: `Accept ${c.full_name || "this guard"} for ${temp.days} ${temp.days === 1 ? "day" : "days"}?`,
+        description: `Gets a TEMP ID and the app from ${formatDate(temp.startsOn)} to ${formatDate(temp.endsOn)}. The app closes by itself after that.`,
+        confirmText: "Yes, accept", cancelText: "Go back",
+      }))) return true;
+      const { error } = await supabase.rpc("approval_decide" as never, { _id: st.request_id, _decision: "approve", _note: "" } as never);
+      if (error) { toast.error(error.message); return true; }
+      celebrateApproval("employee", c.full_name || undefined);
+      toast.success(`${c.full_name || "Guard"} accepted. The field officer is told.`);
+      for (const queryKey of [["joiner-approval-states"], QK, TEMPORARY_QK, QK_CANDIDATE_UNITS]) void qc.invalidateQueries({ queryKey });
+      return true;
+    }
     if (st.is_last) return false;
     if (!(await confirmAction({
       title: `Approve ${c.full_name || "this joiner"}?`,
@@ -2276,6 +2293,10 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     if (error) { toast.error(error.message); return; }
     toast.success(`Reminder sent to ${Number(data) || st.waiting_on.length} ${Number(data) === 1 ? "person" : "people"}`);
     void qc.invalidateQueries({ queryKey: ["joiner-approval-states"] });
+  };
+  const temporaryDaysChip = (c: { employee_code?: string | null; onboarding_details?: unknown }) => {
+    const temp = temporaryRequest(c);
+    return temp && <span className="inline-flex shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300" title={`${formatDate(temp.startsOn)} to ${formatDate(temp.endsOn)}`}>Temporary · {temp.days} {temp.days === 1 ? "day" : "days"}</span>;
   };
   const joinerWaitingChip = (c: { id: string; status?: string | null }) => {
     if (pageMode !== "joiners" || c.status !== "pending") return null;
@@ -4692,6 +4713,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                   <span className="hidden sm:inline">Awaiting issuance</span>
                 </span>
               )}
+              {temporaryDaysChip(c)}
               {joinerWaitingChip(c)}
             </div>
           </td>

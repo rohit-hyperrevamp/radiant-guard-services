@@ -57,7 +57,7 @@ it("a new person: the number is checked by itself and carried into the full form
   api.check.mockResolvedValue({ verdict: "new", by: "aadhaar" });
   const p = show();
   await typeAadhaar();
-  await press(/Regular/);
+  await press(/Permanent/);
   expect(p.onRegular).toHaveBeenCalledWith({ aadhaar: "900000000001", mobile: "", fullName: "" });
 });
 
@@ -97,8 +97,10 @@ it("temporary asks for mobile and photo before saving", async () => {
   show();
   await typeAadhaar();
   await press(/Temporary/);
-  await press("Add person");
+  await press("Send request");
   expect(text()).toContain("Take a photo of the person");
+  expect(text()).toContain("Choose for how long");
+  expect(text()).toContain("Enter the address");
   expect(text()).toContain("Enter the mobile number");
   expect(api.create).not.toHaveBeenCalled();
 });
@@ -128,4 +130,23 @@ it("from a sheet: somebody with the same name can be used instead of a duplicate
   await press("Use this person");
   expect(onPlace).toHaveBeenCalledWith({ id: "p9", full_name: "Sheet Person", employee_code: "909", created: false }, "r1");
   expect(api.create).not.toHaveBeenCalled();
+});
+
+it("a request sent back by Recruitment is corrected and sent again, not added twice", async () => {
+  api.check.mockResolvedValue({ verdict: "in_progress", by: "aadhaar", person: { ...person, employee_code: null, status: "rejected", sent_back: { note: "Photo not clear" } } });
+  show();
+  await typeAadhaar();
+  expect(text()).toContain("Photo not clear");
+  await press("Correct and send again");
+  expect(text()).toContain("For how long");
+  expect([...document.querySelectorAll("input")].some((i) => i.value === "Test Person")).toBe(true);
+});
+
+it("the period says until when the app works", async () => {
+  api.check.mockResolvedValue({ verdict: "new", by: "aadhaar" });
+  show();
+  await typeAadhaar();
+  await press(/Temporary/);
+  await press("3 days");
+  expect(text()).toMatch(/App works from .+ to .+, then closes by itself/);
 });

@@ -28,7 +28,7 @@ function DocumentsPage() {
       <h1 className="font-display text-xl font-semibold">Employee documents</h1>
       <Button asChild variant="outline" size="sm"><Link to="/admin/hr/recruitment/dashboard"><ArrowLeft className="mr-2 h-4 w-4"/>Hiring overview</Link></Button>
     </header>
-    <DocumentReviewQueue />
+    <div id="document-review" className="scroll-mt-20"><DocumentReviewQueue /></div>
     <DocumentFollowupPanel key={`${type}-${overdue}-${status}`} initialType={type} initialOverdue={overdue} initialStatus={status}/>
   </div>;
 }

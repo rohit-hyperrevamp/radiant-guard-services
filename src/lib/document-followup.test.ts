@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { documentDateRange, documentStatus, documentEvidence, missingDocumentDetails, followupRequestText, type DocumentPolicy } from "./document-followup";
+import { documentDateRange, documentStatus, documentEvidence, missingDocumentDetails, followupRequestText, type DocumentPolicy, itemsLeftText, itemTicks } from "./document-followup";
 const policy: DocumentPolicy = { purpose: "onboarding", required_keys: Array.from({ length: 10 }, (_, i) => `doc${i}`), deadline_days: 10, owner_candidate_id: null };
 const person = { id: "1", name: "Person", code: "42", purpose: "onboarding" as const, start: "2026-11-16", received: [] };
 describe("required document follow-up", () => {
@@ -32,4 +32,16 @@ describe("required document follow-up", () => {
   it("reuses verified Aadhaar and real exit uploads for rehire", () => { expect(documentEvidence({ other_info: { digilocker_verified: true }, offboarding_details: { exit_documents: [{ key: "resignation_letter", collected: true, file_url: "private" }] } })).toEqual(["aadhaar_front", "aadhaar_back", "resignation"]); });
   it("does not invent a deadline when the lifecycle date is missing", () => { expect(documentStatus({ ...person, start: null }, policy, "2026-11-16").due).toBeNull(); });
   it("request message lists missing details and documents with the deadline", () => { const t = followupRequestText("Ravi", ["pan"], ["bank_ifsc"], "2026-11-26"); expect(t).toContain("- Bank IFSC"); expect(t).toContain("- PAN card (copy)"); expect(t).toContain("2026-11-26"); });
+});
+
+describe("what is left for a person", () => {
+  const p = { id: "1", name: "A", code: "1", purpose: "temporary" as const, start: null, received: [], due: null, overdue: false,
+    missing: ["photo"], missingDetails: ["bank_account", "bank_ifsc"], required: ["photo", "aadhaar_front"], requiredDetails: ["mobile", "bank_account", "bank_ifsc"] };
+  it("counts documents and details", () => {
+    expect(itemsLeftText(p)).toBe("1 document left · 2 details left");
+    expect(itemsLeftText({ missing: [], missingDetails: [] })).toBeNull();
+  });
+  it("ticks what is done", () => {
+    expect(itemTicks(p).map((x) => `${x.label}:${x.done}`)).toEqual(["Photograph:false", "Aadhaar front:true", "Mobile number:true", "Bank account number:false", "Bank IFSC:false"]);
+  });
 });

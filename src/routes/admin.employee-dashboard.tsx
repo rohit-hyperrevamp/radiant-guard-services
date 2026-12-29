@@ -5,6 +5,8 @@ import { myUniform } from "@/lib/inventory-api";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { TemporaryGuardHome } from "@/components/employees/TemporaryGuardHome";
+import { isTempCode } from "@/lib/person-check";
 import {
   Building2,
   CalendarDays,
@@ -542,6 +544,9 @@ function EmployeeDashboard() {
         employee record.
       </div>
     );
+
+  // A temporary guard's app is the duty, the photos and the documents only.
+  if (isTempCode(me.employee_code)) return <TemporaryGuardHome candidateId={me.id} name={me.full_name} allowedUnits={allowedUnits} />;
 
   const started = me.approved_at || me.created_at;
   const tenureYears = started ? yearsBetween(started, new Date()) : null;

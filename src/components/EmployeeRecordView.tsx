@@ -20,6 +20,10 @@ import { marksText } from "@/lib/pages-employee-profile";
 import { personCode } from "@/lib/employee-files";
 import type { SensitiveField } from "@/lib/sensitive";
 import { cn } from "@/lib/utils";
+import { formatDate } from "@/lib/format";
+import { isTempCode } from "@/lib/person-check";
+import { temporaryRequest } from "@/lib/temporary-access";
+import { TemporaryAccessCard } from "@/components/employees/TemporaryAccessCard";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -38,7 +42,7 @@ const COLUMNS = [
   "police_verification_no", "police_verification_date", "police_verification_valid_till",
   "aadhaar_image_url", "aadhaar_back_image_url", "pan_image_url", "signature_url", "esic_card_url",
   "documents", "identification_proofs", "religion", "birthplace", "alt_mobile", "physical_health", "other_info", "is_ex_service",
-  "contacts", "educations", "experiences", "languages",
+  "contacts", "educations", "experiences", "languages", "onboarding_details",
 ].join(",");
 
 export type EmployeeViewRecord = Record<string, unknown> & {
@@ -204,6 +208,7 @@ export function EmployeeRecordView({
 
   const r = q.data?.record;
   const code = personCode((r ?? {}) as Record<string, unknown>);
+  const temp = r ? temporaryRequest({ employee_code: r.employee_code, onboarding_details: r.onboarding_details }) : null;
   const canDecide = !!r && !!review && r.status === "pending" && review.canDecide(r);
   const close = () => { setSendingBack(false); setReason(""); onClose(); };
 
@@ -250,7 +255,7 @@ export function EmployeeRecordView({
         </DialogHeader>
 
         <div className="min-w-0 px-5 py-4 sm:px-6">
-        {canDecide ? <p className="mb-4 text-sm text-muted-foreground">New joiner waiting for you. Check the details and documents, then approve or send back with a reason.</p> : null}
+        {canDecide ? <p className="mb-4 text-sm text-muted-foreground">{temp ? "Temporary guard waiting for you. Check the photo, site and days, then approve or send back with a reason." : "New joiner waiting for you. Check the details and documents, then approve or send back with a reason."}</p> : null}
         {q.isLoading ? (
           <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
         ) : !r ? (
@@ -262,6 +267,13 @@ export function EmployeeRecordView({
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> Sent back: {String(r.rejection_reason)}
               </div>
             ) : null}
+            {temp ? (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                <p className="font-semibold">Temporary · {temp.days} {temp.days === 1 ? "day" : "days"}</p>
+                <p className="mt-0.5">{formatDate(temp.startsOn)} to {formatDate(temp.endsOn)}. After approval the guard gets a TEMP ID and the app for these days only.</p>
+              </div>
+            ) : null}
+            {isTempCode(String(r.employee_code ?? "")) && (r.status === "active" || r.status === "approved") ? <TemporaryAccessCard candidateId={r.id} mobile={String(r.mobile ?? "")} /> : null}
             {q.data ? <EmployeeRecordFacts data={q.data} /> : null}
             {sendingBack && (
               <div className="space-y-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3">

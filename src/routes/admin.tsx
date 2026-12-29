@@ -95,6 +95,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { readStoredAuthUser, useAuth } from "@/lib/auth";
 import { useMe } from "@/lib/use-me";
+import { isTempCode } from "@/lib/person-check";
 import { useLiveLocationBeacon } from "@/lib/use-live-location-beacon";
 import { SaveConfirmGuard } from "@/components/SaveConfirmGuard";
 import { useDutyLanguage } from "@/lib/duty-language";
@@ -319,6 +320,9 @@ function AdminLayout() {
     !permsLoading &&
     (!roleKey || !(isAdminConsoleRole(roleKey) || isFieldOfficerRole(roleKey)));
 
+  // Temporary guards: one page (duty, photos, documents) until their days are over.
+  const isTemporaryGuard = isGuardRole && isTempCode(me.employeeCode);
+
   const dashboardHref =
     isGuardRole
       ? "/admin/employee-dashboard"
@@ -449,6 +453,9 @@ function AdminLayout() {
       return "/admin/dashboard";
     }
     // Guards have no module-based permissions; restrict them to their personal pages.
+    if (isGuardRole && isTemporaryGuard) {
+      return pathname === "/admin/employee-dashboard" || pathname === "/admin/notifications" ? null : "/admin/employee-dashboard";
+    }
     if (isGuardRole) {
       const allowed =
         pathname === "/admin/employee-dashboard" ||
@@ -673,6 +680,7 @@ function AdminLayout() {
         ? [...list.slice(0, at), { key: "morning-brief", label: "My Brief", icon: Sunrise, to: "/admin/morning-brief", activePrefixes: ["/admin/morning-brief"] }, ...list.slice(at)]
         : list;
     if (isDriver && !isSuperAdmin) return withBrief(driverGroups);
+    if (isTemporaryGuard) return guardGroups.slice(0, 1);
     if (isGuard) return withBrief(guardGroups);
     if (isControlCenterRole) {
       const children = controlCenterRadarChildren.filter(
@@ -1086,7 +1094,7 @@ function AdminLayout() {
       {mobileApp && (() => {
         const bottomItems: BottomNavItem[] = (() => {
           if (isGuard) {
-            const guardBottomKeys = ["dashboard", "my-inventory", "my-attendance", "training"];
+            const guardBottomKeys = isTemporaryGuard ? ["dashboard"] : ["dashboard", "my-inventory", "my-attendance", "training"];
             const word: Record<string, DutyKey> = { dashboard: "home", "my-inventory": "uniform", "my-attendance": "attendance", training: "training" };
             return guardGroups
               .filter((g) => guardBottomKeys.includes(g.key))

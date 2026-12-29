@@ -224,7 +224,8 @@ export function MyDocumentFollowup({ variant = "tile", className, open: openFrom
                     {st?.status === "rejected" ? <Chip tone="again">Upload again</Chip> : <Chip tone="need">Needed</Chip>}
                   </div>
                   {st?.status === "rejected" && st.note && <p className="text-xs text-destructive">HR: {st.note}</p>}
-                  <div className="flex flex-wrap gap-2">
+                  {/* A chosen file is sent at once: closing afterwards loses nothing. */}
+                  <div className="flex flex-wrap gap-2" data-no-dirty>
                     {letter && (
                       <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => { const copy = decodeLetter(letter.rendered_body); if (copy && letter.blob) downloadLetter(letter.blob, `${copy.kind}.pdf`); }}>
                         <Download className="mr-1 h-4 w-4" />Download letter
@@ -265,7 +266,8 @@ export function MyDocumentFollowup({ variant = "tile", className, open: openFrom
         </div>
       )}
       {letters.error && <p className="text-sm text-destructive">Issued letters could not be loaded.</p>}
-      <Button asChild variant="link" className="h-auto px-0"><Link to="/admin/profile" onClick={() => setOpen(false)}>Open my profile</Link></Button>
+      {/* A temporary guard has no profile page. */}
+      {!rows.some((x) => x.purpose === "temporary") && <Button asChild variant="link" className="h-auto px-0"><Link to="/admin/profile" onClick={() => setOpen(false)}>Open my profile</Link></Button>}
     </section>
         </DialogContent>
       </Dialog>

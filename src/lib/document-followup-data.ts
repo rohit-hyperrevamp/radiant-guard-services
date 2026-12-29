@@ -30,8 +30,23 @@ export async function fetchDocumentList(f: DocumentListFilters): Promise<{ total
   const rows: DocumentPerson[] = (data?.rows ?? []).map((r: any) => ({
     id: r.id, recId: r.rec_id ?? undefined, name: r.full_name ?? "", code: r.code ?? "", purpose: r.purpose as DocumentPurpose,
     start: r.start_date ?? null, received: [], missing: r.missing ?? [], missingDetails: r.missing_details ?? [], active: r.active !== false, due: r.due ?? null, overdue: !!r.overdue,
+    required: r.required ?? [], requiredDetails: r.required_details ?? [], toCheck: Number(r.to_check ?? 0), askedAt: r.asked_at ?? null,
   }));
   return { total: Number(data?.total ?? 0), rows };
+}
+export type AskResult = { status: "sent" | "already_sent" | "complete" | "no_account"; phones?: number; due_on?: string };
+/** Asks one person: a week to send everything, a notice in the app and an alarm on the phone. */
+export async function askForDocuments(candidateId: string): Promise<AskResult> {
+  const { data, error } = await recDb.rpc("notify_document_followup", { p_candidate: candidateId });
+  if (error) throw error;
+  return data;
+}
+export type AskEveryone = { people: number; in_app: number; phones: number; sent: boolean };
+/** Everyone with something left on my side. `send` false only counts them. */
+export async function askEveryoneForDocuments(send: boolean): Promise<AskEveryone> {
+  const { data, error } = await recDb.rpc("document_request_everyone", { _send: send });
+  if (error) throw error;
+  return data;
 }
 export async function fetchPersonDocumentEvidence(id: string, recId?: string) {
   if (!(await supabaseSessionReady())) throw new Error("Log in to Radiant to load documents.");

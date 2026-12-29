@@ -1,5 +1,5 @@
-export type DocumentPurpose = "onboarding" | "rehire" | "offboarding";
-export const PURPOSE_LABELS: Record<DocumentPurpose, string> = { onboarding: "Onboarding", rehire: "Rehire", offboarding: "Offboarding" };
+export type DocumentPurpose = "onboarding" | "temporary" | "rehire" | "offboarding";
+export const PURPOSE_LABELS: Record<DocumentPurpose, string> = { onboarding: "Onboarding", temporary: "Temporary guard", rehire: "Rehire", offboarding: "Offboarding" };
 export const DOCUMENT_TYPES: Record<string, string> = {
   photo: "Photograph", aadhaar_front: "Aadhaar front", aadhaar_back: "Aadhaar back", pan: "PAN card", signature: "Employee signature",
   tenth: "10th certificate", twelfth: "12th certificate", graduation: "Graduation certificate", professional: "Professional certificate", birth: "Date-of-birth proof", residence: "Residence proof", bank: "Bank proof", salary_slip: "Previous salary slips", resignation: "Resignation letter", relieving: "Previous relieving letter", experience: "Experience letter", id_card: "Returned ID card copy",
@@ -50,6 +50,8 @@ export type DocumentPolicy = { purpose: DocumentPurpose; required_keys: string[]
 export type DocumentPerson = {
   id: string; recId?: string; name: string; code: string; purpose: DocumentPurpose; start: string | null;
   received: string[]; missing: string[]; missingDetails?: string[]; active?: boolean; due: string | null; overdue: boolean;
+  /** What is asked from this person, how many items wait for a check, and when they were last asked. */
+  required?: string[]; requiredDetails?: string[]; toCheck?: number; askedAt?: string | null;
 };
 export function documentEvidence(employee: Record<string, any>): string[] {
   const keys = new Set<string>();
@@ -78,4 +80,16 @@ export function documentStatus(input: Omit<DocumentPerson, "missing" | "due" | "
     if (!Number.isNaN(d.getTime())) { d.setUTCDate(d.getUTCDate() + policy.deadline_days); due = d.toISOString().slice(0, 10); }
   }
   return { ...input, received, missing, due, overdue: (missing.length > 0 || (input.missingDetails?.length ?? 0) > 0) && due !== null && due < today };
+}
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+/** "3 documents left · 2 details left", or null when nothing is left. */
+export function itemsLeftText(p: Pick<DocumentPerson, "missing" | "missingDetails">): string | null {
+  const parts = [p.missing.length ? `${count(p.missing.length, "document")} left` : "", p.missingDetails?.length ? `${count(p.missingDetails.length, "detail")} left` : ""].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+/** Every item asked from the person, done or not: the ticks in the list. */
+export function itemTicks(p: DocumentPerson): Array<{ key: string; label: string; done: boolean }> {
+  const row = (keys: string[], missing: string[], names: Record<string, string>) =>
+    [...new Set([...keys, ...missing])].map((key) => ({ key, label: names[key] ?? key, done: !missing.includes(key) }));
+  return [...row(p.required ?? [], p.missing, DOCUMENT_TYPES), ...row(p.requiredDetails ?? [], p.missingDetails ?? [], DETAIL_TYPES)];
 }

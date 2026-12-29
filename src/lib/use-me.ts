@@ -9,6 +9,8 @@ export type MeProfile = {
   initials: string;
   roleLabel: string;
   photoUrl: string | null;
+  /** TEMP<n> = a temporary guard, whose app is one page. */
+  employeeCode: string;
 };
 
 function toInitials(name: string) {
@@ -36,7 +38,7 @@ export function useMe(): MeProfile & { isLoading: boolean } {
     queryFn: async () => {
       const { data: cand } = await supabase
         .from("candidates")
-        .select("id,full_name,photo_url,designation_id,role_key")
+        .select("id,full_name,photo_url,designation_id,role_key,employee_code")
         .eq("mobile", phone).neq("status", "inactive")
         .maybeSingle();
 
@@ -55,6 +57,7 @@ export function useMe(): MeProfile & { isLoading: boolean } {
         designation,
         photoUrl: (cand?.photo_url as string | undefined) ?? null,
         roleKey: (cand?.role_key as string | undefined) ?? "",
+        employeeCode: (cand?.employee_code as string | undefined) ?? "",
       };
     },
   });
@@ -74,5 +77,6 @@ export function useMe(): MeProfile & { isLoading: boolean } {
     initials: toInitials(fullName) || (phone ? phone.slice(-2) : "U"),
     roleLabel: designation,
     photoUrl: q.data?.photoUrl ?? null,
+    employeeCode: q.data?.employeeCode ?? "",
   };
 }

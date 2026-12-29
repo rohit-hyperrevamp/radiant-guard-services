@@ -18,6 +18,8 @@ export type CheckedPerson = {
   last_site: string | null;
   left_on: string | null;
   temporary?: boolean;
+  /** A temporary request of mine that Recruitment sent back: it can be corrected and sent again. */
+  sent_back?: { note: string | null } | null;
   resignation_url?: string | null;
   id_card_url?: string | null;
 };
@@ -89,6 +91,7 @@ export function personCheckText(c: PersonCheck): { tone: "good" | "warn" | "stop
         detail: `${who} is working${site}${p?.temporary ? " as a temporary employee" : ""}. Do not add them again.`,
       };
     case "in_progress":
+      if (p?.sent_back) return { tone: "warn", title: "Sent back to you", detail: `${who}: ${p.sent_back.note || "please correct it"}. Fill it again and send.` };
       return { tone: "warn", title: "Already being added", detail: `${who} is ${p?.status === "pending" ? "waiting for approval" : p?.status === "rejected" ? "sent back for changes" : "saved as a draft"}. Open it and finish it there.` };
     case "left":
       return c.open_rehire
@@ -158,10 +161,16 @@ export type NewTemporary = {
   kind: "temporary" | "regular";
   fromAttendance?: boolean;
   sheetCode?: string | null;
+  /** Asked by the field officer: how many days, and where the person lives. */
+  days?: number | null;
+  address?: string;
+  aadhaarFront?: string;
+  aadhaarBack?: string;
   /** The same key for a repeated tap gives the same person. */
   requestKey: string;
 };
-export type CreatedPerson = { id: string; employee_code: string; full_name: string };
+/** `waiting` = sent to Recruitment; the TEMP ID comes with their approval. */
+export type CreatedPerson = { id: string; employee_code: string; full_name: string; waiting?: boolean };
 
 export async function createTemporaryEmployee(p: NewTemporary): Promise<CreatedPerson> {
   const { data, error } = await rpc("create_temporary_employee", {
@@ -177,6 +186,7 @@ export async function createTemporaryEmployee(p: NewTemporary): Promise<CreatedP
     _kind: p.kind,
     _from_attendance: !!p.fromAttendance,
     _sheet_code: p.sheetCode ?? null,
+    ...(p.days ? { _days: p.days, _address: p.address?.trim() ?? "", _aadhaar_front: p.aadhaarFront || null, _aadhaar_back: p.aadhaarBack || null } : {}),
     _request_key: p.requestKey,
   });
   if (error) throw error;

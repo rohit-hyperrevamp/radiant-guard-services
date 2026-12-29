@@ -4,6 +4,7 @@ import { filterNotificationsByAccess, isPersonalNoticeLink, notificationModuleKe
 
 /** Every notice type the database sends → the module that must be open to see it (null = always seen). */
 const TYPES: Record<string, string | null> = {
+  temporary_days: null, temporary_ending: null, document_followup: null,
   login_new_device: null, // the person's own account
   // the person's own item, or sent to one named person
   "attendance_due:": "attendance", "attendance_due:late": "attendance", own_payroll_rejected: null,
