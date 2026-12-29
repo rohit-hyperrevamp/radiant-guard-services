@@ -8,6 +8,8 @@ import { CalendarClock, CalendarPlus, Check, MoreHorizontal, FileText, Pause, Se
 import { toast } from "sonner";
 import { PageHeader } from "@/components/PageHeader";
 import { EmployeePicker } from "@/components/EmployeePicker";
+import { SearchSelect } from "@/components/SearchSelect";
+import { UnitDesignationSelect } from "@/components/UnitDesignationSelect";
 import { InterviewResultDialog } from "@/components/recruitment/InterviewResultDialog";
 import { EmployeeDetailsDialog } from "@/components/recruitment/EmployeeDetailsDialog";
 import { SensitiveValue } from "@/components/SensitiveValue";
@@ -25,7 +27,7 @@ import { useCurrentPermissions } from "@/lib/rbac";
 import { supabase } from "@/integrations/supabase/client";
 import {
   addEvent, employeeNames, interviewerCanBeNotified, fetchCandidate, fetchMasters, fetchOpenings, fmtDateTime, inr, missingEmployeeDetails, notifyEmployee,
-  openResume, PUNE_HOME_UNIT, QK, recDb, REC_MODULE, stageLabel, stageTone, uploadResume,
+  fetchClientSites, nextHiringStep, openResume, PUNE_HOME_UNIT, QK, recDb, REC_MODULE, stageLabel, stageTone, uploadResume,
   type RecCandidate, type RecInterview, type RecOffer,
 } from "@/lib/recruitment";
 import { cn } from "@/lib/utils";
@@ -130,12 +132,12 @@ function CandidatePage() {
             {pendingForOthers && pendingForOthers.response !== "declined" && (
               <Button variant="outline" onClick={() => setResched(pendingForOthers)}><CalendarClock />Reschedule round {pendingForOthers.round_no}</Button>
             )}
-            {isRecruiter && c.stage === "new" && <Button variant="outline" onClick={() => setStage("screening")}><UserCheck />Move to screening</Button>}
             {isRecruiter && c.stage === "on_hold" && <Button variant="outline" onClick={() => setStage(c.rounds_cleared ? `round_${Math.min(3, c.rounds_cleared + 1)}` : "screening")}><UserCheck />Resume hiring</Button>}
             {isRecruiter && !closed && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild><Button variant="outline" aria-label="More candidate actions"><MoreHorizontal />More</Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-60">
+                  {c.stage === "new" && <DropdownMenuItem onClick={() => setStage("screening")}><UserCheck className="mr-2 h-4 w-4" />Move to screening</DropdownMenuItem>}
                   {ACTIVE_FOR_SCHEDULE.includes(c.stage) && <DropdownMenuItem onClick={() => setStage("on_hold")}><Pause className="mr-2 h-4 w-4" />Pause hiring (on hold)</DropdownMenuItem>}
                   <DropdownMenuItem onClick={() => setCloseAs("withdrawn")}><UserMinus className="mr-2 h-4 w-4" />Candidate dropped out</DropdownMenuItem>
                   <DropdownMenuSeparator />
@@ -149,7 +151,15 @@ function CandidatePage() {
 
       {/* Round progress strip */}
       <section className="rounded-xl border border-border bg-card p-4">
-        <div className="mb-2 text-xs text-muted-foreground">Round {Math.min(c.rounds_cleared, c.total_rounds)} of {c.total_rounds} approved</div>
+        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-sm"><span className="text-muted-foreground">Next step: </span><span className="font-semibold">{nextHiringStep(c, interviews.some((i) => i.status === "scheduled"))}</span></p>
+          <div className="flex flex-wrap items-center gap-2">
+            {isRecruiter && canSchedule && <Button size="sm" onClick={() => setSchedule(true)}><CalendarPlus className="mr-1 h-4 w-4" />Schedule round {nextRound}</Button>}
+            {canEditCandidate && c.stage === "hr_approved" && missing.length > 0 && <Button size="sm" onClick={() => setDetailsOpen(true)}><FileText className="mr-1 h-4 w-4" />Fill employee details</Button>}
+            {isRecruiter && c.stage === "hr_approved" && missing.length === 0 && <Button size="sm" onClick={() => setOfferOpen(true)}><Send className="mr-1 h-4 w-4" />Send to HR Head</Button>}
+            <span className="text-xs text-muted-foreground">Round {Math.min(c.rounds_cleared, c.total_rounds)} of {c.total_rounds} approved</span>
+          </div>
+        </div>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: c.total_rounds }, (_, k) => k + 1).map((n) => {
             const last = interviews.filter((i) => i.round_no === n).at(-1);
@@ -205,7 +215,6 @@ function CandidatePage() {
         <section className="space-y-3 rounded-xl border border-border bg-card p-4 lg:col-span-2">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-sm font-semibold">Interviews</h2>
-            {isRecruiter && canSchedule && <Button size="sm" onClick={() => setSchedule(true)}><CalendarPlus className="mr-1 h-4 w-4" />Schedule round {nextRound}</Button>}
           </div>
           {interviews.length === 0 ? <p className="text-sm text-muted-foreground">No interviews yet.</p> : (
             <ul className="divide-y divide-border">
@@ -238,8 +247,7 @@ function CandidatePage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-sm font-semibold">Offer &amp; onboarding</h2>
             <div className="flex flex-wrap gap-2">
-              {canEditCandidate && c.stage !== "onboarded" && <Button size="sm" variant="outline" onClick={() => setDetailsOpen(true)}><FileText className="mr-1 h-4 w-4" />{missing.length ? "Fill employee details" : "Edit employee details"}</Button>}
-              {isRecruiter && c.stage === "hr_approved" && <Button size="sm" disabled={missing.length > 0} onClick={() => setOfferOpen(true)}><Send className="mr-1 h-4 w-4" />Send to HR Head</Button>}
+              {canEditCandidate && c.stage !== "onboarded" && missing.length === 0 && <Button size="sm" variant="outline" onClick={() => setDetailsOpen(true)}><FileText className="mr-1 h-4 w-4" />Edit employee details</Button>}
             </div>
           </div>
           {isRecruiter && c.stage === "hr_approved" && (
@@ -286,13 +294,13 @@ function CandidatePage() {
         </ul>
       </section>
 
-      {schedule && <ScheduleDialog candidate={c} roundNo={nextRound} roundName={rounds.find((r) => r.round_no === nextRound)?.name ?? `Round ${nextRound}`} defaultInterviewer={rounds.find((r) => r.round_no === nextRound)?.default_interviewer_id ?? ""} onClose={() => setSchedule(false)} />}
+      {schedule && <ScheduleDialog candidate={c} roundNo={nextRound} roundName={rounds.find((r) => r.round_no === nextRound)?.name ?? `Round ${nextRound}`} defaultInterviewer={rounds.find((r) => r.round_no === nextRound)?.default_interviewer_id || (opening?.billing_class === "billable" ? meQ.data ?? "" : "")} onClose={() => setSchedule(false)} />}
       {result && <InterviewResultDialog interview={result.i} candidateName={c.full_name} decision={result.d} onClose={() => setResult(null)} />}
       {resched && <RescheduleDialog interview={resched} candidate={c} onClose={() => setResched(null)} />}
       {reassign && <ReassignInterviewDialog interview={reassign} candidateName={c.full_name} onClose={() => setReassign(null)} />}
       {cancelI && <CancelInterviewDialog interview={cancelI} onClose={() => setCancelI(null)} />}
       {closeAs && <CloseDialog candidate={c} as={closeAs} onClose={() => setCloseAs(null)} />}
-      {offerOpen && <OfferDialog candidate={c} openingDefaults={{ designation_id: opening?.designation_id ?? "", department_id: opening?.department_id ?? "", branch_id: opening?.branch_id ?? "" }} masters={mq.data} onClose={() => setOfferOpen(false)} />}
+      {offerOpen && <OfferDialog candidate={c} guard={opening?.billing_class === "billable"} openingDefaults={{ designation_id: opening?.designation_id ?? "", department_id: opening?.department_id ?? "", branch_id: opening?.branch_id ?? "" }} masters={mq.data} onClose={() => setOfferOpen(false)} />}
       {detailsOpen && <EmployeeDetailsDialog candidate={c} onClose={() => setDetailsOpen(false)} />}
     </div>
   );
@@ -419,14 +427,17 @@ function CloseDialog({ candidate, as, onClose }: { candidate: RecCandidate; as: 
   );
 }
 
-function OfferDialog({ candidate, openingDefaults, masters, onClose }: { candidate: RecCandidate; openingDefaults: { designation_id: string; department_id: string; branch_id: string }; masters?: Awaited<ReturnType<typeof fetchMasters>>; onClose: () => void }) {
+function OfferDialog({ candidate, guard, openingDefaults, masters, onClose }: { candidate: RecCandidate; guard: boolean; openingDefaults: { designation_id: string; department_id: string; branch_id: string }; masters?: Awaited<ReturnType<typeof fetchMasters>>; onClose: () => void }) {
   const qc = useQueryClient();
   const o = candidate.offer ?? {};
   const [f, setF] = useState<Required<Pick<RecOffer, "designation_id" | "department_id" | "branch_id" | "reports_to" | "role_key" | "notes" | "joining_date">> & { monthly_ctc: string; monthly_gross: string }>({
     monthly_ctc: String(o.monthly_ctc ?? candidate.expected_ctc ?? ""), monthly_gross: String(o.monthly_gross ?? ""),
     joining_date: o.joining_date ?? "", designation_id: o.designation_id ?? openingDefaults.designation_id, department_id: o.department_id ?? openingDefaults.department_id,
-    branch_id: o.branch_id ?? openingDefaults.branch_id, reports_to: o.reports_to ?? "", role_key: o.role_key ?? "", notes: o.notes ?? "",
+    branch_id: o.branch_id ?? openingDefaults.branch_id, reports_to: o.reports_to ?? "", role_key: o.role_key ?? (guard ? "guard" : ""), notes: o.notes ?? "",
   });
+  // A guard works at a client site; office staff belong to the Pune office.
+  const [site, setSite] = useState(guard && o.unit_id !== PUNE_HOME_UNIT ? o.unit_id ?? "" : "");
+  const sites = useQuery({ queryKey: QK.clientSites, queryFn: fetchClientSites, enabled: guard, staleTime: 600_000 });
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const form = useFormErrors({
@@ -434,13 +445,14 @@ function OfferDialog({ candidate, openingDefaults, masters, onClose }: { candida
     joining_date: !f.joining_date && "Enter the date of joining",
     designation_id: !f.designation_id && "Choose the designation",
     department_id: !f.department_id && "Choose the department",
+    site: guard && !site && "Choose the client site",
   });
   async function send() {
     if (!form.check()) return;
     setFailed(null);
     setBusy(true);
     try {
-      const offer: RecOffer = { ...f, monthly_ctc: Number(f.monthly_ctc), monthly_gross: Number(f.monthly_gross || 0), unit_id: PUNE_HOME_UNIT };
+      const offer: RecOffer = { ...f, monthly_ctc: Number(f.monthly_ctc), monthly_gross: Number(f.monthly_gross || 0), unit_id: guard ? site : PUNE_HOME_UNIT };
       const { error } = await recDb.rpc("rec_send_to_hr_head", { _candidate_id: candidate.id, _offer: offer });
       if (error) throw error;
       void logActivity({ module: REC_MODULE, action: "submit", entityType: "rec_onboarding_requests", entityId: candidate.id, entityLabel: candidate.code, details: { offer } });
@@ -463,20 +475,33 @@ function OfferDialog({ candidate, openingDefaults, masters, onClose }: { candida
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader><DialogTitle>Offer for {candidate.full_name}</DialogTitle></DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
+          {guard && (
+            <>
+              <FormField label="Client site" required error={form.errors.site} className="sm:col-span-2">
+                <SearchSelect value={site} onChange={setSite} disabled={sites.isLoading} className="w-full"
+                  placeholder={sites.isLoading ? "Loading sites…" : sites.error ? "Sites could not be loaded" : "Choose the client site"} searchPlaceholder="Search client name or ID"
+                  options={(sites.data ?? []).map((u) => ({ value: u.id, label: u.label }))} />
+              </FormField>
+              <FormField label="Role at this site" required error={form.errors.designation_id} className="sm:col-span-2">
+                {site ? <UnitDesignationSelect unitId={site} value={f.designation_id || null} onChange={(id) => setF({ ...f, designation_id: id ?? "" })} />
+                  : <p className="text-sm text-muted-foreground">Choose the client site first.</p>}
+              </FormField>
+            </>
+          )}
           <FormField label="Monthly CTC (₹)" required error={form.errors.monthly_ctc}><Input type="number" min={0} value={f.monthly_ctc} onChange={(e) => setF({ ...f, monthly_ctc: e.target.value })} /></FormField>
           <FormField label="Monthly gross (₹)"><Input type="number" min={0} value={f.monthly_gross} onChange={(e) => setF({ ...f, monthly_gross: e.target.value })} /></FormField>
           <FormField label="Date of joining" required error={form.errors.joining_date}><Input type="date" value={f.joining_date} onChange={(e) => setF({ ...f, joining_date: e.target.value })} /></FormField>
-          <FormField label="App role">
+          {!guard && <FormField label="App role">
             <Select value={f.role_key || "none"} onValueChange={(v) => setF({ ...f, role_key: v === "none" ? "" : v })}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="none">—</SelectItem>{(masters?.roles ?? []).filter((r) => r.key !== "super_admin").map((r) => <SelectItem key={r.key} value={r.key}>{r.name}</SelectItem>)}</SelectContent>
             </Select>
-          </FormField>
-          <FormField label="Designation" required error={form.errors.designation_id}>{sel("designation_id", masters?.designations ?? [])}</FormField>
+          </FormField>}
+          {!guard && <FormField label="Designation" required error={form.errors.designation_id}>{sel("designation_id", masters?.designations ?? [])}</FormField>}
           <FormField label="Department" required error={form.errors.department_id}>{sel("department_id", masters?.departments ?? [])}</FormField>
-          <FormField label="Branch">{sel("branch_id", masters?.branches ?? [])}</FormField>
+          {!guard && <FormField label="Branch">{sel("branch_id", masters?.branches ?? [])}</FormField>}
           <FormField label="Reporting manager"><EmployeePicker value={f.reports_to} onChange={(id) => setF({ ...f, reports_to: id })} /></FormField>
-          <FormField label="Home unit" className="sm:col-span-2"><Input disabled value="Radiant Guards - Pune Office (non-billable)" /></FormField>
+          {!guard && <FormField label="Home unit" className="sm:col-span-2"><Input disabled value="Radiant Guards - Pune Office (non-billable)" /></FormField>}
           <FormField label="Notes for HR Head" className="sm:col-span-2"><Textarea rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></FormField>
         </div>
         <FormFooter onCancel={onClose} onSubmit={() => void send()} submitLabel="Send to HR Head" confirms={form.valid} saving={busy} error={failed} />

@@ -15,7 +15,7 @@ import { PENDING_QK } from "@/components/PendingTracker";
 import { DocumentChecklist } from "@/components/recruitment/DocumentChecklist";
 import { DOCUMENT_FOLLOWUP_QK } from "@/lib/document-followup-data";
 import { useSessionState } from "@/lib/use-session-state";
-import { employeeNames, fetchMasters, fetchOnboarding, fmtDateTime, inr, openResume, PAGE_SIZE, QK, recDb, REC_MODULE, type RecCandidate, type RecOnboarding } from "@/lib/recruitment";
+import { employeeNames, fetchClientSites, fetchMasters, fetchOnboarding, fmtDateTime, inr, openResume, PAGE_SIZE, PUNE_HOME_UNIT, QK, recDb, REC_MODULE, type RecCandidate, type RecOnboarding } from "@/lib/recruitment";
 
 export const Route = createFileRoute("/admin/hr/recruitment/onboarding")({
   head: () => ({
@@ -67,6 +67,8 @@ function OnboardingQueue() {
     void qc.invalidateQueries({ queryKey: ["rec", "offer-chain"] });
     void qc.invalidateQueries({ queryKey: PENDING_QK });
   }
+  const guardOffer = pageRows.some((r) => r.offer?.unit_id && r.offer.unit_id !== PUNE_HOME_UNIT);
+  const sitesQ = useQuery({ queryKey: QK.clientSites, queryFn: fetchClientSites, enabled: guardOffer, staleTime: 600_000 });
   const nm = (list: { id: string; name: string }[] | undefined, id?: string) => (id && list?.find((x) => x.id === id)?.name) || "—";
 
   async function onboard(r: Row) {
@@ -177,7 +179,8 @@ function OnboardingQueue() {
               <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm sm:grid-cols-4">
                 <D k="Monthly CTC" v={inr(o.monthly_ctc)} /><D k="Monthly gross" v={inr(o.monthly_gross)} />
                 <D k="Date of joining" v={o.joining_date ?? "—"} /><D k="Designation" v={nm(mq.data?.designations, o.designation_id)} />
-                <D k="Department" v={nm(mq.data?.departments, o.department_id)} /><D k="Branch" v={nm(mq.data?.branches, o.branch_id)} />
+                <D k="Department" v={nm(mq.data?.departments, o.department_id)} />
+                {o.unit_id && o.unit_id !== PUNE_HOME_UNIT ? <D k="Client site" v={sitesQ.data?.find((u) => u.id === o.unit_id)?.label ?? "—"} /> : <D k="Branch" v={nm(mq.data?.branches, o.branch_id)} />}
                 <D k="Reports to" v={o.reports_to ? namesQ.data?.get(o.reports_to) ?? "—" : "—"} /><D k="App role" v={(o.role_key && mq.data?.roles.find((x) => x.key === o.role_key)?.name) || "—"} />
                 <D k="Experience" v={`${c?.experience_years ?? 0} yrs`} /><D k="Current CTC" v={inr(c?.current_ctc)} />
                 <D k="Expected CTC" v={inr(c?.expected_ctc)} /><D k="Rounds cleared" v={`${c?.rounds_cleared ?? 0}/${c?.total_rounds ?? 0}`} />

@@ -175,12 +175,16 @@ function AddCandidateDialog({ open, onOpenChange, openings }: { open: boolean; o
   const [file, setFile] = useState<File | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [more, setMore] = useState(false);
+  const openOnes = openings.filter((o) => o.status === "open");
+  // One open job: it is already chosen.
+  const openingId = f.opening_id || (openOnes.length === 1 ? openOnes[0].id : "");
   const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   const form = useFormErrors({
     full_name: !f.full_name.trim() && "Enter the candidate's name",
     mobile: !!f.mobile && !/^\d{10}$/.test(f.mobile) && "Mobile must be 10 digits",
-    opening_id: !f.opening_id && "Choose the opening they applied for",
+    opening_id: !openingId && "Choose the opening they applied for",
   });
 
   async function save() {
@@ -188,12 +192,12 @@ function AddCandidateDialog({ open, onOpenChange, openings }: { open: boolean; o
     setFailed(null);
     setBusy(true);
     try {
-      const op = openings.find((o) => o.id === f.opening_id);
+      const op = openings.find((o) => o.id === openingId);
       const total = Math.max(1, Math.min(3, op?.rec_opening_rounds?.length || 1));
       const { data, error } = await recDb.from("rec_candidates").insert({
         full_name: f.full_name.trim(), mobile: f.mobile, email: f.email.trim(), current_location: f.current_location.trim(),
         experience_years: Number(f.experience_years || 0), current_ctc: Number(f.current_ctc || 0), expected_ctc: Number(f.expected_ctc || 0),
-        notice_days: Number(f.notice_days || 0), source: f.source, referred_by: f.referred_by.trim(), opening_id: f.opening_id,
+        notice_days: Number(f.notice_days || 0), source: f.source, referred_by: f.referred_by.trim(), opening_id: openingId,
         notes: f.notes, total_rounds: total,
       }).select("id,code").single();
       if (error) throw error;
@@ -215,12 +219,14 @@ function AddCandidateDialog({ open, onOpenChange, openings }: { open: boolean; o
         <div className="grid gap-3 sm:grid-cols-2">
           <FormField label="Full name" required error={form.errors.full_name}><Input value={f.full_name} onChange={set("full_name")} /></FormField>
           <FormField label="Applied for (opening)" required error={form.errors.opening_id}>
-            <Select value={f.opening_id} onValueChange={(v) => setF({ ...f, opening_id: v })}>
-              <SelectTrigger><SelectValue placeholder={openings.length ? "Select opening" : "Create an opening first"} /></SelectTrigger>
-              <SelectContent>{openings.filter((o) => o.status === "open").map((o) => <SelectItem key={o.id} value={o.id}>{o.title}</SelectItem>)}</SelectContent>
+            <Select value={openingId} onValueChange={(v) => setF({ ...f, opening_id: v })}>
+              <SelectTrigger><SelectValue placeholder={openOnes.length ? "Select opening" : "Create an opening first"} /></SelectTrigger>
+              <SelectContent>{openOnes.map((o) => <SelectItem key={o.id} value={o.id}>{o.title}</SelectItem>)}</SelectContent>
             </Select>
           </FormField>
           <FormField label="Mobile" error={form.errors.mobile}><Input inputMode="numeric" maxLength={10} value={f.mobile} onChange={(e) => setF({ ...f, mobile: e.target.value.replace(/\D/g, "") })} /></FormField>
+          <FormField label="Resume (PDF/DOC/image)"><Input type="file" accept=".pdf,.doc,.docx,image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></FormField>
+          {!more ? <Button type="button" variant="ghost" size="sm" className="justify-self-start sm:col-span-2" onClick={() => setMore(true)}><Plus className="mr-1 h-4 w-4" />More details (experience, salary, source, notes)</Button> : <>
           <FormField label="Email"><Input type="email" value={f.email} onChange={set("email")} /></FormField>
           <FormField label="Current location"><Input value={f.current_location} onChange={set("current_location")} /></FormField>
           <FormField label="Experience (years)"><Input type="number" min={0} value={f.experience_years} onChange={set("experience_years")} /></FormField>
@@ -234,8 +240,8 @@ function AddCandidateDialog({ open, onOpenChange, openings }: { open: boolean; o
             </Select>
           </FormField>
           <FormField label="Referred by"><Input value={f.referred_by} onChange={set("referred_by")} /></FormField>
-          <FormField label="Resume (PDF/DOC/image)"><Input type="file" accept=".pdf,.doc,.docx,image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></FormField>
           <div className="sm:col-span-2"><FormField label="Notes"><Textarea rows={3} value={f.notes} onChange={set("notes")} /></FormField></div>
+          </>}
         </div>
         <FormFooter
           onCancel={() => onOpenChange(false)}

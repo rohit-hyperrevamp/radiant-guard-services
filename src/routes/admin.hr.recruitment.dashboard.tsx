@@ -5,7 +5,9 @@ import { AlertTriangle, ArrowRight, CalendarClock, GitBranch, UserPlus } from "l
 import { BarList, CardGrid, DashCard, EmptyBlock, HeroBento, HeroGaugeCard, KpiTile, SignatureCard } from "@/components/ModuleDashKit";
 import { NEGATIVE, PillColumns, shade } from "@/components/viz/Viz";
 import { PageHeader } from "@/components/PageHeader";
+import { useCurrentPermissions } from "@/lib/rbac";
 import { PendingTracker } from "@/components/PendingTracker";
+import { HireRequestsInbox } from "@/components/recruitment/HireRequestsInbox";
 import { Button } from "@/components/ui/button";
 import {
   employeeNames, fetchAllInterviews, fetchCandidates, fetchMasters, fetchOpenings, fmtDateTime,
@@ -28,6 +30,7 @@ export const Route = createFileRoute("/admin/hr/recruitment/dashboard")({
 });
 
 function RecruitmentDashboard() {
+  const canDecideRequests = useCurrentPermissions().can("recruitment", "edit");
   const navigate = useNavigate();
   const cq = useQuery({ queryKey: QK.candidates, queryFn: fetchCandidates });
   const oq = useQuery({ queryKey: QK.openings, queryFn: fetchOpenings });
@@ -138,6 +141,9 @@ function RecruitmentDashboard() {
           />
         </HeroBento>
       </section>
+      {/* What waits on someone comes right after the figures (offers, joiners, rehires, interviews), with a Remind button. */}
+      <HireRequestsInbox canDecide={canDecideRequests} />
+      <PendingTracker title="Waiting on people" emptyText="Nothing is waiting on anyone — offers, joiners, rehires and interviews are all moving." className="rounded-[var(--r-card)]" />
       {/* Signature: the hiring pipeline as pill columns, one per stage (click a stage to open it). */}
       {(() => {
         const active = STAGES.filter((st) => PIPELINE.includes(st.key));
@@ -169,13 +175,11 @@ function RecruitmentDashboard() {
           />
         );
       })()}
-      <CardGrid>
-        <Breakdown title="By opening" data={s.byOpening} />
-        <Breakdown title="By department" data={s.byDept} />
-        <Breakdown title="By source" data={s.bySource} />
-      </CardGrid>
-      {/* Lists below the figures: everything waiting on someone (offers, joiners, rehires, interviews) with a Remind button. */}
-      <PendingTracker title="Waiting on people" emptyText="Nothing is waiting on anyone — offers, joiners, rehires and interviews are all moving." className="rounded-[var(--r-card)]" />
+      {s.pipeline > 0 && <CardGrid>
+          <Breakdown title="By opening" data={s.byOpening} />
+          <Breakdown title="By department" data={s.byDept} />
+          <Breakdown title="By source" data={s.bySource} />
+        </CardGrid>}
       <CardGrid>
         <DashCard title="Interviews · next 7 days" icon={CalendarClock} right={<Button asChild variant="link" size="sm" className="h-auto p-0"><Link to="/admin/hr/recruitment/interviews">View all<ArrowRight className="ml-1 h-3 w-3"/></Link></Button>}>
           {iq.isLoading?<p className="text-sm text-muted-foreground">Loading interviews…</p>:iq.error?<p className="text-sm text-destructive">Interviews unavailable.</p>:s.upcoming.length === 0 ? <EmptyBlock icon={CalendarClock}>No interviews scheduled.</EmptyBlock> : (

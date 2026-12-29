@@ -121,7 +121,30 @@ export function hiringSides(canAction: (m: string, s: string, a: "edit", fallbac
   return field ? ["billable"] : ["non_billable"];
 }
 
+/** Client sites a guard can be hired for: active sites, never Radiant's own offices. */
+export async function fetchClientSites(): Promise<{ id: string; label: string }[]> {
+  type Row = { id: string; code: string | null; name: string | null; alias_name: string | null; customers: { is_own_company: boolean | null } | null };
+  const rows = await fetchAll<Row>(() =>
+    recDb.from("units").select("id,code,name,alias_name,customers(is_own_company)").eq("status", "active").order("name").order("id"));
+  return rows.filter((r) => !r.customers?.is_own_company)
+    .map((r) => ({ id: r.id, label: [r.name, r.code, r.alias_name].filter(Boolean).join(" · ") }));
+}
+
+/** What the recruiter does next with this applicant, in one line. */
+export function nextHiringStep(c: Pick<RecCandidate, "stage" | "rounds_cleared" | "total_rounds" | "employee_details">, scheduled: boolean): string {
+  const round = c.rounds_cleared + 1;
+  switch (c.stage) {
+    case "onboarded": return "Done. The employee ID is created.";
+    case "pending_onboarding": return "Offer sent. Waiting for approval.";
+    case "hr_approved": return missingEmployeeDetails(c.employee_details).length ? "Fill the employee details." : "Send the offer for approval.";
+    case "on_hold": return "Paused. Resume hiring when ready.";
+    case "rejected": case "withdrawn": return "Closed.";
+    default: return scheduled ? `Give the result of round ${round}.` : `Schedule round ${round} of ${c.total_rounds}.`;
+  }
+}
+
 export const QK = {
+  clientSites: ["rec", "client-sites"] as const,
   openings: ["rec", "openings"] as const,
   candidates: ["rec", "candidates"] as const,
   candidate: (id: string) => ["rec", "candidate", id] as const,

@@ -5011,7 +5011,13 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
-                {tab === "candidate" && canAddEmployee && (
+                {tab === "candidate" && canAddEmployee && hiresField !== (canAddNonBillable && hiresStaff) && (
+                  <Button className="h-10 whitespace-nowrap rounded-full px-4 font-medium" onClick={() => setAdding(hiresField ? "billable" : "nonbillable")}>
+                    <Plus className="mr-1.5 h-4 w-4" />
+                    <span className="hidden sm:inline">{hiresField ? (canAddNonBillable || mySides.length === 1 ? "Add guard" : "Add joiner") : "Add office employee"}</span>
+                  </Button>
+                )}
+                {tab === "candidate" && canAddEmployee && hiresField && canAddNonBillable && hiresStaff && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button className="h-10 whitespace-nowrap rounded-full px-4 font-medium">
@@ -5024,7 +5030,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                         Choose type
                       </DropdownMenuLabel>
                       <DropdownMenuSeparator />
-                      {hiresField && <DropdownMenuItem
+                      <DropdownMenuItem
                         onClick={() => setAdding("billable")}
                         className="gap-2"
                       >
@@ -5035,21 +5041,19 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                             Client-facing guards / field staff
                           </span>
                         </div>
-                      </DropdownMenuItem>}
-                      {canAddNonBillable && hiresStaff && (
-                        <DropdownMenuItem
-                          onClick={() => setAdding("nonbillable")}
-                          className="gap-2"
-                        >
-                          <UserPlus className="h-4 w-4" />
-                          <div className="flex flex-col">
-                            <span className="text-sm font-medium">Non-billable</span>
-                            <span className="text-[11px] text-muted-foreground">
-                              Internal Radiant employee
-                            </span>
-                          </div>
-                        </DropdownMenuItem>
-                      )}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => setAdding("nonbillable")}
+                        className="gap-2"
+                      >
+                        <UserPlus className="h-4 w-4" />
+                        <div className="flex flex-col">
+                          <span className="text-sm font-medium">Non-billable</span>
+                          <span className="text-[11px] text-muted-foreground">
+                            Internal Radiant employee
+                          </span>
+                        </div>
+                      </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}

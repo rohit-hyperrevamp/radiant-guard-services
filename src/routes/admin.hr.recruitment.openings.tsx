@@ -10,6 +10,7 @@ import { InsightStrip } from "@/components/viz/InsightStrip";
 import { topBreakdown } from "@/lib/insight-parts";
 import { ScrollingText } from "@/components/ScrollingText";
 import { EmployeePicker } from "@/components/EmployeePicker";
+import { SearchSelect } from "@/components/SearchSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -132,7 +133,9 @@ function OpeningDialog({ opening, onClose, masters }: { opening: RecOpening | nu
     workforce_class: opening?.workforce_class ?? (sides.length === 1 && sides[0] === "billable" ? "blue_collar" : "white_collar"), billing_class: (opening?.billing_class ?? (sides.length === 1 ? sides[0] : "")) as "billable" | "non_billable" | "",
   });
   const initialRounds = [...(opening?.rec_opening_rounds ?? [])].sort((a, b) => a.round_no - b.round_no).map((r) => ({ name: r.name, default_interviewer_id: r.default_interviewer_id ?? "" }));
-  const [rounds, setRounds] = useState<RoundDraft[]>(initialRounds.length ? initialRounds : [{ name: "HR Screening", default_interviewer_id: "" }]);
+  const oneSide = sides.length === 1 && f.billing_class === sides[0];
+  const guardJob = oneSide && f.billing_class === "billable";
+  const [rounds, setRounds] = useState<RoundDraft[]>(initialRounds.length ? initialRounds : [{ name: sides.length === 1 && sides[0] === "billable" ? "Interview" : "HR Screening", default_interviewer_id: "" }]);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const DEFAULT_NAMES = ["HR Screening", "Technical / Functional", "Final"];
@@ -209,26 +212,33 @@ function OpeningDialog({ opening, onClose, masters }: { opening: RecOpening | nu
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader><DialogTitle>{opening ? "Edit opening" : "New opening"}</DialogTitle></DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
-          <FormField label="Title" required error={form.errors.title} className="sm:col-span-2"><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="e.g. HR Executive – Pune" /></FormField>
-          <FormField label="Designation">{sel("designation_id", masters?.designations ?? [], "Select designation")}</FormField>
+          <FormField label="Title" required error={form.errors.title} className="sm:col-span-2"><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder={guardJob ? "e.g. Security Guard – Baner" : "e.g. HR Executive – Pune"} /></FormField>
+          <FormField label="Designation">
+            <SearchSelect className="w-full" value={f.designation_id} placeholder="Select designation" options={[{ value: "", label: "—" }, ...(masters?.designations ?? []).map((d) => ({ value: d.id, label: d.name }))]}
+              onChange={(v) => {
+                // The post's name is a good title: fill it unless the recruiter typed one.
+                const nameOf = (id: string) => masters?.designations.find((d) => d.id === id)?.name ?? "";
+                setF({ ...f, designation_id: v, title: !f.title.trim() || f.title === nameOf(f.designation_id) ? nameOf(v) : f.title });
+              }} />
+          </FormField>
           <FormField label="Department">{sel("department_id", masters?.departments ?? [], "Select department")}</FormField>
           <FormField label="Branch">{sel("branch_id", masters?.branches ?? [], "Select branch")}</FormField>
           <FormField label="Positions"><Input type="number" min={1} value={f.positions} onChange={(e) => setF({ ...f, positions: e.target.value })} /></FormField>
           <FormField label="Salary from (monthly ₹)" error={form.errors.salary_min}><Input type="number" min={0} value={f.salary_min} onChange={(e) => setF({ ...f, salary_min: e.target.value })} /></FormField>
           <FormField label="Salary to (monthly ₹)" error={form.errors.salary_max}><Input type="number" min={0} value={f.salary_max} onChange={(e) => setF({ ...f, salary_max: e.target.value })} /></FormField>
-          <FormField label="Status">
+          {opening && <FormField label="Status">
             <Select value={f.status} onValueChange={(v) => setF({ ...f, status: v })}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="open">Open</SelectItem><SelectItem value="on_hold">On hold</SelectItem><SelectItem value="closed">Closed</SelectItem></SelectContent>
             </Select>
-          </FormField>
-          <FormField label="Workforce">
+          </FormField>}
+          {!oneSide && <FormField label="Workforce">
             <Select value={f.workforce_class} onValueChange={(v) => setF({ ...f, workforce_class: v as "blue_collar" | "white_collar" })}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="blue_collar">Blue collar</SelectItem><SelectItem value="white_collar">White collar</SelectItem></SelectContent>
             </Select>
-          </FormField>
-          <FormField label="Billable or non-billable?" required error={form.errors.billing_class}>
+          </FormField>}
+          {!oneSide && <FormField label="Billable or non-billable?" required error={form.errors.billing_class}>
             <Select value={f.billing_class || undefined} onValueChange={(v) => setF({ ...f, billing_class: v as "billable" | "non_billable" })}>
               <SelectTrigger><SelectValue placeholder="Choose…" /></SelectTrigger>
               <SelectContent>
@@ -236,7 +246,7 @@ function OpeningDialog({ opening, onClose, masters }: { opening: RecOpening | nu
                 {(sides.includes("non_billable") || f.billing_class === "non_billable") && <SelectItem value="non_billable">Non-billable — internal Radiant staff</SelectItem>}
               </SelectContent>
             </Select>
-          </FormField>
+          </FormField>}
           <FormField label="Interview rounds">
             <Select value={String(rounds.length)} onValueChange={(v) => setCount(Number(v))}>
               <SelectTrigger><SelectValue /></SelectTrigger>

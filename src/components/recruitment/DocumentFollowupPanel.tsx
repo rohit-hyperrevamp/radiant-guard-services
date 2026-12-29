@@ -16,7 +16,7 @@ import { useCurrentPermissions } from "@/lib/rbac";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { serverSearchWords } from "@/lib/search-match";
 import { logActivity } from "@/lib/activity-log";
-import { recDb } from "@/lib/recruitment";
+import { hiringSides, recDb } from "@/lib/recruitment";
 import { documentDateRange, type DocumentDatePeriod, DETAIL_TYPES, followupRequestText, DOCUMENT_TYPES, PURPOSE_LABELS, type DocumentPolicy, type DocumentPerson, type DocumentPurpose } from "@/lib/document-followup";
 import { DOCUMENT_FOLLOWUP_QK, DOCUMENT_PAGE_SIZE, fetchDocumentList, fetchDocumentPolicies, fetchDocumentSummary } from "@/lib/document-followup-data";
 import { DocumentChecklist } from "./DocumentChecklist";
@@ -47,6 +47,8 @@ export function DocumentFollowupPanel({ compact = false, tile = false, initialTy
       toast.success(messages[data?.status]??"Request completed");
     } catch(error){toast.error(error instanceof Error?error.message:"Could not send reminder");}finally{setNotifying(false);}
   }
+  // The database lists only this person's side; say which one it is.
+  const sides=hiringSides(perms.canAction);const sideLabel=perms.isSuperAdmin||sides.length!==1?null:sides[0]==="billable"?"Guards & field staff":"Office staff";
   if (!enabled) return tile || compact ? null : <p className="rounded-xl bg-card p-6 text-sm text-muted-foreground">You do not have access to employee documents. The Recruitment team handles them.</p>;
   const peopleCount=q.data?.people??0;const overdueCount=q.data?.overdue??0;
   const counts=new Map<string,number>(Object.entries(q.data?.types??{}));const detailCounts=new Map<string,number>(Object.entries(q.data?.details??{}));
@@ -90,8 +92,7 @@ export function DocumentFollowupPanel({ compact = false, tile = false, initialTy
     </>}
   </section>;
   return <section className="space-y-4 border-y border-border py-5">
-    <div className="flex flex-wrap items-center gap-3"><Button variant={status==="exits"?"default":"outline"} size="sm" onClick={()=>{setStatus("exits");setPurpose("offboarding");setType("all");setOverdueOnly(false);setPage(0);}}>Pending exits · {q.data?exitCount.toLocaleString("en-IN"):"—"}</Button><Button variant={status==="active"?"default":"outline"} size="sm" onClick={()=>{setStatus("active");setPurpose("all");setType("all");setOverdueOnly(false);setPage(0);}}>Active employee follow-up</Button></div>
-    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="flex items-center gap-2 font-semibold"><FileClock className="h-5 w-5 text-primary"/>Pending documents & details</h2><div className="flex flex-wrap gap-2"><Button asChild size="sm" variant="outline"><Link to="/admin/hr/recruitment/onboarding">Onboarding</Link></Button><Button asChild size="sm" variant="outline"><Link to="/admin/employees" search={{tab:"candidate"}}>Rehire</Link></Button><Button asChild size="sm" variant="outline"><Link to="/admin/employees" search={{tab:"employee"}}>Employees & exits</Link></Button>{perms.can("recruitment","edit")&&<Button variant="outline" size="sm" disabled={!policies.data} onClick={()=>setSettings(structuredClone(policies.data??[]))}><Settings2 className="mr-2 h-4 w-4"/>Requirements</Button>}</div></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="flex items-center gap-2 font-semibold"><FileClock className="h-5 w-5 text-primary"/>Pending documents & details{sideLabel&&<span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium">{sideLabel}</span>}</h2><div className="flex flex-wrap gap-2">{perms.can("recruitment","edit")&&<Button variant="outline" size="sm" disabled={!policies.data} onClick={()=>setSettings(structuredClone(policies.data??[]))}><Settings2 className="mr-2 h-4 w-4"/>Requirements</Button>}</div></div>
     <div className="flex flex-wrap items-end gap-3">
       <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground" htmlFor="document-date-period">Joining / action date</label><Select value={period} onValueChange={v=>{setPeriod(v as DocumentDatePeriod);setPage(0);}}><SelectTrigger id="document-date-period" className="w-48"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">All dates</SelectItem><SelectItem value="6months">Last 6 months</SelectItem><SelectItem value="1year">Last 1 year</SelectItem><SelectItem value="2years">Last 2 years</SelectItem><SelectItem value="custom">Custom dates</SelectItem></SelectContent></Select></div>
       {period==="custom"&&<><div className="space-y-1"><label htmlFor="document-date-from" className="text-xs font-medium text-muted-foreground">From</label><Input id="document-date-from" type="date" className="w-44" value={customFrom} max={customTo||undefined} onChange={e=>{setCustomFrom(e.target.value);setPage(0);}}/></div><div className="space-y-1"><label htmlFor="document-date-to" className="text-xs font-medium text-muted-foreground">To</label><Input id="document-date-to" type="date" className="w-44" value={customTo} min={customFrom||undefined} onChange={e=>{setCustomTo(e.target.value);setPage(0);}}/></div></>}

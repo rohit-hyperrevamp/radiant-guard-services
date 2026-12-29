@@ -1,6 +1,7 @@
 import { FormField } from "@/components/FormField";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +38,10 @@ export function EmployeeDetailsDialog({ candidate, onClose }: { candidate: RecCa
   const qc = useQueryClient();
   const [d, setD] = useState<D>({ same_as_permanent: true, bank_account_type: "Savings", bank_account_holder: candidate.full_name, ...(candidate.employee_details ?? {}) });
   const [busy, setBusy] = useState(false);
+  // Only what the offer needs is asked first; the rest opens on request (and shows by itself once filled).
+  const [more, setMore] = useState(false);
+  const [filled] = useState(() => new Set(Object.entries(candidate.employee_details ?? {}).filter(([, v]) => typeof v === "string" && v.trim()).map(([k]) => k)));
+  const shows = (k: string) => more || REQ.has(k) || filled.has(k);
   const set = (k: string, v: string | boolean) => setD((p) => ({ ...p, [k]: v }));
   const same = d.same_as_permanent !== false;
 
@@ -66,8 +71,8 @@ export function EmployeeDetailsDialog({ candidate, onClose }: { candidate: RecCa
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader><DialogTitle>Employee details · {candidate.full_name}</DialogTitle></DialogHeader>
-        <p className="text-sm text-muted-foreground">Fill everything the employee record needs. The HR Head will only set up the salary. Fields marked * are required before sending to the HR Head.</p>
-        {SECTIONS.map((s) => (
+        <p className="text-sm text-muted-foreground">These are needed before the offer can be sent. The HR Head only sets up the salary.</p>
+        {SECTIONS.filter((s) => s.title === "Present address" || s.fields.some(([k]) => shows(k))).map((s) => (
           <section key={s.title} className="space-y-2">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-sm font-semibold">{s.title}</h3>
@@ -77,7 +82,7 @@ export function EmployeeDetailsDialog({ candidate, onClose }: { candidate: RecCa
             </div>
             {!(s.title === "Present address" && same) && (
               <div className="grid gap-3 sm:grid-cols-3">
-                {s.fields.map(([k, label, type]) => (
+                {s.fields.filter(([k]) => s.title === "Present address" || shows(k)).map(([k, label, type]) => (
                   <FormField key={k} label={label} required={REQ.has(k)}>
                     {OPTS[k] ? (
                       <Select value={String(d[k] ?? "")} onValueChange={(v) => set(k, v)}>
@@ -97,6 +102,7 @@ export function EmployeeDetailsDialog({ candidate, onClose }: { candidate: RecCa
             )}
           </section>
         ))}
+        {!more && <Button type="button" variant="ghost" size="sm" className="justify-self-start" onClick={() => setMore(true)}><Plus className="mr-1 h-4 w-4" />More details (family, UAN, ESIC, bank branch)</Button>}
         <DocumentChecklist recId={candidate.id} start={candidate.offer?.joining_date ?? null} />
         <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={save}>{busy ? "Saving…" : "Save details"}</Button></DialogFooter>
       </DialogContent>

@@ -498,11 +498,18 @@ function OfferSummary({ req }: { req: Req }) {
     enabled: !!o.reports_to,
     queryFn: async () => ((await db.from("candidates").select("full_name").eq("id", String(o.reports_to)).maybeSingle()).data as { full_name?: string } | null)?.full_name ?? "—",
   });
+  // A guard's offer carries the client site the person will work at: the approver must see it.
+  const siteQ = useQuery({
+    queryKey: ["approval-offer-site", o.unit_id],
+    enabled: !!o.unit_id,
+    queryFn: async () => (await db.from("units").select("name, code").eq("id", String(o.unit_id)).maybeSingle()).data as { name?: string; code?: string } | null,
+  });
   const nm = (list: { id: string; name: string }[] | undefined, id?: unknown): string => (id ? list?.find((x) => x.id === id)?.name : undefined) || "—";
   const cells: [string, string][] = [
-    ["Monthly CTC", inr(Number(o.monthly_ctc) || 0)], ["Monthly gross", inr(Number(o.monthly_gross) || 0)],
+    ["Monthly CTC", inr(Number(o.monthly_ctc) || 0)], ["Monthly gross", Number(o.monthly_gross) ? inr(Number(o.monthly_gross)) : "—"],
     ["Joining", String(o.joining_date ?? "—")], ["Designation", nm(mq.data?.designations, o.designation_id)],
     ["Department", nm(mq.data?.departments, o.department_id)], ["Reports to", o.reports_to ? String(mgrQ.data ?? "…") : "—"],
+    ...(o.unit_id ? [["Works at", siteQ.data?.name ? `${siteQ.data.name} (${siteQ.data.code})` : "…"] as [string, string]] : []),
   ];
   return (
     <div className="space-y-2 rounded-xl border border-border/60 p-3">

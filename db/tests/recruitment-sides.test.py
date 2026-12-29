@@ -9,6 +9,7 @@ SET LOCAL session_replication_role = replica;
 -- driver = staff recruiter, driver2 = field recruiter (both in Recruitment), nobody = HR person outside Recruitment.
 UPDATE candidates SET role_key='hr', designation_id=NULL, department_id=(SELECT id FROM departments WHERE name='Recruitment') WHERE id IN (tt.fill('{driver}')::uuid, tt.fill('{driver2}')::uuid);
 UPDATE candidates SET department_id=(SELECT id FROM departments WHERE name='HR') WHERE id=tt.fill('{nobody}')::uuid;
+DELETE FROM rec_hire_requests;
 DELETE FROM access_overrides WHERE module_key='recruitment' AND sub_module_key IN ('staff_hiring','field_hiring');
 -- A person's own rows replace the whole module, so copy the department's rows and add the switch (as Access Control does).
 INSERT INTO access_overrides(scope_type,scope_id,module_key,sub_module_key,can_view,can_edit,can_delete,can_approve)
@@ -76,5 +77,52 @@ SELECT tt.chk('staff recruiter cannot add a guard','ERR: %office staff only%',tt
 SELECT tt.chk('field recruiter cannot add office staff','ERR: %',tt.act('driver2',$q$INSERT INTO candidates(full_name,mobile,status,non_billable) VALUES('X','7000000015','pending',true) RETURNING id$q$));
 SELECT tt.chk('chain list works','%',tt.act('driver2',$q$SELECT count(*) FROM approval_chain_states('employee_onboarding')$q$));
 SELECT tt.chk('field recruiter reminds? not own list error free','%',tt.act('admin',$q$SELECT pending_nudge('approval','{or}')$q$));
+
+-- Pending documents: each side sees, verifies and is told about its own people only.
+SELECT tt.put('dg',tt.see($q$SELECT id FROM candidates WHERE status='active' AND is_enabled AND NOT coalesce(non_billable,false) AND id NOT IN ('{driver}','{driver2}','{nobody}','{fo}') ORDER BY id LIMIT 1$q$));
+SELECT tt.put('ds',tt.see($q$SELECT id FROM candidates WHERE status='active' AND is_enabled AND non_billable AND id NOT IN ('{driver}','{driver2}','{nobody}','{fo}') ORDER BY id LIMIT 1$q$));
+SET LOCAL session_replication_role = replica;
+UPDATE access_overrides SET can_approve=true, can_view=true WHERE scope_type='employee' AND module_key='employees' AND sub_module_key='document_review' AND scope_id IN (tt.fill('{driver}')::uuid,tt.fill('{driver2}')::uuid);
+INSERT INTO access_overrides(scope_type,scope_id,module_key,sub_module_key,can_view,can_approve) SELECT 'employee',x::uuid,'employees','document_review',true,true FROM unnest(ARRAY[tt.fill('{driver}'),tt.fill('{driver2}')]) x
+ WHERE NOT EXISTS (SELECT 1 FROM access_overrides o WHERE o.scope_type='employee' AND o.scope_id=x::uuid AND o.module_key='employees' AND o.sub_module_key='document_review');
+UPDATE candidates SET photo_url='', documents='[]'::jsonb WHERE id IN (tt.fill('{dg}')::uuid,tt.fill('{ds}')::uuid);
+DELETE FROM employee_detail_submissions; DELETE FROM employee_document_receipts;
+INSERT INTO employee_detail_submissions(candidate_id,field_key,value) VALUES (tt.fill('{dg}')::uuid,'bank_name','Guard Bank'),(tt.fill('{ds}')::uuid,'bank_name','Staff Bank');
+SET LOCAL session_replication_role = origin;
+SELECT tt.put('dgi',tt.see($q$SELECT id FROM employee_detail_submissions WHERE candidate_id='{dg}'$q$));
+SELECT tt.chk('staff recruiter verifies staff only','Staff Bank',tt.act('driver',$q$SELECT string_agg(value,',') FROM document_review_items()$q$));
+SELECT tt.chk('field recruiter verifies guards only','Guard Bank',tt.act('driver2',$q$SELECT string_agg(value,',') FROM document_review_items()$q$));
+SELECT tt.chk('admin role sees what it may','%',tt.act('admin',$q$SELECT count(*) FROM document_review_items()$q$));
+SELECT tt.chk('staff recruiter cannot verify a guard','ERR: %other recruitment side%',tt.act('driver',$q$SELECT doc_review('detail','{dgi}',true)$q$));
+SELECT tt.chk('pending list, staff side: no guard','0',tt.act('driver',$q$SELECT count(*) FROM document_followup_pending() p JOIN candidates c ON c.id=p.id WHERE c.non_billable IS NOT TRUE$q$));
+SELECT tt.chk('pending list, field side: no staff','0',tt.act('driver2',$q$SELECT count(*) FROM document_followup_pending() p WHERE p.id IN (SELECT hiring FROM (SELECT id hiring FROM candidates WHERE non_billable) x)$q$));
+SELECT tt.chk('pending list, staff side has the staff member','1',tt.act('driver',$q$SELECT count(*) FROM document_followup_pending() p WHERE p.id='{ds}' AND p.purpose='onboarding'$q$));
+SELECT tt.chk('pending list, field side has the guard','1',tt.act('driver2',$q$SELECT count(*) FROM document_followup_pending() p WHERE p.id='{dg}' AND p.purpose='onboarding'$q$));
+SELECT tt.chk('applicants follow the job''s side','App billable',tt.act('driver2',$q$SELECT string_agg(p.full_name,',') FROM document_followup_pending() p WHERE p.full_name LIKE 'App %'$q$));
+SELECT tt.chk('HR without a side sees both','2',tt.act('nobody',$q$SELECT count(DISTINCT id) FROM document_followup_pending() WHERE id IN ('{dg}','{ds}')$q$));
+SELECT tt.chk('counts add up','true',(tt.act('driver',$q$SELECT document_followup_summary('all',null,null)->>'people'$q$)::int + tt.act('driver2',$q$SELECT document_followup_summary('all',null,null)->>'people'$q$)::int = tt.act('nobody',$q$SELECT document_followup_summary('all',null,null)->>'people'$q$)::int)::text);
+SELECT tt.put('n1',tt.act('driver2',$q$SELECT document_followup_summary('active',null,null)::text$q$));
+SELECT tt.put('n0',tt.act('nobody',$q$SELECT document_followup_summary('active',null,null)::text$q$));
+DELETE FROM rpc_cache WHERE key LIKE 'document_followup%';
+SELECT tt.chk('nightly counts: nine rows','9',document_followup_summary_refresh()::text);
+SELECT tt.chk('nightly counts equal the live ones (field)','true',tt.act('driver2',$q$SELECT (document_followup_summary('active',null,null)=$j${n1}$j$::jsonb)::text$q$));
+SELECT tt.chk('nightly counts equal the live ones (all)','true',tt.act('nobody',$q$SELECT (document_followup_summary('active',null,null)=$j${n0}$j$::jsonb)::text$q$));
+SELECT tt.chk('second refresh is only a touch','9',document_followup_summary_refresh()::text);
+SELECT tt.chk('told about a guard: field recruiter','1',tt.see($q$SELECT count(*) FROM document_reviewer_user_ids_for('{dg}') x WHERE x='{driver2_uid}'$q$));
+SELECT tt.chk('told about a guard: not the staff recruiter','0',tt.see($q$SELECT count(*) FROM document_reviewer_user_ids_for('{dg}') x WHERE x='{driver_uid}'$q$));
+SELECT tt.chk('told about staff: staff recruiter','1',tt.see($q$SELECT count(*) FROM document_reviewer_user_ids_for('{ds}') x WHERE x='{driver_uid}'$q$));
+SELECT tt.chk('field recruiter verifies the guard','verified',tt.act('driver2',$q$SELECT doc_review('detail','{dgi}',true)$q$));
+DO $$ DECLARE a uuid; f jsonb; BEGIN
+  f := jsonb_build_object('monthly_ctc','18000','joining_date',current_date::text,'designation_id',(SELECT id FROM designations LIMIT 1),'department_id',(SELECT id FROM departments LIMIT 1));
+  UPDATE rec_candidates SET stage='hr_approved', employee_details='{"date_of_birth":"1995-01-01","gender":"Male","aadhaar_number":"1","pan_number":"1","permanent_address1":"a","permanent_city":"a","permanent_state":"a","permanent_pincode":"411001","bank_account_number":"1","bank_ifsc":"1","emergency_contact_name":"a","emergency_contact_mobile":"1"}' WHERE full_name IN ('App billable','App non_billable');
+  PERFORM tt.put('ag',(SELECT id::text FROM rec_candidates WHERE full_name='App billable')); PERFORM tt.put('as',(SELECT id::text FROM rec_candidates WHERE full_name='App non_billable'));
+  PERFORM tt.put('off',f::text);
+  PERFORM tt.put('offhq',(f||jsonb_build_object('unit_id',(SELECT id FROM units WHERE NOT is_active_client_site(id) LIMIT 1)))::text);
+  PERFORM tt.put('offok',(f||jsonb_build_object('unit_id',(SELECT id FROM units WHERE is_active_client_site(id) LIMIT 1)))::text);
+END $$;
+SELECT tt.chk('guard offer needs a client site','ERR: %client site%',tt.act('driver2',$q$SELECT rec_send_to_hr_head('{ag}','{off}')$q$));
+SELECT tt.chk('guard offer refuses an office or closed site','ERR: %client site%',tt.act('driver2',$q$SELECT rec_send_to_hr_head('{ag}','{offhq}')$q$));
+SELECT tt.chk('guard offer with a client site goes through','%-%-%',tt.act('driver2',$q$SELECT rec_send_to_hr_head('{ag}','{offok}')$q$));
+SELECT tt.chk('staff offer needs no client site','%-%-%',tt.act('driver',$q$SELECT rec_send_to_hr_head('{as}','{off}')$q$));
 """
 t.run("recruitment-sides", CHECKS, trips=False)
