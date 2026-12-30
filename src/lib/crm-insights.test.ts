@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { closingLabel, type ClosingState, currentQuote, nextStep, repPerformance, staleReasons, type LeadLike, type QuoteLike, type StageLike } from "./crm-insights";
-import { proposalHtml, proposalMailto, proposalTotal, type ProposalDoc } from "./crm-proposal";
+import { closingLabel, type ClosingState, currentQuote, journeyAt, nextStep, repPerformance, staleReasons, type LeadLike, type QuoteLike, type StageLike } from "./crm-insights";
+import { proposalEmail, proposalTotal, type ProposalDoc } from "./crm-proposal";
 
 const stages: StageLike[] = [
   { key: "new", is_won: false, is_lost: false, sort_order: 10 },
@@ -22,19 +22,25 @@ const quote = (o: Partial<QuoteLike> = {}): QuoteLike => ({
 });
 
 describe("nextStep", () => {
-  it("walks the deal: review, client, details, rates, send, answer, leadership", () => {
+  it("walks the deal: client, interested, contract and rates, send, answer, leadership", () => {
     const base = { stage: st("contacted"), drafts: [], approval: null };
-    expect(nextStep({ ...base, accepted: false, quotes: [] }).action).toBe("review");
-    expect(nextStep({ ...base, accepted: true, quotes: [] }).action).toBe("draft");
+    const dates = { start_date: "2027-01-01", payroll_window_id: "W1" };
+    const made = (lines: { has_rate_card: boolean }[], setup_missing: string[] = [], more: object = dates) => [{ quote_id: "Q1", approval_status: "pending", lines, setup_missing, ...more }];
+    const card = [{ has_rate_card: true }];
+    const at = (o: object) => { const s = nextStep({ ...base, accepted: true, quotes: [quote()], ...o }); return [s.action, journeyAt(s)]; };
+    expect(at({ accepted: false, quotes: [] })).toEqual(["draft", 0]);
+    expect(at({ quotes: [] })).toEqual(["draft", 0]);
     // A proposal drafted before its client was made: the client comes first, nothing is lost.
-    expect(nextStep({ ...base, accepted: true, quotes: [quote()] }).action).toBe("draft");
-    const made = (lines: { has_rate_card: boolean }[], setup_missing: string[] = []) => [{ quote_id: "Q1", approval_status: "pending", lines, setup_missing }];
-    expect(nextStep({ ...base, accepted: true, quotes: [quote()], drafts: made([], ["Branch"]) }).action).toBe("finish");
-    expect(nextStep({ ...base, accepted: true, quotes: [quote()], drafts: made([]) }).action).toBe("proposal");
-    expect(nextStep({ ...base, accepted: true, quotes: [quote()], drafts: made([{ has_rate_card: false }]) }).action).toBe("proposal");
-    expect(nextStep({ ...base, accepted: true, quotes: [quote()], drafts: made([{ has_rate_card: true }]) }).action).toBe("send");
-    expect(nextStep({ ...base, accepted: true, quotes: [quote({ status: "sent" })] }).action).toBe("response");
-    expect(nextStep({ ...base, accepted: true, quotes: [quote({ status: "changes" })] }).action).toBe("proposal");
+    expect(at({})).toEqual(["draft", 0]);
+    expect(at({ accepted: false, drafts: made([]) })).toEqual(["review", 1]);
+    // No step is skipped: dates, details and rates are all needed before sending.
+    expect(at({ drafts: made(card, [], { start_date: null, payroll_window_id: null }) })).toEqual(["proposal", 2]);
+    expect(at({ drafts: made(card, ["Branch"]) })).toEqual(["proposal", 2]);
+    expect(at({ drafts: made([]) })).toEqual(["proposal", 2]);
+    expect(at({ drafts: made([{ has_rate_card: false }]) })).toEqual(["proposal", 2]);
+    expect(at({ drafts: made(card) })).toEqual(["send", 3]);
+    expect(at({ quotes: [quote({ status: "sent" })] })).toEqual(["response", 4]);
+    expect(at({ quotes: [quote({ status: "changes" })] })).toEqual(["proposal", 2]);
     const accepted = [quote({ status: "signed" })];
     expect(nextStep({ ...base, accepted: true, quotes: accepted }).action).toBe("draft");
     const noCard = [{ quote_id: "Q1", approval_status: "pending", lines: [{ has_rate_card: false }] }];
@@ -131,17 +137,13 @@ describe("proposal document", () => {
     city: "Pune", notes: "", repName: "Asha",
     lines: [{ designation_label: "Security Guard", site_name: "Gate 1", quantity: 3, shift_hours: 12, billing_rate: 25000.5 }],
   };
-  it("totals exactly and escapes client text", () => {
+  it("writes the standard email with the client's name, every role and the total", () => {
     expect(proposalTotal(doc.lines)).toBe(75001.5);
-    const html = proposalHtml(doc, "/logo.png");
-    expect(html).toContain("Acme &lt;Pvt&gt;");
-    expect(html).not.toContain("Acme <Pvt>");
-    expect(html).toContain("Rs 75,001.50");
-    expect(html).toContain("Gate 1");
-  });
-  it("builds a mailto with subject and body", () => {
-    const url = proposalMailto(doc, " buyer@acme.in ");
-    expect(url.startsWith("mailto:buyer%40acme.in?subject=")).toBe(true);
-    expect(decodeURIComponent(url)).toContain("3 × Security Guard at Gate 1");
+    const m = proposalEmail(doc);
+    expect(m.subject).toBe("Proposal for security services - Acme <Pvt> (P-LEAD1001, revised v2)");
+    expect(m.body).toContain("Dear Ravi,");
+    expect(m.body).toContain("3 × Security Guard at Gate 1, 12-hour duty: Rs 25,000.50 per person per month");
+    expect(m.body).toContain("Total per month (before GST): Rs 75,001.50");
+    expect(m.body).not.toMatch(/salary/i);
   });
 });

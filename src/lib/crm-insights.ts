@@ -24,7 +24,7 @@ export type QuoteLike = {
   client_response_at: string | null;
   updated_at: string;
 };
-export type DraftLike = { quote_id: string | null; approval_status: string; lines: { has_rate_card: boolean }[]; setup_missing?: string[]; unit_code?: string | null };
+export type DraftLike = { quote_id: string | null; approval_status: string; lines: { has_rate_card: boolean }[]; setup_missing?: string[]; unit_code?: string | null; start_date?: string | null; payroll_window_id?: string | null };
 export type ApprovalLike = { status: string; can_decide: boolean; created_at: string; decision_note?: string } | null;
 export type ActivityLike = { lead_id: string; activity_type: string; actor_id: string | null; created_at: string };
 
@@ -43,6 +43,16 @@ const finish = (left: string[], then: string): NextStep => ({
   action: "finish", title: "Fill the client details", tone: "act",
   hint: `${left.length} still needed: ${left.slice(0, 6).join(", ")}${left.length > 6 ? ` and ${left.length - 6} more` : ""}. ${then}`,
 });
+
+/** The six steps every prospect goes through, in order. */
+export const JOURNEY = ["Client added", "Interested", "Contract and rates", "Sent to client", "Client approved", "Leadership approved"] as const;
+
+/** Which journey step the deal is on (0-5), 6 when all are done, null when it is closed as lost. */
+export function journeyAt(step: NextStep): number | null {
+  if (step.tone === "done") return JOURNEY.length;
+  if (step.title === "Rate card needed") return 2;
+  return ({ draft: 0, review: 1, proposal: 2, send: 3, response: 4, finish: 5, submit: 5, wait: 5, decide: 5, none: 6, reopen: null } as const)[step.action];
+}
 
 /** The single next thing to do on a deal, in plain words. */
 export function nextStep(input: {
@@ -65,19 +75,23 @@ export function nextStep(input: {
       ? { action: "decide", title: "Approve this deal", hint: "Check the price and the contract draft, then approve or send it back with a reason.", tone: "act" }
       : { action: "wait", title: "Waiting for leadership", hint: "Leadership is checking the deal. You will get a notice when they decide.", tone: "wait" };
   }
-  if (!input.accepted) return { action: "review", title: "Do we accept this lead?", hint: "Accepted: create the client next. Not accepted: write why, and the lead is closed.", tone: "act" };
   const q = currentQuote(quotes);
-  // Everything is made first, then it goes to the client (owner 30-Dec): client, all details, rates, send.
-  if (!q || q.status === "draft") {
-    const made = drafts.filter((d) => d.approval_status === "pending" && (!q || d.quote_id === q.id));
-    if (made.length === 0) return { action: "draft", title: "Create the client", hint: "Choose or create the organisation and the client. It stays a prospect until leadership approves.", tone: "act" };
-    if (left.length) return finish(left, "Then make the rates.");
-    if (made.some((d) => d.lines.length === 0 || d.lines.some((l) => !l.has_rate_card))) {
-      return { action: "proposal", title: "Make the rate structure", hint: "For every role: how many people, and its full billing and salary.", tone: "act" };
-    }
-    return { action: "send", title: "Send to the client", hint: "Client and rates are ready. Download the PDF and send it.", tone: "act" };
+  const made = drafts.filter((d) => d.approval_status === "pending" && (!q || d.quote_id === q.id));
+  // The owner's order (31-Dec): organisation and client → interested? → contract and rates → send → answer → leadership.
+  if ((!q || q.status === "draft") && made.length === 0) {
+    return { action: "draft", title: "Add the organisation and the client", hint: "Choose or create both. They stay switched off until leadership approves.", tone: "act" };
   }
-  if (q.status === "sent") return { action: "response", title: "Write the client's answer", hint: "Did the client accept, or ask for changes?", tone: "act" };
+  if (!input.accepted) return { action: "review", title: "Is the client interested?", hint: "Yes: make the contract and rates next. No: write why, and it is closed.", tone: "act" };
+  if (!q || q.status === "draft") {
+    const need = [
+      made.some((d) => d.start_date === null || d.payroll_window_id === null) && "contract dates",
+      left.length > 0 && `${left.length} client detail${left.length === 1 ? "" : "s"}`,
+      made.some((d) => d.lines.length === 0 || d.lines.some((l) => !l.has_rate_card)) && "people and rates",
+    ].filter(Boolean);
+    if (need.length) return { action: "proposal", title: "Make the contract and rates", hint: `Still needed: ${need.join(", ")}.`, tone: "act" };
+    return { action: "send", title: "Send to the client", hint: "The proposal and the rate structure are ready. Send both by email.", tone: "act" };
+  }
+  if (q.status === "sent") return { action: "response", title: "Write the client's answer", hint: "Approved: it goes to leadership by itself. Changes: change the rates and send again.", tone: "act" };
   if (q.status === "changes") return { action: "proposal", title: "Make the changes", hint: "Change the rates the client asked about, then send it again. The client and its details stay as they are.", tone: "act" };
   // Client accepted.
   const built = drafts.filter((d) => d.quote_id === q.id && d.approval_status === "pending");
@@ -107,7 +121,7 @@ export function closingLabel(d: Pick<ClosingDeal, "state" | "details_left" | "no
     case "lost": return { badge: "Not won", text: "Deal closed as lost", tone: "lost" };
     case "leadership": return { badge: "Not yet", text: "Waiting for leadership", tone: "wait" };
     case "setup": return { badge: "Not yet", text: "Set up the client", tone: "act" };
-    case "rates": return { badge: "Not yet", text: "Rates to make", tone: "act" };
+    case "rates": return { badge: "Not yet", text: "Contract and rates to make", tone: "act" };
     case "send": return { badge: "Not yet", text: "Ready: send to the client", tone: "act" };
     case "client": return { badge: "Not yet", text: "Waiting for the client's answer", tone: "wait" };
     case "changes": return { badge: "Not yet", text: "Client asked for changes", tone: "act" };

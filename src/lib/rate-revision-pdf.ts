@@ -3,18 +3,18 @@
 import logo from "@/assets/radiant-logo-v2.png";
 import { compareTotals, type RoleCompare } from "./rate-revision-compare";
 
-type RGB = [number, number, number];
-const INK: RGB = [17, 17, 17];
-const GOLD: RGB = [201, 165, 76];
-const MUTED: RGB = [110, 110, 110];
+export type RGB = [number, number, number];
+export const INK: RGB = [17, 17, 17];
+export const GOLD: RGB = [201, 165, 76];
+export const MUTED: RGB = [110, 110, 110];
 const UP: RGB = [176, 52, 32];
 const DOWN: RGB = [20, 120, 70];
 
 // jsPDF's built-in fonts have no ₹ sign.
-const rs = (n: number) =>
+export const rs = (n: number) =>
   `Rs ${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const diffText = (n: number) => (n === 0 ? "-" : `${n > 0 ? "+" : "-"} ${rs(Math.abs(n))}`);
-const ascii = (s: string) =>
+export const ascii = (s: string) =>
   s
     .replace(/₹/g, "Rs ")
     .replace(/[–—]/g, "-")
@@ -29,7 +29,7 @@ const longDate = (iso: string) =>
     timeZone: "UTC",
   });
 
-async function logoData(): Promise<string | null> {
+export async function logoData(): Promise<string | null> {
   try {
     const bmp = await createImageBitmap(await (await fetch(logo)).blob());
     const c = document.createElement("canvas");

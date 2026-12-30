@@ -142,6 +142,7 @@ import { Route as AdminPayrollBankFileRouteImport } from './routes/admin.payroll
 import { Route as AdminPayrollHeldPayRouteImport } from './routes/admin.payroll.held-pay'
 import { Route as AdminPayrollHistoryRouteImport } from './routes/admin.payroll.history'
 import { Route as AdminPayrollOwedToUsRouteImport } from './routes/admin.payroll.owed-to-us'
+import { Route as AdminProposalQuoteIdRouteImport } from './routes/admin.proposal.$quoteId'
 import { Route as AdminSalesIndexRouteImport } from './routes/admin.sales.index'
 import { Route as AdminSalesDashboardRouteImport } from './routes/admin.sales.dashboard'
 import { Route as AdminSalesQuotesRouteImport } from './routes/admin.sales.quotes'
@@ -871,6 +872,11 @@ const AdminPayrollOwedToUsRoute = AdminPayrollOwedToUsRouteImport.update({
   path: '/owed-to-us',
   getParentRoute: () => AdminPayrollRoute,
 } as any)
+const AdminProposalQuoteIdRoute = AdminProposalQuoteIdRouteImport.update({
+  id: '/proposal/$quoteId',
+  path: '/proposal/$quoteId',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminSalesIndexRoute = AdminSalesIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -1201,6 +1207,7 @@ export interface FileRoutesByFullPath {
   '/admin/payroll/held-pay': typeof AdminPayrollHeldPayRoute
   '/admin/payroll/history': typeof AdminPayrollHistoryRoute
   '/admin/payroll/owed-to-us': typeof AdminPayrollOwedToUsRoute
+  '/admin/proposal/$quoteId': typeof AdminProposalQuoteIdRoute
   '/admin/sales/dashboard': typeof AdminSalesDashboardRoute
   '/admin/sales/quotes': typeof AdminSalesQuotesRoute
   '/admin/vehicles/drivers': typeof AdminVehiclesDriversRoute
@@ -1365,6 +1372,7 @@ export interface FileRoutesByTo {
   '/admin/payroll/held-pay': typeof AdminPayrollHeldPayRoute
   '/admin/payroll/history': typeof AdminPayrollHistoryRoute
   '/admin/payroll/owed-to-us': typeof AdminPayrollOwedToUsRoute
+  '/admin/proposal/$quoteId': typeof AdminProposalQuoteIdRoute
   '/admin/sales/dashboard': typeof AdminSalesDashboardRoute
   '/admin/sales/quotes': typeof AdminSalesQuotesRoute
   '/admin/vehicles/drivers': typeof AdminVehiclesDriversRoute
@@ -1537,6 +1545,7 @@ export interface FileRoutesById {
   '/admin/payroll/held-pay': typeof AdminPayrollHeldPayRoute
   '/admin/payroll/history': typeof AdminPayrollHistoryRoute
   '/admin/payroll/owed-to-us': typeof AdminPayrollOwedToUsRoute
+  '/admin/proposal/$quoteId': typeof AdminProposalQuoteIdRoute
   '/admin/sales/dashboard': typeof AdminSalesDashboardRoute
   '/admin/sales/quotes': typeof AdminSalesQuotesRoute
   '/admin/vehicles/drivers': typeof AdminVehiclesDriversRoute
@@ -1710,6 +1719,7 @@ export interface FileRouteTypes {
     | '/admin/payroll/held-pay'
     | '/admin/payroll/history'
     | '/admin/payroll/owed-to-us'
+    | '/admin/proposal/$quoteId'
     | '/admin/sales/dashboard'
     | '/admin/sales/quotes'
     | '/admin/vehicles/drivers'
@@ -1874,6 +1884,7 @@ export interface FileRouteTypes {
     | '/admin/payroll/held-pay'
     | '/admin/payroll/history'
     | '/admin/payroll/owed-to-us'
+    | '/admin/proposal/$quoteId'
     | '/admin/sales/dashboard'
     | '/admin/sales/quotes'
     | '/admin/vehicles/drivers'
@@ -2045,6 +2056,7 @@ export interface FileRouteTypes {
     | '/admin/payroll/held-pay'
     | '/admin/payroll/history'
     | '/admin/payroll/owed-to-us'
+    | '/admin/proposal/$quoteId'
     | '/admin/sales/dashboard'
     | '/admin/sales/quotes'
     | '/admin/vehicles/drivers'
@@ -3043,6 +3055,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPayrollOwedToUsRouteImport
       parentRoute: typeof AdminPayrollRoute
     }
+    '/admin/proposal/$quoteId': {
+      id: '/admin/proposal/$quoteId'
+      path: '/proposal/$quoteId'
+      fullPath: '/admin/proposal/$quoteId'
+      preLoaderRoute: typeof AdminProposalQuoteIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/sales/': {
       id: '/admin/sales/'
       path: '/'
@@ -3598,6 +3617,7 @@ interface AdminRouteChildren {
   AdminFieldSenseTeamRoute: typeof AdminFieldSenseTeamRoute
   AdminHrJoinersRoute: typeof AdminHrJoinersRoute
   AdminHrRecruitmentRoute: typeof AdminHrRecruitmentRouteWithChildren
+  AdminProposalQuoteIdRoute: typeof AdminProposalQuoteIdRoute
   AdminFieldSenseIndexRoute: typeof AdminFieldSenseIndexRoute
   AdminCandidatesIdDetailsRoute: typeof AdminCandidatesIdDetailsRoute
   AdminFieldSenseOfficerIdRoute: typeof AdminFieldSenseOfficerIdRoute
@@ -3690,6 +3710,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminFieldSenseTeamRoute: AdminFieldSenseTeamRoute,
   AdminHrJoinersRoute: AdminHrJoinersRoute,
   AdminHrRecruitmentRoute: AdminHrRecruitmentRouteWithChildren,
+  AdminProposalQuoteIdRoute: AdminProposalQuoteIdRoute,
   AdminFieldSenseIndexRoute: AdminFieldSenseIndexRoute,
   AdminCandidatesIdDetailsRoute: AdminCandidatesIdDetailsRoute,
   AdminFieldSenseOfficerIdRoute: AdminFieldSenseOfficerIdRoute,

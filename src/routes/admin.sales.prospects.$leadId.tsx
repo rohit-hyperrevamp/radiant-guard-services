@@ -21,11 +21,15 @@ import {
   crmDb, crmRpc, fetchActivities, fetchDealState, fetchDesignations, fetchLead, fetchQuoteLines, fetchQuotes, fetchRequirements,
   fmtDate, inr, LEAD_SOURCES, QK, QUOTE_LABEL, QUOTE_TONE, type CrmLead, type CrmQuote, type DealDraft,
 } from "@/lib/crm";
-import { currentQuote, nextStep, type NextStep } from "@/lib/crm-insights";
-import { printProposal } from "@/lib/crm-proposal";
+import { currentQuote, journeyAt, nextStep, type NextStep } from "@/lib/crm-insights";
+import { proposalPdf } from "@/lib/proposal-pdf";
+import { saveFile } from "@/lib/save-file";
+import { ContractRatesDialog } from "@/components/sales/ContractRatesDialog";
+import { DealSteps } from "@/components/sales/DealSteps";
+import { SendProposalDialog } from "@/components/sales/SendProposalDialog";
 import { AlertBanner, LogActivityDialog, LostDialog, OwnerSelect, ReviewLeadDialog, StageBadge, useCrmMe, useMyOpenAlerts, useStages } from "@/components/sales/sales-ui";
 import {
-  ClientAnswerDialog, ContractDraftDialog, DealClientSetupDialog, DecideDialog, ProposalEditorDialog, proposalDoc, SendProposalDialog, SubmitDialog,
+  ClientAnswerDialog, ContractDraftDialog, DealClientSetupDialog, DecideDialog, proposalDoc, SubmitDialog,
 } from "@/components/sales/DealDialogs";
 import { SiteReadyChecklist } from "@/components/sales/SiteReadyChecklist";
 import { cn } from "@/lib/utils";
@@ -41,7 +45,8 @@ export const Route = createFileRoute("/admin/sales/prospects/$leadId")({
     ],
   }),
   // ?approve=1 (leadership's approval notice) opens the full deal overview with Approve / Send back.
-  validateSearch: (s: Record<string, unknown>): { approve?: number } => (s.approve ? { approve: 1 } : {}),
+  // ?next=1 (a prospect just added) opens its next step once.
+  validateSearch: (s: Record<string, unknown>): { approve?: number; next?: number } => ({ ...(s.approve ? { approve: 1 } : {}), ...(s.next ? { next: 1 } : {}) }),
   component: DealPage,
 });
 
@@ -71,17 +76,18 @@ function DealPage() {
   const drafts = dealQ.data?.drafts ?? [];
   const approval = dealQ.data?.approval ?? null;
   const accepted = !!lead?.accepted_at;
-  const clientMade = drafts.some((d) => d.approval_status === "pending" && d.quote_id === cur?.id);
+  const mine = drafts.filter((d) => d.approval_status === "pending" && d.quote_id === cur?.id);
+  const clientMade = mine.length > 0;
   const step = nextStep({ stage, accepted, quotes, drafts, approval });
   const closed = !!stage?.is_won || !!stage?.is_lost;
   const pending = approval?.status === "pending";
   // Arriving from the approval notice: open the decision overview once, if this person decides the deal.
   const autoOpened = useRef(false);
   useEffect(() => {
-    if (autoOpened.current || !search.approve || step.action !== "decide" || !approval) return;
-    autoOpened.current = true;
-    setOpen("decide");
-  }, [search.approve, step.action, approval]);
+    if (autoOpened.current || !dealQ.data || !lead) return;
+    if (search.approve && step.action === "decide" && approval) { autoOpened.current = true; setOpen("decide"); }
+    else if (search.next && step.action === "review") { autoOpened.current = true; setOpen("review"); }
+  }, [search.approve, search.next, step.action, approval, dealQ.data, lead]);
 
   const repName = lead?.owner_name || me.data?.full_name || "";
 
@@ -131,7 +137,7 @@ function DealPage() {
   // Last detail saved: open the next step at once (rates, sending, or leadership), unless another site is still open.
   const detailsDone = (unitId: string) => {
     if (closed || pending) return;
-    const mine = drafts.filter((d) => d.approval_status === "pending" && d.quote_id === cur?.id);
+    if (open === "proposal") return;
     if (!mine.length || !mine.every((d) => d.unit_id === unitId || !d.setup_missing?.length)) return;
     const rated = mine.every((d) => d.lines.length > 0 && d.lines.every((l) => l.has_rate_card));
     if (cur?.status === "draft") setOpen(rated ? "send" : "proposal");
@@ -159,7 +165,7 @@ function DealPage() {
       <PageHeader
         eyebrow={lead.lead_code}
         title={lead.company_name}
-        description={[stage?.label, stage?.key === "new" && (accepted ? "Accepted" : "Not reviewed yet"), lead.owner_name && `Owner: ${lead.owner_name}`, [lead.city, lead.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}
+        description={[stage?.label, stage?.key === "new" && (accepted ? "Interested" : "Interest not asked yet"), lead.owner_name && `Owner: ${lead.owner_name}`, [lead.city, lead.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}
         crumbs={[{ label: "Sales & Marketing" }, { label: "Prospects", to: "/admin/sales/prospects" }, { label: lead.lead_code }]}
         actions={<Button variant="outline" asChild><Link to="/admin/sales/prospects" search={{}}><ArrowLeft className="mr-1.5 h-4 w-4" /> Back</Link></Button>}
       />
@@ -178,11 +184,11 @@ function DealPage() {
             {!closed && (
               <Button variant="outline" size="sm" onClick={() => setOpen("log")}><PhoneCall className="mr-1.5 h-4 w-4" /> Log a call</Button>
             )}
-            {!closed && !pending && accepted && step.action !== "proposal" && (curLinesQ.data?.length ?? 0) > 0 && (
-              <Button variant="outline" size="sm" onClick={() => setOpen("proposal")}><IndianRupee className="mr-1.5 h-4 w-4" /> Change rates</Button>
+            {!closed && !pending && accepted && clientMade && step.action !== "proposal" && (curLinesQ.data?.length ?? 0) > 0 && (
+              <Button variant="outline" size="sm" onClick={() => setOpen("proposal")}><IndianRupee className="mr-1.5 h-4 w-4" /> Change contract or rates</Button>
             )}
             {!closed && !pending && clientMade && (
-              <Button variant="outline" size="sm" onClick={() => setOpen("draft")}><Building2 className="mr-1.5 h-4 w-4" /> Change set-up</Button>
+              <Button variant="outline" size="sm" onClick={() => setOpen("draft")}><Building2 className="mr-1.5 h-4 w-4" /> Change client</Button>
             )}
             {needsRates && (
               <Button variant="outline" size="sm" asChild>
@@ -204,22 +210,24 @@ function DealPage() {
           <ProposalCard lead={lead} quotes={quotes} repName={repName} />
           {drafts.length > 0 && <DraftCard drafts={drafts} cur={cur} curLines={curLinesQ.data ?? []} onFill={stage?.is_lost ? undefined : setSetupUnit} />}
           <DetailsCard lead={lead} canAssign={!!me.data?.view_all} locked={!!stage?.is_won} />
-          <RequirementsCard leadId={leadId} locked={closed} />
+          {reqQ.data?.length ? <RequirementsCard leadId={leadId} locked={closed} /> : null}
         </div>
         <TimelineCard leadId={leadId} />
       </div>
 
       <LogActivityDialog lead={lead} open={open === "log"} onOpenChange={(o) => setOpen(o ? "log" : null)} />
       <LostDialog lead={lead} open={open === "lost"} onOpenChange={(o) => setOpen(o ? "lost" : null)} />
-      {open === "proposal" && (
-        <ProposalEditorDialog lead={lead} base={cur && (curLinesQ.data?.length || cur.status !== "draft") ? cur : null} draftId={cur?.status === "draft" ? cur.id : null} requirements={reqQ.data ?? []} onClose={() => setOpen(null)} />
+      {open === "proposal" && clientMade && curLinesQ.data && reqQ.data && (
+        <ContractRatesDialog lead={lead} quote={cur} quoteLines={curLinesQ.data} needs={reqQ.data} drafts={mine} onFullForm={setSetupUnit}
+          onClose={() => setOpen(null)} onSaved={() => setOpen("send")} />
       )}
-      {open === "send" && cur && <SendProposalDialog lead={lead} quote={cur} repName={repName} onClose={() => setOpen(null)} />}
+      {open === "send" && cur && <SendProposalDialog lead={lead} quote={cur} drafts={mine} repName={repName} onClose={() => setOpen(null)} />}
       {open === "answer" && cur && <ClientAnswerDialog quote={cur} lead={lead} clientMade={clientMade} onClose={() => setOpen(null)} onOwnSetup={() => setOpen("draft")} onFill={setSetupUnit} />}
-      {open === "review" && <ReviewLeadDialog lead={lead} onClose={() => setOpen(null)} onAccepted={() => setOpen("draft")} />}
+      {open === "review" && <ReviewLeadDialog lead={lead} onClose={() => setOpen(null)} onAccepted={() => setOpen(clientMade ? "proposal" : "draft")} />}
       {open === "draft" && (!cur || curLinesQ.data) && reqQ.data && (
         <ContractDraftDialog
-          lead={lead} quote={cur} lines={curLinesQ.data?.length ? curLinesQ.data : reqQ.data.map((r) => ({ ...r, billing_rate: 0 }))} onClose={() => setOpen(null)} onFill={setSetupUnit}
+          lead={lead} quote={cur} lines={curLinesQ.data?.length ? curLinesQ.data : reqQ.data.map((r) => ({ ...r, billing_rate: 0 }))} onClose={() => setOpen(null)}
+          onSaved={() => setOpen(!accepted ? "review" : cur && cur.status !== "draft" ? null : "proposal")}
           previous={drafts.filter((d) => d.approval_status === "pending")}
         />
       )}
@@ -231,7 +239,7 @@ function DealPage() {
 }
 
 const STEP_BUTTON: Record<NextStep["action"], string> = {
-  review: "Accept or not", proposal: "Make rates", send: "Send to client", response: "Client's answer", draft: "Create client", finish: "Fill client details",
+  review: "Write the answer", proposal: "Contract and rates", send: "Send to client", response: "Client's answer", draft: "Add the client", finish: "Fill client details",
   submit: "Send to leadership", decide: "Approve or send back", wait: "Remind leadership", reopen: "Reopen", none: "",
 };
 
@@ -243,14 +251,15 @@ function NextStepCard({ step, busy, onRun, extra, approvalWaitingOn, canRemind, 
 }) {
   const Icon = step.tone === "done" ? CheckCircle2 : step.tone === "wait" ? Hourglass : step.tone === "bad" ? RotateCcw : BellRing;
   const label = step.title === "Rate card needed" ? (asked ? "Contracts team asked" : "Ask contracts team") : STEP_BUTTON[step.action];
+  const at = journeyAt(step);
   const showButton = step.action !== "none" && (step.action !== "wait" || canRemind);
   return (
     <section data-panel className={cn("rounded-3xl border p-4 sm:p-5",
       step.tone === "act" ? "border-primary/40 bg-primary/5" : step.tone === "done" ? "border-emerald-500/40 bg-emerald-500/5" : step.tone === "bad" ? "border-destructive/30 bg-destructive/5" : "border-amber-500/40 bg-amber-500/5")}>
+      {at != null ? <div className="mb-4 border-b border-border/60 pb-4"><DealSteps at={at} /></div> : null}
       <div className="flex flex-wrap items-center gap-3">
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-card"><Icon className="h-5 w-5 text-primary" /></span>
         <div className="min-w-0 flex-1">
-          <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Next step</div>
           <h2 className="text-lg font-semibold text-foreground">{step.title}</h2>
           <p className="text-sm text-muted-foreground">{step.hint}</p>
           {asked && <p className="text-xs text-muted-foreground">Asked {asked.people.join(", ")} on {fmtDate(asked.asked_at)}. You can ask again if they close the task.</p>}
@@ -265,7 +274,7 @@ function NextStepCard({ step, busy, onRun, extra, approvalWaitingOn, canRemind, 
 
 function ProposalCard({ lead, quotes, repName }: { lead: CrmLead; quotes: CrmQuote[]; repName: string }) {
   const download = async (q: CrmQuote) => {
-    try { await printProposal(proposalDoc(lead, q, await fetchQuoteLines(q.id), repName)); }
+    try { await saveFile(await proposalPdf(proposalDoc(lead, q, await fetchQuoteLines(q.id), repName)), `Proposal ${q.quote_no} v${q.version}.pdf`); }
     catch (e) { toast.error(errorText(e, "Could not make the PDF")); }
   };
   return (
@@ -282,7 +291,8 @@ function ProposalCard({ lead, quotes, repName }: { lead: CrmLead; quotes: CrmQuo
                 {q.sent_at ? `Sent ${fmtDate(q.sent_at)}${q.sent_to ? ` to ${q.sent_to}` : ""}` : `Made ${fmtDate(q.created_at)}`}
                 {q.client_response_note ? ` · “${q.client_response_note}”` : ""}
               </span>
-              <Button size="sm" variant="ghost" className="ml-auto" onClick={() => void download(q)}><Download className="mr-1 h-4 w-4" /> PDF</Button>
+              {q.sent_files?.length ? <Button asChild size="sm" variant="ghost" className="ml-auto"><Link to="/admin/proposal/$quoteId" params={{ quoteId: q.id }}><FileText className="mr-1 h-4 w-4" /> What was sent</Link></Button> : null}
+              {q.total_monthly > 0 ? <Button size="sm" variant="ghost" className={q.sent_files?.length ? "" : "ml-auto"} onClick={() => void download(q)}><Download className="mr-1 h-4 w-4" /> PDF</Button> : null}
             </li>
           ))}
         </ul>

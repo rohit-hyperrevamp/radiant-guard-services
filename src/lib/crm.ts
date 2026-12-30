@@ -108,6 +108,8 @@ export type CrmQuote = {
   signed_at: string | null;
   client_response_at: string | null;
   client_response_note: string;
+  /** The documents that went to the client with this version. */
+  sent_files?: { path: string; name: string }[];
   created_at: string;
   updated_at: string;
 };

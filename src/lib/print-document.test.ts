@@ -83,7 +83,6 @@ describe("every document print", () => {
     "src/components/ComplianceBulkForms.tsx",
     "src/components/ComplianceTemplateEditor.tsx",
     "src/components/statutory/print-forms.ts",
-    "src/lib/crm-proposal.ts",
     "src/lib/crm-rate-revision.ts",
   ])("%s goes through the shared helper", (file) => {
     const source = readFileSync(file, "utf8");

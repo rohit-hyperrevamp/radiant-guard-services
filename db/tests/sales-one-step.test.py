@@ -48,18 +48,24 @@ BEGIN
  PERFORM tt.fillup(_k); PERFORM tt.rates(_k,30000); PERFORM tt.send(_k);
 END $$;
 
+SET LOCAL session_replication_role = replica;
+UPDATE candidates SET role_key='hr', status='active', is_enabled=true WHERE id=tt.fill('{nobody}')::uuid;
+SET LOCAL session_replication_role = origin;
+-- Sales people cannot read employee records, so both office lists come from the database.
+SELECT tt.chk('sales can pick the HR executive and payroll manager','1',tt.act('driver',$q$SELECT count(*)::text FROM crm_office_people() WHERE id='{nobody}' AND name<>''$q$));
+SELECT tt.chk('no names for people outside sales','0',tt.act('nobody',$q$SELECT count(*)::text FROM crm_office_people()$q$));
+
 SELECT tt.lead('a','ZZ One Step Society');
-SELECT tt.chk('nothing is made before the lead is accepted','ERR: %First accept%',tt.start('a','ZZ One Step Society'));
-SELECT tt.chk('no rates before it is accepted','ERR: %First accept%',tt.rates('a',30000));
+SELECT tt.chk('no rates before the client is interested','ERR: %client is interested%',tt.rates('a',30000));
 SELECT tt.chk('another sales person cannot review it','ERR: %another rep%',tt.act('driver2',$q$SELECT crm_review_lead('{la}',true)$q$));
 SELECT tt.chk('not accepted needs a reason','ERR: %Say why%',tt.act('driver',$q$SELECT crm_review_lead('{la}',false,'')$q$));
 SELECT tt.act('driver',$q$SELECT crm_review_lead('{la}',true)$q$);
-SELECT tt.chk('accepted, on the timeline','true|1',tt.see($q$SELECT (accepted_at IS NOT NULL)||'|'||(SELECT count(*) FROM crm_activities WHERE lead_id='{la}' AND subject='Lead accepted') FROM crm_leads WHERE id='{la}'$q$));
+SELECT tt.chk('accepted, on the timeline','true|1',tt.see($q$SELECT (accepted_at IS NOT NULL)||'|'||(SELECT count(*) FROM crm_activities WHERE lead_id='{la}' AND subject='Client is interested') FROM crm_leads WHERE id='{la}'$q$));
 SELECT tt.chk('organisation, client and contract are made first','1',tt.start('a','ZZ One Step Society'));
 SELECT tt.put('ua',tt.see($q$SELECT unit_id FROM crm_lead_contracts WHERE lead_id='{la}'$q$));
 SELECT tt.put('qa',tt.see($q$SELECT id FROM crm_quotes WHERE lead_id='{la}'$q$));
 SELECT tt.chk('still a prospect, switched off','inactive|inactive|prospect',tt.see($q$SELECT u.status||'|'||c.status||'|'||k.record_type FROM units u JOIN customers c ON c.id=u.customer_id JOIN client_contracts k ON k.unit_id=u.id WHERE u.id='{ua}'$q$));
-SELECT tt.chk('dashboard: details to fill','details|%Branch%',tt.act('driver',$q$SELECT state||'|'||array_to_string(details_left,', ') FROM crm_closing_deals() WHERE lead_id='{la}'$q$));
+SELECT tt.chk('dashboard: contract and rates to make','rates|%Branch%',tt.act('driver',$q$SELECT state||'|'||array_to_string(details_left,', ') FROM crm_closing_deals() WHERE lead_id='{la}'$q$));
 SELECT tt.chk('not on another sales person''s dashboard','0',tt.act('driver2',$q$SELECT count(*) FROM crm_closing_deals() WHERE lead_id='{la}'$q$));
 SELECT tt.chk('cannot send with details missing','ERR: %Fill the client details first%Branch%',tt.send('a'));
 SELECT tt.chk('another sales person cannot fill','ERR: %not open for setup%',tt.act('driver2',$q$SELECT crm_save_client_setup('{ua}','{}')::text$q$));
@@ -118,7 +124,7 @@ SELECT tt.chk('live client: ID is changed on the Clients page','%',tt.act('drive
 -- A lead that is not accepted is closed with the reason.
 SELECT tt.lead('n','ZZ Not For Us');
 SELECT tt.act('driver',$q$SELECT crm_review_lead('{ln}',false,'Too far')$q$);
-SELECT tt.chk('not accepted: closed with the reason','lost|Not accepted: Too far',tt.see($q$SELECT stage_key||'|'||lost_reason FROM crm_leads WHERE id='{ln}'$q$));
+SELECT tt.chk('not accepted: closed with the reason','lost|Not interested: Too far',tt.see($q$SELECT stage_key||'|'||lost_reason FROM crm_leads WHERE id='{ln}'$q$));
 
 -- A proposal sent under the earlier order (no client yet) still works: the client is made at the answer.
 SELECT tt.lead('b','ZZ Earlier Society');
@@ -149,5 +155,49 @@ SELECT tt.chk('sent to the client again','sent%',tt.send('d'));
 SELECT tt.chk('accepted again','true',tt.act('driver',$q$SELECT crm_client_accepted('{qd}','','{}'::jsonb)->>'submitted'$q$));
 SELECT tt.chk('same client, one draft','1|true',tt.see($q$SELECT count(*)||'|'||bool_and(unit_id='{ud}') FROM crm_lead_contracts WHERE lead_id='{ld}'$q$));
 SELECT tt.chk('a normal contract is not a deal','no_deal',tt.act('admin',$q$SELECT crm_decide_contract((SELECT id FROM client_contracts WHERE id NOT IN(SELECT contract_id FROM crm_lead_contracts) LIMIT 1),true)$q$));
+
+-- Prospect to client in the owner's order (31-Dec).
+SELECT tt.put('lp',tt.act('driver',$q$SELECT crm_create_prospect('{"company_name":"ZZ New Order Pune","contact_name":"Asha","contact_email":"asha@example.com"}',
+ '{"new":{"name":"ZZ New Order Ltd","address":"9 Head Road","city":"Mumbai","state":"Maharashtra","pincode":"400001","gstin":"27ABCDE1234F1Z5"}}','[{"site_name":"","new":{"name":"ZZ New Order Pune","address":"2 Gate Road","city":"Pune","state":"Maharashtra","pincode":"411001"}}]')$q$));
+SELECT tt.chk('prospect, organisation and client in one save','ZZ New Order Ltd|ZZ New Order Pune|inactive|400001|411001|no window',tt.see($q$SELECT c.name||'|'||u.name||'|'||u.status||'|'||u.billing_pincode||'|'||u.client_pincode||'|'||CASE WHEN k.payroll_window_id IS NULL THEN 'no window' END FROM crm_lead_contracts lc JOIN units u ON u.id=lc.unit_id JOIN customers c ON c.id=u.customer_id JOIN client_contracts k ON k.id=lc.contract_id WHERE lc.lead_id='{lp}'$q$));
+SELECT tt.chk('the same organisation twice is refused, nothing is left behind','ERR: %already exists%',tt.act('driver',$q$SELECT crm_create_prospect('{"company_name":"ZZ Twice"}','{"new":{"name":"zz new order ltd"}}','[{"site_name":"","new":{"name":"ZZ Twice"}}]')$q$));
+SELECT tt.chk('no half prospect','0',tt.see($q$SELECT count(*) FROM crm_leads WHERE company_name='ZZ Twice'$q$));
+SELECT tt.put('up',tt.see($q$SELECT unit_id FROM crm_lead_contracts WHERE lead_id='{lp}'$q$));
+SELECT tt.put('qp',tt.see($q$SELECT id FROM crm_quotes WHERE lead_id='{lp}'$q$));
+SELECT tt.chk('not on the dashboard before the client is interested','0',tt.act('driver',$q$SELECT count(*) FROM crm_closing_deals() WHERE lead_id='{lp}'$q$));
+SELECT tt.chk('no contract before the client is interested','ERR: %client is interested%',tt.act('driver',$q$SELECT crm_save_deal_contract('{lp}',jsonb_build_object('start_date',current_date,'payroll_window_id','{win}','gst_option','csgst'))::text$q$));
+SELECT tt.act('driver',$q$SELECT crm_review_lead('{lp}',true)$q$);
+SELECT tt.rates('p',30000);
+SELECT tt.chk('rates kept before the dates are chosen','1',tt.see($q$SELECT count(*) FROM contract_resources cr JOIN crm_lead_contracts lc ON lc.contract_id=cr.contract_id WHERE lc.lead_id='{lp}'$q$));
+SELECT tt.chk('no sending without dates','ERR: %start date and the payroll window%',tt.send('p'));
+SELECT tt.chk('a window is needed','ERR: %payroll window%',tt.act('driver',$q$SELECT crm_save_deal_contract('{lp}',jsonb_build_object('start_date',current_date,'gst_option','csgst'))::text$q$));
+SELECT tt.chk('end after start','ERR: %before the start%',tt.act('driver',$q$SELECT crm_save_deal_contract('{lp}',jsonb_build_object('start_date',current_date,'end_date',current_date-1,'payroll_window_id','{win}','gst_option','csgst'))::text$q$));
+SELECT tt.chk('dates saved, details listed','%Branch%HR executive%',tt.act('driver',$q$SELECT crm_save_deal_contract('{lp}',jsonb_build_object('start_date',current_date,'payroll_window_id','{win}','gst_option','csgst'))::text$q$));
+SELECT tt.chk('no sending without details','ERR: %Still needed%Branch%',tt.send('p'));
+SELECT tt.chk('another sales person cannot fill','ERR: %another rep%',tt.act('driver2',$q$SELECT crm_save_deal_contract('{lp}','{}')::text$q$));
+SELECT tt.chk('only the client of this deal','ERR: %not open for setup%',tt.act('driver',$q$SELECT crm_save_deal_contract('{lp}','{}',jsonb_build_array(jsonb_build_object('unit_id','{ua}','client_type','X')))::text$q$));
+SELECT tt.chk('a wrong GSTIN','ERR: %15 letters%',tt.act('driver',$q$SELECT crm_save_deal_contract('{lp}','{}',jsonb_build_array(jsonb_build_object('unit_id','{up}','gst_number','27AB')))::text$q$));
+SELECT tt.chk('one page fills all details','{}',tt.act('driver',$q$SELECT crm_save_deal_contract('{lp}','{}',jsonb_build_array(('{full}'::jsonb - 'gst_payable')||jsonb_build_object('unit_id','{up}')),true)::text$q$));
+SELECT tt.chk('other details stay','411001|Mumbai',tt.see($q$SELECT client_pincode||'|'||billing_city FROM units WHERE id='{up}'$q$));
+SELECT tt.chk('ready to send','send',tt.act('driver',$q$SELECT state FROM crm_closing_deals() WHERE lead_id='{lp}'$q$));
+SELECT tt.chk('those who approve deals are told by default','true',tt.act('driver',$q$SELECT (jsonb_array_length(crm_proposal_form('{qp}')->'inform')>0)$q$));
+CREATE FUNCTION tt.prep(_who text,_to text,_path text) RETURNS text LANGUAGE sql AS $$ SELECT tt.act(_who, format('SELECT ''ok''||crm_proposal_prepare(''{qp}'',ARRAY[%L],''{}'',''Security services'',''Dear Asha, please see attached.'',jsonb_build_array(jsonb_build_object(''path'',%L,''name'',''Proposal.pdf'')),ARRAY[''{nobody}''::uuid])::text',_to,_path)) $$;
+SELECT tt.chk('nothing to send before it is prepared','ERR: %email address%',tt.act('driver',$q$SELECT crm_proposal_to_send('{qp}')::text$q$));
+SELECT tt.chk('wrong email','ERR: %Not an email%',tt.prep('driver','asha',tt.fill('proposals/{qp}/a.pdf')));
+SELECT tt.chk('only files of this proposal','ERR: %not made for this proposal%',tt.prep('driver','asha@example.com','agreements/x.pdf'));
+SELECT tt.chk('another sales person cannot prepare it','ERR: %another rep%',tt.prep('driver2','asha@example.com',tt.fill('proposals/{qp}/a.pdf')));
+SELECT tt.chk('prepared','ok%',tt.prep('driver','Asha@Example.com',tt.fill('proposals/{qp}/a.pdf')));
+SELECT tt.chk('exactly that is sent','["asha@example.com"]|Security services|1',tt.act('driver',$q$SELECT (x->>'to')||'|'||(x->>'subject')||'|'||jsonb_array_length(x->'files') FROM crm_proposal_to_send('{qp}') x$q$));
+SELECT tt.chk('not shared before it is sent','ERR: %not shared%',tt.act('nobody',$q$SELECT crm_proposal_view('{qp}')::text$q$));
+SELECT tt.chk('sent','sent%',tt.send('p'));
+SELECT tt.chk('the chosen person is told once','1|/admin/proposal/',tt.see($q$SELECT count(*)||'|'||min(left(link,16)) FROM notifications WHERE user_id='{nobody_uid}' AND type='own_proposal_sent' AND entity_id='{qp}'$q$));
+SELECT tt.chk('and opens the message, rates and files','ZZ New Order Pune|1|1|false',tt.act('nobody',$q$SELECT (x->>'company')||'|'||jsonb_array_length(x->'files')||'|'||jsonb_array_length(x->'lines')||'|'||(x->>'can_open_deal') FROM crm_proposal_view('{qp}') x$q$));
+SELECT tt.chk('files: told person yes, others no','true',tt.act('nobody',$q$SELECT current_user_can_read_proposal_file('proposals/{qp}/a.pdf')$q$));
+SELECT tt.chk('another sales person sees nothing','ERR: %not shared%',tt.act('driver2',$q$SELECT crm_proposal_view('{qp}')::text$q$));
+SELECT tt.chk('another sales person cannot upload','false',tt.act('driver2',$q$SELECT current_user_can_upload_proposal_file('proposals/{qp}/a.pdf')$q$));
+SELECT tt.chk('approved by the client: leadership at once','true',tt.act('driver',$q$SELECT crm_client_accepted('{qp}','','{}'::jsonb)->>'submitted'$q$));
+SELECT tt.chk('contract locked at leadership','ERR: %Leadership is reviewing%',tt.act('driver',$q$SELECT crm_save_deal_contract('{lp}','{}')::text$q$));
+SELECT tt.chk('leadership approves','approved',tt.act('manager',$q$SELECT approval_decide((SELECT id FROM approval_requests WHERE entity_id='{lp}'),'approve','')$q$));
+SELECT tt.chk('now a client','active|active|true',tt.see($q$SELECT u.status||'|'||k.status||'|'||is_active_client_site(u.id) FROM units u JOIN client_contracts k ON k.unit_id=u.id WHERE u.id='{up}'$q$));
 """
 t.run("sales-one-step", CHECKS, trips=False)

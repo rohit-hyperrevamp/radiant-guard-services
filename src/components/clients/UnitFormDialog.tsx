@@ -34,6 +34,7 @@ import {
 } from "@/lib/mis-template";
 import { cn } from "@/lib/utils";
 import { EmployeePicker } from "@/components/EmployeePicker";
+import { OptSelect, useOfficePeople } from "@/components/sales/deal-options";
 import { CLIENT_SETUP_STEP, clientSetupMissing } from "@/lib/deal-client-setup";
 import { GuidedForm, useGuidedFormCloseGuard, useGuidedFormDraft, type GuidedFormStep } from "@/components/GuidedForm";
 import { resolvePt, usePincodeRanges, usePtSlabs } from "@/lib/pt-lookup";
@@ -1747,6 +1748,7 @@ function MappingsSection({
   form: Omit<Unit, "id">;
   set: <K extends keyof Omit<Unit, "id">>(k: K, v: Omit<Unit, "id">[K]) => void;
 }) {
+  const office = useOfficePeople(dealSetup);
   const windowsQ = useQuery({
     queryKey: ["payroll-windows-mapping"],
     staleTime: 300_000,
@@ -1792,7 +1794,9 @@ function MappingsSection({
           )}
         </Field>
         <Field label="HR executive">
-          <EmployeePicker value={form.hrExecutiveId ?? ""} onChange={(id) => set("hrExecutiveId", id)} placeholder="Select HR executive" roleKey={["hr", "hr_executive"]} />
+          {dealSetup ? <OptSelect value={form.hrExecutiveId ?? ""} onChange={(id) => set("hrExecutiveId", id)} opts={office(["hr", "hr_executive"])} placeholder="Choose" /> : (
+            <EmployeePicker value={form.hrExecutiveId ?? ""} onChange={(id) => set("hrExecutiveId", id)} placeholder="Select HR executive" roleKey={["hr", "hr_executive"]} />
+          )}
         </Field>
         <Field label="Pay cycle window">
           <Select value={form.mappingPayrollWindowId || "__none"} onValueChange={(v) => set("mappingPayrollWindowId", v === "__none" ? "" : v)}>
@@ -1815,7 +1819,9 @@ function MappingsSection({
           <EmployeePicker value={form.accountManagerId ?? ""} onChange={(id) => set("accountManagerId", id)} placeholder="Select account manager" />
         </Field>
         <Field label="Payroll manager">
-          <EmployeePicker value={form.payrollManagerId ?? ""} onChange={(id) => set("payrollManagerId", id)} placeholder="Select payroll manager" roleKey={["hr", "payroll"]} />
+          {dealSetup ? <OptSelect value={form.payrollManagerId ?? ""} onChange={(id) => set("payrollManagerId", id)} opts={office(["hr", "payroll"])} placeholder="Choose" /> : (
+            <EmployeePicker value={form.payrollManagerId ?? ""} onChange={(id) => set("payrollManagerId", id)} placeholder="Select payroll manager" roleKey={["hr", "payroll"]} />
+          )}
         </Field>
         <Field label="Compliance manager">
           <EmployeePicker value={form.complianceManagerId ?? ""} onChange={(id) => set("complianceManagerId", id)} placeholder="Select compliance manager" roleKey="hr" />

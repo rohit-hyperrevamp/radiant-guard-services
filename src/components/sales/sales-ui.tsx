@@ -156,7 +156,7 @@ export function LostDialog({ lead, open, onOpenChange }: { lead: Pick<CrmLead, "
   );
 }
 
-/** First look at a new lead: accepted (create the client next) or not accepted (closed, with the reason). */
+/** After the first talk: interested (contract and rates next) or not (closed, with the reason). */
 export function ReviewLeadDialog({ lead, onClose, onAccepted }: { lead: Pick<CrmLead, "id" | "company_name">; onClose: () => void; onAccepted: () => void }) {
   const qc = useQueryClient();
   const [answer, setAnswer] = useState<"yes" | "no" | "">("");
@@ -165,8 +165,8 @@ export function ReviewLeadDialog({ lead, onClose, onAccepted }: { lead: Pick<Crm
     mutationFn: () => crmRpc("crm_review_lead", { _lead: lead.id, _accepted: answer === "yes", _reason: reason.trim() }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["crm"] });
-      if (answer === "yes") { toast.success("Lead accepted. Now create the client."); onAccepted(); }
-      else { toast.success("Lead closed as not accepted"); onClose(); }
+      if (answer === "yes") { toast.success("Saved. Now make the contract and rates."); onAccepted(); }
+      else { toast.success("Closed as not interested"); onClose(); }
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -174,16 +174,16 @@ export function ReviewLeadDialog({ lead, onClose, onAccepted }: { lead: Pick<Crm
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>Do we accept this lead?</DialogTitle><DialogDescription>{lead.company_name}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Is the client interested?</DialogTitle><DialogDescription>{lead.company_name}</DialogDescription></DialogHeader>
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" aria-pressed={answer === "yes"} onClick={() => setAnswer("yes")} className={choice(answer === "yes", "border-emerald-500 bg-emerald-500/10")}>{answer === "yes" ? "✓ " : ""}Accepted</button>
-          <button type="button" aria-pressed={answer === "no"} onClick={() => setAnswer("no")} className={choice(answer === "no", "border-amber-500 bg-amber-500/10")}>{answer === "no" ? "✓ " : ""}Not accepted</button>
+          <button type="button" aria-pressed={answer === "yes"} onClick={() => setAnswer("yes")} className={choice(answer === "yes", "border-emerald-500 bg-emerald-500/10")}>{answer === "yes" ? "✓ " : ""}Yes, interested</button>
+          <button type="button" aria-pressed={answer === "no"} onClick={() => setAnswer("no")} className={choice(answer === "no", "border-amber-500 bg-amber-500/10")}>{answer === "no" ? "✓ " : ""}Not interested</button>
         </div>
         {answer === "no" ? <FormField label="Why not?" required><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></FormField> : null}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button data-no-confirm="true" disabled={!answer || (answer === "no" && !reason.trim()) || save.isPending} onClick={() => save.mutate()}>
-            {save.isPending ? "Saving…" : answer === "yes" ? "Next: create the client" : "Save"}
+            {save.isPending ? "Saving…" : answer === "yes" ? "Next: contract and rates" : "Save"}
           </Button>
         </DialogFooter>
       </DialogContent>

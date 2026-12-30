@@ -8,7 +8,7 @@ const TYPES: Record<string, string | null> = {
   login_new_device: null, // the person's own account
   // the person's own item, or sent to one named person
   "attendance_due:": "attendance", "attendance_due:late": "attendance", own_payroll_rejected: null,
-  own_uniform: null, own_id_card: null, own_uniform_request: null, own_document: null, own_exit_update: null, own_hire_request: null,
+  own_uniform: null, own_id_card: null, own_uniform_request: null, own_document: null, own_exit_update: null, own_hire_request: null, own_proposal_sent: null,
   rehire_request_pending: null, rehire_request_progress: null, rehire_request_completed: null, rehire_request_rejected: null,
   candidate_approved_for_fo: null, candidate_issuance_pending: null, candidate_rejected: null, welcome_onboarded: null, client_query: null, new_site: null,
   "approval:": null, "approval:no_approver": null, own_request_waiting: null, "revised_rates:allowed": null, "revised_rates:approved": null, "revised_rates:sent": null,

@@ -242,9 +242,11 @@ export function GuidedForm({
               <ChevronLeft className="mr-1 h-4 w-4" /> Back
             </Button>
           )}
-          <Button type="button" variant="ghost" onClick={onSaveDraft} disabled={!onSaveDraft || savingDraft || saving} aria-label="Save draft" data-no-tip>
-            <Save className="mr-1 h-4 w-4" /> {savingDraft ? "Saving…" : "Draft"}
-          </Button>
+          {onSaveDraft ? (
+            <Button type="button" variant="ghost" onClick={onSaveDraft} disabled={savingDraft || saving} aria-label="Save draft" data-no-tip>
+              <Save className="mr-1 h-4 w-4" /> {savingDraft ? "Saving…" : "Draft"}
+            </Button>
+          ) : null}
           {isLast ? (
             <Button type="button" data-no-confirm={submitConfirms ? "true" : undefined} onClick={onSubmit} disabled={saving || savingDraft}>{saving ? "Saving…" : submitLabel}</Button>
           ) : (

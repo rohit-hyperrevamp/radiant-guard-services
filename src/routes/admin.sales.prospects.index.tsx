@@ -24,6 +24,7 @@ import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { crmDb, crmRpc, fetchDesignations, fetchLeads, fetchQuotes, fmtDate, inr, latestQuoteByLead, LEAD_SOURCES, PROPOSAL_FILTERS, QK, QUOTE_LABEL, QUOTE_TONE, type CrmLead, type ProposalFilter } from "@/lib/crm";
 import { ALERT_TEXT, staleReasons } from "@/lib/crm-insights";
+import { ContractDraftDialog } from "@/components/sales/DealDialogs";
 import { LogActivityDialog, OwnerSelect, StageBadge, useCrmMe, useStages } from "@/components/sales/sales-ui";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/form-copy";
@@ -49,6 +50,8 @@ export const Route = createFileRoute("/admin/sales/prospects/")({
   }),
   component: LeadsPage,
 });
+
+const NONE: never[] = [];
 
 function LeadsPage() {
   const search = Route.useSearch();
@@ -263,82 +266,8 @@ function LeadsPage() {
         <DataPagination {...pg} label="prospects" />
       </RegisterCard>
 
-      {createOpen && <NewLeadDialog viewAll={viewAll} meId={me.data?.candidate_id ?? null} onClose={() => setCreateOpen(false)} onCreated={(id) => navigate({ to: "/admin/sales/prospects/$leadId", params: { leadId: id } })} />}
+      {createOpen && <ContractDraftDialog lead={null} quote={null} lines={NONE} previous={NONE} viewAll={viewAll} meId={me.data?.candidate_id ?? null} onClose={() => setCreateOpen(false)} onSaved={(id) => navigate({ to: "/admin/sales/prospects/$leadId", params: { leadId: id }, search: { next: 1 } })} />}
       {logFor && <LogActivityDialog lead={logFor} open onOpenChange={(o) => !o && setLogFor(null)} />}
     </div>
-  );
-}
-
-type Req = { designation_id: string; quantity: string; shift_hours: string; site_name: string; notes: string };
-const blankReq = (): Req => ({ designation_id: "", quantity: "1", shift_hours: "8", site_name: "", notes: "" });
-
-function NewLeadDialog({ viewAll, meId, onClose, onCreated }: { viewAll: boolean; meId: string | null; onClose: () => void; onCreated: (id: string) => void }) {
-  const qc = useQueryClient();
-  const session = useHasSupabaseSession();
-  const des = useQuery({ queryKey: QK.designations, queryFn: fetchDesignations, enabled: session, staleTime: 10 * 60_000 });
-  const [f, setF] = useState({ company_name: "", contact_name: "", contact_phone: "", contact_email: "", city: "", state: "", address: "", source: "", notes: "" });
-  // meId may arrive after the form opens (New client link): until someone is picked, the owner is the person adding it.
-  const [picked, setOwnerId] = useState<string | null>(null);
-  const ownerId = picked ?? meId;
-  const [reqs, setReqs] = useState<Req[]>([blankReq()]);
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
-  const updReq = (i: number, p: Partial<Req>) => setReqs(reqs.map((r, j) => (j === i ? { ...r, ...p } : r)));
-  const create = useMutation({
-    mutationFn: () => crmRpc<string>("crm_create_lead", {
-      _lead: { ...f, owner_id: ownerId ?? "" },
-      _requirements: reqs.filter((r) => r.designation_id).map((r) => ({ ...r, quantity: Number(r.quantity) || 1, shift_hours: Number(r.shift_hours) || 8 })),
-    }),
-    onSuccess: (id) => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Prospect added — leadership has been told"); onClose(); onCreated(String(id)); },
-  });
-  const form = useFormErrors({ company_name: f.company_name.trim().length < 2 && "Enter the client or company name" });
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92vh] max-w-xl overflow-y-auto sm:max-w-xl">
-        <DialogHeader><DialogTitle>New prospect</DialogTitle><DialogDescription>Who is the client, and what do they need?</DialogDescription></DialogHeader>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <FormField label="Client / company name" required className="sm:col-span-2" error={form.errors.company_name}><Input value={f.company_name} onChange={set("company_name")} autoFocus /></FormField>
-          <FormField label="Contact person"><Input value={f.contact_name} onChange={set("contact_name")} /></FormField>
-          <FormField label="Phone"><Input inputMode="tel" value={f.contact_phone} onChange={set("contact_phone")} /></FormField>
-          <FormField label="Email" className="sm:col-span-2"><Input type="email" value={f.contact_email} onChange={set("contact_email")} /></FormField>
-          <FormField label="Address" className="sm:col-span-2"><Input value={f.address} onChange={set("address")} /></FormField>
-          <FormField label="City"><Input value={f.city} onChange={set("city")} /></FormField>
-          <FormField label="State"><StateSelect value={f.state} onChange={(state) => setF({ ...f, state })} /></FormField>
-          <FormField label="Where did it come from?">
-            <Select value={f.source || undefined} onValueChange={(v) => setF({ ...f, source: v })}>
-              <SelectTrigger><SelectValue placeholder="Choose" /></SelectTrigger>
-              <SelectContent>{LEAD_SOURCES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
-            </Select>
-          </FormField>
-          <FormField label="Owner"><OwnerSelect value={ownerId} onChange={setOwnerId} disabled={!viewAll} /></FormField>
-        </div>
-        <div className="space-y-2">
-          <div className="text-sm font-semibold">What they need</div>
-          {reqs.map((r, i) => (
-            <div key={i} className="grid grid-cols-2 gap-2 rounded-xl border border-border p-2 sm:grid-cols-[1.4fr_1fr_70px_90px]">
-              <Select value={r.designation_id || undefined} onValueChange={(v) => updReq(i, { designation_id: v })}>
-                <SelectTrigger className="col-span-2 sm:col-span-1" aria-label="Designation"><SelectValue placeholder="Designation" /></SelectTrigger>
-                <SelectContent className="max-h-72">{(des.data ?? []).map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}</SelectContent>
-              </Select>
-              <Input aria-label="Site" placeholder="Site" value={r.site_name} onChange={(e) => updReq(i, { site_name: e.target.value })} />
-              <Input aria-label="People" inputMode="numeric" value={r.quantity} onChange={(e) => updReq(i, { quantity: e.target.value.replace(/\D/g, "") })} />
-              <Select value={r.shift_hours} onValueChange={(v) => updReq(i, { shift_hours: v })}>
-                <SelectTrigger aria-label="Shift"><SelectValue /></SelectTrigger>
-                <SelectContent><DutyHoursSelectItems current={r.shift_hours} unit=" h" /></SelectContent>
-              </Select>
-              <Input className="col-span-2 sm:col-span-4" aria-label="Special asks" placeholder="Special asks (optional)" value={r.notes} onChange={(e) => updReq(i, { notes: e.target.value })} />
-            </div>
-          ))}
-          <Button variant="outline" size="sm" data-no-confirm="true" onClick={() => setReqs([...reqs, { ...blankReq(), site_name: reqs.at(-1)?.site_name ?? "" }])}><Plus className="mr-1 h-4 w-4" /> Add designation</Button>
-        </div>
-        <FormFooter
-          onCancel={onClose}
-          onSubmit={() => form.check() && create.mutate()}
-          submitLabel="Add prospect"
-          confirms={form.valid}
-          saving={create.isPending}
-          error={create.error && errorText(create.error, "Could not add the prospect")}
-        />
-      </DialogContent>
-    </Dialog>
   );
 }

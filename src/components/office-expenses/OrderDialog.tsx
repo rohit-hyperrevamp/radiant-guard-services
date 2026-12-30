@@ -127,11 +127,11 @@ export function OrderDialog({ editing, onClose, onSaved }: { editing: OfficeExpe
 }
 
 /** Chosen people as chips, with a search over everyone in Radiant. */
-export function PeoplePicker({ value, onChange, disabled }: { value: ExpensePerson[]; onChange: (p: ExpensePerson[]) => void; disabled?: boolean }) {
+export function PeoplePicker({ value, onChange, disabled, find = findPeople }: { value: ExpensePerson[]; onChange: (p: ExpensePerson[]) => void; disabled?: boolean; /** Who may be picked (default: office expenses). */ find?: (words: string) => Promise<ExpensePerson[]> }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const words = useDeferredValue(text.trim());
-  const q = useQuery({ queryKey: [...OFFICE_EXPENSE_QK, "people", words], queryFn: () => findPeople(words), enabled: open, staleTime: 60_000 });
+  const q = useQuery({ queryKey: [...OFFICE_EXPENSE_QK, "people", find === findPeople ? "" : "other", words], queryFn: () => find(words), enabled: open, staleTime: 60_000 });
   const people = (q.data ?? []).filter((p) => !value.some((v) => v.id === p.id));
   return (
     <div className="flex flex-wrap items-center gap-1.5">
