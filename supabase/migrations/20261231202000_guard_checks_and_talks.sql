@@ -310,8 +310,8 @@ BEGIN
       || CASE WHEN r.dist >= 1000 THEN round(r.dist::numeric / 1000, 1) || ' km' ELSE round(r.dist) || ' m' END
       || ' away from ' || g.unit_name || ' during duty, since about ' || to_char(r.first_at AT TIME ZONE 'Asia/Kolkata', 'HH12:MI AM') || '.';
     INSERT INTO public.notifications (user_id, type, title, message, link, entity_type, entity_id)
-    SELECT DISTINCT o.uid, 'presence_check_moved_away', 'Guard moved away from the site', _msg, '/admin/field-dashboard?talk=1', 'guard_talk', _talk::text
-      FROM (SELECT public.get_user_id_by_candidate(a.candidate_id) AS uid FROM public._absence_officers(g.candidate_id, g.unit_id) a) o WHERE o.uid IS NOT NULL;
+    SELECT DISTINCT o.uid, 'presence_check_moved_away', 'Guard moved away from the site', _msg, CASE WHEN o.fo THEN '/admin/field-dashboard?talk=1' ELSE '/admin/dashboard?talk=1' END, 'guard_talk', _talk::text
+      FROM (SELECT public.get_user_id_by_candidate(a.candidate_id) AS uid, x.role_key = 'field_officer' AS fo FROM public._absence_officers(g.candidate_id, g.unit_id) a JOIN public.candidates x ON x.id = a.candidate_id) o WHERE o.uid IS NOT NULL;
     INSERT INTO public.presence_check_pushes (user_id, title, body, link, alarm)
     SELECT n.user_id, n.title, n.message, n.link, false FROM public.notifications n WHERE n.entity_type = 'guard_talk' AND n.entity_id = _talk::text;
     _n := _n + 1;

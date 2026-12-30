@@ -1,4 +1,5 @@
 import { CardInfo } from "@/components/WhyHint";
+import { GuardCheckRecord } from "@/components/duty/GuardCheckRecord";
 import { TileNumber } from "@/components/TileNumber";
 import { getReference, useReference } from "@/lib/reference-data";
 import { myUniform } from "@/lib/inventory-api";
@@ -804,6 +805,7 @@ function EmployeeDashboard() {
           {/* Pending sits under the overview (attendance + this month), not at the top. */}
           <MyPendingItems />
           <MyDutiesCard />
+          {isGuard && <GuardCheckRecord candidateId={me.id} />}
         </div>
 
 

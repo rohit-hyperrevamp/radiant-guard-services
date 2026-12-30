@@ -435,6 +435,13 @@ export const CARD_HELP = {
     covers: "Active sites, right now.",
     fix: "For a site without an officer, map one in Employees.",
   },
+  guards_to_talk: {
+    title: "Guards to talk to",
+    shows: "Your guards who missed a check, answered away from the site, moved away, or whose uniform was not proper, and new duty photos to look at.",
+    from: "Random presence checks, the live place during duty and the answers given when a photo is looked at.",
+    covers: "Everything not marked Told yet.",
+    fix: "Call the guard or tap Remind, then tap Told.",
+  },
   my_visits: {
     title: "My client visits",
     shows: "Your hours and distance today, your client visits this month and the average rating clients gave.",
