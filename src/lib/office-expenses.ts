@@ -98,6 +98,11 @@ export const closeExpense = (id: string, b: { amount: number; billNo: string; bi
   call<null>("office_expense_close", { _id: id, _amount: b.amount, _bill_no: b.billNo, _bill_date: b.billDate, _files: b.files });
 export const cancelExpense = (id: string, reason: string) => call<null>("office_expense_cancel", { _id: id, _reason: reason });
 
+/** Who may add expenses and who takes care of them: the same Access Control rows, set from the page (admins only). */
+export type ExpenseHandlers = { can_manage: boolean; add: ExpensePerson[]; supervisor: ExpensePerson[] };
+export const fetchHandlers = () => call<ExpenseHandlers>("office_expense_handlers");
+export const setHandler = (person: string, job: "add" | "supervisor", on: boolean) => call<ExpenseHandlers>("office_expense_handler_set", { _person: person, _job: job, _on: on });
+
 const BUCKET = "office-expenses";
 export async function uploadBill(id: string, file: File): Promise<{ path: string; name: string }> {
   const { blob, ext, contentType } = await prepareUpload(file);

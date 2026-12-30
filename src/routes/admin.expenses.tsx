@@ -1,9 +1,10 @@
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Coffee, Download, Eye, Mail, NotebookPen, Pencil, Plus, Receipt, ReceiptText, Wallet } from "lucide-react";
+import { Coffee, Download, Eye, Mail, NotebookPen, Pencil, Plus, Receipt, ReceiptText, UserCog, Wallet } from "lucide-react";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { BillDialog } from "@/components/office-expenses/BillDialog";
+import { HandlersDialog } from "@/components/office-expenses/HandlersDialog";
 import { ExpenseStatusPill, ExpenseView } from "@/components/office-expenses/ExpenseView";
 import { OrderDialog, SendOrderDialog } from "@/components/office-expenses/OrderDialog";
 import { PageHeader, PageStat } from "@/components/PageHeader";
@@ -17,7 +18,7 @@ import { errorText } from "@/lib/form-copy";
 import { formatDate, formatMoney } from "@/lib/format";
 import { MY_PENDING_QK } from "@/lib/my-pending";
 import {
-  byLabel, categoryLabel, EXPENSE_CATEGORIES, EXPENSE_PERIODS, expenseRange, expenseTotals, fetchExpenses, itemsText, OFFICE_EXPENSE_QK, STATUS_LABEL, VIA_LABEL,
+  byLabel, categoryLabel, EXPENSE_CATEGORIES, EXPENSE_PERIODS, expenseRange, expenseTotals, fetchExpenses, fetchHandlers, itemsText, OFFICE_EXPENSE_QK, STATUS_LABEL, VIA_LABEL,
   type ExpensePeriod, type ExpenseStatus, type OfficeExpense,
 } from "@/lib/office-expenses";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -41,7 +42,7 @@ export const Route = createFileRoute("/admin/expenses")({
   component: OfficeExpensesPage,
 });
 
-type Showing = { mode: "view" | "send" | "bill" | "edit"; id: string } | { mode: "add" } | null;
+type Showing = { mode: "view" | "send" | "bill" | "edit"; id: string } | { mode: "add" | "handlers" } | null;
 
 function OfficeExpensesPage() {
   const search = Route.useSearch();
@@ -64,6 +65,7 @@ function OfficeExpensesPage() {
   const [start, end] = search.open ? [null, null] : expenseRange(period, today, from, to);
   const q = useQuery({ queryKey: [...OFFICE_EXPENSE_QK, "list", start, end], queryFn: () => fetchExpenses(start, end), enabled: session, placeholderData: (old) => old, refetchInterval: () => pollMs(60_000) });
   const rows = useMemo(() => q.data?.rows ?? [], [q.data]);
+  const handlers = useQuery({ queryKey: [...OFFICE_EXPENSE_QK, "handlers"], queryFn: fetchHandlers, enabled: session, staleTime: 60_000 });
   const canAdd = q.data?.can_add === true;
 
   useEffect(() => {
@@ -111,7 +113,12 @@ function OfficeExpensesPage() {
         description="Stationery and pantry orders. An order stays open until its bill is attached."
         icon={ReceiptText}
         primaryAction={canAdd ? { label: "Add expense", icon: Plus, onClick: () => setShowing({ mode: "add" }) } : undefined}
-        actions={canExport("office_expenses") ? <Button variant="outline" className="rounded-full" onClick={exportRows} disabled={!shown.length}><Download className="h-4 w-4" />Export</Button> : undefined}
+        actions={
+          <>
+            {handlers.data?.can_manage && <Button variant="outline" className="rounded-full" onClick={() => setShowing({ mode: "handlers" })}><UserCog className="h-4 w-4" />Who handles this</Button>}
+            {canExport("office_expenses") && <Button variant="outline" className="rounded-full" onClick={exportRows} disabled={!shown.length}><Download className="h-4 w-4" />Export</Button>}
+          </>
+        }
         kpis={
           <>
             <PageStat label="Total spent" icon={Wallet} value={money(totals.total)} sub={`${totals.count} done · ${periodLabel}`} onClick={() => { setCategory("all"); setStatus("closed"); }} />
@@ -193,6 +200,7 @@ function OfficeExpensesPage() {
       </RegisterCard>
 
       {showing?.mode === "add" && <OrderDialog editing={null} onClose={close} onSaved={(id) => { refresh(); setShowing({ mode: "send", id }); }} />}
+      {showing?.mode === "handlers" && handlers.data && <HandlersDialog value={handlers.data} onClose={close} onChanged={refresh} />}
       {showing?.mode === "edit" && current && <OrderDialog editing={current} onClose={close} onSaved={(id) => { refresh(); setShowing({ mode: "send", id }); }} />}
       {showing?.mode === "send" && current && <SendOrderDialog order={current} onClose={close} onSent={() => { refresh(); close(); }} onEdit={() => setShowing({ mode: "edit", id: current.id })} />}
       {showing?.mode === "bill" && current && <BillDialog order={current} onClose={close} onSaved={() => { refresh(); close(); }} />}

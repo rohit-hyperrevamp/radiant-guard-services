@@ -1206,6 +1206,7 @@ function DashboardPage() {
           </div>
           <MyPendingAndInterviews />
           <DepartmentTeamCard />
+          {can("office_expenses") && canWidget("office_expenses") && <div className="my-4"><OfficeExpensesCard /></div>}
           <HireRequestCard />
         </div>
       </div>
@@ -1267,6 +1268,7 @@ function DashboardPage() {
           <InventoryOwnerDashboard />
           <div className="my-4"><MyPendingAndInterviews /></div>
           <DepartmentTeamCard />
+          {can("office_expenses") && canWidget("office_expenses") && <div className="my-4"><OfficeExpensesCard /></div>}
           <HireRequestCard />
         </DashboardShell>
       </div>
@@ -1287,6 +1289,7 @@ function DashboardPage() {
             <UnitAttendanceCoverage />
             <MyPendingAndInterviews />
             <DepartmentTeamCard />
+            {can("office_expenses") && canWidget("office_expenses") && <div className="my-4"><OfficeExpensesCard /></div>}
             <HireRequestCard />
           </div>
         </div>
@@ -1309,6 +1312,7 @@ function DashboardPage() {
             <OperationsRadarSummary expanded />
             <MyPendingAndInterviews />
             <DepartmentTeamCard />
+            {can("office_expenses") && canWidget("office_expenses") && <div className="my-4"><OfficeExpensesCard /></div>}
             <HireRequestCard />
             <LazyMount minHeight={320}>
               {/* Stacked, not side by side: the long officer roster would stretch the visit card

@@ -126,7 +126,8 @@ export function OrderDialog({ editing, onClose, onSaved }: { editing: OfficeExpe
   );
 }
 
-function PeoplePicker({ value, onChange }: { value: ExpensePerson[]; onChange: (p: ExpensePerson[]) => void }) {
+/** Chosen people as chips, with a search over everyone in Radiant. */
+export function PeoplePicker({ value, onChange, disabled }: { value: ExpensePerson[]; onChange: (p: ExpensePerson[]) => void; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const words = useDeferredValue(text.trim());
@@ -137,11 +138,11 @@ function PeoplePicker({ value, onChange }: { value: ExpensePerson[]; onChange: (
       {value.map((p) => (
         <span key={p.id} title={p.note ?? undefined} className="inline-flex min-h-9 items-center gap-1 rounded-full bg-muted pl-3 pr-1 text-[13px]">
           {p.name}
-          <button type="button" data-no-confirm="true" aria-label={`Remove ${p.name}`} onClick={() => onChange(value.filter((v) => v.id !== p.id))} className="grid h-7 w-7 place-items-center rounded-full hover:bg-secondary"><X className="h-3.5 w-3.5" /></button>
+          <button type="button" data-no-confirm="true" disabled={disabled} aria-label={`Remove ${p.name}`} onClick={() => onChange(value.filter((v) => v.id !== p.id))} className="grid h-7 w-7 place-items-center rounded-full hover:bg-secondary"><X className="h-3.5 w-3.5" /></button>
         </span>
       ))}
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild><Button type="button" size="sm" variant="outline" data-no-confirm="true"><Plus className="h-4 w-4" />Add person</Button></PopoverTrigger>
+        <PopoverTrigger asChild><Button type="button" size="sm" variant="outline" disabled={disabled} data-no-confirm="true"><Plus className="h-4 w-4" />Add person</Button></PopoverTrigger>
         <PopoverContent align="start" className="w-80 max-w-[90vw] p-2">
           <Input autoFocus aria-label="Search people" placeholder="Name or employee ID" value={text} onChange={(e) => setText(e.target.value)} />
           <ul className="mt-2 max-h-64 overflow-y-auto">

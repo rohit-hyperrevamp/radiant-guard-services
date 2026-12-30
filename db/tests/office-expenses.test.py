@@ -80,5 +80,23 @@ SELECT tt.chk('cancelled','cancelled|Not needed',tt.see($q$SELECT status||'|'||c
 SELECT tt.chk('tables are closed to the API','ERR: permission denied%',tt.act('admin',$q$SELECT count(*) FROM office_expenses$q$));
 SELECT tt.chk('Super Admin sees everything','2',tt.act('admin',$q$SELECT jsonb_array_length(office_expense_list()->'rows')$q$));
 SELECT tt.chk('reminders cannot be fired by a person','ERR: permission denied%',tt.act('driver',$q$SELECT send_office_expense_reminders()$q$));
+-- Who handles expenses: switched on the page, by an admin only.
+SELECT tt.chk('only an admin changes it','ERR: Only an admin%',tt.act('manager',$q$SELECT office_expense_handler_set('{driver2}','add',true)$q$));
+SELECT tt.chk('others only learn that they cannot','false',tt.act('driver',$q$SELECT office_expense_handlers()->>'can_manage'$q$));
+SELECT tt.chk('the two lists','Test driver|Test manager',tt.act('admin',$q$SELECT (h->'add'->0->>'name')||'|'||(h->'supervisor'->0->>'name') FROM office_expense_handlers() h$q$));
+SELECT tt.chk('switch on for a second person','2',tt.act('admin',$q$SELECT jsonb_array_length(office_expense_handler_set('{driver2}','add',true)->'add')$q$));
+SELECT tt.put('z',tt.order('driver2',NULL,'pantry',tt.fill('{today}'),'tea@shop.test','[{"name":"Tea","qty":1,"unit":"kg"}]'));
+SELECT tt.chk('she orders at once','2',tt.act('driver2',$q$SELECT office_expense_sent('{z}','own_mail')$q$));
+SELECT tt.chk('she sees only her own','Test driver2|false',tt.act('driver2',$q$SELECT string_agg(r->>'by_name',',')||'|'||(l->>'sees_all') FROM office_expense_list() l, jsonb_array_elements(l->'rows') r GROUP BY l$q$));
+SELECT tt.chk('a new supervisor','Test manager2',tt.act('admin',$q$SELECT x->'supervisor'->0->>'name' FROM (SELECT office_expense_handler_set('{manager}','supervisor',false), office_expense_handler_set('{manager2}','supervisor',true) x) y$q$));
+SELECT tt.chk('the new one sees everything','true|3',tt.act('manager2',$q$SELECT (l->>'sees_all')||'|'||jsonb_array_length(l->'rows') FROM office_expense_list() l$q$));
+SELECT tt.chk('the old one no longer','ERR: You do not have access%',tt.act('manager',$q$SELECT office_expense_list()$q$));
+SELECT tt.chk('the form offers the new one','Test manager2',tt.act('driver2',$q$SELECT string_agg(p->>'name',',') FROM jsonb_array_elements(office_expense_form()->'told') p$q$));
+SELECT tt.chk('the open order moves to the new one','false|true',tt.see($q$SELECT ('{manager}'=ANY(inform))::text||'|'||('{manager2}'=ANY(inform))::text FROM office_expenses WHERE id='{z}'$q$));
+SELECT tt.chk('one person may do both','true|true',tt.act('admin',$q$SELECT (h->'add' @> '[{"name":"Test manager2"}]')::text||'|'||(h->'supervisor' @> '[{"name":"Test manager2"}]')::text FROM office_expense_handler_set('{manager2}','add',true) h$q$));
+SELECT tt.chk('off again leaves nothing behind','0',tt.see($q$SELECT count(*) FROM access_overrides WHERE module_key='office_expenses' AND scope_id='{manager}'$q$));
+SELECT tt.act('admin',$q$SELECT office_expense_handler_set('{driver2}','add',false)$q$);
+SELECT tt.chk('switched off','ERR: You do not have access%',tt.act('driver2',$q$SELECT office_expense_list()$q$));
+SELECT tt.chk('her order stays','1',tt.see($q$SELECT count(*) FROM office_expenses WHERE id='{z}'$q$));
 """
 t.run("office-expenses", CHECKS, trips=False)
