@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useOfficerDayKm } from "@/components/field/OfficerDaySummary";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { FieldSenseAdminGuard } from "@/components/FieldSenseAdminGuard";
 import { useQuery } from "@tanstack/react-query";
@@ -75,6 +76,7 @@ function OfficerViewPage() {
   const [preview, setPreview] = useState<{ kind?: "start" | "end" | "visit"; id?: string } | null>(null);
   const day = rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate <= today ? rawDate : today;
   const isToday = day === today;
+  const km = useOfficerDayKm(id, day);
 
   const metaQ = useQuery({
     queryKey: ["field-sense-officer-meta", id],
@@ -192,6 +194,11 @@ function OfficerViewPage() {
               icon={MapPinned}
               value={loading ? "…" : done.toLocaleString("en-IN")}
               sub={`${visits.length - done} open · ${(d?.plans ?? []).length} planned`}
+            />
+            <PageStat
+              label="Km travelled"
+              value={km.data ? km.data.km.toLocaleString("en-IN", { maximumFractionDigits: 1 }) : "—"}
+              sub={km.data?.source === "trips" ? "From recorded trips" : "From the duty route"}
             />
             <PageStat
               label="Client meetings"

@@ -7,7 +7,9 @@ import { useTopAlert } from "@/hooks/use-top-alert";
 import { Button } from "@/components/ui/button";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { getCurrentPosition } from "@/lib/self-attendance";
-import { captureAttendanceSelfie } from "@/lib/attendance-selfie";
+import { capturePresencePhoto } from "@/lib/attendance-selfie";
+import { markPresenceOpened, takePresenceOpened } from "@/lib/presence-check-schedule";
+import { presenceRingDone } from "@/lib/presence-ring";
 import { punchErrorMessage } from "@/lib/use-self-punch";
 import { istTimeLabel } from "@/lib/workday";
 import { DutyLanguageSwitch } from "@/components/duty/DutyLanguageSwitch";
@@ -26,7 +28,7 @@ let activeOwner: symbol | null = null;
 
 /**
  * Full-screen "Presence check" for guards: while the app is open and a random check is
- * due, it rings (repeating tone + vibration) until the guard takes a selfie with GPS.
+ * due, it rings (repeating tone + vibration) until the guard sends a full photo with GPS.
  * The server (presence_check_respond) checks ownership, the open window and the distance.
  */
 export function PresenceCheckAlert({ candidateId, name }: { candidateId: string; name: string }) {
@@ -72,6 +74,12 @@ function PresenceCheckAlertInner({ candidateId, name }: { candidateId: string; n
 
   const check: OpenPresenceCheck | null = q.data?.[0] ?? null;
   const [muted, setMuted] = useState(false);
+  // Mandatory: the sound can be stopped for one minute only, then it rings again until answered.
+  useEffect(() => {
+    if (!muted) return;
+    const id = window.setTimeout(() => setMuted(false), 60_000);
+    return () => window.clearTimeout(id);
+  }, [muted]);
   const [result, setResult] = useState<{ status: "passed" | "outside"; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastCheckId = useRef<string | null>(null);
@@ -87,10 +95,12 @@ function PresenceCheckAlertInner({ candidateId, name }: { candidateId: string; n
     networkMode: "always",
     mutationFn: async (c: OpenPresenceCheck) => {
       setError(null);
-      const geo = await getCurrentPosition({ fresh: true });
+      const place = getCurrentPosition({ fresh: true });
       const photo = c.require_selfie
-        ? await captureAttendanceSelfie({ candidateId, name, action: "presence", geo })
+        ? await capturePresencePhoto({ candidateId, name, geo: place, say: t })
         : null;
+      if (c.require_selfie && !photo) throw new Error(t("photoNeeded"));
+      const geo = photo?.geo ?? (await place);
       return respondPresenceCheck({
         id: c.id,
         lat: geo.lat,
@@ -101,6 +111,7 @@ function PresenceCheckAlertInner({ candidateId, name }: { candidateId: string; n
       });
     },
     onSuccess: (res) => {
+      void presenceRingDone();
       setResult(
         res.status === "passed"
           ? {
@@ -125,6 +136,20 @@ function PresenceCheckAlertInner({ candidateId, name }: { candidateId: string; n
       void qc.invalidateQueries({ queryKey: MY_OPEN_PRESENCE_KEY });
     },
   });
+
+  // Opened from the alert itself: the camera opens straight away, once.
+  const start = respond.mutate;
+  const checkId = check?.id;
+  useEffect(() => {
+    if (window.location.search.includes("presence=")) {
+      markPresenceOpened(window.location.search);
+      const rest = new URLSearchParams(window.location.search);
+      rest.delete("presence");
+      window.history.replaceState(window.history.state, "", window.location.pathname + (rest.size ? `?${rest}` : "") + window.location.hash);
+    }
+    if (check && takePresenceOpened(check.id)) start(check);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkId, q.dataUpdatedAt]);
 
   const ringing = !!check && !muted && !respond.isPending;
   useEffect(() => {
@@ -163,6 +188,7 @@ function PresenceCheckAlertInner({ candidateId, name }: { candidateId: string; n
       <p className="max-w-sm text-base text-muted-foreground">
         {t("presenceAsk", { place: check.unit_name ?? t("yourSite") })}
       </p>
+      <p className="text-lg font-semibold">{t("bodyPhotoHint")}</p>
       <p className="flex items-center gap-1.5 text-sm font-medium">
         <MapPin className="h-4 w-4" aria-hidden />
         {t("answerBefore", { time: istTimeLabel(check.expires_at) })}
@@ -190,10 +216,12 @@ function PresenceCheckAlertInner({ candidateId, name }: { candidateId: string; n
           ? t("saving")
           : t(check.require_selfie ? "takeSelfie" : "checkInNow")}
       </Button>
-      {!muted && (
-        <Button variant="ghost" className="rounded-full" onClick={() => setMuted(true)}>
+      {!muted ? (
+        <Button variant="ghost" className="h-11 rounded-full" onClick={() => setMuted(true)}>
           <VolumeX className="h-4 w-4" /> {t("silence")}
         </Button>
+      ) : (
+        <p className="flex h-11 items-center text-sm text-muted-foreground">{t("mustAnswer")}</p>
       )}
     </Overlay>
   );
@@ -250,6 +278,7 @@ export function PresenceCheckPreview({ done }: { done?: boolean }) {
       <p className="max-w-sm text-base text-muted-foreground">
         {t("presenceAsk", { place: SAMPLE_SITE })}
       </p>
+      <p className="text-lg font-semibold">{t("bodyPhotoHint")}</p>
       <p className="flex items-center gap-1.5 text-sm font-medium">
         <MapPin className="h-4 w-4" aria-hidden />
         {t("answerBefore", { time: "2:45 PM" })}

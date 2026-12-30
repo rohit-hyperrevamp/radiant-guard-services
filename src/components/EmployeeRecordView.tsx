@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { GuardCheckRecord } from "@/components/duty/GuardCheckRecord";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -162,6 +163,7 @@ function EmployeeRecordFacts({ data }: { data: EmployeeRecordData }) {
       </div>
       <EmployeeDocuments record={r} />
       <AssetsHeld candidateId={r.id} className="rounded-xl border-border/60 p-3" />
+      <GuardCheckRecord candidateId={r.id} title="Presence checks this month" className="rounded-xl p-3" />
       <EmployeeHeldPay candidateId={r.id} className="border-border/60" />
       <EmployeeOwedToUs candidateId={r.id} className="border-border/60" />
     </div>

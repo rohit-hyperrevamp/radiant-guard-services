@@ -132,6 +132,7 @@ type StatusCounts = {
 import { EmployeeInsightsSection } from "@/components/EmployeeInsightsSection";
 import { PendingTracker } from "@/components/PendingTracker";
 import { AbsencesCard } from "@/components/duty/AbsencesCard";
+import { GuardsToTalkCard } from "@/components/duty/GuardsToTalkCard";
 import { RelieverWaitsCard } from "@/components/duty/RelieverWait";
 import { MyPendingItems } from "@/components/MyPendingItems";
 import { DailyJobs } from "@/components/dashboard/DailyJobs";
@@ -2083,6 +2084,7 @@ function MyPendingAndInterviews() {
     <div className="space-y-3 empty:hidden sm:space-y-4">
       <RelieverWaitsCard whenAsked />
       <AbsencesCard whenAsked />
+      <GuardsToTalkCard whenAsked />
       <MyPendingItems />
       <InterviewsOnlyCard />
     </div>

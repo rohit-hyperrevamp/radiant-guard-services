@@ -376,6 +376,7 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "w_my_brief", label: "My brief: each person's own waiting work and own sites (on for everyone unless switched off)", path: "/admin/morning-brief", icon: Sunrise },
       { key: "w_morning_brief", label: "Morning brief: whole company, what is late, money stuck, who must act, early warnings (only where switched on)", path: "/admin/morning-brief", icon: Sunrise },
       { key: "w_radar", label: "Radar & visits", path: "", icon: LayoutDashboard },
+      { key: "w_guards_to_talk", label: "Guards to talk to: missed checks, away from site, uniform not proper (field officer home)", path: "", icon: LayoutDashboard },
       { key: "w_fo_mapping", label: "Field officer mapping (only where explicitly allowed)", path: "", icon: LayoutDashboard },
       { key: "w_org_tree", label: "Organization tree", path: "", icon: LayoutDashboard },
     ],

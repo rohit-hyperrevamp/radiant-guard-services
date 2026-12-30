@@ -7,8 +7,8 @@ android {
         applicationId "app.com.radiantguard"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 8
-        versionName "1.7"
+        versionCode 9
+        versionName "1.8"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -38,6 +38,9 @@ dependencies {
     implementation project(':capacitor-android')
     implementation project(':capacitor-device')
     implementation project(':capacitor-network')
+    implementation project(':capacitor-push-notifications')
+    // Presence checks are taken from the message before Android shows them (RadiantMessagingService); same version as the plugin.
+    implementation "com.google.firebase:firebase-messaging:25.0.1"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

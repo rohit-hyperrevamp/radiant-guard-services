@@ -6,6 +6,8 @@ import { AttendanceTodayCard } from "@/components/AttendanceTodayCard";
 import { SiteAttendanceShortcuts } from "@/components/attendance/SiteAttendanceShortcuts";
 import { DutiesSentCard } from "@/components/duty/DutiesSentCard";
 import { AbsencesCard } from "@/components/duty/AbsencesCard";
+import { GuardsToTalkCard } from "@/components/duty/GuardsToTalkCard";
+import { OfficerDaySummary } from "@/components/field/OfficerDaySummary";
 import { RelieverWaitsCard } from "@/components/duty/RelieverWait";
 import { useAttendancePeople } from "@/lib/attendance-people";
 import { distinctPresentPeople } from "@/lib/attendance-people-utils";
@@ -859,6 +861,7 @@ function FieldOfficerDashboard() {
         />
         <RelieverWaitsCard />
         <AbsencesCard />
+        <GuardsToTalkCard />
         <DutiesSentCard openNew={sendDuty} />
         <AttendanceTodayCard />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -896,6 +899,7 @@ function FieldOfficerDashboard() {
 
         <OtDutyCard candidateId={data?.meId ?? null} />
         <MarkAttendanceCard candidateId={data?.meId ?? null} />
+        {data?.meId && <OfficerDaySummary candidateId={data.meId} />}
         {data?.meId && <FieldSenseSummary candidateId={data.meId} />}
         {data?.meId && <div id="my-travel" className="scroll-mt-20"><TravelTracker /></div>}
 

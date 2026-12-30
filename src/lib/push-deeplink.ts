@@ -12,6 +12,8 @@ type AnyRouter = {
   matchRoutes: (location: unknown) => Array<{ status?: string; globalNotFound?: boolean }>;
 };
 
+import { markPresenceOpened, PRESENCE_EVENT } from "@/lib/presence-check-schedule";
+
 let router: AnyRouter | null = null;
 let pendingLink: string | null = null;
 
@@ -39,6 +41,8 @@ function isKnownRoute(link: string): boolean {
 export function openPushLink(rawLink: string | undefined | null) {
   if (typeof window === "undefined") return;
   const link = (rawLink ?? "").trim();
+  // A tapped presence check opens its camera straight away (PresenceCheckAlert).
+  if (markPresenceOpened(link)) window.dispatchEvent(new CustomEvent(PRESENCE_EVENT));
   // Only same-app absolute paths are ever followed.
   const target = link.startsWith("/") && !link.startsWith("//") ? link : "/";
 

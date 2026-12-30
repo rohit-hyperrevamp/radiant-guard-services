@@ -51,12 +51,20 @@ export type PresenceCheckRow = {
   unit_lat: number | null;
   unit_lng: number | null;
   minutes_to_respond: number | null;
+  phase: "duty" | "overtime";
+  uniform_ok: boolean | null;
+  shaven_ok: boolean | null;
+  neat_ok: boolean | null;
+  review_note: string | null;
+  reviewed_at: string | null;
+  reviewed_by_name: string | null;
+  can_review: boolean;
 };
 
 export type PresenceCheckList = {
   total: number;
   filteredTotal: number;
-  counts: Record<PresenceStatus, number>;
+  counts: Record<PresenceStatus | "to_look", number>;
   rows: PresenceCheckRow[];
 };
 

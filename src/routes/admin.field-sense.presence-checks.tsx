@@ -33,6 +33,7 @@ import {
   type PresenceCheckRow,
   type PresenceStatus,
 } from "@/lib/presence-checks";
+import { PhotoQuestions } from "@/components/duty/GuardPhotoReview";
 import { cn } from "@/lib/utils";
 
 type Search = { check?: string };
@@ -57,9 +58,10 @@ function PresenceChecksGate() {
   return <PresenceChecksPage />;
 }
 
-type Tab = "all" | PresenceStatus;
+type Tab = "all" | "to_look" | PresenceStatus;
 const TABS: { value: Tab; label: string }[] = [
   { value: "all", label: "All" },
+  { value: "to_look", label: "To look at" },
   { value: "pending", label: "Waiting" },
   { value: "passed", label: "On site" },
   { value: "outside", label: "Outside" },
@@ -81,6 +83,14 @@ const STATUS_CLASS: Record<PresenceStatus, string> = {
   missed: "bg-destructive/15 text-destructive",
 };
 const PAGE = 50;
+
+/** What the person who looked at the photo answered; a dash when there is nothing to look at. */
+function lookResult(r: PresenceCheckRow): string {
+  if (!r.selfie_path || !r.responded_at) return "—";
+  if (!r.reviewed_at) return "Not looked at";
+  const no = [r.uniform_ok === false && "uniform", r.shaven_ok === false && "shaving", r.neat_ok === false && "not neat"].filter(Boolean);
+  return no.length ? `Not proper: ${no.join(", ")}` : "Proper";
+}
 
 function PresenceChecksPage() {
   const hasSession = useHasSupabaseSession();
@@ -145,7 +155,7 @@ function PresenceChecksPage() {
     <div className="space-y-4">
       <PageHeader
         title="Presence checks"
-        description="Random selfie + location checks during a guard's shift."
+        description="Random photo and place checks while a guard is on duty."
         crumbs={[{ label: "Radar", to: "/admin/field-sense" }]}
         kpis={
           <>
@@ -178,7 +188,7 @@ function PresenceChecksPage() {
 
       <RegisterCard
         title="Presence checks"
-        subtitle="Newest first. Tap a row to see the selfie and map point."
+        subtitle="Newest first. Tap a row to see the photo and answer the three questions."
         tabs={
           <RegisterTabs
             label="Status"
@@ -259,6 +269,7 @@ function PresenceChecksPage() {
               <th className="px-5 py-3.5 font-medium">Answered</th>
               <th className="px-5 py-3.5 text-right font-medium">Distance</th>
               <th className="px-5 py-3.5 font-medium">Status</th>
+              <th className="px-5 py-3.5 font-medium">Uniform</th>
               <th className="px-5 py-3.5 font-medium" data-col="actions" />
             </tr>
           </thead>
@@ -283,6 +294,7 @@ function PresenceChecksPage() {
                   data-label="Check time"
                 >
                   {r.check_date} · {istTimeLabel(r.sent_at ?? r.due_at)}
+                  {r.phase === "overtime" && <span> · overtime</span>}
                   {r.reminders_sent > 0 && (
                     <span>
                       {" "}
@@ -312,6 +324,9 @@ function PresenceChecksPage() {
                     {STATUS_LABEL[r.status]}
                   </span>
                 </td>
+                <td className="whitespace-nowrap px-5 py-3 text-xs" data-label="Uniform">
+                  {lookResult(r)}
+                </td>
                 <td className="px-5 py-3" data-label="" data-col="actions">
                   <Button
                     variant="outline"
@@ -330,7 +345,7 @@ function PresenceChecksPage() {
             {!rows.length && (
               <tr>
                 <td
-                  colSpan={7}
+                  colSpan={8}
                   className="px-5 py-8 text-center text-muted-foreground"
                   data-label=""
                 >
@@ -415,18 +430,38 @@ function PresenceCheckDialog({
                 selfie.data ? (
                   <img
                     src={selfie.data}
-                    alt={`Presence selfie of ${row.full_name ?? "guard"}`}
+                    alt={`Duty photo of ${row.full_name ?? "guard"}`}
                     className="mx-auto max-h-80 rounded-xl object-contain"
                   />
                 ) : (
                   <p className="text-muted-foreground">
-                    {selfie.isLoading ? "Loading selfie…" : "Selfie could not be opened."}
+                    {selfie.isLoading ? "Loading photo…" : "Photo could not be opened."}
                   </p>
                 )
               ) : (
-                <p className="text-muted-foreground">No selfie.</p>
+                <p className="text-muted-foreground">No photo.</p>
+              )}
+              {row.selfie_path && row.can_review && (
+                <PhotoQuestions
+                  checkId={row.id}
+                  initial={{ uniform: row.uniform_ok, shaven: row.shaven_ok, neat: row.neat_ok }}
+                  note={row.review_note}
+                  onSaved={onClose}
+                />
               )}
               <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
+                {row.reviewed_at && (
+                  <>
+                    <dt className="text-muted-foreground">Uniform</dt>
+                    <dd>
+                      {lookResult(row)}
+                      {row.review_note ? `. ${row.review_note}` : ""}
+                      <span className="block text-xs text-muted-foreground">
+                        {row.reviewed_by_name ?? "Looked at"}, {istTimeLabel(row.reviewed_at)}
+                      </span>
+                    </dd>
+                  </>
+                )}
                 <dt className="text-muted-foreground">Status</dt>
                 <dd>
                   <span

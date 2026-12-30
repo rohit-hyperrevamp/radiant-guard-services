@@ -1,4 +1,6 @@
 import { matchesSearch } from "@/lib/search-match";
+import { ScorePill } from "@/components/duty/GuardCheckRecord";
+import { fetchGuardScores, GUARD_SCORES_KEY } from "@/lib/guard-talks";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -144,6 +146,14 @@ function MyReporteesPage() {
     },
   });
 
+  // This month's presence checks of my guards (answered on site, uniform proper).
+  const scores = useQuery({
+    queryKey: [...GUARD_SCORES_KEY, "mine"],
+    enabled: !!candidateId,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async () => new Map((await fetchGuardScores()).map((x) => [x.candidate_id, x])),
+  });
   const rows = data?.rows ?? [];
   const units = data?.units ?? [];
   const deferredQ = useDeferredValue(q);
@@ -221,6 +231,7 @@ function MyReporteesPage() {
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="truncate text-[13px] font-semibold text-foreground">{r.name}</span>
                   {r.code && <span className="text-[11px] text-muted-foreground">{r.code}</span>}
+                  {scores.data?.get(r.id) && <ScorePill score={scores.data.get(r.id)!.score} className="px-1.5 text-[11px]" />}
                   {r.direct && (
                     <span className="rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
                       Direct
