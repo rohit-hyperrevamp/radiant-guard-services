@@ -41,6 +41,17 @@ export function useMobileApp(): boolean {
   return useSyncExternalStore(subscribeViewport, isMobileAppNow, () => false);
 }
 
+/** True on a phone-wide screen (under 768px), right from the first drawing; an upright phone, not a tablet. */
+const PHONE_QUERY = "(max-width: 767px)";
+const isPhoneWidth = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY).matches;
+function subscribePhone(cb: () => void) {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
+  const mql = window.matchMedia(PHONE_QUERY);
+  mql.addEventListener("change", cb);
+  return () => mql.removeEventListener("change", cb);
+}
+export const usePhoneWidth = (): boolean => useSyncExternalStore(subscribePhone, isPhoneWidth, () => false);
+
 /** Keeps <html data-mobile-app> in step so mobile-app.css only ever styles the app shell. */
 export function useMobileAppRootFlag(on: boolean) {
   useLayoutEffect(() => {
@@ -62,6 +73,8 @@ export type FabEntry = {
   icon?: FabIcon;
   onClick: () => void;
   disabled?: boolean;
+  /** Always the small round button (its words are on the page already). */
+  round?: boolean;
   /** Higher wins: explicit primaryAction 3, PageHeader detected 2, RegisterCard detected 1. */
   priority: number;
   order: number;

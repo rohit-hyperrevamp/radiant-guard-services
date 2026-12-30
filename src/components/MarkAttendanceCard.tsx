@@ -219,26 +219,36 @@ export function MarkAttendanceCard({
     : sp.isGuard ? 0 : overtimeMs(worked, sp.shiftHours);
   const duration = punch?.check_in_at ? (state === "in" ? formatClock(worked) : formatHoursMinutes(worked, lang)) : "";
   const overtimeText = formatHoursMinutes(overtime, lang);
-  // Phones / the app (owner 16-Dec): the floating button is the attendance punch — tap, selfie + location, done.
   const mobileApp = useMobileApp();
-  const mobileAppFlag = mobileApp;
-  // While this card offers the punch as the FAB, the top bar's own "Log in" button is redundant.
+  // One Start / End duty on the screen: computers have it in the top bar only. On phones it is the wide button in
+  // this card; scrolled out of sight, the round floating button takes over. My Profile leaves it to the top bar.
+  const punchHere = mobileApp && !(compact && simple) && !!candidateId;
   useEffect(() => {
-    if (!mobileAppFlag || (compact && simple) || !candidateId || state !== "idle") return;
+    if (!punchHere || state !== "idle") return;
     const root = document.documentElement;
     root.dataset.punchOnPage = "true";
     return () => { delete root.dataset.punchOnPage; };
-  });
-  useExplicitFab(
+  }, [punchHere, state]);
+  const nextPunch: { label: string; icon: typeof LogIn; run: () => void; busy: boolean } | null =
     sp.isLoading
-      ? undefined // on duty or not is still being read: never offer the wrong button first
+      ? null // on duty or not is still being read: never offer the wrong button first
       : state === "idle"
-      ? { label: t("startDuty"), icon: LogIn, onClick: () => sp.logIn(), disabled: !candidateId || sp.loggingIn || locState === "unavailable" }
-      : state === "in"
-        ? { label: t("endDuty"), icon: LogOut, onClick: () => sp.logOut(), disabled: sp.loggingOut || locState === "unavailable" }
-        : undefined,
-    // Compact (My Profile): the top bar keeps the button, so nothing floats over the page.
-    mobileApp && !(compact && simple) && !!candidateId,
+        ? { label: t("startDuty"), icon: LogIn, run: () => sp.logIn(), busy: sp.loggingIn }
+        : state === "in"
+          ? { label: t("endDuty"), icon: LogOut, run: () => sp.logOut(), busy: sp.loggingOut }
+          : null;
+  const [button, setButton] = useState<HTMLButtonElement | null>(null);
+  const [inView, setInView] = useState(true);
+  useEffect(() => {
+    if (!button || typeof IntersectionObserver === "undefined") return;
+    // Under the top bar or behind the bottom bar counts as out of sight.
+    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting), { rootMargin: "-64px 0px -84px 0px", threshold: 0.6 });
+    io.observe(button);
+    return () => { io.disconnect(); setInView(true); };
+  }, [button]);
+  useExplicitFab(
+    nextPunch ? { label: nextPunch.label, icon: nextPunch.icon, round: true, onClick: nextPunch.run, disabled: nextPunch.busy || locState === "unavailable" } : undefined,
+    punchHere && !!button && !inView,
   );
 
   const pillClass =
@@ -306,6 +316,18 @@ export function MarkAttendanceCard({
         {!compact && state === "idle" && candidateId && <CantCome firstName={sp.firstName} start={{ logIn: () => sp.logIn(), busy: sp.loggingIn }} />}
       </div>
       {gpsWarning && mobileApp && gpsWarning}
+      {punchHere && nextPunch && (
+        <Button
+          ref={setButton}
+          data-no-confirm="true"
+          className={cn("mt-3 h-14 w-full rounded-full text-base font-semibold", state === "in" && "bg-emerald-600 text-white hover:bg-emerald-600/90")}
+          disabled={nextPunch.busy || locState === "unavailable"}
+          onClick={nextPunch.run}
+        >
+          {nextPunch.busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <nextPunch.icon className="h-5 w-5" />}
+          {nextPunch.label}
+        </Button>
+      )}
 
       <div className={cn("mt-3 grid gap-2 sm:mt-4 sm:gap-3", simple ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2")}>
         <div className="rounded-xl border border-border/50 bg-background/40 p-2.5">
@@ -429,30 +451,7 @@ export function MarkAttendanceCard({
 
       {gpsWarning && !mobileApp && gpsWarning}
 
-      <div className="mt-3 sm:mt-4">
-        {/* Phones: the floating button is the punch — one Start / End duty on the screen, not two. */}
-        {state === "idle" && !mobileApp && (
-          <Button
-            className="h-11 w-full rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-sm sm:h-12"
-            style={{ width: "100%" }}
-            disabled={!candidateId || sp.loggingIn || locState === "denied" || locState === "unavailable"}
-            onClick={() => sp.logIn()}
-          >
-            {sp.loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
-            {t("startDuty")}
-          </Button>
-        )}
-        {state === "in" && !mobileApp && (
-          <Button
-            className="h-11 w-full rounded-xl bg-emerald-600 text-sm font-semibold text-white shadow-sm hover:bg-emerald-600/90 sm:h-12"
-            style={{ width: "100%" }}
-            disabled={sp.loggingOut || locState === "denied" || locState === "unavailable"}
-            onClick={() => sp.logOut()}
-          >
-            {sp.loggingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
-            {t("endDuty")}
-          </Button>
-        )}
+      <div className="mt-3 empty:hidden sm:mt-4">
         {state === "done" && (
           <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2.5 text-center text-xs font-semibold text-emerald-700 dark:text-emerald-400">
             {t(overtime >= 60_000 ? "recordedTodayOt" : "recordedToday", { time: duration, overtime: overtimeText })}

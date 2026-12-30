@@ -201,7 +201,8 @@ export function HelpFinder({ mobile = false, sidebarWidth = 0 }: { mobile?: bool
   return (
     <>
       {/* On <body>: the admin shell has transformed ancestors that would break position: fixed. */}
-      {createPortal(<HelpButton mobile={mobile} side={side} onSide={chooseSide} onOpen={() => setOpen(true)} inset={mobile ? 0 : sidebarWidth} />, document.body)}
+      {/* Phones have Help in the bottom bar (guards) or its "More" menu: nothing floats over the page there. */}
+      {!mobile && createPortal(<HelpButton mobile={false} side={side} onSide={chooseSide} onOpen={() => setOpen(true)} inset={sidebarWidth} />, document.body)}
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent id="help-finder-window" data-testid="help-finder" data-no-dirty data-no-translate className="!flex flex-col !gap-0 overflow-hidden p-0" lang={lang}>

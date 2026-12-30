@@ -42,6 +42,7 @@ import {
   shiftPhase,
 } from "@/lib/shift-start";
 import { useSelfPunch } from "@/lib/use-self-punch";
+import { useCurrentPermissions } from "@/lib/rbac";
 import { DutyLanguageSwitch } from "@/components/duty/DutyLanguageSwitch";
 import { DutyPreviewContext, useDutyLanguage } from "@/lib/duty-language";
 import { readImpersonation } from "@/lib/impersonation";
@@ -77,6 +78,7 @@ const COMPACT_KEY = "radiant.workday.timer-compact";
  */
 export function WorkDayCompanion({ mobile }: { mobile: boolean }) {
   const wd = useMyWorkday();
+  const { can } = useCurrentPermissions();
   shiftScreens.useReady();
   // "View as user" must never start someone else's work day from the admin's browser.
   const [impersonating, setImpersonating] = useState(false);
@@ -95,11 +97,14 @@ export function WorkDayCompanion({ mobile }: { mobile: boolean }) {
   if (preview === "duty") return <SampleScreen><DutyAlertPreview /></SampleScreen>;
   if (preview === "presence" || preview === "presence-done")
     return <SampleScreen><PresenceCheckPreview done={preview === "presence-done"} /></SampleScreen>;
-  if (impersonating || !wd.data?.eligible || !wd.data.candidate_id) return null;
+  // Computers: the top bar is the only place for Start / End duty, so everyone with My Attendance has it there, also
+  // before their first duty. The welcome and "are you coming" screens stay with those who use it already.
+  const eligible = !!wd.data?.eligible;
+  if (impersonating || !(eligible || (!mobile && can("my_attendance"))) || !wd.data?.candidate_id) return null;
   return (
     <>
       <CelebrationHost />
-      <CompanionInner mobile={mobile} candidateId={wd.data.candidate_id} />
+      <CompanionInner mobile={mobile} eligible={eligible} candidateId={wd.data.candidate_id} />
       {/* Random presence checks ring full screen while the app is open. */}
       <PresenceCheckAlert
         candidateId={wd.data.candidate_id}
@@ -114,7 +119,7 @@ const SampleScreen = ({ children }: { children: React.ReactNode }) => (
   <DutyPreviewContext.Provider value={true}>{children}</DutyPreviewContext.Provider>
 );
 
-function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId: string }) {
+function CompanionInner({ mobile, eligible, candidateId }: { mobile: boolean; eligible: boolean; candidateId: string }) {
   const sp = useSelfPunch({ candidateId });
   const { lang, t } = useDutyLanguage();
   const wd = sp.workday;
@@ -142,7 +147,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
     }
   }, [dismissKey]);
   const greetingOpen = shouldGreet({
-    eligible: true,
+    eligible,
     workday: wd?.workday !== false,
     punchState: sp.isLoading ? "loading" : state,
     dismissed: dismissed || sp.loggingIn,
@@ -152,7 +157,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
   const session = useHasSupabaseSession();
   const startQ = useQuery({
     queryKey: MY_SHIFT_START_KEY,
-    enabled: session && state !== "in" && state !== "done",
+    enabled: session && eligible && state !== "in" && state !== "done",
     queryFn: fetchMyShiftStart,
     staleTime: 10 * 60_000,
   });
@@ -255,7 +260,30 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
     overtime: otLabel ?? "",
   }).split("{worked}");
 
-  const chip = (
+  const chip = state !== "in" && state !== "done" ? (
+    // One tap: the place is checked and shown before anything is saved.
+          <button
+            type="button"
+            data-no-pill
+            aria-label={t("startDuty")}
+            data-topbar-login
+            // On duty or not is still being read: keep the place, never show the wrong button first.
+            disabled={sp.isLoading || sp.loggingIn}
+            onClick={() => sp.logIn()}
+            className={cn(
+              sp.isLoading && "invisible",
+              "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent font-medium text-accent-foreground outline-none transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring",
+              mobile ? "h-8 px-3 text-[12px]" : "h-11 px-4 text-[13px]",
+            )}
+          >
+            {sp.loggingIn ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <LogIn className="h-4 w-4" />
+            )}
+            <span data-topbar-login-text>{t("startDuty")}</span>
+          </button>
+  ) : (
     // A new key closes the small window once duty has started or ended, so it never lies over the full screen.
     <Popover key={state}>
       <PopoverTrigger asChild>
@@ -285,6 +313,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
                 +{formatHoursMinutes(overtime, lang)} OT
               </span>
             )}
+            {!mobile && <span className="border-l border-emerald-700/25 pl-2 font-semibold dark:border-emerald-300/25">{t("endDuty")}</span>}
           </button>
         ) : state === "done" ? (
           <button
@@ -299,28 +328,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
             <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             <span className="tabular-nums">{workedText}</span>
           </button>
-        ) : (
-          <button
-            type="button"
-            data-no-pill
-            aria-label={t("startDuty")}
-            data-topbar-login
-            // On duty or not is still being read: keep the place, never show the wrong button first.
-            disabled={sp.isLoading}
-            className={cn(
-              sp.isLoading && "invisible",
-              "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent font-medium text-accent-foreground outline-none transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring",
-              mobile ? "h-8 px-3 text-[12px]" : "h-11 px-4 text-[13px]",
-            )}
-          >
-            {sp.loggingIn ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <LogIn className="h-4 w-4" />
-            )}
-            <span data-topbar-login-text>{t("startDuty")}</span>
-          </button>
-        )}
+        ) : null}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[min(320px,calc(100vw-24px))] rounded-[var(--r-card)] p-4">
         <DutyLanguageSwitch className="mb-3" />
@@ -409,23 +417,7 @@ function CompanionInner({ mobile, candidateId }: { mobile: boolean; candidateId:
               <CalendarClock className="h-3.5 w-3.5" /> {t("myAttendance")}
             </Link>
           </div>
-        ) : (
-          <div className="space-y-3">
-            <p className="text-[14px] text-foreground">{t("notStartedToday")}</p>
-            <Button
-              className="h-11 w-full rounded-full"
-              disabled={sp.loggingIn}
-              onClick={() => sp.logIn({ skipConfirm: true })}
-            >
-              {sp.loggingIn ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <LogIn className="h-4 w-4" />
-              )}
-              {t("startDuty")}
-            </Button>
-          </div>
-        )}
+        ) : null}
       </PopoverContent>
     </Popover>
   );
