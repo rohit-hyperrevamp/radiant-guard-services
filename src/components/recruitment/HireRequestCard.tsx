@@ -55,14 +55,14 @@ export function HireRequestCard({ defaultDesignation }: { defaultDesignation?: s
         <div className="flex items-center gap-3">
           <span className="grid h-10 w-10 place-items-center rounded-2xl bg-brand-soft text-accent"><UserPlus className="h-5 w-5" /></span>
           <div>
-            <h2 className="text-base font-medium">Request people for my team<CardInfo k="hire_requests" /></h2>
+            <h2 className="text-base font-medium">Ask for people<CardInfo k="hire_requests" /></h2>
             <p className="text-[12px] text-muted-foreground">Recruitment reviews every request, Leadership approves the offer, then the person joins and can log in.</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" className="rounded-full" onClick={() => setOpen("person")}><UserRoundPen className="mr-1.5 h-4 w-4" />Request with details</Button>
-          <Button size="sm" variant="outline" className="rounded-full" onClick={() => setOpen("count")}><UserPlus className="mr-1.5 h-4 w-4" />Request new hire</Button>
-          <Button size="sm" variant="outline" className="rounded-full" onClick={() => setOpen("rehire")}><History className="mr-1.5 h-4 w-4" />Request rehire</Button>
+          <Button size="sm" className="rounded-full" onClick={() => setOpen("count")}><UserPlus className="mr-1.5 h-4 w-4" />Ask for a new hire</Button>
+          <Button size="sm" variant="outline" className="rounded-full" onClick={() => setOpen("person")}><UserRoundPen className="mr-1.5 h-4 w-4" />I know a person</Button>
+          <Button size="sm" variant="outline" className="rounded-full" onClick={() => setOpen("rehire")}><History className="mr-1.5 h-4 w-4" />Take back an old employee</Button>
         </div>
       </div>
       {rows.length === 0 ? (

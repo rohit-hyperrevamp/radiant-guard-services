@@ -13,8 +13,7 @@ import {
   serviceDue,
   summarizeExpenses,
   timesOverlap,
-  tripPurposeLabel,
-} from "./transport";
+  tripPurposeLabel, rideSteps, tripKm, tripKmText, tripStage } from "./transport";
 
 describe("transport naming rules", () => {
   it("normalises the old lowercase driver values the dashboard missed", () => {
@@ -118,5 +117,31 @@ describe("rupees", () => {
     expect(rupees(60)).toBe("₹60");
     expect(rupees(0.1 + 0.2)).toBe("₹0.30");
     expect(rupees(null)).toBe("₹0");
+  });
+});
+
+describe("job steps", () => {
+  const go = { status: "started", trip_kind: "round_trip" };
+  it("one way: reached, then complete", () => {
+    expect(rideSteps({ status: "started", trip_kind: "one_way" })).toEqual(["reached"]);
+    expect(rideSteps({ status: "started", trip_kind: "one_way", reached_at: "x" })).toEqual(["complete"]);
+  });
+  it("round trip: reached, waiting (may be skipped), start return, complete", () => {
+    expect(rideSteps(go)).toEqual(["reached"]);
+    expect(rideSteps({ ...go, reached_at: "x" })).toEqual(["return", "waiting"]);
+    expect(rideSteps({ ...go, reached_at: "x", waiting_at: "x" })).toEqual(["return"]);
+    expect(rideSteps({ ...go, reached_at: "x", return_at: "x" })).toEqual(["complete"]);
+    expect(tripStage({ ...go, reached_at: "x", waiting_at: "x" })).toBe("Waiting there");
+    expect(tripStage({ ...go, reached_at: "x", waiting_at: "x", return_at: "x" })).toBe("On the way back");
+  });
+  it("a car for the day has only complete, and nothing before it is started", () => {
+    expect(rideSteps({ status: "started", trip_kind: null })).toEqual(["complete"]);
+    expect(rideSteps({ status: "accepted", trip_kind: "one_way" })).toEqual([]);
+    expect(tripStage({ status: "completed", reached_at: "x" })).toBe("Completed");
+  });
+  it("km from the odometer first, else the saved route", () => {
+    expect(tripKm({ status: "completed", start_km: 100, end_km: 142, route_km: "40.2" })).toEqual({ km: 42, from: "odometer" });
+    expect(tripKmText({ status: "completed", start_km: 100, end_km: null, route_km: "40.2" })).toBe("about 40.2 km");
+    expect(tripKmText({ status: "completed", route_km: null })).toBe("");
   });
 });

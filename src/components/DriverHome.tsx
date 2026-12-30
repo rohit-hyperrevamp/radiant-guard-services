@@ -22,7 +22,10 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useMe } from "@/lib/use-me";
 import { MarkAttendanceCard } from "@/components/MarkAttendanceCard";
-import { DriverRide } from "@/components/DriverRide";
+import { DriverRide, rideNow } from "@/components/DriverRide";
+import { DutyLanguageSwitch } from "@/components/duty/DutyLanguageSwitch";
+import { DutyPreviewContext } from "@/lib/duty-language";
+import { useDriverWords } from "@/lib/driver-words";
 import { capturePhoto } from "@/lib/native-camera";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -71,6 +74,15 @@ type Trip = {
   status: string;
   vehicle_id: string | null;
   decline_reason: string | null;
+  trip_kind: string | null;
+  started_at: string | null;
+  reached_at: string | null;
+  waiting_at: string | null;
+  return_at: string | null;
+  completed_at: string | null;
+  start_km: number | null;
+  end_km: number | null;
+  route_km: number | null;
 };
 
 type MyExpense = {
@@ -147,6 +159,7 @@ function PhotoButton({
   onChange: (b: Blob | null) => void;
   accept?: string;
 }) {
+  const { w } = useDriverWords();
   const fileRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
   useEffect(() => {
@@ -198,7 +211,7 @@ function PhotoButton({
         ) : (
           <Camera className="h-6 w-6" />
         )}
-        <span>{value ? `${label} ✓ (tap to retake)` : `Take photo: ${label}`}</span>
+        <span>{value ? `${w(label)} ✓ (${w("tap to retake")})` : `${w("Take photo")}: ${w(label)}`}</span>
       </button>
     </div>
   );
@@ -213,6 +226,7 @@ function ChoiceRow<T extends string>({
   value: T | "";
   onChange: (v: T) => void;
 }) {
+  const { w } = useDriverWords();
   return (
     <div className="grid grid-cols-3 gap-2">
       {options.map((o) => (
@@ -225,7 +239,7 @@ function ChoiceRow<T extends string>({
             value === o.value ? "border-primary bg-primary text-primary-foreground" : "border-border bg-muted/40 text-foreground",
           )}
         >
-          {o.label}
+          {w(o.label)}
         </button>
       ))}
     </div>
@@ -285,7 +299,14 @@ const RECHARGE_WORDS: Record<string, string> = {
   cancelled: "Not needed",
 };
 
+/** Drivers read this page in English or Hindi, like guards read their duty page. */
 export function DriverHome() {
+  return <DutyPreviewContext.Provider value><DriverHomeScreen /></DutyPreviewContext.Provider>;
+}
+
+function DriverHomeScreen() {
+  const { w } = useDriverWords();
+  const [fuelCar, setFuelCar] = useState<string | null>(null);
   const me = useMe();
   const qc = useQueryClient();
   const location = useLocation();
@@ -310,7 +331,7 @@ export function DriverHome() {
     queryFn: async (): Promise<Trip[]> => {
       const { data, error } = await supabase
         .from("driver_trips" as never)
-        .select("id,trip_date,from_location,to_location,purpose,purpose_kind,passengers,start_time,end_time,status,vehicle_id,decline_reason")
+        .select("id,trip_date,from_location,to_location,purpose,purpose_kind,passengers,start_time,end_time,status,vehicle_id,decline_reason,trip_kind,started_at,reached_at,waiting_at,return_at,completed_at,start_km,end_km,route_km")
         .eq("driver_id", me.id!)
         .gte("trip_date", shiftDate(today, -2))
         .order("trip_date", { ascending: true })
@@ -374,6 +395,8 @@ export function DriverHome() {
     [trips, today],
   );
   const waiting = trips.filter((t) => t.status === "pending").length;
+  // The car of the job going on, else of the last job today: the driver never has to choose it.
+  const rideCar = (rideNow(trips, today) ?? [...trips].reverse().find((t) => t.status === "completed" && t.trip_date === today))?.vehicle_id ?? null;
   const activeTripFor = (vehicleId: string) =>
     trips.find((t) => t.vehicle_id === vehicleId && t.trip_date === today && (t.status === "started" || t.status === "accepted"))?.id ?? null;
 
@@ -423,19 +446,20 @@ export function DriverHome() {
           </span>
           <div className="min-w-0">
             <p className="truncate text-lg font-semibold">{me.fullName || "Driver"}</p>
-            <p className="text-sm text-muted-foreground">Driver · {TRANSPORT.module}</p>
+            <p className="text-sm text-muted-foreground">{w("Driver")}</p>
           </div>
+          <span className="ml-auto shrink-0"><DutyLanguageSwitch /></span>
         </div>
         <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-muted/50 px-3 py-2 text-sm">
           <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
             <UserRound className="h-4 w-4 shrink-0" />
             <span className="truncate">
-              {TRANSPORT.manager}: <span className="font-medium text-foreground">{manager?.full_name ?? "not set"}</span>
+              {w("Manager")}: <span className="font-medium text-foreground">{manager?.full_name ?? w("not set")}</span>
             </span>
           </span>
           {manager?.mobile ? (
             <a href={`tel:${manager.mobile}`} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground">
-              <Phone className="h-4 w-4" /> Call
+              <Phone className="h-4 w-4" /> {w("Call")}
             </a>
           ) : null}
         </div>
@@ -453,6 +477,7 @@ export function DriverHome() {
             setAskTrip({ trip: trip as Trip, kind });
             setPanel("trips");
           }}
+          onFuel={(car) => { setFuelCar(car); setPanel("fuel"); }}
         />
       )}
       <MarkAttendanceCard candidateId={me.id} compact />
@@ -462,11 +487,11 @@ export function DriverHome() {
           <button
             key={t.key}
             type="button"
-            onClick={() => setPanel(t.key)}
+            onClick={() => { setFuelCar(null); setPanel(t.key); }}
             className="relative flex min-h-[104px] flex-col items-center justify-center gap-2 rounded-2xl border border-border/60 bg-card p-3 text-center text-base font-semibold shadow-sm active:scale-[0.98]"
           >
             <span className="text-primary">{t.icon}</span>
-            {t.label}
+            {w(t.label)}
             {t.badge ? (
               <span className="absolute right-3 top-3 inline-flex min-w-6 items-center justify-center rounded-full bg-destructive px-2 py-0.5 text-xs font-bold text-destructive-foreground">
                 {t.badge}
@@ -477,9 +502,9 @@ export function DriverHome() {
       </div>
 
       <div ref={expensesRef} className="scroll-mt-20">
-        <Section title="My expenses" icon={<Wallet className="h-5 w-5" />}>
+        <Section title={w("My expenses")} icon={<Wallet className="h-5 w-5" />}>
           <p className="mb-3 text-sm text-muted-foreground">
-            Waiting: <span className="font-semibold text-foreground">{rupees(waitingTotal)}</span> · Approved (to be paid back):{" "}
+            {w("Waiting for review")}: <span className="font-semibold text-foreground">{rupees(waitingTotal)}</span> · {w("To be paid back")}:{" "}
             <span className="font-semibold text-foreground">{rupees(owedTotal)}</span>
           </p>
           {expensesQ.isLoading ? (
@@ -487,7 +512,7 @@ export function DriverHome() {
           ) : expensesQ.error ? (
             <p className="text-sm text-destructive">Your expenses could not load.</p>
           ) : expenses.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No expenses yet.</p>
+            <p className="text-sm text-muted-foreground">{w("No expenses yet.")}</p>
           ) : (
             <ul className="divide-y divide-border/50">
               {expenses.map((e) => (
@@ -531,6 +556,7 @@ export function DriverHome() {
         open={panel === "fuel"}
         onClose={() => setPanel(null)}
         vehicles={vehicles}
+        car={fuelCar ?? rideCar}
         activeTripFor={activeTripFor}
         onSaved={refreshExpenses}
       />
@@ -596,21 +622,39 @@ function useVehicleChoice(open: boolean, vehicles: DriverVehicle[]) {
   return [vehicleId, setVehicleId] as const;
 }
 
+/** Paid the same way as last time: one tap less. */
+type PayMode = (typeof PAYMENT_MODES)[number]["value"];
+const PAY_MODE_KEY = "radiant.driver.fuel-paid-by";
+function lastPayMode(): PayMode | "" {
+  try {
+    const v = localStorage.getItem(PAY_MODE_KEY);
+    return PAYMENT_MODES.find((m) => m.value === v)?.value ?? "";
+  } catch {
+    return "";
+  }
+}
+
 function FuelDialog({
   open,
   onClose,
   vehicles,
+  car,
   activeTripFor,
   onSaved,
 }: {
   open: boolean;
   onClose: () => void;
   vehicles: DriverVehicle[];
+  car: string | null;
   activeTripFor: (vehicleId: string) => string | null;
   onSaved: () => void;
 }) {
+  const { w } = useDriverWords();
   const [vehicleId, setVehicleId] = useVehicleChoice(open, vehicles);
-  const [mode, setMode] = useState<"PetroCard" | "Cash" | "UPI" | "">("");
+  const [otherCar, setOtherCar] = useState(false);
+  const known = !otherCar && vehicles.find((v) => v.id === (car ?? vehicleId));
+  useEffect(() => { if (open && car) { setVehicleId(car); setOtherCar(false); } }, [open, car, setVehicleId]);
+  const [mode, setMode] = useState<PayMode | "">(lastPayMode);
   const [litres, setLitres] = useState("");
   const [amount, setAmount] = useState("");
   const [km, setKm] = useState("");
@@ -618,7 +662,7 @@ function FuelDialog({
   const [receipt, setReceipt] = useState<Blob | null>(null);
 
   const reset = () => {
-    setMode("");
+    setMode(lastPayMode());
     setLitres("");
     setAmount("");
     setKm("");
@@ -633,12 +677,11 @@ function FuelDialog({
       if (!mode) throw new Error("Choose how you paid");
       if (!(Number(litres) > 0)) throw new Error("Enter the litres filled");
       if (!(Number(amount) > 0)) throw new Error("Enter the amount paid");
-      if (!(Number(km) > 0)) throw new Error("Enter the odometer km");
-      if (!odoPhoto) throw new Error("Take a photo of the odometer");
-      if (!receipt) throw new Error("Take a photo of the receipt");
+      if (km.trim() && !(Number(km) > 0)) throw new Error("Enter the meter reading in numbers, or leave it empty");
+      if (!receipt) throw new Error("Take a photo of the fuel slip");
       const [gps, odoPath, receiptPath] = await Promise.all([
         getGps(),
-        uploadOwnProofOnce(odoPhoto, "odometer"),
+        odoPhoto ? uploadOwnProofOnce(odoPhoto, "odometer") : null,
         uploadOwnProofOnce(receipt, "fuel-receipt"),
       ]);
       const v = vehicles.find((x) => x.id === vehicleId);
@@ -648,7 +691,7 @@ function FuelDialog({
         fuel_type: v?.fuel_type || null,
         amount: Number(amount),
         quantity: Number(litres),
-        odometer_km: Math.round(Number(km)),
+        odometer_km: km.trim() ? Math.round(Number(km)) : null,
         payment_mode: mode,
         odometer_photo: odoPath,
         receipt_photo: receiptPath,
@@ -658,7 +701,8 @@ function FuelDialog({
       });
     },
     onSuccess: () => {
-      toast.success("Fuel fill-up sent to your manager");
+      toast.success("Fuel sent to your manager");
+      try { if (mode) localStorage.setItem(PAY_MODE_KEY, mode); } catch { /* private mode */ }
       reset();
       onSaved();
       onClose();
@@ -670,7 +714,7 @@ function FuelDialog({
     <Dialog open={open} onOpenChange={(o) => !o && !save.isPending && onClose()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Fuel fill-up</DialogTitle>
+          <DialogTitle>{w("Add fuel")}</DialogTitle>
         </DialogHeader>
         <form
           className="space-y-4"
@@ -679,33 +723,42 @@ function FuelDialog({
             sendOnce(save);
           }}
         >
-          <VehicleSelect vehicles={vehicles} value={vehicleId} onChange={setVehicleId} />
+          {known ? (
+            <div className="flex items-center gap-3 rounded-2xl bg-muted/60 px-3 py-2.5">
+              <Car className="h-5 w-5 shrink-0 text-primary" />
+              <span className="min-w-0 flex-1 truncate text-base font-semibold">{known.vehicle_number}</span>
+              {vehicles.length > 1 && <button type="button" className="min-h-9 shrink-0 text-sm text-accent" onClick={() => setOtherCar(true)}>{w("Other car")}</button>}
+            </div>
+          ) : <VehicleSelect vehicles={vehicles} value={vehicleId} onChange={setVehicleId} />}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label className="text-sm" htmlFor="fuel-litres">{w("Litres")}</Label>
+              <Input id="fuel-litres" className="mt-1 h-12 text-base" inputMode="decimal" value={litres} onChange={(e) => setLitres(e.target.value)} placeholder="0" />
+            </div>
+            <div>
+              <Label className="text-sm" htmlFor="fuel-amount">{w("Amount (₹)")}</Label>
+              <Input id="fuel-amount" className="mt-1 h-12 text-base" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
+            </div>
+          </div>
+          <PhotoButton label="Fuel slip" value={receipt} onChange={setReceipt} />
           <div>
-            <Label className="text-sm">Paid by</Label>
+            <Label className="text-sm">{w("Paid by")}</Label>
             <div className="mt-1">
               <ChoiceRow options={PAYMENT_MODES} value={mode} onChange={setMode} />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label className="text-sm">Litres</Label>
-              <Input className="mt-1 h-12 text-base" inputMode="decimal" value={litres} onChange={(e) => setLitres(e.target.value)} placeholder="0" />
+          <details className="rounded-2xl border border-border px-3 py-2">
+            <summary className="min-h-9 cursor-pointer text-sm leading-9 text-muted-foreground">{w("Meter reading (optional)")}</summary>
+            <div className="grid grid-cols-2 items-start gap-3 pb-2 pt-1">
+              <div>
+                <Label className="text-sm" htmlFor="fuel-km">{w("Odometer (km)")}</Label>
+                <Input id="fuel-km" className="mt-1 h-12 text-base" inputMode="numeric" value={km} onChange={(e) => setKm(e.target.value)} placeholder="e.g. 45210" />
+              </div>
+              <PhotoButton label="Odometer" value={odoPhoto} onChange={setOdoPhoto} />
             </div>
-            <div>
-              <Label className="text-sm">Amount (₹)</Label>
-              <Input className="mt-1 h-12 text-base" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
-            </div>
-            <div className="col-span-2">
-              <Label className="text-sm">Odometer (km)</Label>
-              <Input className="mt-1 h-12 text-base" inputMode="numeric" value={km} onChange={(e) => setKm(e.target.value)} placeholder="e.g. 45210" />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <PhotoButton label="Odometer" value={odoPhoto} onChange={setOdoPhoto} />
-            <PhotoButton label="Receipt" value={receipt} onChange={setReceipt} />
-          </div>
+          </details>
           <Button type="submit" className="h-12 w-full text-base" disabled={save.isPending}>
-            {save.isPending ? "Sending…" : "Send"}
+            {save.isPending ? w("Sending…") : w("Send")}
           </Button>
         </form>
       </DialogContent>

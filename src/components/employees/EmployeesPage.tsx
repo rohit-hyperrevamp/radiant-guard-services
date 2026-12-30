@@ -18,6 +18,7 @@ import { requestEmployeeStatusAction } from "@/lib/employee-status-action";
 import { hasEmployeeOffboarding } from "@/lib/employee-workspace";
 import { patchEmployeeSlice } from "@/lib/employee-list-cache";
 import { DocumentChecklist } from "@/components/recruitment/DocumentChecklist";
+import { fetchTeamExits } from "@/lib/team-exits";
 import { OffboardingDocuments } from "@/components/OffboardingDocuments";
 import { AssetsHeld } from "@/components/assets/AssetsHeld";
 import { EmployeeHeldPay } from "@/components/HeldPay";
@@ -189,7 +190,7 @@ import { useSessionState } from "@/lib/use-session-state";
 import { errorText } from "@/lib/form-copy";
 
 
-export type EmployeesSearch = { tab?: "employee" | "candidate"; rehire?: string; edit?: string; review?: string; mine?: 1; add?: 1 };
+export type EmployeesSearch = { tab?: "employee" | "candidate"; rehire?: string; edit?: string; review?: string; mine?: 1; add?: 1; exit?: string };
 type JoinerApprovalState = {
   candidate_id: string; request_id: string; step_order: number; step_name: string | null; step_count: number;
   is_last: boolean; can_act: boolean; waiting_on: string[]; since: string; last_nudged_at: string | null;
@@ -4252,6 +4253,29 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeSearch.edit, routeSearch.review]);
 
+  // `?exit=` (Hiring desk "Start exit"): a manager asked for this exit, so the recruiter of that side may do it.
+  const [exitAsked, setExitAsked] = useState<{ person: CandidateListItem; lastDay: string; note: string } | null>(null);
+  const exitOpened = useRef<string | null>(null);
+  useEffect(() => {
+    const id = routeSearch.exit;
+    if (!id || !hasSession || exitOpened.current === id) return;
+    exitOpened.current = id;
+    void (async () => {
+      try {
+        const asked = (await fetchTeamExits("hiring")).find((x) => x.candidate_id === id && x.status === "requested");
+        if (!asked && !canOffboard) { toast.error("This exit request is not waiting any more."); return; }
+        const { data, error } = await supabase.from("candidates" as never).select(CANDIDATE_LIST_COLUMNS).eq("id", id).single();
+        if (error) throw error;
+        const person = data as unknown as CandidateListItem;
+        setExitAsked({ person, lastDay: asked?.last_day ?? "", note: asked?.note ?? "" });
+        setOffboardReasonId(asked?.reason_id ?? "");
+        setOffboardTargetRaw(person);
+      } catch (e) {
+        toast.error(errorText(e, "The person did not open. Try again."));
+      }
+    })();
+  }, [routeSearch.exit, hasSession, canOffboard]);
+
   /** The full form for a new person, with what the first check already knows. */
   const openNewForm = (mode: "candidate" | "employee", prefill: AddPersonPrefill | null) => {
     setMakingRegular(false);
@@ -5533,6 +5557,8 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         reasonsLoading={offboardReasonsQuery.isLoading}
         assets={assets}
         initialReasonId={offboardReasonId}
+        initialLastDay={exitAsked && exitAsked.person.id === offboardTarget?.id ? exitAsked.lastDay : ""}
+        initialNote={exitAsked && exitAsked.person.id === offboardTarget?.id ? exitAsked.note : ""}
         isSubmitting={offboardMut.isPending}
         currentUserCandidateId={currentCandidateId}
         isFieldOfficer={isFieldOfficer}
@@ -10142,6 +10168,8 @@ function OffboardingDialog({
   reasonsLoading,
   assets,
   initialReasonId,
+  initialLastDay = "",
+  initialNote = "",
   isSubmitting,
   currentUserCandidateId,
   isFieldOfficer,
@@ -10153,6 +10181,8 @@ function OffboardingDialog({
   reasonsLoading: boolean;
   assets: { id: string; name: string; category: string }[];
   initialReasonId: string;
+  initialLastDay?: string;
+  initialNote?: string;
   isSubmitting: boolean;
   currentUserCandidateId: string | null;
   isFieldOfficer: boolean;
@@ -10260,10 +10290,10 @@ function OffboardingDialog({
     setReasonId(initialReasonId || "");
     setDateOfOffboarding(today);
     setDateOfResignation("");
-    setDateOfLastWorking("");
+    setDateOfLastWorking(initialLastDay);
     setDateOfPfUpdate("");
     setDateOfEsicUpdate("");
-    setReasonText("");
+    setReasonText(initialNote);
     setReview("");
     const prefill = (target.assigned_asset_ids ?? []).map((id) => ({
       asset_id: id,

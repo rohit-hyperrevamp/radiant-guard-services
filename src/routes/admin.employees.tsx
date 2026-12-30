@@ -8,6 +8,7 @@ export const Route = createFileRoute("/admin/employees")({
     rehire: typeof search.rehire === "string" ? search.rehire : undefined,
     edit: typeof search.edit === "string" ? search.edit : undefined,
     review: typeof search.review === "string" ? search.review : undefined,
+    exit: typeof search.exit === "string" ? search.exit : undefined,
     mine: search.mine === 1 || search.mine === "1" || search.mine === true ? 1 : undefined,
   }),
   head: () => ({

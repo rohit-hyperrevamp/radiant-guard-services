@@ -107,7 +107,7 @@ export const CARD_HELP = {
     fix: "If a job is already filled, tell Recruitment so they can close it.",
   },
   hire_requests: {
-    title: "Request people for my team",
+    title: "Ask for people",
     shows: "Your requests for new people or for a former employee, and the stage each one is at.",
     from: "Requests sent from this card and the decisions of Recruitment.",
     covers: "Only your own requests.",
@@ -483,6 +483,20 @@ export const CARD_HELP = {
     from: "Approved employees with a photo, designation, joining date and permanent ID.",
     covers: "Your side of hiring: office staff, or guards and field staff.",
     fix: "Open Print & share to print them. A card with something missing is listed under Details missing.",
+  },
+  team_exit: {
+    title: "Offboard a person of my team",
+    shows: "A switch beside each person in My Team, and where each request stands.",
+    from: "Your request goes to the recruiter for office staff or for guards. They do the exit.",
+    covers: "People of your department and the drivers you lead.",
+    fix: "Asked by mistake? Press Take back before Recruitment starts the exit.",
+  },
+  expenses: {
+    title: "Expenses",
+    shows: "Money spent today and this month, for the office and for transport.",
+    from: "Office Expenses (orders with a bill) and Transport Expenses (fuel, FASTag recharges, service, insurance and other bills).",
+    covers: "Every recorded entry once, to the paisa. Rejected entries, orders without a bill and tolls paid from a recharge are not added.",
+    fix: "Open the month report and press the photo of an entry to see its bill.",
   },
   office_expenses: {
     title: "Office expenses",

@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { PeopleInsightsCard } from "@/components/PeopleInsightsCard";
 import { TasksSummaryTile, useTaskSummary } from "@/components/TasksSummaryTile";
 import { useDocumentReviewItems } from "@/components/recruitment/DocumentReviewQueue";
+import { ExitRequestsInbox } from "@/components/TeamExits";
 import { HireRequestsInbox } from "@/components/recruitment/HireRequestsInbox";
 import { Button } from "@/components/ui/button";
 import { CardInfo } from "@/components/WhyHint";
@@ -58,6 +59,7 @@ export function RecruiterDashboard({ side, candidateId }: { side: HiringSide; ca
         <MyPendingItems kinds={recruiterPendingKinds} />
       </div>
       <HireRequestsInbox canDecide={can("recruitment", "edit")} />
+      <ExitRequestsInbox canDecide={can("recruitment", "edit")} />
       <HiringNumbers side={side} />
       <CompanyOverview />
       {canWidget("document_followup") && <DocumentsByPerson />}
