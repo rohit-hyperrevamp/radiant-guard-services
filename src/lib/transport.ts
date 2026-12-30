@@ -207,6 +207,47 @@ export function timesOverlap(s1?: string | null, e1?: string | null, s2?: string
   return toMinutes(s1, 0) < toMinutes(e2, END) && toMinutes(s2, 0) < toMinutes(e1, END);
 }
 
+/** What the job is. No kind = a car for the whole day. */
+export const TRIP_KINDS = [
+  { value: "one_way", label: "Drop only", hint: "One way" },
+  { value: "round_trip", label: "Round trip", hint: "Drop and bring back" },
+] as const;
+export type TripKind = (typeof TRIP_KINDS)[number]["value"];
+export const tripKindLabel = (kind: string | null | undefined) => TRIP_KINDS.find((k) => k.value === kind)?.label ?? "Car for the day";
+
+export type TripSteps = {
+  status: string; trip_kind?: string | null; reached_at?: string | null; waiting_at?: string | null; return_at?: string | null;
+  started_at?: string | null; completed_at?: string | null; start_km?: number | null; end_km?: number | null; route_km?: number | string | null;
+};
+/** One word for where the job is: the driver's taps say more than "In transit". */
+export function tripStage(t: TripSteps): string {
+  if (t.status !== "started") return TRIP_STATUS_LABEL[t.status as TripStatus] ?? t.status;
+  if (t.return_at) return "On the way back";
+  if (t.waiting_at) return "Waiting there";
+  if (t.reached_at) return "Reached";
+  return TRIP_STATUS_LABEL.started;
+}
+export type RideStep = "reached" | "waiting" | "return" | "complete";
+/** The driver's buttons on a running job, the main one first. Waiting can be skipped. */
+export function rideSteps(t: TripSteps): RideStep[] {
+  if (t.status !== "started") return [];
+  if (!t.trip_kind) return ["complete"];
+  if (!t.reached_at) return ["reached"];
+  if (t.trip_kind === "one_way" || t.return_at) return ["complete"];
+  return t.waiting_at ? ["return"] : ["return", "waiting"];
+}
+/** Kilometres of a finished job: the two odometer readings, else the saved route ("about"). */
+export function tripKm(t: TripSteps): { km: number; from: "odometer" | "route" } | null {
+  if (t.start_km != null && t.end_km != null && t.end_km > t.start_km) return { km: t.end_km - t.start_km, from: "odometer" };
+  const route = Number(t.route_km ?? 0);
+  return route > 0 ? { km: route, from: "route" } : null;
+}
+export const tripKmText = (t: TripSteps) => {
+  const k = tripKm(t);
+  return k ? `${k.from === "route" ? "about " : ""}${k.km.toLocaleString("en-IN", { maximumFractionDigits: 1 })} km` : "";
+};
+export const rideStep = (trip: string, step: Exclude<RideStep, "complete">) => rpc<string>("transport_ride_step", { _trip: trip, _step: step });
+
 /** The driver's next step on a trip (one big button). */
 export function nextTripAction(status: string): { action: "accept" | "start" | "complete"; label: string } | null {
   if (status === "pending") return { action: "accept", label: "Accept duty" };

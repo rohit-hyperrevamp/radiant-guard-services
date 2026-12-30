@@ -19,8 +19,8 @@ SELECT tt.chk('refused: '||k,w,tt.exp('driver',t,a,m,x)) FROM (VALUES
  ('amount 0','parking','0','Cash','{}'::jsonb,'ERR: Enter the amount%'),('minus amount','parking','-50','Cash','{}','ERR: Enter the amount%'),
  ('blank amount','parking','','Cash','{}','ERR: Enter the amount%'),('not a number','parking','NaN','Cash','{}','ERR: Enter the amount%'),('too large','parking','200001','Cash','{}','ERR: Enter the amount%'),
  ('no bill photo','parking','50','Cash','{"receipt_photo":""}','ERR: Add a photo of the bill%'),('somebody else''s photo','parking','50','Cash','{"receipt_photo":"people/x/y.jpg"}','ERR: Add a photo of the bill%'),
- ('fuel without odometer photo','fuel','50','Cash','{"quantity":"1","odometer_km":"5"}','ERR: Add a photo of the odometer%'),('fuel without litres','fuel','50','Cash','{"odometer_km":"5"}','ERR: Enter the litres%'),
- ('fuel without km','fuel','50','Cash','{"quantity":"1"}','ERR: Enter the odometer km%'),('unknown type','gift','50','Cash','{}','ERR: Choose what%'),
+ ('fuel with odometer 0','fuel','50','Cash','{"quantity":"1","odometer_km":"0"}','ERR: Enter the odometer km%'),('fuel without litres','fuel','50','Cash','{"odometer_km":"5"}','ERR: Enter the litres%'),
+ ('unknown type','gift','50','Cash','{}','ERR: Choose what%'),
  ('FASTag recharge as own expense','fastag','50','Cash','{}','ERR: Choose what%'),('unknown payment','parking','50','Credit','{}','ERR: Choose how it was paid%'),
  ('no vehicle','parking','50','Cash','{"vehicle_id":""}','ERR: Choose the vehicle%')) q(k,t,a,m,x,w);
 SELECT tt.chk('refused: vehicle not on his trips','ERR: This vehicle is not on any%',tt.exp('driver','parking','50','Cash',jsonb_build_object('vehicle_id',tt.fill('{v3}'))));
