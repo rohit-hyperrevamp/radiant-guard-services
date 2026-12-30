@@ -663,6 +663,13 @@ export const PAGE_HELP: Record<string, CardHelp> = {
     covers: "Active people, or people leaving if you choose exits.",
     fix: "Ask the person to upload it from their phone. A rejected file counts as missing.",
   },
+  "/admin/hr/recruitment/id-cards": {
+    title: "ID cards",
+    shows: "Cards ready to print, people whose card still misses something, and cards already printed.",
+    from: "The employee record: photo, name, designation, employee ID, blood group and joining date.",
+    covers: "Everyone being onboarded or joined since 1 December 2026. Search for anyone who joined earlier.",
+    fix: "Add the photo or detail that is missing. The card then moves to Ready to print by itself.",
+  },
   "/admin/live-staff": {
     title: "Staff Attendance",
     shows: "Who is present, late, or not in yet.",

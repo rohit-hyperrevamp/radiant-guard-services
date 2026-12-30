@@ -160,6 +160,7 @@ import { Route as AdminFieldSenseOfficerIdRouteImport } from './routes/admin.fie
 import { Route as AdminHrRecruitmentIndexRouteImport } from './routes/admin.hr.recruitment.index'
 import { Route as AdminHrRecruitmentDashboardRouteImport } from './routes/admin.hr.recruitment.dashboard'
 import { Route as AdminHrRecruitmentDocumentsRouteImport } from './routes/admin.hr.recruitment.documents'
+import { Route as AdminHrRecruitmentIdCardsRouteImport } from './routes/admin.hr.recruitment.id-cards'
 import { Route as AdminHrRecruitmentInterviewsRouteImport } from './routes/admin.hr.recruitment.interviews'
 import { Route as AdminHrRecruitmentOnboardingRouteImport } from './routes/admin.hr.recruitment.onboarding'
 import { Route as AdminHrRecruitmentOpeningsRouteImport } from './routes/admin.hr.recruitment.openings'
@@ -966,6 +967,12 @@ const AdminHrRecruitmentDocumentsRoute =
     path: '/documents',
     getParentRoute: () => AdminHrRecruitmentRoute,
   } as any)
+const AdminHrRecruitmentIdCardsRoute =
+  AdminHrRecruitmentIdCardsRouteImport.update({
+    id: '/id-cards',
+    path: '/id-cards',
+    getParentRoute: () => AdminHrRecruitmentRoute,
+  } as any)
 const AdminHrRecruitmentInterviewsRoute =
   AdminHrRecruitmentInterviewsRouteImport.update({
     id: '/interviews',
@@ -1210,6 +1217,7 @@ export interface FileRoutesByFullPath {
   '/admin/field-sense/officer/$id': typeof AdminFieldSenseOfficerIdRoute
   '/admin/hr/recruitment/dashboard': typeof AdminHrRecruitmentDashboardRoute
   '/admin/hr/recruitment/documents': typeof AdminHrRecruitmentDocumentsRoute
+  '/admin/hr/recruitment/id-cards': typeof AdminHrRecruitmentIdCardsRoute
   '/admin/hr/recruitment/interviews': typeof AdminHrRecruitmentInterviewsRoute
   '/admin/hr/recruitment/onboarding': typeof AdminHrRecruitmentOnboardingRoute
   '/admin/hr/recruitment/openings': typeof AdminHrRecruitmentOpeningsRoute
@@ -1372,6 +1380,7 @@ export interface FileRoutesByTo {
   '/admin/field-sense/officer/$id': typeof AdminFieldSenseOfficerIdRoute
   '/admin/hr/recruitment/dashboard': typeof AdminHrRecruitmentDashboardRoute
   '/admin/hr/recruitment/documents': typeof AdminHrRecruitmentDocumentsRoute
+  '/admin/hr/recruitment/id-cards': typeof AdminHrRecruitmentIdCardsRoute
   '/admin/hr/recruitment/interviews': typeof AdminHrRecruitmentInterviewsRoute
   '/admin/hr/recruitment/onboarding': typeof AdminHrRecruitmentOnboardingRoute
   '/admin/hr/recruitment/openings': typeof AdminHrRecruitmentOpeningsRoute
@@ -1542,6 +1551,7 @@ export interface FileRoutesById {
   '/admin/field-sense/officer/$id': typeof AdminFieldSenseOfficerIdRoute
   '/admin/hr/recruitment/dashboard': typeof AdminHrRecruitmentDashboardRoute
   '/admin/hr/recruitment/documents': typeof AdminHrRecruitmentDocumentsRoute
+  '/admin/hr/recruitment/id-cards': typeof AdminHrRecruitmentIdCardsRoute
   '/admin/hr/recruitment/interviews': typeof AdminHrRecruitmentInterviewsRoute
   '/admin/hr/recruitment/onboarding': typeof AdminHrRecruitmentOnboardingRoute
   '/admin/hr/recruitment/openings': typeof AdminHrRecruitmentOpeningsRoute
@@ -1713,6 +1723,7 @@ export interface FileRouteTypes {
     | '/admin/field-sense/officer/$id'
     | '/admin/hr/recruitment/dashboard'
     | '/admin/hr/recruitment/documents'
+    | '/admin/hr/recruitment/id-cards'
     | '/admin/hr/recruitment/interviews'
     | '/admin/hr/recruitment/onboarding'
     | '/admin/hr/recruitment/openings'
@@ -1875,6 +1886,7 @@ export interface FileRouteTypes {
     | '/admin/field-sense/officer/$id'
     | '/admin/hr/recruitment/dashboard'
     | '/admin/hr/recruitment/documents'
+    | '/admin/hr/recruitment/id-cards'
     | '/admin/hr/recruitment/interviews'
     | '/admin/hr/recruitment/onboarding'
     | '/admin/hr/recruitment/openings'
@@ -2044,6 +2056,7 @@ export interface FileRouteTypes {
     | '/admin/field-sense/officer/$id'
     | '/admin/hr/recruitment/dashboard'
     | '/admin/hr/recruitment/documents'
+    | '/admin/hr/recruitment/id-cards'
     | '/admin/hr/recruitment/interviews'
     | '/admin/hr/recruitment/onboarding'
     | '/admin/hr/recruitment/openings'
@@ -3144,6 +3157,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminHrRecruitmentDocumentsRouteImport
       parentRoute: typeof AdminHrRecruitmentRoute
     }
+    '/admin/hr/recruitment/id-cards': {
+      id: '/admin/hr/recruitment/id-cards'
+      path: '/id-cards'
+      fullPath: '/admin/hr/recruitment/id-cards'
+      preLoaderRoute: typeof AdminHrRecruitmentIdCardsRouteImport
+      parentRoute: typeof AdminHrRecruitmentRoute
+    }
     '/admin/hr/recruitment/interviews': {
       id: '/admin/hr/recruitment/interviews'
       path: '/interviews'
@@ -3446,6 +3466,7 @@ const AdminVehiclesRouteWithChildren = AdminVehiclesRoute._addFileChildren(
 interface AdminHrRecruitmentRouteChildren {
   AdminHrRecruitmentDashboardRoute: typeof AdminHrRecruitmentDashboardRoute
   AdminHrRecruitmentDocumentsRoute: typeof AdminHrRecruitmentDocumentsRoute
+  AdminHrRecruitmentIdCardsRoute: typeof AdminHrRecruitmentIdCardsRoute
   AdminHrRecruitmentInterviewsRoute: typeof AdminHrRecruitmentInterviewsRoute
   AdminHrRecruitmentOnboardingRoute: typeof AdminHrRecruitmentOnboardingRoute
   AdminHrRecruitmentOpeningsRoute: typeof AdminHrRecruitmentOpeningsRoute
@@ -3457,6 +3478,7 @@ interface AdminHrRecruitmentRouteChildren {
 const AdminHrRecruitmentRouteChildren: AdminHrRecruitmentRouteChildren = {
   AdminHrRecruitmentDashboardRoute: AdminHrRecruitmentDashboardRoute,
   AdminHrRecruitmentDocumentsRoute: AdminHrRecruitmentDocumentsRoute,
+  AdminHrRecruitmentIdCardsRoute: AdminHrRecruitmentIdCardsRoute,
   AdminHrRecruitmentInterviewsRoute: AdminHrRecruitmentInterviewsRoute,
   AdminHrRecruitmentOnboardingRoute: AdminHrRecruitmentOnboardingRoute,
   AdminHrRecruitmentOpeningsRoute: AdminHrRecruitmentOpeningsRoute,

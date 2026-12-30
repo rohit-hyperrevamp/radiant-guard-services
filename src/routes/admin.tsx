@@ -12,7 +12,7 @@ import {
 import { useMineFilter } from "@/lib/use-manager-scope";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTrackOnlinePresence } from "@/lib/online-presence";
-import { Activity, Map as MapIcon, CircleHelp, Building2, CalendarCheck, Package, ListTodo, Scale, GraduationCap, CalendarClock, Route as RouteIcon, UserRound } from "lucide-react";
+import { Activity, Map as MapIcon, CircleHelp, Building2, CalendarCheck, Package, ListTodo, Scale, GraduationCap, CalendarClock, Route as RouteIcon, UserRound, IdCard } from "lucide-react";
 import {
   Banknote,
   Bell,
@@ -177,6 +177,7 @@ const recruitmentChildren: LeafItem[] = [
   { to: "/admin/hr/recruitment/interviews", label: "Interviews", icon: Clock, sub: "interviews" },
   { to: "/admin/hr/recruitment/onboarding", label: "Offer approvals", icon: BadgeCheck, sub: "onboarding" },
   { to: "/admin/hr/recruitment/documents", label: "Employee documents", icon: FileText, sub: "dashboard" },
+  { to: "/admin/hr/recruitment/id-cards", label: "ID cards", icon: IdCard, sub: "dashboard" },
 ];
 
 

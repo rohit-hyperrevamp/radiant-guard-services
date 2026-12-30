@@ -132,7 +132,9 @@ export const DOCUMENT_ASSET_ORIGIN =
   typeof window !== "undefined" ? window.location.origin : "https://radiant.hyperrevamp.com";
 
 export function absoluteAssetUrl(path: string): string {
-  if (/^https?:/i.test(path)) return path;
+  // Templates saved before the move to Vercel hold the old address of the same file: the logo did not open on ID cards.
+  path = path.replace(/^(?:https?:\/\/[^/]+)?\/__l5e\/assets-v1\//, "/media/");
+  if (/^(https?|blob|data):/i.test(path)) return path;
   return `${DOCUMENT_ASSET_ORIGIN}${path}`;
 }
 
@@ -451,6 +453,25 @@ export async function fetchCandidateForRender(id: string): Promise<CandidateForR
 }
 
 /**
+ * The ID card of one employee: the saved design filled with the record. The photo and the company stamp are
+ * baked in, so a rendered card never carries raw placeholders.
+ */
+export function idCardBodyFor(templateBody: string, candidate: CandidateForRender): string {
+  const cardSpec = parseIdCardSpec(templateBody);
+  if (!cardSpec) return renderTemplate(templateBody, buildPlaceholderMap(candidate, isHtmlBody(templateBody)));
+  // Values are filled into the parsed card, so a quote in a name cannot break it.
+  const values = buildPlaceholderMap(candidate);
+  const spec = JSON.parse(JSON.stringify(cardSpec), (_k, v) => (typeof v === "string" ? renderTemplate(v, values) : v)) as IdCardSpec;
+  spec.front.photoUrl = candidate.photo_url || "";
+  spec.front.stampUrl = absoluteAssetUrl(COMPANY_STAMP_URL);
+  spec.front.fields = spec.front.fields.map((field) => {
+    const label = field.label.trim().toLowerCase().replace(/[^a-z]/g, "");
+    return label === "bg" || label === "bloodgroup" ? { ...field, value: candidate.blood_group || "—" } : field;
+  });
+  return serializeIdCardSpec(spec);
+}
+
+/**
  * Attach the active Form VII template to a candidate as an employee-specific document.
  * The rendered copy carries the employee's onboarding signature and the company
  * stamp/authorised signature, so it is a complete signed record.
@@ -476,30 +497,9 @@ export async function ensureDocForCandidate(
   if (existing && !opts.force) return "exists";
 
   const candidate = await fetchCandidateForRender(candidateId);
-  // ID cards are stored as a structured spec; bake the employee photo and the
-  // company stamp into it so the rendered card never carries raw placeholders.
-  const cardSpec = docType === "id_card" ? parseIdCardSpec(template.body) : null;
-  let rendered: string;
-  if (!cardSpec) {
-    rendered = renderTemplate(template.body, buildPlaceholderMap(candidate, isHtmlBody(template.body)));
-  } else {
-    // Values are filled into the parsed card, so a quote in a name cannot break it.
-    const values = buildPlaceholderMap(candidate);
-    const spec = JSON.parse(JSON.stringify(cardSpec), (_k, v) => (typeof v === "string" ? renderTemplate(v, values) : v)) as IdCardSpec;
-    spec.front.photoUrl = candidate.photo_url || "";
-    spec.front.stampUrl = absoluteAssetUrl(COMPANY_STAMP_URL);
-    // Structured cards are persisted snapshots. Always overwrite profile-backed
-    // fields from the freshly fetched candidate so an older rendered value can
-    // never survive a forced regeneration.
-    spec.front.fields = spec.front.fields.map((field) => {
-      const normalizedLabel = field.label.trim().toLowerCase().replace(/[^a-z]/g, "");
-      if (normalizedLabel === "bg" || normalizedLabel === "bloodgroup") {
-        return { ...field, value: candidate.blood_group || "—" };
-      }
-      return field;
-    });
-    rendered = serializeIdCardSpec(spec);
-  }
+  const rendered = docType === "id_card"
+    ? idCardBodyFor(template.body, candidate)
+    : renderTemplate(template.body, buildPlaceholderMap(candidate, isHtmlBody(template.body)));
 
   // Employee signature captured during onboarding + company stamp/signature.
   const { data: sigRow } = await supabase
@@ -1119,7 +1119,7 @@ export const ID_CARD_CSS = `
 .idcard .row { display: flex; }
 .idcard .row .k { width: 48px; font-weight: 700; flex: 0 0 48px; }
 .idcard .row .c { width: 6px; flex: 0 0 6px; }
-.idcard .row .v { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.idcard .row .v { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } /* a long name takes two lines, never cut */
 .idcard .contact { margin-top: auto; padding-top: 5px; border-top: 1px solid rgba(0,0,0,.18); text-align: center; }
 .idcard .contact-title { font-weight: 700; font-size: 7.5px; }
 .idcard .contact-block { font-size: 7.5px; font-weight: 700; line-height: 1.3; margin-top: 1px; }

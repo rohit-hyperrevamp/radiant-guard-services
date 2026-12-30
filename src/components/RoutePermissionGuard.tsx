@@ -38,6 +38,7 @@ const EXTRA_PATH_TO_MODULE: Record<string, string> = {
   "/admin/hr/recruitment/candidates": "recruitment",
   "/admin/hr/recruitment/openings": "recruitment",
   "/admin/hr/recruitment/documents": "recruitment",
+  "/admin/hr/recruitment/id-cards": "recruitment",
   "/admin/candidates": "employees",
 };
 
