@@ -615,8 +615,16 @@ export function UnitFormDialog({
         <div className="modern-business-form">
           {dealSetup ? (
             <div className="mb-4 rounded-xl border border-accent/30 bg-accent/5 px-4 py-3 text-sm">
-              <div className="font-semibold text-foreground">New client from a deal — {form.code}</div>
-              <div className="text-xs text-muted-foreground">Fill every step, then save. It switches on with its contract when leadership approves the deal.</div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-semibold text-foreground">New client from a deal</div>
+                  <div className="text-xs text-muted-foreground">Fill every step, then save. It becomes a client when leadership approves the deal.</div>
+                </div>
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  Client ID (you can change it)
+                  <Input value={form.code} maxLength={20} onChange={(e) => set("code", e.target.value.toUpperCase().replace(/\s/g, ""))} className="h-9 w-32 font-mono" />
+                </label>
+              </div>
               {dealMissing.length ? (
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   <span className="text-xs font-semibold text-amber-800 dark:text-amber-200">Still needed:</span>
@@ -629,7 +637,7 @@ export function UnitFormDialog({
                   ))}
                 </div>
               ) : (
-                <div className="mt-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">Everything needed is filled — save, then send the deal to leadership.</div>
+                <div className="mt-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">Everything needed is filled — save, then go on with the deal.</div>
               )}
             </div>
           ) : null}

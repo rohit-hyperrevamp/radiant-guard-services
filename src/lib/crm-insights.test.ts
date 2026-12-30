@@ -22,37 +22,43 @@ const quote = (o: Partial<QuoteLike> = {}): QuoteLike => ({
 });
 
 describe("nextStep", () => {
-  it("walks the deal from call to approval with one action at a time", () => {
+  it("walks the deal: review, client, details, rates, send, answer, leadership", () => {
     const base = { stage: st("contacted"), drafts: [], approval: null };
-    expect(nextStep({ ...base, hasCalls: false, quotes: [] }).action).toBe("log");
-    expect(nextStep({ ...base, hasCalls: true, quotes: [] }).action).toBe("proposal");
-    expect(nextStep({ ...base, hasCalls: true, quotes: [quote()] }).action).toBe("send");
-    expect(nextStep({ ...base, hasCalls: true, quotes: [quote({ status: "sent" })] }).action).toBe("response");
-    expect(nextStep({ ...base, hasCalls: true, quotes: [quote({ status: "changes" })] }).action).toBe("proposal");
+    expect(nextStep({ ...base, accepted: false, quotes: [] }).action).toBe("review");
+    expect(nextStep({ ...base, accepted: true, quotes: [] }).action).toBe("draft");
+    // A proposal drafted before its client was made: the client comes first, nothing is lost.
+    expect(nextStep({ ...base, accepted: true, quotes: [quote()] }).action).toBe("draft");
+    const made = (lines: { has_rate_card: boolean }[], setup_missing: string[] = []) => [{ quote_id: "Q1", approval_status: "pending", lines, setup_missing }];
+    expect(nextStep({ ...base, accepted: true, quotes: [quote()], drafts: made([], ["Branch"]) }).action).toBe("finish");
+    expect(nextStep({ ...base, accepted: true, quotes: [quote()], drafts: made([]) }).action).toBe("proposal");
+    expect(nextStep({ ...base, accepted: true, quotes: [quote()], drafts: made([{ has_rate_card: false }]) }).action).toBe("proposal");
+    expect(nextStep({ ...base, accepted: true, quotes: [quote()], drafts: made([{ has_rate_card: true }]) }).action).toBe("send");
+    expect(nextStep({ ...base, accepted: true, quotes: [quote({ status: "sent" })] }).action).toBe("response");
+    expect(nextStep({ ...base, accepted: true, quotes: [quote({ status: "changes" })] }).action).toBe("proposal");
     const accepted = [quote({ status: "signed" })];
-    expect(nextStep({ ...base, hasCalls: true, quotes: accepted }).action).toBe("draft");
+    expect(nextStep({ ...base, accepted: true, quotes: accepted }).action).toBe("draft");
     const noCard = [{ quote_id: "Q1", approval_status: "pending", lines: [{ has_rate_card: false }] }];
-    expect(nextStep({ ...base, hasCalls: true, quotes: accepted, drafts: noCard }).title).toBe("Rate card needed");
+    expect(nextStep({ ...base, accepted: true, quotes: accepted, drafts: noCard }).title).toBe("Rate card needed");
     const ready = [{ quote_id: "Q1", approval_status: "pending", lines: [{ has_rate_card: true }] }];
-    expect(nextStep({ ...base, hasCalls: true, quotes: accepted, drafts: ready }).action).toBe("submit");
+    expect(nextStep({ ...base, accepted: true, quotes: accepted, drafts: ready }).action).toBe("submit");
     // Every client detail is filled before the deal goes to leadership (owner 30-Dec).
     const unfinished = [{ quote_id: "Q1", approval_status: "pending", lines: [{ has_rate_card: true }], setup_missing: ["Branch", "GSTIN"] }];
-    expect(nextStep({ ...base, hasCalls: true, quotes: accepted, drafts: unfinished }).action).toBe("finish");
-    expect(nextStep({ ...base, hasCalls: true, quotes: accepted, drafts: unfinished }).hint).toContain("Branch, GSTIN");
-    const won = nextStep({ ...base, stage: st("won"), hasCalls: true, quotes: accepted, drafts: [{ ...unfinished[0], approval_status: "approved" }] });
+    expect(nextStep({ ...base, accepted: true, quotes: accepted, drafts: unfinished }).action).toBe("finish");
+    expect(nextStep({ ...base, accepted: true, quotes: accepted, drafts: unfinished }).hint).toContain("Branch, GSTIN");
+    const won = nextStep({ ...base, stage: st("won"), accepted: true, quotes: accepted, drafts: [{ ...unfinished[0], approval_status: "approved" }] });
     expect(won.action).toBe("finish");
     expect(won.title).toBe("Deal won");
     expect(won.hint).toContain("GSTIN");
     // A draft built from an older version does not count.
-    expect(nextStep({ ...base, hasCalls: true, quotes: [quote({ id: "Q2", version: 2, status: "signed" }), quote({ status: "rejected" })], drafts: ready }).action).toBe("draft");
+    expect(nextStep({ ...base, accepted: true, quotes: [quote({ id: "Q2", version: 2, status: "signed" }), quote({ status: "rejected" })], drafts: ready }).action).toBe("draft");
   });
 
   it("shows waiting / decide while leadership reviews, and closed states", () => {
     const pending = { status: "pending", can_decide: false, created_at: daysAgo(1) };
-    expect(nextStep({ stage: st("contacted"), hasCalls: true, quotes: [], drafts: [], approval: pending }).action).toBe("wait");
-    expect(nextStep({ stage: st("contacted"), hasCalls: true, quotes: [], drafts: [], approval: { ...pending, can_decide: true } }).action).toBe("decide");
-    expect(nextStep({ stage: st("won"), hasCalls: true, quotes: [], drafts: [], approval: null }).action).toBe("none");
-    expect(nextStep({ stage: st("lost"), hasCalls: true, quotes: [], drafts: [], approval: null }).action).toBe("reopen");
+    expect(nextStep({ stage: st("contacted"), accepted: true, quotes: [], drafts: [], approval: pending }).action).toBe("wait");
+    expect(nextStep({ stage: st("contacted"), accepted: true, quotes: [], drafts: [], approval: { ...pending, can_decide: true } }).action).toBe("decide");
+    expect(nextStep({ stage: st("won"), accepted: true, quotes: [], drafts: [], approval: null }).action).toBe("none");
+    expect(nextStep({ stage: st("lost"), accepted: true, quotes: [], drafts: [], approval: null }).action).toBe("reopen");
   });
 
   it("picks the newest live version", () => {
@@ -67,6 +73,9 @@ describe("closingLabel", () => {
     expect(l("won")).toBe("Won · Client is live");
     expect(l("won", ["Branch"])).toBe("Won · Client is live · 1 detail still to fill");
     expect(l("details", ["Branch", "GSTIN"])).toBe("Not yet · 2 client details to fill");
+    expect(l("send")).toBe("Not yet · Ready: send to the client");
+    expect(l("client")).toBe("Not yet · Waiting for the client's answer");
+    expect(l("changes")).toBe("Not yet · Client asked for changes");
     expect(l("leadership")).toBe("Not yet · Waiting for leadership");
     expect(l("sent_back", [], "Price too low")).toBe("Not yet · Sent back: Price too low");
     expect(l("lost")).toBe("Not won · Deal closed as lost");

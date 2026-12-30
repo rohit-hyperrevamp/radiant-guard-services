@@ -18,7 +18,7 @@ import { Picker } from "@/components/OrgUnitChain";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import {
   crmRpc, fetchDesignations, fetchQuoteLines, fmtDate, inr, QK, structureRates, templateStructure,
-  type CrmLead, type CrmQuote, type CrmQuoteLine, type CrmRequirement, type RateStructure, type RateTemplate,
+  type CrmLead, type CrmQuote, type CrmQuoteLine, type DealDraft, type CrmRequirement, type RateStructure, type RateTemplate,
 } from "@/lib/crm";
 import { printProposal, proposalMailto, proposalTotal, proposalWhatsApp, type ProposalDoc } from "@/lib/crm-proposal";
 
@@ -61,8 +61,8 @@ function useDesignations() {
 
 /** Build or change the proposal. A sent / answered version is never edited: saving makes the next version. */
 export function ProposalEditorDialog({
-  lead, base, requirements, onClose,
-}: { lead: CrmLead; base: CrmQuote | null; requirements: CrmRequirement[]; onClose: () => void }) {
+  lead, base, draftId, requirements, onClose,
+}: { lead: CrmLead; base: CrmQuote | null; /** The open draft version, when its lines are still empty. */ draftId?: string | null; requirements: CrmRequirement[]; onClose: () => void }) {
   const qc = useQueryClient();
   const designations = useDesignations();
   const linesQ = useQuery({ queryKey: QK.quoteLines(base?.id ?? "none"), queryFn: () => fetchQuoteLines(base!.id), enabled: !!base });
@@ -102,7 +102,7 @@ export function ProposalEditorDialog({
   const save = useMutation({
     mutationFn: () => crmRpc<string>("crm_save_proposal", {
       _lead: lead.id,
-      _quote: editingDraft ? base!.id : null,
+      _quote: editingDraft ? base!.id : draftId ?? null,
       _lines: rows.map((l) => ({
         designation_id: l.designation_id, site_name: l.site_name, quantity: Number(l.quantity) || 0, shift_hours: Number(l.shift_hours) || 8,
         paid_days: Number(l.paid_days) || 26, gross_salary: Number(l.gross_salary) || 0, billing_rate: Number(l.billing_rate) || 0,
@@ -111,7 +111,7 @@ export function ProposalEditorDialog({
       _valid_until: validUntil || null,
       _notes: notes,
     }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success(editingDraft || !base ? "Proposal saved" : "New version saved"); onClose(); },
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["crm"] }); toast.success(editingDraft || !base ? "Proposal saved" : "New version saved"); onClose(); },
     onError: (e) => toast.error(errorMessage(e)),
   });
   const ready = rows.length > 0 && rows.every((l) => l.designation_id && Number(l.quantity) >= 1 && Number(l.billing_rate) > 0);
@@ -191,8 +191,8 @@ export function ProposalEditorDialog({
             <FormField label="Note on the proposal" optional><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></FormField>
           </div>
           <p className="text-xs text-muted-foreground">
-            A structure built here (or a rate card copied from an existing contract) goes onto the new contract exactly as saved —
-            billing and salary — once leadership approves. A typed price alone leaves the rate card for the contracts team.
+            What you build here (or copy from an existing contract) goes onto the new contract exactly as saved, billing and salary.
+            A typed price alone is not enough: build billing & salary for every role before sending it to the client.
           </p>
         </div>
         <DialogFooter className="items-center gap-2 sm:justify-between">
@@ -364,11 +364,11 @@ export function SendProposalDialog({ lead, quote, repName, onClose }: { lead: Cr
 }
 
 /**
- * The client's answer. "Accepted" does everything in one press (owner 30-Dec): organisation, client and contract are
- * made from the lead and the accepted proposal, and one request goes to leadership. Only what cannot be known is asked:
- * start date, payroll window and GST.
+ * The client's answer. "Accepted" sends one request to leadership at once (owner 30-Dec): client, details and rates were
+ * made before the proposal went out. Only a proposal sent before that order (no client yet) still asks for start date,
+ * payroll window and GST, and makes the client here.
  */
-export function ClientAnswerDialog({ quote, lead, onClose, onOwnSetup, onFill }: { quote: CrmQuote; lead: CrmLead; onClose: () => void; onOwnSetup: () => void; onFill: (unitId: string) => void }) {
+export function ClientAnswerDialog({ quote, lead, clientMade, onClose, onOwnSetup, onFill }: { clientMade: boolean; quote: CrmQuote; lead: CrmLead; onClose: () => void; onOwnSetup: () => void; onFill: (unitId: string) => void }) {
   const qc = useQueryClient();
   const session = useHasSupabaseSession();
   const already = quote.status === "signed";
@@ -386,21 +386,21 @@ export function ClientAnswerDialog({ quote, lead, onClose, onOwnSetup, onFill }:
       if (!accepted) return crmRpc<null>("crm_client_response", { _quote: quote.id, _response: answer, _note: note.trim() });
       return crmRpc<{ submitted: boolean; rates_missing?: string; details_missing?: string; unit_id?: string }>("crm_client_accepted", {
         _quote: quote.id, _note: note.trim(),
-        _contract: { start_date: c.start, end_date: c.end || null, payroll_window_id: c.window, gst_option: c.gst },
+        _contract: clientMade ? {} : { start_date: c.start, end_date: c.end || null, payroll_window_id: c.window, gst_option: c.gst },
         _org: customerId ? { customer_id: customerId } : {}, _gstin: c.gst === "none" ? "" : c.gstin.trim(),
       });
     },
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["crm"] });
       if (!accepted) toast.success("Saved — change the proposal and send it again");
-      else if (r?.submitted) toast.success("Client and contract made. Sent to leadership for approval.");
-      else if (r?.unit_id) { toast.success("Client and contract made. Now fill the client details."); onClose(); onFill(r.unit_id); return; }
-      else toast.warning(`Client and contract made. Rate card still missing for ${r?.rates_missing ?? "a role"} — then send it to leadership.`);
+      else if (r?.submitted) toast.success("Sent to leadership for approval.");
+      else if (r?.unit_id) { toast.success("Saved. Now fill the client details."); onClose(); onFill(r.unit_id); return; }
+      else toast.warning(`Saved. Rate card still missing for ${r?.rates_missing ?? "a role"} — then send it to leadership.`);
       onClose();
     },
     onError: (e) => toast.error(errorText(e, "Could not save the answer")),
   });
-  const missing = !answer ? "Choose the client's answer" : accepted
+  const missing = !answer ? "Choose the client's answer" : accepted && clientMade ? "" : accepted
     ? (!c.start ? "Choose the start date" : !c.window ? "Choose the payroll window" : "")
     : !note.trim() ? "Write what they want changed" : "";
   return (
@@ -420,7 +420,7 @@ export function ClientAnswerDialog({ quote, lead, onClose, onOwnSetup, onFill }:
             </button>
           </div>
         )}
-        {accepted ? (
+        {accepted && !clientMade ? (
           <>
             <div className="grid gap-3 sm:grid-cols-2">
               <FormField label="Contract start" required><Input type="date" value={c.start} onChange={(e) => setC({ ...c, start: e.target.value })} /></FormField>
@@ -455,7 +455,8 @@ export function ClientAnswerDialog({ quote, lead, onClose, onOwnSetup, onFill }:
         <FormField label={answer === "changes" ? "What do they want changed?" : "Note"} required={answer === "changes"} optional>
           <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
         </FormField>
-        {accepted ? (
+        {accepted && clientMade ? <p className="text-xs text-muted-foreground">The deal goes to leadership now. When they approve, this prospect becomes a client by itself.</p> : null}
+        {accepted && !clientMade ? (
           <p className="text-xs text-muted-foreground">
             Radiant makes the client and the contract from the proposal. Next you fill the client details; when all are filled, the deal goes to leadership.{" "}
             <button type="button" className="underline" onClick={onOwnSetup}>Use a site that already exists</button>
@@ -464,7 +465,7 @@ export function ClientAnswerDialog({ quote, lead, onClose, onOwnSetup, onFill }:
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button data-no-confirm="true" onClick={() => (missing ? toast.warning(missing) : save.mutate())} disabled={!answer || save.isPending}>
-            {save.isPending ? "Saving…" : accepted ? "Next: client details" : "Save"}
+            {save.isPending ? "Saving…" : accepted ? (clientMade ? "Send to leadership" : "Next: client details") : "Save"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -482,13 +483,15 @@ type SiteChoice = { site_name: string; mode: "new" | "existing"; unit_id: string
 type OrgOpt = { id: string; code: string; name: string };
 type UnitOpt = { id: string; code: string; name: string; status: string; has_active_contract: boolean };
 
-/** Client + site(s) + contract basics → one pending contract per site, made from the accepted proposal. */
+/** Organisation + client site(s) + contract basics → one pending contract per site, made before the proposal is sent. */
 export function ContractDraftDialog({
-  lead, quote, lines, previous, onClose,
+  lead, quote, lines, previous, onClose, onFill,
 }: {
-  lead: CrmLead; quote: CrmQuote; lines: CrmQuoteLine[];
-  previous: { unit_id: string | null; site_name: string; customer_id?: string | null; start_date?: string | null; end_date?: string | null }[];
-  onClose: () => void;
+  lead: CrmLead; quote: CrmQuote | null;
+  /** Roles of the proposal; before there is one, what the prospect said they need. */
+  lines: Pick<CrmQuoteLine, "site_name" | "quantity" | "designation_label" | "billing_rate">[];
+  previous: Pick<DealDraft, "unit_id" | "site_name" | "customer_id" | "start_date" | "end_date" | "payroll_window_id" | "gst_option" | "billing_type_id" | "service_type_id">[];
+  onClose: () => void; onFill: (unitId: string) => void;
 }) {
   const qc = useQueryClient();
   const session = useHasSupabaseSession();
@@ -509,7 +512,7 @@ export function ContractDraftDialog({
   const siteNames = useMemo(() => {
     const seen = new Map<string, string>();
     for (const l of lines) { const k = l.site_name.trim().toLowerCase(); if (!seen.has(k)) seen.set(k, l.site_name.trim()); }
-    return [...seen.values()];
+    return seen.size ? [...seen.values()] : [""];
   }, [lines]);
   const [sites, setSites] = useState<SiteChoice[]>(() => siteNames.map((s) => {
     const prev = previous.find((p) => p.site_name.trim().toLowerCase() === s.toLowerCase());
@@ -530,22 +533,22 @@ export function ContractDraftDialog({
     }));
   };
   const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10); // India date
-  const [c, setC] = useState({ start: previous[0]?.start_date ?? today, end: previous[0]?.end_date ?? "", window: "", billing: "", service: "", gst: "csgst" });
+  const [c, setC] = useState({ start: previous[0]?.start_date ?? today, end: previous[0]?.end_date ?? "", window: previous[0]?.payroll_window_id ?? "", billing: previous[0]?.billing_type_id ?? "", service: previous[0]?.service_type_id ?? "", gst: previous[0]?.gst_option || "csgst" });
   useEffect(() => { if (!c.window && windows.data?.length === 1) setC((x) => ({ ...x, window: windows.data![0].id })); }, [windows.data, c.window]);
   const updSite = (i: number, p: Partial<SiteChoice>) => setSites(sites.map((s, j) => (j === i ? { ...s, ...p } : s)));
   // Sites made for an earlier draft of this deal are inactive; they are offered under "Existing".
   const unitOpts = (units.data ?? []).filter((u) => !u.has_active_contract);
 
   const build = useMutation({
-    mutationFn: () => crmRpc("crm_build_contract_draft", {
-      _lead: lead.id, _quote: quote.id,
+    mutationFn: () => crmRpc<{ unit_id: string }[]>(quote ? "crm_build_contract_draft" : "crm_start_client", {
+      _lead: lead.id, ...(quote ? { _quote: quote.id } : {}),
       _contract: { start_date: c.start, end_date: c.end || null, payroll_window_id: c.window, billing_type_id: c.billing || null, service_type_id: c.service || null, gst_option: c.gst },
       _org: orgMode === "existing" ? { customer_id: customerId } : { new: org },
       _sites: sites.map((s) => s.mode === "existing" && orgMode === "existing"
         ? { site_name: s.site_name, unit_id: s.unit_id }
         : { site_name: s.site_name, new: { name: s.name, address: s.address, city: s.city, state: s.state, pincode: s.pincode, branch_id: s.branch_id || null } }),
     }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Contract draft ready — now send it to leadership"); onClose(); },
+    onSuccess: (made) => { void qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Client made. Now fill its details."); onClose(); if (made?.[0]?.unit_id) onFill(made[0].unit_id); },
     onError: (e) => toast.error(errorText(e, "Could not build the draft")),
   });
   const missing = [
@@ -581,7 +584,7 @@ export function ContractDraftDialog({
     { key: "org", label: "Organisation", caption: "Pick the company, or create it" },
     { key: "sites", label: sites.length > 1 ? "Client sites" : "Client site", caption: "Its branch / location we will guard" },
     { key: "contract", label: "Contract", caption: "Start, end, payroll and GST" },
-    { key: "review", label: "Review", caption: "Check and build the draft" },
+    { key: "review", label: "Review", caption: "Check, then create" },
   ];
   // Choice cards are plain (unbordered) buttons so the card-normalising CSS can't flatten them; the picked one
   // gets an inline blue outline + tint and a tick, so it is obvious which option is chosen (live check 15-Dec).
@@ -598,12 +601,12 @@ export function ContractDraftDialog({
       <DialogContent className="p-0">
         <DialogHeader className="sr-only">
           <DialogTitle>New client from this deal</DialogTitle>
-          <DialogDescription>From proposal v{quote.version}. The new organisation, client and contract stay switched off until leadership approves.</DialogDescription>
+          <DialogDescription>The new organisation, client and contract stay switched off until leadership approves.</DialogDescription>
         </DialogHeader>
-        <GuidedForm closeGuardRef={closeGuard.ref} title={previous.length ? "Rebuild contract draft" : "New client from deal"} steps={steps} stepKey={stepKey}
+        <GuidedForm closeGuardRef={closeGuard.ref} title={previous.length ? "Change the client set-up" : "Create the client"} steps={steps} stepKey={stepKey}
           onStepChange={setStepKey} isStepComplete={(k) => !!stepDone[k]} onCancel={onClose} entityLabel="contract draft"
           onSubmit={() => { if (!ready) { toast.warning(`Still needed: ${missing.join(", ")}`); return; } build.mutate(); }}
-          saving={build.isPending} submitLabel={previous.length ? "Build again" : "Build draft"} submitConfirms>
+          saving={build.isPending} submitLabel={previous.length ? "Save set-up" : "Create client"} submitConfirms>
           {stepKey === "org" ? (
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -672,7 +675,7 @@ export function ContractDraftDialog({
                       <button type="button" className={choice(!existing)} style={choiceStyle(!existing)} aria-pressed={!existing} onClick={() => updSite(i, { mode: "new" })}>{tick(!existing)}
                         <Plus className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
                         <span><span className="block text-sm font-semibold">New site</span>
-                          <span className="block text-xs text-muted-foreground">A new branch / location (e.g. “SBI Pune”). Client code given automatically.</span></span>
+                          <span className="block text-xs text-muted-foreground">A new branch / location (e.g. “SBI Pune”). Client ID given automatically; you can change it in the next form.</span></span>
                       </button>
                     </div>
                     {existing ? (
@@ -682,7 +685,7 @@ export function ContractDraftDialog({
                       </FormField>
                     ) : (
                       <div className="space-y-3">
-                        <CodeBadge label="Client code" code={siteCodes[i]} />
+                        <CodeBadge label="Client ID" code={siteCodes[i]} />
                         <div className="grid gap-3 sm:grid-cols-2">
                           <FormField label="Site name" required className="sm:col-span-2"><Input value={s.name} onChange={(e) => updSite(i, { name: e.target.value })} /></FormField>
                           <FormField label="Site address" className="sm:col-span-2"><Input value={s.address} onChange={(e) => updSite(i, { address: e.target.value })} /></FormField>
@@ -717,7 +720,7 @@ export function ContractDraftDialog({
               </FormField>
               <FormField label="Billing type" optional><OptSelect value={c.billing} onChange={(v) => setC({ ...c, billing: v })} opts={billing.data ?? []} placeholder="Choose" /></FormField>
               <FormField label="Service" optional><OptSelect value={c.service} onChange={(v) => setC({ ...c, service: v })} opts={services.data ?? []} placeholder="Choose" /></FormField>
-              <p className="text-xs text-muted-foreground sm:col-span-2">Rates and designations come from the accepted proposal v{quote.version} — nothing to type again.</p>
+              <p className="text-xs text-muted-foreground sm:col-span-2">The rates come next, after the client details.</p>
             </div>
           ) : null}
 
@@ -733,10 +736,10 @@ export function ContractDraftDialog({
                 <ReviewRow label="Start → end" value={`${c.start ? fmtDate(c.start) : "—"} → ${c.end ? fmtDate(c.end) : "no end date"}`} />
                 <ReviewRow label="Payroll window" value={(windows.data ?? []).find((w) => w.id === c.window)?.label ?? ""} />
                 <ReviewRow label="Designations" value={lines.map((l) => `${l.quantity} × ${l.designation_label}`).join(", ")} />
-                <ReviewRow label="Agreed value" value={`${inr(lines.reduce((t, l) => t + (Number(l.quantity) || 0) * (Number(l.billing_rate) || 0), 0))} / month · proposal v${quote.version}`} />
+                <ReviewRow label="Agreed value" value={quote && lines.length ? `${inr(lines.reduce((t, l) => t + (Number(l.quantity) || 0) * (Number(l.billing_rate) || 0), 0))} / month · proposal v${quote.version}` : "Rates come next"} />
               </dl>
               <p className="rounded-xl bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-                Next, send it to leadership. Everything stays switched off until leadership approves; then the organisation, client and contract go live together. Codes are final when the draft is built.
+                Next, fill the client details. Everything stays switched off until leadership approves; then the organisation, client and contract go live together. You can change the client ID in the client details.
               </p>
               {missing.length ? <p className="text-xs font-medium text-amber-700 dark:text-amber-300">Still needed: {missing.join(", ")}</p> : null}
             </div>

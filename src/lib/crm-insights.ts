@@ -36,13 +36,19 @@ export function currentQuote<Q extends QuoteLike>(quotes: Q[]): Q | null {
 }
 
 export type NextAction =
-  | "log" | "proposal" | "send" | "response" | "draft" | "finish" | "submit" | "decide" | "wait" | "reopen" | "none";
+  | "review" | "proposal" | "send" | "response" | "draft" | "finish" | "submit" | "decide" | "wait" | "reopen" | "none";
 export type NextStep = { action: NextAction; title: string; hint: string; tone: "act" | "wait" | "done" | "bad" };
+
+const finish = (left: string[], then: string): NextStep => ({
+  action: "finish", title: "Fill the client details", tone: "act",
+  hint: `${left.length} still needed: ${left.slice(0, 6).join(", ")}${left.length > 6 ? ` and ${left.length - 6} more` : ""}. ${then}`,
+});
 
 /** The single next thing to do on a deal, in plain words. */
 export function nextStep(input: {
   stage: StageLike | undefined;
-  hasCalls: boolean;
+  /** The sales person has accepted this new lead (crm_review_lead). */
+  accepted: boolean;
   quotes: QuoteLike[];
   drafts: DraftLike[];
   approval: ApprovalLike;
@@ -59,15 +65,20 @@ export function nextStep(input: {
       ? { action: "decide", title: "Approve this deal", hint: "Check the price and the contract draft, then approve or send it back with a reason.", tone: "act" }
       : { action: "wait", title: "Waiting for leadership", hint: "Leadership is checking the deal. You will get a notice when they decide.", tone: "wait" };
   }
+  if (!input.accepted) return { action: "review", title: "Do we accept this lead?", hint: "Accepted: create the client next. Not accepted: write why, and the lead is closed.", tone: "act" };
   const q = currentQuote(quotes);
-  if (!q) {
-    return input.hasCalls
-      ? { action: "proposal", title: "Make the proposal", hint: "Add each designation, headcount, shift and monthly rate.", tone: "act" }
-      : { action: "log", title: "Call the client", hint: "After the call, write down how it went.", tone: "act" };
+  // Everything is made first, then it goes to the client (owner 30-Dec): client, all details, rates, send.
+  if (!q || q.status === "draft") {
+    const made = drafts.filter((d) => d.approval_status === "pending" && (!q || d.quote_id === q.id));
+    if (made.length === 0) return { action: "draft", title: "Create the client", hint: "Choose or create the organisation and the client. It stays a prospect until leadership approves.", tone: "act" };
+    if (left.length) return finish(left, "Then make the rates.");
+    if (made.some((d) => d.lines.length === 0 || d.lines.some((l) => !l.has_rate_card))) {
+      return { action: "proposal", title: "Make the rate structure", hint: "For every role: how many people, and its full billing and salary.", tone: "act" };
+    }
+    return { action: "send", title: "Send to the client", hint: "Client and rates are ready. Download the PDF and send it.", tone: "act" };
   }
-  if (q.status === "draft") return { action: "send", title: "Send the proposal", hint: "Download the PDF and email it to the client.", tone: "act" };
   if (q.status === "sent") return { action: "response", title: "Write the client's answer", hint: "Did the client accept, or ask for changes?", tone: "act" };
-  if (q.status === "changes") return { action: "proposal", title: "Change the proposal", hint: "Make the changes the client asked for and send it again.", tone: "act" };
+  if (q.status === "changes") return { action: "proposal", title: "Make the changes", hint: "Change the rates the client asked about, then send it again. The client and its details stay as they are.", tone: "act" };
   // Client accepted.
   const built = drafts.filter((d) => d.quote_id === q.id && d.approval_status === "pending");
   if (built.length === 0) return { action: "draft", title: "Set up the client", hint: "Choose the start date and payroll window. Radiant makes the client and the contract; then you fill the client details.", tone: "act" };
@@ -76,19 +87,19 @@ export function nextStep(input: {
   }
   // Every client detail first, then leadership (owner 30-Dec).
   if (left.length) {
-    return { action: "finish", title: "Fill the client details", hint: `${left.length} still needed: ${left.slice(0, 6).join(", ")}${left.length > 6 ? ` and ${left.length - 6} more` : ""}. Then the deal can go to leadership.`, tone: "act" };
+    return finish(left, "Then the deal can go to leadership.");
   }
   const sentBack = approval?.status === "rejected" ? ` Leadership sent it back: “${approval.decision_note ?? ""}”.` : "";
   return { action: "submit", title: "Send to leadership", hint: `Everything is ready for approval.${sentBack}`, tone: "act" };
 }
 
-export type ClosingState = "setup" | "rates" | "details" | "ready" | "sent_back" | "leadership" | "won" | "lost";
+export type ClosingState = "setup" | "rates" | "details" | "send" | "client" | "changes" | "ready" | "sent_back" | "leadership" | "won" | "lost";
 export type ClosingDeal = {
   lead_id: string; lead_code: string; company_name: string; owner_id: string | null; owner_name: string | null; monthly_value: number;
   state: ClosingState; details_left: string[]; note: string; since: string | null;
 };
 
-/** What the dashboard says about a deal after "Client accepted": won or not yet, and the one thing it waits on. */
+/** What the dashboard says about a deal once its client is made: won or not yet, and the one thing it waits on. */
 export function closingLabel(d: Pick<ClosingDeal, "state" | "details_left" | "note">): { badge: string; text: string; tone: "won" | "wait" | "act" | "lost" } {
   const n = d.details_left.length;
   switch (d.state) {
@@ -96,7 +107,10 @@ export function closingLabel(d: Pick<ClosingDeal, "state" | "details_left" | "no
     case "lost": return { badge: "Not won", text: "Deal closed as lost", tone: "lost" };
     case "leadership": return { badge: "Not yet", text: "Waiting for leadership", tone: "wait" };
     case "setup": return { badge: "Not yet", text: "Set up the client", tone: "act" };
-    case "rates": return { badge: "Not yet", text: "Rate card needed", tone: "act" };
+    case "rates": return { badge: "Not yet", text: "Rates to make", tone: "act" };
+    case "send": return { badge: "Not yet", text: "Ready: send to the client", tone: "act" };
+    case "client": return { badge: "Not yet", text: "Waiting for the client's answer", tone: "wait" };
+    case "changes": return { badge: "Not yet", text: "Client asked for changes", tone: "act" };
     case "details": return { badge: "Not yet", text: `${n} client detail${n === 1 ? "" : "s"} to fill`, tone: "act" };
     case "sent_back": return { badge: "Not yet", text: d.note ? `Sent back: ${d.note}` : "Sent back by leadership", tone: "act" };
     default: return { badge: "Not yet", text: "Ready: send to leadership", tone: "act" };

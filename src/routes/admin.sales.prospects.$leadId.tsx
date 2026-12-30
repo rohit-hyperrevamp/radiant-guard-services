@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ContractCopySection } from "@/components/ContractCopySection";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, BellRing, CheckCircle2, ClipboardList, Download, FileText, Hourglass, PhoneCall, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowLeft, BellRing, Building2, CheckCircle2, ClipboardList, Download, FileText, Hourglass, IndianRupee, PhoneCall, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
 import { supabase } from "@/integrations/supabase/client";
@@ -23,7 +23,7 @@ import {
 } from "@/lib/crm";
 import { currentQuote, nextStep, type NextStep } from "@/lib/crm-insights";
 import { printProposal } from "@/lib/crm-proposal";
-import { AlertBanner, LogActivityDialog, LostDialog, OwnerSelect, StageBadge, useCrmMe, useMyOpenAlerts, useStages } from "@/components/sales/sales-ui";
+import { AlertBanner, LogActivityDialog, LostDialog, OwnerSelect, ReviewLeadDialog, StageBadge, useCrmMe, useMyOpenAlerts, useStages } from "@/components/sales/sales-ui";
 import {
   ClientAnswerDialog, ContractDraftDialog, DealClientSetupDialog, DecideDialog, ProposalEditorDialog, proposalDoc, SendProposalDialog, SubmitDialog,
 } from "@/components/sales/DealDialogs";
@@ -45,7 +45,7 @@ export const Route = createFileRoute("/admin/sales/prospects/$leadId")({
   component: DealPage,
 });
 
-type Open = null | "log" | "proposal" | "send" | "answer" | "draft" | "submit" | "decide" | "lost";
+type Open = null | "review" | "log" | "proposal" | "send" | "answer" | "draft" | "submit" | "decide" | "lost";
 
 function DealPage() {
   const { leadId } = Route.useParams();
@@ -56,7 +56,6 @@ function DealPage() {
   const stages = useStages();
   const leadQ = useQuery({ queryKey: QK.lead(leadId), queryFn: () => fetchLead(leadId), enabled: session });
   const quotesQ = useQuery({ queryKey: QK.leadQuotes(leadId), queryFn: () => fetchQuotes(leadId), enabled: session });
-  const actsQ = useQuery({ queryKey: QK.activities(leadId), queryFn: () => fetchActivities(leadId), enabled: session });
   const reqQ = useQuery({ queryKey: QK.requirements(leadId), queryFn: () => fetchRequirements(leadId), enabled: session });
   // The rate card is filled in Client Contracts (another page): re-read whenever the lead is opened or focused.
   const dealQ = useQuery({ queryKey: QK.deal(leadId), queryFn: () => fetchDealState(leadId), enabled: session, staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: true });
@@ -71,8 +70,9 @@ function DealPage() {
   const curLinesQ = useQuery({ queryKey: QK.quoteLines(cur?.id ?? "none"), queryFn: () => fetchQuoteLines(cur!.id), enabled: !!cur });
   const drafts = dealQ.data?.drafts ?? [];
   const approval = dealQ.data?.approval ?? null;
-  const hasCalls = (actsQ.data ?? []).some((a) => !["stage_change", "proposal", "contract", "approval"].includes(a.activity_type));
-  const step = nextStep({ stage, hasCalls, quotes, drafts, approval });
+  const accepted = !!lead?.accepted_at;
+  const clientMade = drafts.some((d) => d.approval_status === "pending" && d.quote_id === cur?.id);
+  const step = nextStep({ stage, accepted, quotes, drafts, approval });
   const closed = !!stage?.is_won || !!stage?.is_lost;
   const pending = approval?.status === "pending";
   // Arriving from the approval notice: open the decision overview once, if this person decides the deal.
@@ -128,21 +128,24 @@ function DealPage() {
     </div>
   );
 
-  // Last detail saved: offer "Send to leadership" at once, unless another site or a rate card is still open.
+  // Last detail saved: open the next step at once (rates, sending, or leadership), unless another site is still open.
   const detailsDone = (unitId: string) => {
     if (closed || pending) return;
     const mine = drafts.filter((d) => d.approval_status === "pending" && d.quote_id === cur?.id);
-    if (mine.length && mine.every((d) => (d.unit_id === unitId || !d.setup_missing?.length) && d.lines.every((l) => l.has_rate_card))) setOpen("submit");
+    if (!mine.length || !mine.every((d) => d.unit_id === unitId || !d.setup_missing?.length)) return;
+    const rated = mine.every((d) => d.lines.length > 0 && d.lines.every((l) => l.has_rate_card));
+    if (cur?.status === "draft") setOpen(rated ? "send" : "proposal");
+    else if (cur?.status === "signed" && rated) setOpen("submit");
   };
 
   const runStep = () => {
     if (needsRates) return askRates.mutate();
     switch (step.action) {
-      case "log": return setOpen("log");
+      case "review": return setOpen("review");
       case "proposal": return setOpen("proposal");
       case "send": return setOpen("send");
       case "response": return setOpen("answer");
-      case "draft": return setOpen(drafts.some((d) => d.approval_status === "pending" && d.quote_id === cur?.id) ? "draft" : "answer");
+      case "draft": return setOpen(clientMade || !cur || cur.status === "draft" ? "draft" : "answer");
       case "finish": return setSetupUnit(drafts.find((d) => (d.setup_missing?.length ?? 0) > 0 && (d.quote_id === cur?.id || d.status === "active"))?.unit_id ?? null);
       case "submit": return setOpen("submit");
       case "decide": return setOpen("decide");
@@ -156,7 +159,7 @@ function DealPage() {
       <PageHeader
         eyebrow={lead.lead_code}
         title={lead.company_name}
-        description={[stage?.label, lead.owner_name && `Owner: ${lead.owner_name}`, [lead.city, lead.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}
+        description={[stage?.label, stage?.key === "new" && (accepted ? "Accepted" : "Not reviewed yet"), lead.owner_name && `Owner: ${lead.owner_name}`, [lead.city, lead.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}
         crumbs={[{ label: "Sales & Marketing" }, { label: "Prospects", to: "/admin/sales/prospects" }, { label: lead.lead_code }]}
         actions={<Button variant="outline" asChild><Link to="/admin/sales/prospects" search={{}}><ArrowLeft className="mr-1.5 h-4 w-4" /> Back</Link></Button>}
       />
@@ -172,11 +175,14 @@ function DealPage() {
         canRemind={pending && !!approval?.requested_by_me}
         extra={
           <div className="flex flex-wrap items-center gap-2">
-            {!closed && step.action !== "log" && (
+            {!closed && (
               <Button variant="outline" size="sm" onClick={() => setOpen("log")}><PhoneCall className="mr-1.5 h-4 w-4" /> Log a call</Button>
             )}
-            {needsRates && (
-              <Button variant="outline" size="sm" onClick={() => setOpen("draft")}><RotateCcw className="mr-1.5 h-4 w-4" /> Build again</Button>
+            {!closed && !pending && accepted && step.action !== "proposal" && (curLinesQ.data?.length ?? 0) > 0 && (
+              <Button variant="outline" size="sm" onClick={() => setOpen("proposal")}><IndianRupee className="mr-1.5 h-4 w-4" /> Change rates</Button>
+            )}
+            {!closed && !pending && clientMade && (
+              <Button variant="outline" size="sm" onClick={() => setOpen("draft")}><Building2 className="mr-1.5 h-4 w-4" /> Change set-up</Button>
             )}
             {needsRates && (
               <Button variant="outline" size="sm" asChild>
@@ -206,14 +212,15 @@ function DealPage() {
       <LogActivityDialog lead={lead} open={open === "log"} onOpenChange={(o) => setOpen(o ? "log" : null)} />
       <LostDialog lead={lead} open={open === "lost"} onOpenChange={(o) => setOpen(o ? "lost" : null)} />
       {open === "proposal" && (
-        <ProposalEditorDialog lead={lead} base={cur && cur.status !== "signed" ? cur : null} requirements={reqQ.data ?? []} onClose={() => setOpen(null)} />
+        <ProposalEditorDialog lead={lead} base={cur && (curLinesQ.data?.length || cur.status !== "draft") ? cur : null} draftId={cur?.status === "draft" ? cur.id : null} requirements={reqQ.data ?? []} onClose={() => setOpen(null)} />
       )}
       {open === "send" && cur && <SendProposalDialog lead={lead} quote={cur} repName={repName} onClose={() => setOpen(null)} />}
-      {open === "answer" && cur && <ClientAnswerDialog quote={cur} lead={lead} onClose={() => setOpen(null)} onOwnSetup={() => setOpen("draft")} onFill={setSetupUnit} />}
-      {open === "draft" && cur && curLinesQ.data && (
+      {open === "answer" && cur && <ClientAnswerDialog quote={cur} lead={lead} clientMade={clientMade} onClose={() => setOpen(null)} onOwnSetup={() => setOpen("draft")} onFill={setSetupUnit} />}
+      {open === "review" && <ReviewLeadDialog lead={lead} onClose={() => setOpen(null)} onAccepted={() => setOpen("draft")} />}
+      {open === "draft" && (!cur || curLinesQ.data) && reqQ.data && (
         <ContractDraftDialog
-          lead={lead} quote={cur} lines={curLinesQ.data} onClose={() => setOpen(null)}
-          previous={drafts.filter((d) => d.approval_status === "pending").map((d) => ({ unit_id: d.unit_id, site_name: d.site_name, customer_id: d.customer_id, start_date: d.start_date, end_date: d.end_date }))}
+          lead={lead} quote={cur} lines={curLinesQ.data?.length ? curLinesQ.data : reqQ.data.map((r) => ({ ...r, billing_rate: 0 }))} onClose={() => setOpen(null)} onFill={setSetupUnit}
+          previous={drafts.filter((d) => d.approval_status === "pending")}
         />
       )}
       {open === "submit" && <SubmitDialog lead={lead} onClose={() => setOpen(null)} />}
@@ -224,7 +231,7 @@ function DealPage() {
 }
 
 const STEP_BUTTON: Record<NextStep["action"], string> = {
-  log: "Log a call", proposal: "Make proposal", send: "Send proposal", response: "Client's answer", draft: "Set up client", finish: "Fill client details",
+  review: "Accept or not", proposal: "Make rates", send: "Send to client", response: "Client's answer", draft: "Create client", finish: "Fill client details",
   submit: "Send to leadership", decide: "Approve or send back", wait: "Remind leadership", reopen: "Reopen", none: "",
 };
 

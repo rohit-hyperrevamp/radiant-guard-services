@@ -136,10 +136,10 @@ export const CARD_HELP = {
   },
   sales_closing: {
     title: "Clients: won or not yet",
-    shows: "Every client who accepted a proposal: Won, or Not yet with the one thing it waits on.",
-    from: "The deal itself: client details, rate card and the leadership decision.",
+    shows: "Every client made from a prospect: Won (and by whom), or Not yet with the one thing it waits on.",
+    from: "The deal itself: client details, rates, the client's answer and the leadership decision.",
     covers: "Your own deals. With the whole-team view on the Sales dashboard, everyone's. Won and lost deals stay for 60 days.",
-    fix: "Open the line and press its button. When all client details are filled, send it to leadership; after approval it shows Won.",
+    fix: "Open the line and press its button. Fill the details, make the rates, send it to the client, then to leadership; after approval it shows Won.",
   },
   sales_mine: {
     title: "My follow-ups today",

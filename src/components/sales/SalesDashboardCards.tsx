@@ -104,7 +104,7 @@ export function ClosingDealsCard({ mine }: { mine?: boolean }) {
                 <span className="min-w-0 flex-1 truncate font-medium" title={d.company_name}>{d.company_name}</span>
                 <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{inr(Number(d.monthly_value) || 0)} / month</span>
                 <span className="w-full truncate text-xs text-muted-foreground" title={d.details_left.length ? d.details_left.join(", ") : s.text}>
-                  {!mine && d.owner_name ? `${d.owner_name} · ` : ""}{s.text}
+                  {d.owner_name && (!mine || d.state === "won") ? `${d.state === "won" ? "Won by " : ""}${d.owner_name} · ` : ""}{s.text}
                 </span>
               </Link>
             </li>

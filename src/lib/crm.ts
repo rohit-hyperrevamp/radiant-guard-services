@@ -59,6 +59,8 @@ export type CrmLead = {
   lost_at: string | null;
   approval_request_id: string | null;
   submitted_at: string | null;
+  /** When the sales person accepted this lead; empty = still to be reviewed. */
+  accepted_at: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -184,6 +186,10 @@ export type DealDraft = {
   record_type: string;
   start_date: string | null;
   end_date: string | null;
+  payroll_window_id: string | null;
+  gst_option: string | null;
+  billing_type_id: string | null;
+  service_type_id: string | null;
   unit_id: string | null;
   unit_code: string | null;
   unit_name: string | null;
