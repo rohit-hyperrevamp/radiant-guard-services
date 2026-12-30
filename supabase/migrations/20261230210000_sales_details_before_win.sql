@@ -232,7 +232,7 @@ AS $function$
     coalesce(l.won_at, l.lost_at, CASE WHEN r.status = 'pending' THEN r.created_at END, q.client_response_at, q.updated_at)
   FROM l LEFT JOIN q ON q.lead_id = l.id LEFT JOIN r ON r.entity_id = l.id
   LEFT JOIN LATERAL (SELECT array_agg(DISTINCT t.v ORDER BY t.v) AS miss FROM d CROSS JOIN LATERAL unnest(d.missing) t(v)
-     WHERE d.lead_id = l.id AND (l.is_won OR d.quote_id = q.id)) m ON true
+     WHERE d.lead_id = l.id AND CASE WHEN l.is_won THEN d.approval_status <> 'pending' ELSE d.quote_id = q.id AND d.approval_status = 'pending' END) m ON true
   WHERE (l.is_won AND l.won_at > now() - interval '60 days') OR (l.is_lost AND l.lost_at > now() - interval '60 days' AND q.status = 'signed')
      OR (NOT l.is_won AND NOT l.is_lost AND q.status = 'signed')
   ORDER BY l.is_won, l.is_lost, 10 DESC;
