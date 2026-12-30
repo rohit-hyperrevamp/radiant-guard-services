@@ -8,8 +8,8 @@
 // Called from `src/server.ts` on every request entry, so it runs ahead of every
 // server function and SSR render. Never imported by browser code.
 export const PRODUCTION_SUPABASE: Record<string, string> = {
-  SUPABASE_PROJECT_ID: "ujgmlolzokbwubthqqal",
-  SUPABASE_URL: "https://ujgmlolzokbwubthqqal.supabase.co",
+  SUPABASE_PROJECT_ID: "127",
+  SUPABASE_URL: "http://127.0.0.1:54399",
   SUPABASE_PUBLISHABLE_KEY:
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVqZ21sb2x6b2tid3VidGhxcWFsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3Mjc5NjAsImV4cCI6MjExMzMwMzk2MH0.6dmF3ZmkTPMcOWzDjD4Cex7LHxynY89LCf1fasKQWxs",
 };
