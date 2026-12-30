@@ -5,17 +5,15 @@ import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { VehicleUseHistory } from "@/components/transport/VehicleUseHistory";
 import { fmtDate } from "@/lib/vehicle-helpers";
 import {
-  TRIP_STATUS_LABEL,
   expiryState,
   indiaToday,
   openTransportFile,
   rupees,
   serviceDue,
-  tripPurposeLabel,
   type DueState,
-  type TripStatus,
   type VehicleOverview,
 } from "@/lib/transport";
 
@@ -40,7 +38,6 @@ export type VehicleFileVehicle = {
 };
 
 type ServiceRow = { id: string; service_date: string; odometer_km: number; workshop: string; cost: number; work_done: string; odometer_photo_path: string; invoice_photo_path: string };
-type TripRow = { id: string; trip_date: string; start_time: string | null; to_location: string; purpose_kind: string; status: string; driver: { full_name: string } | null };
 
 /** Badge colours for due states: red = ended/overdue, amber = soon, plain otherwise. */
 export function dueClass(state: DueState): string {
@@ -68,17 +65,15 @@ export function VehicleFileDialog({ vehicle, overview, onOpenChange }: {
     queryKey: ["transport", "vehicle-file", id],
     enabled: !!id,
     queryFn: async () => {
-      const [ins, puc, svc, trips] = await Promise.all([
+      const [ins, puc, svc] = await Promise.all([
         supabase.from("vehicle_insurances" as never).select("insurance_company,policy_number,end_date,policy_file_path").eq("vehicle_id", id).order("end_date", { ascending: false }).limit(1),
         supabase.from("vehicle_pucs" as never).select("puc_number,expiry_date,certificate_file_path").eq("vehicle_id", id).order("expiry_date", { ascending: false }).limit(1),
         supabase.from("vehicle_services" as never).select("id,service_date,odometer_km,workshop,cost,work_done,odometer_photo_path,invoice_photo_path").eq("vehicle_id", id).order("service_date", { ascending: false }).limit(10),
-        supabase.from("driver_trips" as never).select("id,trip_date,start_time,to_location,purpose_kind,status,driver:candidates!driver_id(full_name)").eq("vehicle_id", id).order("trip_date", { ascending: false }).limit(10),
       ]);
       return {
         insurance: (ins.data as unknown as Array<{ insurance_company: string; policy_number: string; end_date: string | null; policy_file_path: string }> | null)?.[0] ?? null,
         puc: (puc.data as unknown as Array<{ puc_number: string; expiry_date: string | null; certificate_file_path: string }> | null)?.[0] ?? null,
         services: (svc.data as unknown as ServiceRow[] | null) ?? [],
-        trips: (trips.data as unknown as TripRow[] | null) ?? [],
       };
     },
   });
@@ -111,7 +106,7 @@ export function VehicleFileDialog({ vehicle, overview, onOpenChange }: {
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{vehicle.vehicle_number}</DialogTitle>
-          <DialogDescription>Vehicle file — details, papers, what is due, services and trips.</DialogDescription>
+          <DialogDescription>What is due, who used it, papers, services and details.</DialogDescription>
         </DialogHeader>
         <section className="space-y-2">
           <h3 className="text-sm font-medium">Due next</h3>
@@ -120,6 +115,10 @@ export function VehicleFileDialog({ vehicle, overview, onOpenChange }: {
             <Badge variant="outline" className={dueClass(puc.state)}>PUC: {dueText(puc, overview?.puc_expiry)}</Badge>
             <Badge variant="outline" className={dueClass(svc.state)}>Service: {svc.state === "none" ? "Not recorded" : svc.state === "expired" ? "Overdue" : svc.kmLeft != null ? `Due in ${svc.kmLeft.toLocaleString("en-IN")} km` : `Due in ${svc.daysLeft} days`}</Badge>
           </div>
+        </section>
+        <section className="space-y-2">
+          <h3 className="text-sm font-medium">Who used this car</h3>
+          <VehicleUseHistory vehicleId={vehicle.id} vehicleNumber={vehicle.vehicle_number} />
         </section>
         <section className="space-y-2">
           <h3 className="text-sm font-medium">Papers</h3>
@@ -157,19 +156,6 @@ export function VehicleFileDialog({ vehicle, overview, onOpenChange }: {
               ))}
             </ul>
           ) : <p className="text-sm text-muted-foreground">{papers.isLoading ? "Loading…" : "No service recorded yet."}</p>}
-        </section>
-        <section className="space-y-2">
-          <h3 className="text-sm font-medium">Last trips</h3>
-          {papers.data?.trips.length ? (
-            <ul className="divide-y divide-border text-sm">
-              {papers.data.trips.map((t) => (
-                <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span>{fmtDate(t.trip_date)}{t.start_time ? ` ${t.start_time.slice(0, 5)}` : ""} · {t.driver?.full_name ?? "Driver"} · {tripPurposeLabel(t.purpose_kind)} → {t.to_location || "—"}</span>
-                  <Badge variant="outline">{TRIP_STATUS_LABEL[t.status as TripStatus] ?? t.status}</Badge>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="text-sm text-muted-foreground">{papers.isLoading ? "Loading…" : "No trips yet."}</p>}
         </section>
       </DialogContent>
     </Dialog>

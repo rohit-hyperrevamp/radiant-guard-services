@@ -3,7 +3,7 @@ import { FormField, useFormErrors } from "@/components/FormField";
 import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Plus, RotateCcw, XCircle } from "lucide-react";
+import { CalendarClock, Eye, Plus, RotateCcw, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, PageStat } from "@/components/PageHeader";
@@ -29,11 +29,16 @@ import {
   fetchTripPlaces,
   indiaToday,
   tripAction,
+  tripKindLabel,
+  tripKmText,
   tripPurposeLabel,
   tripRoute,
+  tripStage,
   type TripStatus,
 } from "@/lib/transport";
 import { errorText } from "@/lib/form-copy";
+import { TripKindPicker, type JobKind } from "@/components/transport/TripKindPicker";
+import { TripViewDialog, fetchTripMoney, fuelText } from "@/components/transport/TripViewDialog";
 
 export const Route = createFileRoute("/admin/vehicles/trips")({
   validateSearch: (search: Record<string, unknown>): { trip?: string; new?: true } => ({
@@ -64,6 +69,13 @@ type Trip = {
   decline_reason: string;
   start_km: number | null;
   end_km: number | null;
+  trip_kind: string | null;
+  started_at: string | null;
+  reached_at: string | null;
+  waiting_at: string | null;
+  return_at: string | null;
+  completed_at: string | null;
+  route_km: number | null;
   driver: { full_name: string; employee_code: string | null } | null;
   customer: { name: string } | null;
   unit: { name: string } | null;
@@ -114,6 +126,7 @@ function TripsPage() {
   const deferred = useDeferredValue(search);
   const [booking, setBooking] = useState<Partial<Trip> | null>(openNew && canEdit ? {} : null);
   const [cancelling, setCancelling] = useState<Trip | null>(null);
+  const [viewing, setViewing] = useState<Trip | null>(null);
 
   const tripsQ = useQuery({
     queryKey: [...QK, from, to],
@@ -122,7 +135,7 @@ function TripsPage() {
     queryFn: async (): Promise<Trip[]> => {
       let q = supabase
         .from("driver_trips" as never)
-        .select("id,driver_id,vehicle_id,trip_date,start_time,end_time,purpose_kind,purpose,customer_id,unit_id,passengers,from_location,to_location,notes,status,decline_reason,start_km,end_km,driver:candidates!driver_id(full_name,employee_code),customer:customers!customer_id(name),unit:units!unit_id(name)")
+        .select("id,driver_id,vehicle_id,trip_date,start_time,end_time,purpose_kind,purpose,customer_id,unit_id,passengers,from_location,to_location,notes,status,decline_reason,start_km,end_km,trip_kind,started_at,reached_at,waiting_at,return_at,completed_at,route_km,driver:candidates!driver_id(full_name,employee_code),customer:customers!customer_id(name),unit:units!unit_id(name)")
         .order("trip_date", { ascending: false })
         .order("start_time", { ascending: false, nullsFirst: false })
         .limit(1000);
@@ -135,6 +148,11 @@ function TripsPage() {
   });
   const placesQ = useQuery({ queryKey: ["transport", "trip-places"], enabled: session, queryFn: fetchTripPlaces, staleTime: 5 * 60_000 });
   const trips = tripsQ.data ?? [];
+
+  // Fuel the drivers entered on these jobs, for people who may open Expenses.
+  const seesMoney = perms.canSub("vehicles", "expense_manager");
+  const doneIds = trips.filter((t) => t.status === "completed" || t.status === "started").map((t) => t.id);
+  const moneyQ = useQuery({ queryKey: [...QK, "money", doneIds.join()], enabled: seesMoney && doneIds.length > 0, queryFn: () => fetchTripMoney(doneIds), placeholderData: (old) => old });
 
   const drivers = useMemo(() => {
     const m = new Map<string, string>();
@@ -202,31 +220,32 @@ function TripsPage() {
         <div className="overflow-x-auto">
           <table className="ios-table w-full text-left text-sm">
             <thead><tr className="border-b border-border text-[12px] text-muted-foreground">
-              {["Vehicle · driver", "When", "Purpose", "From → To", "Passengers", "Status", ""].map((h, i) => <th key={h || i} className="px-4 py-3 font-medium">{h}</th>)}
+              {["Vehicle · driver", "When", "Job", "From → To", "Passengers", "Status", "Km", "Fuel", ""].map((h, i) => <th key={h || i} className="px-4 py-3 font-medium">{h}</th>)}
             </tr></thead>
             <tbody>
               {shown.map((t) => {
                 const v = vMap.get(t.vehicle_id ?? "");
                 const active = ACTIVE_TRIP_STATUSES.includes(t.status);
-                const km = t.start_km != null && t.end_km != null ? `${(t.end_km - t.start_km).toLocaleString("en-IN")} km` : t.start_km != null ? `Start ${t.start_km.toLocaleString("en-IN")} km` : "";
                 return (
-                  <tr key={t.id} id={`trip-${t.id}`} className={`border-t border-border hover:bg-secondary/60 ${focusTrip === t.id ? "bg-accent/10 ring-2 ring-inset ring-accent" : ""}`}>
+                  <tr key={t.id} id={`trip-${t.id}`} onClick={() => setViewing(t)} className={`cursor-pointer border-t border-border hover:bg-secondary/60 ${focusTrip === t.id ? "bg-accent/10 ring-2 ring-inset ring-accent" : ""}`}>
                     <td data-label="Vehicle · driver" className="px-4 py-3"><RegisterNameCell name={v?.vehicle_number ?? "No vehicle"} secondary={[t.driver?.full_name, t.driver?.employee_code].filter(Boolean).join(" · ") || undefined} /></td>
                     <td data-label="When" className="px-4 py-3 whitespace-nowrap tabular-nums">{fmtDate(t.trip_date)}<span className="block text-[12px] text-muted-foreground">{[hhmm(t.start_time), hhmm(t.end_time)].filter(Boolean).join(" – ") || "Time not set"}</span></td>
-                    <td data-label="Purpose" className="px-4 py-3">{tripPurposeLabel(t.purpose_kind)}<span className="block text-[12px] text-muted-foreground">{[t.customer?.name, t.unit?.name, t.purpose].filter(Boolean).join(" · ")}</span></td>
+                    <td data-label="Job" className="px-4 py-3">{tripKindLabel(t.trip_kind)}<span className="block text-[12px] text-muted-foreground">{[tripPurposeLabel(t.purpose_kind), t.customer?.name, t.unit?.name, t.purpose].filter(Boolean).join(" · ")}</span></td>
                     <td data-label="From → To" className="px-4 py-3">{tripRoute(t.from_location, t.to_location)}</td>
                     <td data-label="Passengers" className="max-w-[12rem] px-4 py-3"><span className="line-clamp-2">{t.passengers || "—"}</span></td>
                     <td data-label="Status" className="px-4 py-3">
-                      <Badge variant="outline" className={statusClass(t.status)}>{TRIP_STATUS_LABEL[t.status] ?? t.status}</Badge>
+                      <Badge variant="outline" className={statusClass(t.status)}>{tripStage(t)}</Badge>
                       {t.status === "declined" && t.decline_reason && <span className="mt-1 block text-[12px] text-destructive">{t.decline_reason}</span>}
-                      {km && <span className="mt-1 block text-[12px] text-muted-foreground">{km}</span>}
                     </td>
-                    <td data-label="Actions" data-col="actions" className="px-4 py-3">
+                    <td data-label="Km" className="px-4 py-3 whitespace-nowrap tabular-nums">{tripKmText(t) || "—"}</td>
+                    <td data-label="Fuel" className="px-4 py-3 whitespace-nowrap tabular-nums">{fuelText(moneyQ.data?.get(t.id)) || "—"}</td>
+                    <td data-label="Actions" data-col="actions" className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1">
                         {canEdit && t.status === "declined" && (
                           <Button size="sm" className="rounded-full" onClick={() => setBooking({ ...t, driver_id: "", vehicle_id: t.vehicle_id })}><RotateCcw className="mr-1.5 h-4 w-4" />Reassign</Button>
                         )}
                         <RowActionsMenu actions={[
+                          { label: "View", icon: Eye, onClick: () => setViewing(t) },
                           { label: "Cancel trip", icon: XCircle, destructive: true, hidden: !canEdit || !active, onClick: () => setCancelling(t) },
                           { label: "Book again", icon: RotateCcw, hidden: !canEdit, onClick: () => setBooking({ ...t, id: undefined, trip_date: today }) },
                         ]} />
@@ -235,12 +254,13 @@ function TripsPage() {
                   </tr>
                 );
               })}
-              {shown.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">{tripsQ.error ? "Trips could not be loaded." : tripsQ.isLoading ? "Loading…" : "No trips in this view."}</td></tr>}
+              {shown.length === 0 && <tr><td colSpan={9} className="p-6 text-center text-muted-foreground">{tripsQ.error ? "Trips could not be loaded." : tripsQ.isLoading ? "Loading…" : "No trips in this view."}</td></tr>}
             </tbody>
           </table>
         </div>
       </RegisterCard>
       {booking && <BookTripDialog initial={booking} places={placesQ.data} onClose={() => setBooking(null)} onSaved={invalidate} />}
+      {viewing && <TripViewDialog trip={trips.find((t) => t.id === viewing.id) ?? viewing} vehicle={vMap.get(viewing.vehicle_id ?? "")?.vehicle_number ?? ""} onClose={() => setViewing(null)} />}
       {cancelling && <CancelDialog trip={cancelling} onClose={() => setCancelling(null)} onSaved={invalidate} />}
     </div>
   );
@@ -252,6 +272,7 @@ function BookTripDialog({ initial, places, onClose, onSaved }: {
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const [kind, setKind] = useState<JobKind | "">((initial.trip_kind as JobKind) || "");
   const [purposeKind, setPurposeKind] = useState(initial.purpose_kind ?? "client_visit");
   const [purpose, setPurpose] = useState(initial.purpose ?? "");
   const [customerId, setCustomerId] = useState(initial.customer_id ?? "");
@@ -283,6 +304,7 @@ function BookTripDialog({ initial, places, onClose, onSaved }: {
   const sites = (places?.units ?? []).filter((u) => (!customerId || u.customer_id === customerId) && matchesSearch(siteSearch, [u.name, u.code]));
 
   const form = useFormErrors({
+    kind: !kind && "Choose drop only or round trip",
     to: !toLoc.trim() && "Enter where the trip goes",
     date: !date && "Choose the date",
     start: !start && "Enter the start time",
@@ -296,7 +318,7 @@ function BookTripDialog({ initial, places, onClose, onSaved }: {
       const row = {
         driver_id: driverId, vehicle_id: vehicleId, trip_date: date, start_time: start, end_time: end || null,
         purpose_kind: purposeKind, purpose: purpose.trim(), customer_id: customerId || null, unit_id: unitId || null,
-        passengers: passengers.trim(), from_location: fromLoc.trim(), to_location: toLoc.trim(), notes: notes.trim(), status: "pending",
+        passengers: passengers.trim(), from_location: fromLoc.trim(), to_location: toLoc.trim(), trip_kind: kind || null, notes: notes.trim(), status: "pending",
       };
       // Reassign updates the declined trip itself (back to "waiting for driver"),
       // so it leaves the "Declined — needs reassign" list instead of staying there
@@ -309,7 +331,7 @@ function BookTripDialog({ initial, places, onClose, onSaved }: {
       if (error) throw error;
       void logActivity({ module: "Trips", action: initial.id ? "reassign" : "create", entityType: "driver_trips", entityId: initial.id, entityLabel: toLoc.trim(), details: { trip_date: date, start_time: start, vehicle_id: vehicleId, driver_id: driverId } });
     },
-    onSuccess: () => { toast.success("Trip booked — the driver has been told"); onSaved(); onClose(); },
+    onSuccess: () => { toast.success("Trip booked. The driver has been told"); onSaved(); onClose(); },
   });
 
   const driverNote = (d: { present: boolean | null; busy_with: string | null }) =>
@@ -323,6 +345,7 @@ function BookTripDialog({ initial, places, onClose, onSaved }: {
           <DialogDescription>Only free drivers and vehicles can be chosen. The driver gets a notice to accept.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
+          <FormField label="What is the job" required error={form.errors.kind} className="sm:col-span-2"><TripKindPicker value={kind} onChange={setKind} /></FormField>
           <FormField label="Purpose" required>
             <Select value={purposeKind} onValueChange={setPurposeKind}>
               <SelectTrigger><SelectValue /></SelectTrigger>

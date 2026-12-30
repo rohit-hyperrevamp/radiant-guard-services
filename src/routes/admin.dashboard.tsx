@@ -1242,9 +1242,10 @@ function DashboardPage() {
             crumbs={[{ label: "Dashboard" }]}
           />
           <div className="mb-4">{jobs}</div>
+          {/* The drivers first: that is the manager's day. Fleet and asset totals follow. */}
+          <WorkTeamMap mode="transport" />
           <TransportFleetAssetsTiles />
           <div className="my-4"><MyPendingAndInterviews /></div>
-          <WorkTeamMap mode="transport" />
           {canWidget("transport") && <div className="my-4"><TransportSummaryCard /></div>}
           {can("office_expenses") && canWidget("office_expenses") && <div className="my-4"><OfficeExpensesCard /></div>}
           {/* My Team first (drivers I lead + Transport department, view only), then requests to Recruitment — no hiring hub, no onboarding here. */}
