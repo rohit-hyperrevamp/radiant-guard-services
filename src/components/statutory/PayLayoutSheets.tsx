@@ -37,7 +37,11 @@ export async function loadPayLayoutContext(unitId: string, start: string, end: s
   if (unitRes.error) throw unitRes.error;
   if (orgRes.error) throw orgRes.error;
   const text = (v: unknown) => { const s = String(v ?? "").trim(); return /^(null\s*)+$/i.test(s) ? "" : s; };
-  const join = (...p: unknown[]) => p.map(text).filter(Boolean).join(", ");
+  // The city is often typed again as district or inside the address line: each part prints once.
+  const join = (...p: unknown[]) => {
+    const seen = new Set<string>();
+    return p.flatMap((x) => text(x).split(",")).map((x) => x.trim()).filter((x) => x && !seen.has(x.toLowerCase()) && !!seen.add(x.toLowerCase())).join(", ");
+  };
   const u = (unitRes.data ?? {}) as Row, cust = (u.customers ?? {}) as Row, branch = (u.branches ?? {}) as Row, org = (orgRes.data ?? {}) as Row;
   const hide = (field: Parameters<typeof maskSensitive>[0], v: unknown) => (showHidden || !text(v) ? text(v) : maskSensitive(field, text(v)));
   const contract = contractRes.data?.[0];

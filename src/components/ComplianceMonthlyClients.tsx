@@ -13,6 +13,8 @@ import { rankBySearch } from "@/lib/search-match";
 
 const STEP = 100;
 const clean = (docs: string[] | undefined): ClientDoc[] => (docs ? CLIENT_DOCS.map((d) => d.key).filter((k) => docs.includes(k)) : DEFAULT_DOCS);
+/** Checked files are still to generate. */
+const group = (stage: string) => (stage === "checked" ? "todo" : stage);
 const dmy = (iso: string) => iso.split("-").reverse().join("-");
 
 /** Monthly Compliances: every active client; open one, tick its documents, generate its file. */
@@ -36,9 +38,9 @@ export function ComplianceMonthlyClients({ ym }: { ym: string }) {
   const statuses = records.data?.statuses;
   const board = useMonthBoard(ym);
   const units = board.data?.units;
-  const stage = useCallback((id: string) => (statuses?.get(id)?.sent_at ? "sent" : made.has(id) ? "done" : !units ? "wait" : units[id] !== "approved" ? "closed" : "todo"), [statuses, made, units]);
-  const count = (s: string) => all.filter((c) => stage(c.id) === s).length;
-  const list = useMemo(() => rankBySearch(all.filter((c) => tab === "all" || stage(c.id) === tab), dq, (c) => [c.code, c.name, c.alias, c.organisation, c.state]), [all, dq, tab, stage]);
+  const stage = useCallback((id: string) => (statuses?.get(id)?.sent_at ? "sent" : made.has(id) ? "done" : !units ? "wait" : !units[id] || units[id] === "none" ? "none" : units[id] !== "approved" ? "closed" : statuses?.get(id)?.checked_at ? "checked" : "todo"), [statuses, made, units]);
+  const count = (s: string) => all.filter((c) => group(stage(c.id)) === s).length;
+  const list = useMemo(() => rankBySearch(all.filter((c) => tab === "all" || group(stage(c.id)) === tab), dq, (c) => [c.code, c.name, c.alias, c.organisation, c.state]), [all, dq, tab, stage]);
 
   return (
     <>
@@ -46,12 +48,12 @@ export function ComplianceMonthlyClients({ ym }: { ym: string }) {
       <RegisterCard
         title={`Client compliance files · ${monthTitle(ym)}`}
         subtitle="Opens client by client once payroll is approved. Tick the documents, check them and generate one file. The ticks are remembered for the next month."
-        tabs={<RegisterTabs label="Client files" value={tab} onChange={setTab} items={[{ value: "all", label: "All clients", count: all.length }, { value: "closed", label: "Closed: payroll not approved", count: count("closed") }, { value: "todo", label: "To generate", count: count("todo") }, { value: "done", label: "Downloaded, not sent", count: count("done") }, { value: "sent", label: "Sent to client", count: count("sent") }]} />}
+        tabs={<RegisterTabs label="Client files" value={tab} onChange={setTab} items={[{ value: "all", label: "All clients", count: all.length }, { value: "closed", label: "Closed: payroll not approved", count: count("closed") }, { value: "todo", label: "To generate", count: count("todo") }, { value: "done", label: "Downloaded, not sent", count: count("done") }, { value: "sent", label: "Sent to client", count: count("sent") }, ...(count("none") ? [{ value: "none", label: "No payroll this month", count: count("none") }] : [])]} />}
         search={<RegisterSearch value={q} onChange={setQ} placeholder="Search client, ID or organisation" />}
         count={`${list.length.toLocaleString("en-IN")} clients`}
       >
         <table className="ios-table w-full">
-          <thead><tr><th>Client</th><th>Client ID</th><th>Organisation</th><th>State</th><th>Payroll period</th><th>Documents</th><th>Checked</th><th>Status</th><th aria-label="Open" /></tr></thead>
+          <thead><tr><th>Client</th><th>Client ID</th><th>Organisation</th><th>State</th><th>Payroll period</th><th>Documents</th><th>Status</th><th aria-label="Open" /></tr></thead>
           <tbody>
             {list.slice(0, shown).map((c) => {
               const mine = clean(docs.data?.get(c.id));
@@ -63,14 +65,13 @@ export function ComplianceMonthlyClients({ ym }: { ym: string }) {
                   <td data-label="State">{c.state || "-"}</td>
                   <td data-label="Payroll period" className="tabular-nums">{dmy(c.start)} to {dmy(c.end)}</td>
                   <td data-label="Documents">{mine.length} of {CLIENT_DOCS.length}</td>
-                  <td data-label="Checked">{statuses?.get(c.id)?.checked_at ? "Yes" : <span className="text-muted-foreground">No</span>}</td>
                   <td data-label="Status"><StagePill stage={stage(c.id)} at={statuses?.get(c.id)?.sent_at ?? made.get(c.id)} /></td>
                   <td><Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); setOpen(c); }}>Open</Button></td>
                 </tr>
               );
             })}
             {!list.length && (
-              <tr><td colSpan={9} className="py-10 text-center text-[13px] text-muted-foreground">
+              <tr><td colSpan={8} className="py-10 text-center text-[13px] text-muted-foreground">
                 {clients.isLoading ? "Loading clients…" : clients.error ? `Could not read the clients. ${errorText(clients.error, "")}` : "No client matches."}
               </td></tr>
             )}
@@ -86,6 +87,6 @@ export function ComplianceMonthlyClients({ ym }: { ym: string }) {
 function StagePill({ stage, at }: { stage: string; at?: string }) {
   const day = at ? ` ${new Date(at).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}` : "";
   if (stage === "wait") return <span className="text-muted-foreground">…</span>;
-  const [tone, label] = stage === "sent" ? ["bg-success/15 text-success", `Sent${day}`] : stage === "done" ? ["bg-brand-soft text-foreground", `Downloaded${day}`] : stage === "closed" ? ["bg-warning/15 text-foreground", "Payroll not approved"] : ["bg-secondary text-muted-foreground", "To generate"];
+  const [tone, label] = stage === "sent" ? ["bg-success/15 text-success", `Sent${day}`] : stage === "done" ? ["bg-brand-soft text-foreground", `Downloaded${day}`] : stage === "closed" ? ["bg-warning/15 text-foreground", "Payroll not approved"] : stage === "none" ? ["bg-secondary text-muted-foreground", "No payroll"] : stage === "checked" ? ["bg-success/15 text-success", "Checked"] : ["bg-secondary text-muted-foreground", "To generate"];
   return <Badge variant="outline" className={cn("border-transparent font-medium", tone)}>{label}</Badge>;
 }

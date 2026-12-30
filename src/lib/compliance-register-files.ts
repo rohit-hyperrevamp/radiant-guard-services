@@ -40,10 +40,10 @@ function drawTable(doc: Doc, autoTable: AutoTable, reg: Register, cols: Col[], s
   const vertical = cols.some((c) => c.vertical), rows = reg.rows.length ? reg.rows : null;
   const blank = 4;
   // A heading is made a little smaller rather than broken in the middle of a word.
-  const fit = (c: Col) => {
-    doc.setFont("helvetica", "bold").setFontSize(size);
-    const widest = Math.max(1, ...latin(c.label).split(/\s+/).map((t) => doc.getTextWidth(t)));
-    return c.vertical ? size : Math.min(size, (size * (((c.w ?? 50) / weight) * room - Math.min(2, size / 4) * 2 - 0.8)) / widest);
+  const fit = (c: Col, value?: string) => {
+    doc.setFont("helvetica", value === undefined ? "bold" : "normal").setFontSize(size);
+    const widest = Math.max(1, ...latin(value ?? c.label).split(/\s+/).map((t) => doc.getTextWidth(t)));
+    return c.vertical && value === undefined ? size : Math.min(size, (size * (((c.w ?? 50) / weight) * room - Math.min(2, size / 4) * 2 - 0.8)) / widest);
   };
   autoTable(doc, {
     startY, margin: { left: PAD, right: PAD, top: PAD + 10, bottom: 30 }, theme: "grid", rowPageBreak: "avoid",
@@ -58,6 +58,8 @@ function drawTable(doc: Doc, autoTable: AutoTable, reg: Register, cols: Col[], s
       if (h.section !== "body" || !rows) return;
       const r = rows[h.row.index], text = h.cell.text.join("");
       if (r?.bold) h.cell.styles.fontStyle = "bold";
+      // Account numbers and other long words stay on one line.
+      else if (cols[h.column.index] && !/^d\d+$/.test(cols[h.column.index].key)) h.cell.styles.fontSize = fit(cols[h.column.index], cell(r, cols[h.column.index], h.row.index));
       if (/^d\d+$/.test(cols[h.column.index]?.key ?? "")) {
         h.cell.styles.cellPadding = { horizontal: 0, vertical: size / 3.2 };
         if (text === "W" || text === "PH") h.cell.styles.fillColor = [200, 200, 200];
