@@ -134,6 +134,13 @@ export const CARD_HELP = {
     covers: "The whole sales team. Won counts from the 1st of this month.",
     fix: "Open Need attention: a late follow-up, a prospect gone quiet, or a client answer that is pending.",
   },
+  sales_closing: {
+    title: "Clients: won or not yet",
+    shows: "Every client who accepted a proposal: Won, or Not yet with the one thing it waits on.",
+    from: "The deal itself: client details, rate card and the leadership decision.",
+    covers: "Your own deals. With the whole-team view on the Sales dashboard, everyone's. Won and lost deals stay for 60 days.",
+    fix: "Open the line and press its button. When all client details are filled, send it to leadership; after approval it shows Won.",
+  },
   sales_mine: {
     title: "My follow-ups today",
     shows: "Prospects you should contact today or that are already late, and alerts from leadership.",

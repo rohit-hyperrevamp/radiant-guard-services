@@ -13,6 +13,7 @@ import { ALERT_TEXT, repPerformance, staleReasons, type RepStats } from "@/lib/c
 import { AcknowledgeButton, useCrmMe, useMyOpenAlerts, useStages } from "@/components/sales/sales-ui";
 import { cn } from "@/lib/utils";
 import { ClosedDeals } from "@/components/sales/ClosedDeals";
+import { ClosingDealsCard } from "@/components/sales/SalesDashboardCards";
 import { errorText } from "@/lib/form-copy";
 
 export const Route = createFileRoute("/admin/sales/dashboard")({
@@ -152,6 +153,8 @@ function SalesDashboard() {
         <KpiTile tone="good" label="Won value · month" sub={`${stats.wonMonth} won this month`} value={inr(stats.wonValueMonth)} />
         <KpiTile tone={stats.attention.length > 0 ? "bad" : "plain"} label="Need attention" sub="Late follow-ups, no reply, not sent" value={stats.attention.length} to={to} search={{ tab: "attention" }} />
       </HeroBento>
+
+      <ClosingDealsCard mine={!viewAll} />
 
       {myStats && <MyNumbers s={myStats} />}
 

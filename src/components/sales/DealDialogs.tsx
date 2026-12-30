@@ -368,7 +368,7 @@ export function SendProposalDialog({ lead, quote, repName, onClose }: { lead: Cr
  * made from the lead and the accepted proposal, and one request goes to leadership. Only what cannot be known is asked:
  * start date, payroll window and GST.
  */
-export function ClientAnswerDialog({ quote, lead, onClose, onOwnSetup }: { quote: CrmQuote; lead: CrmLead; onClose: () => void; onOwnSetup: () => void }) {
+export function ClientAnswerDialog({ quote, lead, onClose, onOwnSetup, onFill }: { quote: CrmQuote; lead: CrmLead; onClose: () => void; onOwnSetup: () => void; onFill: (unitId: string) => void }) {
   const qc = useQueryClient();
   const session = useHasSupabaseSession();
   const already = quote.status === "signed";
@@ -384,7 +384,7 @@ export function ClientAnswerDialog({ quote, lead, onClose, onOwnSetup }: { quote
   const save = useMutation({
     mutationFn: async () => {
       if (!accepted) return crmRpc<null>("crm_client_response", { _quote: quote.id, _response: answer, _note: note.trim() });
-      return crmRpc<{ submitted: boolean; rates_missing?: string }>("crm_client_accepted", {
+      return crmRpc<{ submitted: boolean; rates_missing?: string; details_missing?: string; unit_id?: string }>("crm_client_accepted", {
         _quote: quote.id, _note: note.trim(),
         _contract: { start_date: c.start, end_date: c.end || null, payroll_window_id: c.window, gst_option: c.gst },
         _org: customerId ? { customer_id: customerId } : {}, _gstin: c.gst === "none" ? "" : c.gstin.trim(),
@@ -394,6 +394,7 @@ export function ClientAnswerDialog({ quote, lead, onClose, onOwnSetup }: { quote
       qc.invalidateQueries({ queryKey: ["crm"] });
       if (!accepted) toast.success("Saved — change the proposal and send it again");
       else if (r?.submitted) toast.success("Client and contract made. Sent to leadership for approval.");
+      else if (r?.unit_id) { toast.success("Client and contract made. Now fill the client details."); onClose(); onFill(r.unit_id); return; }
       else toast.warning(`Client and contract made. Rate card still missing for ${r?.rates_missing ?? "a role"} — then send it to leadership.`);
       onClose();
     },
@@ -406,7 +407,7 @@ export function ClientAnswerDialog({ quote, lead, onClose, onOwnSetup }: { quote
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92dvh] max-w-lg overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{already ? "Send the deal to leadership" : "What did the client say?"}</DialogTitle>
+          <DialogTitle>{already ? "Set up the client" : "What did the client say?"}</DialogTitle>
           <DialogDescription>Proposal v{quote.version} · {inr(quote.total_monthly)} / month</DialogDescription>
         </DialogHeader>
         {already ? null : (
@@ -456,14 +457,14 @@ export function ClientAnswerDialog({ quote, lead, onClose, onOwnSetup }: { quote
         </FormField>
         {accepted ? (
           <p className="text-xs text-muted-foreground">
-            Radiant makes the client and the contract from the proposal and asks leadership once. After approval the client is live.{" "}
+            Radiant makes the client and the contract from the proposal. Next you fill the client details; when all are filled, the deal goes to leadership.{" "}
             <button type="button" className="underline" onClick={onOwnSetup}>Use a site that already exists</button>
           </p>
         ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button data-no-confirm="true" onClick={() => (missing ? toast.warning(missing) : save.mutate())} disabled={!answer || save.isPending}>
-            {save.isPending ? "Saving…" : accepted ? "Send to leadership" : "Save"}
+            {save.isPending ? "Saving…" : accepted ? "Next: client details" : "Save"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -868,7 +869,7 @@ export function DecideDialog({ requestId, company, onClose }: { requestId: strin
           ))}
         </div>
         {r?.reason ? <p className="rounded-[var(--r-inner)] border border-border px-4 py-2 text-sm"><span className="text-muted-foreground">Message: </span>{r.reason}</p> : null}
-        {toFill.length ? <p className="rounded-[var(--r-inner)] bg-secondary/60 px-4 py-2 text-xs text-muted-foreground">To fill in after approval: {toFill.join(", ")}</p> : null}
+        {toFill.length ? <p className="rounded-[var(--r-inner)] bg-secondary/60 px-4 py-2 text-xs text-muted-foreground">Client details still missing: {toFill.join(", ")}</p> : null}
         {overview ? <ContractOverview ids={overview.ids} /> : <div className="h-40 animate-pulse rounded-[var(--r-card)] bg-muted/40" />}
         <div className="sticky -bottom-6 z-20 -mx-6 -mb-6 mt-2 flex flex-wrap items-center gap-3 border-t border-border px-6 py-3 shadow-[0_-12px_30px_-18px_rgb(0_0_0_/_0.35)]" style={{ background: "var(--card)" }}>
           <div className="min-w-[16rem] flex-1">
@@ -885,9 +886,9 @@ export function DecideDialog({ requestId, company, onClose }: { requestId: strin
 /**
  * Finish a new client site of a deal (owner 15-Dec): the same 8-step client form as the Clients page, opened from
  * the deal. Saved through `crm_save_client_setup` (organisation, code and status stay fixed — approval switches the
- * site on); missing details never hold the deal back (owner 30-Dec): they can be filled before or after approval.
+ * site on). Every detail is needed before the deal can go to leadership (owner 30-Dec); `onComplete` runs when none is left.
  */
-export function DealClientSetupDialog({ unitId, onClose }: { unitId: string; onClose: () => void }) {
+export function DealClientSetupDialog({ unitId, onClose, onComplete }: { unitId: string; onClose: () => void; onComplete?: () => void }) {
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["crm", "setup-unit", unitId],
@@ -910,7 +911,7 @@ export function DealClientSetupDialog({ unitId, onClose }: { unitId: string; onC
           const missing = await crmRpc<string[]>("crm_save_client_setup", { _unit: unitId, _row: unitToRow(data) });
           void qc.invalidateQueries({ queryKey: ["crm"] });
           if (missing?.length) toast.warning(`Saved. Still needed: ${missing.join(", ")}`);
-          else toast.success("Client details complete");
+          else { toast.success("Client details complete"); onComplete?.(); }
           return { error: null, id: null };
         } catch (e) {
           return { error: errorText(e, "Could not save the client details"), id: null };

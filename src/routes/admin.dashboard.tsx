@@ -137,7 +137,7 @@ import { DailyJobs } from "@/components/dashboard/DailyJobs";
 import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
 import { OpenPositionsCard } from "@/components/recruitment/OpenPositionsCard";
 import { HireRequestCard } from "@/components/recruitment/HireRequestCard";
-import { MySalesCard, SalesTeamCard } from "@/components/sales/SalesDashboardCards";
+import { ClosingDealsCard, MySalesCard, SalesTeamCard } from "@/components/sales/SalesDashboardCards";
 import { ClientContractPortfolioCard } from "@/components/ClientContractPortfolioCard";
 import {
   PayrollCoverageCard,
@@ -1545,6 +1545,7 @@ function DashboardPage() {
             {/* Below the fold: each card mounts (and fetches) only as it
                 scrolls near the viewport. */}
             {canWidget("open_positions") && <LazyMount minHeight={120}><OpenPositionsCard /></LazyMount>}
+            {can("sales_marketing") && canWidget("sales_closing") && <LazyMount minHeight={120}><ClosingDealsCard mine /></LazyMount>}
             {can("sales_marketing") && canWidget("sales_mine") && <LazyMount minHeight={120}><MySalesCard /></LazyMount>}
             {can("sales_marketing") && canWidget("sales") && <LazyMount minHeight={120}><SalesTeamCard /></LazyMount>}
             <LazyMount minHeight={120}><DepartmentTeamCard /></LazyMount>

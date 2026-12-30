@@ -128,6 +128,13 @@ function DealPage() {
     </div>
   );
 
+  // Last detail saved: offer "Send to leadership" at once, unless another site or a rate card is still open.
+  const detailsDone = (unitId: string) => {
+    if (closed || pending) return;
+    const mine = drafts.filter((d) => d.approval_status === "pending" && d.quote_id === cur?.id);
+    if (mine.length && mine.every((d) => (d.unit_id === unitId || !d.setup_missing?.length) && d.lines.every((l) => l.has_rate_card))) setOpen("submit");
+  };
+
   const runStep = () => {
     if (needsRates) return askRates.mutate();
     switch (step.action) {
@@ -202,7 +209,7 @@ function DealPage() {
         <ProposalEditorDialog lead={lead} base={cur && cur.status !== "signed" ? cur : null} requirements={reqQ.data ?? []} onClose={() => setOpen(null)} />
       )}
       {open === "send" && cur && <SendProposalDialog lead={lead} quote={cur} repName={repName} onClose={() => setOpen(null)} />}
-      {open === "answer" && cur && <ClientAnswerDialog quote={cur} lead={lead} onClose={() => setOpen(null)} onOwnSetup={() => setOpen("draft")} />}
+      {open === "answer" && cur && <ClientAnswerDialog quote={cur} lead={lead} onClose={() => setOpen(null)} onOwnSetup={() => setOpen("draft")} onFill={setSetupUnit} />}
       {open === "draft" && cur && curLinesQ.data && (
         <ContractDraftDialog
           lead={lead} quote={cur} lines={curLinesQ.data} onClose={() => setOpen(null)}
@@ -210,14 +217,14 @@ function DealPage() {
         />
       )}
       {open === "submit" && <SubmitDialog lead={lead} onClose={() => setOpen(null)} />}
-      {setupUnit && <DealClientSetupDialog key={setupUnit} unitId={setupUnit} onClose={() => setSetupUnit(null)} />}
+      {setupUnit && <DealClientSetupDialog key={setupUnit} unitId={setupUnit} onClose={() => setSetupUnit(null)} onComplete={() => detailsDone(setupUnit)} />}
       {open === "decide" && approval && <DecideDialog requestId={approval.id} company={lead.company_name} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
 const STEP_BUTTON: Record<NextStep["action"], string> = {
-  log: "Log a call", proposal: "Make proposal", send: "Send proposal", response: "Client's answer", draft: "Send to leadership", finish: "Fill client details",
+  log: "Log a call", proposal: "Make proposal", send: "Send proposal", response: "Client's answer", draft: "Set up client", finish: "Fill client details",
   submit: "Send to leadership", decide: "Approve or send back", wait: "Remind leadership", reopen: "Reopen", none: "",
 };
 

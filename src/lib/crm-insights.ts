@@ -70,12 +70,37 @@ export function nextStep(input: {
   if (q.status === "changes") return { action: "proposal", title: "Change the proposal", hint: "Make the changes the client asked for and send it again.", tone: "act" };
   // Client accepted.
   const built = drafts.filter((d) => d.quote_id === q.id && d.approval_status === "pending");
-  if (built.length === 0) return { action: "draft", title: "Send to leadership", hint: "Choose the start date and payroll window. Radiant makes the client and the contract and asks leadership once.", tone: "act" };
+  if (built.length === 0) return { action: "draft", title: "Set up the client", hint: "Choose the start date and payroll window. Radiant makes the client and the contract; then you fill the client details.", tone: "act" };
   if (built.some((d) => d.lines.some((l) => !l.has_rate_card))) {
     return { action: "draft", title: "Rate card needed", hint: "Some designations have no rate card yet. The contracts team fills it in Client Contracts; then send the deal to leadership.", tone: "wait" };
   }
+  // Every client detail first, then leadership (owner 30-Dec).
+  if (left.length) {
+    return { action: "finish", title: "Fill the client details", hint: `${left.length} still needed: ${left.slice(0, 6).join(", ")}${left.length > 6 ? "…" : ""}. Then the deal can go to leadership.`, tone: "act" };
+  }
   const sentBack = approval?.status === "rejected" ? ` Leadership sent it back: “${approval.decision_note ?? ""}”.` : "";
   return { action: "submit", title: "Send to leadership", hint: `Everything is ready for approval.${sentBack}`, tone: "act" };
+}
+
+export type ClosingState = "setup" | "rates" | "details" | "ready" | "sent_back" | "leadership" | "won" | "lost";
+export type ClosingDeal = {
+  lead_id: string; lead_code: string; company_name: string; owner_id: string | null; owner_name: string | null; monthly_value: number;
+  state: ClosingState; details_left: string[]; note: string; since: string | null;
+};
+
+/** What the dashboard says about a deal after "Client accepted": won or not yet, and the one thing it waits on. */
+export function closingLabel(d: Pick<ClosingDeal, "state" | "details_left" | "note">): { badge: string; text: string; tone: "won" | "wait" | "act" | "lost" } {
+  const n = d.details_left.length;
+  switch (d.state) {
+    case "won": return { badge: "Won", text: n ? `Client is live · ${n} detail${n === 1 ? "" : "s"} still to fill` : "Client is live", tone: "won" };
+    case "lost": return { badge: "Not won", text: "Deal closed as lost", tone: "lost" };
+    case "leadership": return { badge: "Not yet", text: "Waiting for leadership", tone: "wait" };
+    case "setup": return { badge: "Not yet", text: "Set up the client", tone: "act" };
+    case "rates": return { badge: "Not yet", text: "Rate card needed", tone: "act" };
+    case "details": return { badge: "Not yet", text: `${n} client detail${n === 1 ? "" : "s"} to fill`, tone: "act" };
+    case "sent_back": return { badge: "Not yet", text: d.note ? `Sent back: ${d.note}` : "Sent back by leadership", tone: "act" };
+    default: return { badge: "Not yet", text: "Ready: send to leadership", tone: "act" };
+  }
 }
 
 export type StaleKind = "follow_up_overdue" | "no_activity" | "client_reply_pending" | "changes_pending" | "not_submitted" | "approval_pending";

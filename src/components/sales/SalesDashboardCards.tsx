@@ -6,9 +6,10 @@ import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { BellRing, Handshake } from "lucide-react";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
-import { fetchLeads, fetchQuotes, fmtDate, inr, QK, type CrmQuote } from "@/lib/crm";
+import { crmRpc, fetchLeads, fetchQuotes, fmtDate, inr, QK, type CrmQuote } from "@/lib/crm";
 import type { CardKey } from "@/lib/card-help";
-import { staleReasons } from "@/lib/crm-insights";
+import { closingLabel, staleReasons, type ClosingDeal } from "@/lib/crm-insights";
+import { cn } from "@/lib/utils";
 import { AcknowledgeButton, useCrmMe, useMyOpenAlerts, useStages } from "@/components/sales/sales-ui";
 
 function Shell({ eyebrow, title, badge, help, children }: { eyebrow: string; help: CardKey; title: string; badge?: string; children: React.ReactNode }) {
@@ -71,6 +72,45 @@ export function SalesTeamCard() {
         {tile("Need attention", s.stale, "Open the list to alert reps", { tab: "attention" })}
       </div>
       <Link to="/admin/sales/dashboard" className="mt-3 inline-block text-sm font-medium text-primary">Rep leaderboard →</Link>
+    </Shell>
+  );
+}
+
+const CLOSING_TONE = {
+  won: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", wait: "bg-amber-500/15 text-amber-800 dark:text-amber-200",
+  act: "bg-primary/10 text-primary", lost: "bg-destructive/10 text-destructive",
+} as const;
+
+/** Deals the client accepted: won or not yet, and what each one waits on. `mine` = only the signed-in person's own. */
+export function ClosingDealsCard({ mine }: { mine?: boolean }) {
+  const me = useCrmMe();
+  const session = useHasSupabaseSession();
+  const q = useQuery({
+    queryKey: ["crm", "closing-deals"], queryFn: () => crmRpc<ClosingDeal[]>("crm_closing_deals"),
+    enabled: session && !!me.data?.can_crm, refetchInterval: 60_000,
+  });
+  const rows = (q.data ?? []).filter((d) => !mine || d.owner_id === me.data?.candidate_id);
+  if (!me.data || rows.length === 0) return null;
+  const won = rows.filter((d) => d.state === "won").length;
+  return (
+    <Shell help="sales_closing" eyebrow="Sales" title={mine ? "My clients: won or not yet" : "Clients: won or not yet"} badge={`${won} won`}>
+      <ul className="divide-y divide-border/60">
+        {rows.slice(0, 12).map((d) => {
+          const s = closingLabel(d);
+          return (
+            <li key={d.lead_id}>
+              <Link to="/admin/sales/prospects/$leadId" params={{ leadId: d.lead_id }} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm hover:text-primary">
+                <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold", CLOSING_TONE[s.tone])}>{s.badge}</span>
+                <span className="min-w-0 flex-1 truncate font-medium" title={d.company_name}>{d.company_name}</span>
+                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{inr(Number(d.monthly_value) || 0)} / month</span>
+                <span className="w-full truncate text-xs text-muted-foreground" title={d.details_left.length ? d.details_left.join(", ") : s.text}>
+                  {!mine && d.owner_name ? `${d.owner_name} · ` : ""}{s.text}
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
     </Shell>
   );
 }

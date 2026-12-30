@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentQuote, nextStep, repPerformance, staleReasons, type LeadLike, type QuoteLike, type StageLike } from "./crm-insights";
+import { closingLabel, type ClosingState, currentQuote, nextStep, repPerformance, staleReasons, type LeadLike, type QuoteLike, type StageLike } from "./crm-insights";
 import { proposalHtml, proposalMailto, proposalTotal, type ProposalDoc } from "./crm-proposal";
 
 const stages: StageLike[] = [
@@ -35,9 +35,10 @@ describe("nextStep", () => {
     expect(nextStep({ ...base, hasCalls: true, quotes: accepted, drafts: noCard }).title).toBe("Rate card needed");
     const ready = [{ quote_id: "Q1", approval_status: "pending", lines: [{ has_rate_card: true }] }];
     expect(nextStep({ ...base, hasCalls: true, quotes: accepted, drafts: ready }).action).toBe("submit");
-    // Missing client details never hold the deal back (owner 30-Dec): they are asked for after the win.
+    // Every client detail is filled before the deal goes to leadership (owner 30-Dec).
     const unfinished = [{ quote_id: "Q1", approval_status: "pending", lines: [{ has_rate_card: true }], setup_missing: ["Branch", "GSTIN"] }];
-    expect(nextStep({ ...base, hasCalls: true, quotes: accepted, drafts: unfinished }).action).toBe("submit");
+    expect(nextStep({ ...base, hasCalls: true, quotes: accepted, drafts: unfinished }).action).toBe("finish");
+    expect(nextStep({ ...base, hasCalls: true, quotes: accepted, drafts: unfinished }).hint).toContain("Branch, GSTIN");
     const won = nextStep({ ...base, stage: st("won"), hasCalls: true, quotes: accepted, drafts: [{ ...unfinished[0], approval_status: "approved" }] });
     expect(won.action).toBe("finish");
     expect(won.title).toBe("Deal won");
@@ -57,6 +58,18 @@ describe("nextStep", () => {
   it("picks the newest live version", () => {
     expect(currentQuote([quote({ version: 1, status: "changes" }), quote({ id: "Q2", version: 2 })])?.id).toBe("Q2");
     expect(currentQuote([quote({ version: 3, status: "rejected" }), quote({ id: "Q2", version: 2 })])?.id).toBe("Q2");
+  });
+});
+
+describe("closingLabel", () => {
+  it("says won or not yet, and what a deal waits on", () => {
+    const l = (state: ClosingState, details_left: string[] = [], note = "") => { const r = closingLabel({ state, details_left, note }); return `${r.badge} · ${r.text}`; };
+    expect(l("won")).toBe("Won · Client is live");
+    expect(l("won", ["Branch"])).toBe("Won · Client is live · 1 detail still to fill");
+    expect(l("details", ["Branch", "GSTIN"])).toBe("Not yet · 2 client details to fill");
+    expect(l("leadership")).toBe("Not yet · Waiting for leadership");
+    expect(l("sent_back", [], "Price too low")).toBe("Not yet · Sent back: Price too low");
+    expect(l("lost")).toBe("Not won · Deal closed as lost");
   });
 });
 
