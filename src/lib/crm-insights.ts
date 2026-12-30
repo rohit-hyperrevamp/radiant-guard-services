@@ -76,7 +76,7 @@ export function nextStep(input: {
   }
   // Every client detail first, then leadership (owner 30-Dec).
   if (left.length) {
-    return { action: "finish", title: "Fill the client details", hint: `${left.length} still needed: ${left.slice(0, 6).join(", ")}${left.length > 6 ? "…" : ""}. Then the deal can go to leadership.`, tone: "act" };
+    return { action: "finish", title: "Fill the client details", hint: `${left.length} still needed: ${left.slice(0, 6).join(", ")}${left.length > 6 ? ` and ${left.length - 6} more` : ""}. Then the deal can go to leadership.`, tone: "act" };
   }
   const sentBack = approval?.status === "rejected" ? ` Leadership sent it back: “${approval.decision_note ?? ""}”.` : "";
   return { action: "submit", title: "Send to leadership", hint: `Everything is ready for approval.${sentBack}`, tone: "act" };
