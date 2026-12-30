@@ -1,3 +1,5 @@
+import { RecruiterDashboard } from "@/components/dashboard/RecruiterDashboard";
+import { recruiterSide } from "@/lib/recruiter-desk";
 import { CardInfo, LateFigureHint } from "@/components/WhyHint";
 import { countsInMargin } from "@/lib/margin";
 import { WorkTeamMap } from '@/components/WorkTeamMap';
@@ -1103,6 +1105,10 @@ function DashboardPage() {
       </div>
     );
   }
+
+  // A recruiter of one side (staff or guards) works from the hiring desk: hiring, documents, ID cards, own duty.
+  const deskSide = recruiterSide({ isSuperAdmin, can, canAction });
+  if (deskSide) return <RecruiterDashboard side={deskSide} candidateId={meProfile.id} />;
 
   if (!showInventoryDashboard && !showTransportDashboard && !showHrExecutiveDashboard &&
       (registerPeriods.error || scopedCountsQuery.error)) {

@@ -1,3 +1,4 @@
+import { recruiterSide } from "@/lib/recruiter-desk";
 import { firstActiveFieldOfficer } from "@/lib/site-field-officer";
 import { grantableRoles } from "@/lib/role-keys";
 import { WhyHint } from "@/components/WhyHint";
@@ -2230,6 +2231,8 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
   const canOffboard = canAction("employees", "offboard", "edit");
   // Edit buttons (row menu, record view, ?edit= links) follow Employees → Edit employee details.
   const canEditEmployees = isSuperAdmin || canAction("employees", "edit", "edit");
+  // A recruiter of one side only looks at the Employees page; joiners are completed in Hiring.
+  const canEditHere = canEditEmployees && (pageMode === "joiners" || !recruiterSide({ isSuperAdmin, can, canAction }));
   // Internal (non-billable) staff: HR / leadership by Access Control; field officers add billable guards only.
   const canAddNonBillable = isSuperAdmin || canAction("employees", "non_billable", "edit", false);
   // Recruitment is split in two sides: office staff (non-billable) and guards / field staff (billable).
@@ -4244,7 +4247,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     const id = routeSearch.edit ?? routeSearch.review;
     if (!id || openedFromSearchRef.current === id) return;
     openedFromSearchRef.current = id;
-    if (routeSearch.edit && canEditEmployees) void openEditor(id);
+    if (routeSearch.edit && canEditHere) void openEditor(id);
     else setViewingId(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeSearch.edit, routeSearch.review]);
@@ -4261,14 +4264,14 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
   // ?add=1 (field officer dashboard "Add employee") starts adding a person straight away. The form stays
   // open from the link itself until it is closed: the page can mount twice while access is being checked.
   const addFromLink = pageMode === "joiners" && !!routeSearch.add && canAddEmployee;
-  const addingKind = adding ?? (addFromLink ? "billable" : null);
+  const addingKind = adding ?? (addFromLink ? (hiresField ? "billable" : "nonbillable") : null);
   const closeAdding = () => {
     setAdding(null);
     if (routeSearch.add) void navigate({ to: "/admin/hr/joiners", search: {} as never, replace: true });
   };
 
   const employeeActions = (c: CandidateListItem) => <EmployeeRowActions
-    id={c.id} canEdit={!isHrExecutive && canEditEmployees}
+    id={c.id} canEdit={!isHrExecutive && canEditHere}
     onView={() => setViewingId(c.id)}
     editLocked={c.status === "inactive" && !canEditInactiveProfile}
     opening={openingCandidateId === c.id} hasExit={hasEmployeeOffboarding(c)}
@@ -4790,7 +4793,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                         label: editLocked ? lockedTitle : "Quick edit",
                         icon: Edit2,
                         onClick: () => void openEditor(c.id),
-                        hidden: isHrExecutive || !canEditEmployees,
+                        hidden: isHrExecutive || !canEditHere,
                         disabled: openingCandidateId === c.id || editLocked,
                       },
                       {
@@ -5634,7 +5637,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       <EmployeeRecordView
         candidateId={viewingId}
         onClose={() => setViewingId(null)}
-        onEdit={canEditEmployees ? (r) => {
+        onEdit={canEditHere ? (r) => {
           if (r.status === "inactive" && !canEditInactiveProfile) {
             toast.error("Only leadership or super admin can edit an inactive employee's profile.");
             return;

@@ -463,6 +463,13 @@ export const CARD_HELP = {
     covers: "Active people. Pending exits are counted apart.",
     fix: "Open the list and ask for the missing papers. A rejected file still counts as missing.",
   },
+  id_cards: {
+    title: "ID cards",
+    shows: "People whose ID card is complete and waits to be printed.",
+    from: "Approved employees with a photo, designation, joining date and permanent ID.",
+    covers: "Your side of hiring: office staff, or guards and field staff.",
+    fix: "Open Print & share to print them. A card with something missing is listed under Details missing.",
+  },
 } as const satisfies Record<string, CardHelp>;
 
 export type CardKey = keyof typeof CARD_HELP;

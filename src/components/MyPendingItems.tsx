@@ -101,13 +101,13 @@ function when(i: MyPendingItem): { text: string; tone: string } | null {
  * resolved. Same card on every role's dashboard; Access Control widget `dashboard::w_my_pending`
  * (no row = shown). What counts as "mine" is decided in the database (my_pending_items).
  */
-export function MyPendingItems({ className }: { className?: string }) {
+export function MyPendingItems({ className, kinds }: { className?: string; /** Only these kinds of work (unread notices always stay). */ kinds?: readonly string[] }) {
   const { can, canWidget, isLoading: permsLoading } = useCurrentPermissions();
   const on = !permsLoading && canWidget("my_pending");
   const q = useMyPendingItems(on);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const { t } = useDutyLanguage();
-  const { work: groups, unread } = useMemo(() => splitNotices(groupMyPending(q.data ?? [], can)), [q.data, can]);
+  const { work: groups, unread } = useMemo(() => splitNotices(groupMyPending((q.data ?? []).filter((i) => !kinds || i.kind === "notification" || kinds.includes(i.kind)), can)), [q.data, can, kinds]);
 
   const kept = useKeptHeight("my-pending", 100);
 

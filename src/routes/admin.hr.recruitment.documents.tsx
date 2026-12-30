@@ -9,6 +9,8 @@ export const Route = createFileRoute("/admin/hr/recruitment/documents")({
     type: typeof search.type === "string" ? search.type : "all",
     overdue: search.overdue === true || search.overdue === "true",
     ...(search.status === "exits" ? { status: "exits" } : {}),
+    // One person, from the hiring desk (employee ID or name).
+    ...(typeof search.q === "string" || typeof search.q === "number" ? { q: String(search.q) } : {}),
   }),
   head: () => ({ meta: [
     { title: "Employee Document Follow-up — Radiant" },
@@ -22,13 +24,13 @@ export const Route = createFileRoute("/admin/hr/recruitment/documents")({
 });
 
 function DocumentsPage() {
-  const { type, overdue, status = "active" } = Route.useSearch();
+  const { type, overdue, status = "active", q = "" } = Route.useSearch();
   return <div className="space-y-4">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="font-display text-xl font-semibold">Employee documents</h1>
       <Button asChild variant="outline" size="sm"><Link to="/admin/hr/recruitment/dashboard"><ArrowLeft className="mr-2 h-4 w-4"/>Hiring overview</Link></Button>
     </header>
-    <div id="document-review" className="scroll-mt-20"><DocumentReviewQueue /></div>
-    <DocumentFollowupPanel key={`${type}-${overdue}-${status}`} initialType={type} initialOverdue={overdue} initialStatus={status}/>
+    <div id="document-review" className="scroll-mt-20"><DocumentReviewQueue person={q} /></div>
+    <DocumentFollowupPanel key={`${type}-${overdue}-${status}-${q}`} initialType={type} initialOverdue={overdue} initialStatus={status} initialSearch={q}/>
   </div>;
 }

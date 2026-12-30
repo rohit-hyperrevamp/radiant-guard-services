@@ -27,20 +27,10 @@ const ago = (iso: string) => {
   return h < 1 ? "just now" : h < 24 ? `${Math.round(h)}h ago` : `${Math.round(h / 24)}d ago`;
 };
 
-/**
- * Items employees sent from their phone, waiting for verification — one decision per document or detail.
- * Verify accepts it (details are written to the employee record); Reject needs a note the employee sees.
- * Shown only to people with Employees → Verify documents in Access Control.
- */
-export function DocumentReviewQueue() {
-  const session = useHasSupabaseSession();
-  const qc = useQueryClient();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [rejecting, setRejecting] = useState<Item | null>(null);
-  const [preview, setPreview] = useState<{ url: string; name: string; image: boolean } | null>(null);
-  const q = useQuery({
+export function useDocumentReviewItems(enabled: boolean) {
+  return useQuery({
     queryKey: DOCUMENT_REVIEW_QK,
-    enabled: session,
+    enabled,
     refetchInterval: () => pollMs(60_000),
     queryFn: async () => {
       const { data, error } = await (recDb as any).rpc("document_review_items");
@@ -48,7 +38,21 @@ export function DocumentReviewQueue() {
       return (data ?? []) as Item[];
     },
   });
-  const rows = q.data ?? [];
+}
+
+/**
+ * Items employees sent from their phone, waiting for verification — one decision per document or detail.
+ * Verify accepts it (details are written to the employee record); Reject needs a note the employee sees.
+ * Shown only to people with Employees → Verify documents in Access Control.
+ */
+export function DocumentReviewQueue({ person = "" }: { /** Only this person's items (employee ID or name, from the hiring desk). */ person?: string }) {
+  const session = useHasSupabaseSession();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState<Item | null>(null);
+  const [preview, setPreview] = useState<{ url: string; name: string; image: boolean } | null>(null);
+  const q = useDocumentReviewItems(session);
+  const rows = (q.data ?? []).filter((i) => !person || i.code === person || i.full_name === person);
   if (q.error || (!q.isLoading && rows.length === 0)) return null;
 
   async function decide(i: Item, accept: boolean, note = "") {

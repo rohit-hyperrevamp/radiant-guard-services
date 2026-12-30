@@ -61,6 +61,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 
 import { cn } from "@/lib/utils";
+import { useCurrentPermissions } from "@/lib/rbac";
 import { useOperationalUnitScope } from "@/lib/use-manager-scope";
 import { UnitDeployedPeople } from "@/components/UnitDeployedPeople";
 import { GuidedForm, useGuidedFormCloseGuard, useGuidedFormDraft, type GuidedFormStep } from "@/components/GuidedForm";
@@ -104,6 +105,8 @@ function formatDate(iso: string) {
 
 function CustomerManagerPage() {
   const { customers: allCustomers, addCustomer, updateCustomer, deleteCustomer } = useCustomers();
+  // Add and Edit follow Access Control → Organizations; view only = look only.
+  const canEditOrgs = useCurrentPermissions().canSub("organizations", "organization_manager", "edit");
   const foScope = useOperationalUnitScope();
   // Field officers only see the organizations they are actually mapped to.
   const customers = useMemo(
@@ -183,7 +186,7 @@ function CustomerManagerPage() {
               <Download className="mr-1.5 h-4 w-4" />
               Export
             </Button>
-            <Button
+            {canEditOrgs && <Button
               className="whitespace-nowrap rounded-full"
               onClick={() => {
                 setEditing(null);
@@ -192,7 +195,7 @@ function CustomerManagerPage() {
             >
               <Plus className="mr-1.5 h-4 w-4 shrink-0" />
               <span className="sm:hidden">Add</span><span className="hidden sm:inline">Add organization</span>
-            </Button>
+            </Button>}
           </>
         }
         kpis={
@@ -258,23 +261,23 @@ function CustomerManagerPage() {
                       <RecordViewButton
                         record={c}
                         title="Organization details"
-                        onEdit={() => openEdit(c)}
+                        onEdit={canEditOrgs ? () => openEdit(c) : undefined}
                       />
                       <RowActionsMenu
                         actions={[
                           { label: "View mapped clients", icon: Network, onClick: () => setViewingUnits(c) },
                           { label: "Invoice format", icon: FileStack, onClick: () => setInvoiceFormat(c) },
-                          { label: "Edit organization", icon: Edit2, onClick: () => openEdit(c) },
+                          { label: "Edit organization", icon: Edit2, hidden: !canEditOrgs, onClick: () => openEdit(c) },
                         ]}
                       />
-                      <DeleteGuardButton
+                      {canEditOrgs && <DeleteGuardButton
                         id={c.id}
                         entityLabel="organization"
                         checks={[
                           { table: "units", column: "customer_id", label: "units" },
                         ]}
                         onDelete={() => setDeleting(c)}
-                      />
+                      />}
                     </div>
                   </td>
                 </tr>

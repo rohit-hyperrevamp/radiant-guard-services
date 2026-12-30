@@ -24,10 +24,10 @@ import { askEveryoneForDocuments, askForDocuments, type AskEveryone, DOCUMENT_FO
 import { DocumentChecklist } from "./DocumentChecklist";
 import { EmploymentLetters } from "@/components/EmploymentLetters";
 
-export function DocumentFollowupPanel({ compact = false, tile = false, initialType = "all", initialOverdue = false, initialStatus = "active" }: { compact?: boolean; tile?: boolean; initialType?: string; initialOverdue?: boolean; initialStatus?: string }) {
+export function DocumentFollowupPanel({ compact = false, tile = false, initialType = "all", initialOverdue = false, initialStatus = "active", initialSearch = "" }: { compact?: boolean; tile?: boolean; initialType?: string; initialOverdue?: boolean; initialStatus?: string; initialSearch?: string }) {
   const perms=useCurrentPermissions(); const session=useHasSupabaseSession(); const qc=useQueryClient();
   const enabled=session && perms.can("recruitment") && perms.canWidget("document_followup") && perms.canReviewDocuments;
-  const [type,setType]=useState(initialType);const [purpose,setPurpose]=useState("all");const [search,setSearch]=useState("");const term=useDeferredValue(search);const [page,setPage]=useState(0);
+  const [type,setType]=useState(initialType);const [purpose,setPurpose]=useState("all");const [search,setSearch]=useState(initialSearch);const term=useDeferredValue(search);const [page,setPage]=useState(0);
   const [overdueOnly,setOverdueOnly]=useState(initialOverdue);const [status,setStatus]=useState(initialStatus);
   const [period,setPeriod]=useState<DocumentDatePeriod>("all");
   const [customFrom,setCustomFrom]=useState("");const [customTo,setCustomTo]=useState("");

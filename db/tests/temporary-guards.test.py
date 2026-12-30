@@ -79,7 +79,9 @@ SELECT tt.chk('screen says over','ended',tt.act('ga',$q$SELECT my_temporary_duty
 SELECT tt.chk('cannot start a duty','ERR: %days are over%',tt.act('ga',$q$INSERT INTO self_attendance_punches(candidate_id,punch_date,check_in_at) VALUES('{a}','{today}',now())$q$));
 SELECT tt.chk('she starts it again','%',tt.act('driver2',$q$SELECT temporary_access_set('{a}','{today}'::date)$q$));
 SELECT tt.chk('open again','true',tt.see($q$SELECT can_phone_login('9876005501')$q$));
-SELECT tt.chk('the last day is told once','1 1',tt.see($q$SELECT (SELECT count(*) FROM (SELECT temporary_access_tick()) x)||' '||CASE WHEN extract(hour FROM now() AT TIME ZONE 'Asia/Kolkata')<9 THEN 1 ELSE (SELECT count(*) FROM notifications WHERE user_id='{driver2_uid}' AND type='temporary_ending') END$q$));
+SELECT tt.see($q$SELECT temporary_access_tick()$q$);
+SELECT tt.see($q$SELECT temporary_access_tick()$q$);
+SELECT tt.chk('the last day is told once','1',tt.see($q$SELECT CASE WHEN extract(hour FROM now() AT TIME ZONE 'Asia/Kolkata')<9 THEN 1 ELSE (SELECT count(*) FROM notifications WHERE user_id='{driver2_uid}' AND type='temporary_ending') END$q$));
 UPDATE temporary_access SET starts_on=tt.fill('{today}')::date-5, ends_on=tt.fill('{today}')::date-2 WHERE candidate_id=tt.fill('{a}')::uuid;
 INSERT INTO auth.sessions(id,user_id) VALUES (gen_random_uuid(),tt.fill('{ga_uid}')::uuid);
 SELECT tt.chk('days over: log in closes by itself','0',tt.see($q$WITH x AS (SELECT temporary_access_tick() j) SELECT CASE WHEN (j->>'sessions_ended')::int>=1 AND NOT can_phone_login('9876005501') THEN 0 ELSE 1 END FROM x$q$));

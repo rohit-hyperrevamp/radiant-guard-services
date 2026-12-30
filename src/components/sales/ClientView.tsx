@@ -5,6 +5,8 @@
 // "Real rate sheet" (the attached proofs); "Agreement" — the signed agreement and the contract copy, opened
 // in the in-app viewer. Edit and Rate revision ask leadership first; a rate revision then goes
 // rep → client → leadership (crm_rate_revision_* RPCs) before the new rate applies (payroll's dated rule).
+import { recruiterSide } from "@/lib/recruiter-desk";
+import { useCurrentPermissions } from "@/lib/rbac";
 import { fmtMargin, marginOnBill } from "@/lib/margin";
 import { WhyHint } from "@/components/WhyHint";
 import { ESIC_RE, whyEsicLimit, whyNoSalaryStructure, type Why } from "@/lib/why";
@@ -145,7 +147,9 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
 }) {
   const sales = mode === "sales";
   // Contracts viewers without direct edit ask leadership (contract_edit_access), same as Sales.
-  const askToEdit = mode !== "review" && (sales || !onEditContract);
+  // A recruiter of one side only looks at contracts: no asking to edit, no rate revision.
+  const lookOnly = !!recruiterSide(useCurrentPermissions()) || mode === "review";
+  const askToEdit = !lookOnly && (sales || !onEditContract);
   const session = useHasSupabaseSession();
   const qc = useQueryClient();
   const allowanceTypes = useAllowanceTypes();
@@ -322,10 +326,10 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
           {!sales && onEditContract && contract ? (
             <Button size="sm" className="h-8 rounded-full" onClick={() => onEditContract(contract.id)}><Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit</Button>
           ) : null}
-          {canDraft && mode !== "review" ? (
+          {canDraft && !lookOnly ? (
             <Button size="sm" className="h-8 rounded-full border-0 font-semibold ring-1 ring-amber-300/70" style={{ background: "linear-gradient(90deg, #f59e0b, #facc15)", color: "#451a03" }} onClick={() => setRevise("roles")}><Pencil className="mr-1.5 h-3.5 w-3.5" /> Revise rates</Button>
           ) : null}
-          {journeyOpen || mode === "review" ? null : (
+          {journeyOpen || lookOnly ? null : (
             <Button size="sm" className="h-8 rounded-full border-0 font-semibold ring-1 ring-amber-300/70 transition hover:brightness-105" style={{ background: "linear-gradient(90deg, #f59e0b, #facc15)", color: "#451a03", boxShadow: "0 6px 20px -6px rgb(245 158 11 / 0.75)" }} onClick={() => setDialog("ask-revision")} disabled={!contract}><TrendingUp className="mr-1.5 h-3.5 w-3.5" /> Rate revision</Button>
           )}
         </>}
