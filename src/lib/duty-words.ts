@@ -174,6 +174,13 @@ export const DUTY_WORDS = {
     en: "No internet on your phone. Nothing was saved — turn on mobile data or Wi-Fi, then try again.",
     hi: "फ़ोन में इंटरनेट नहीं है। कुछ भी सेव नहीं हुआ — मोबाइल डेटा या वाई-फ़ाई चालू करें, फिर दोबारा कोशिश करें।",
   },
+  rideOpenTitle: { en: "Complete your ride first", hi: "पहले अपनी राइड पूरी करें" },
+  rideOpenBody: {
+    en: "Your ride is still open. Have you reached and finished?",
+    hi: "आपकी राइड अभी चालू है। क्या आप पहुँच गए और काम पूरा हो गया?",
+  },
+  rideOpenYes: { en: "Complete ride and end duty", hi: "राइड पूरी करें और ड्यूटी खत्म करें" },
+  rideOpenNo: { en: "Not yet", hi: "अभी नहीं" },
   closeVisitFirst: {
     en: "Complete your active client visit before ending duty.",
     hi: "ड्यूटी खत्म करने से पहले अपनी चालू क्लाइंट विज़िट पूरी करें।",
@@ -233,8 +240,8 @@ export const DUTY_WORDS = {
     hi: "आज आधा दिन माना जाएगा। आराम करें और कल फिर आएँ।",
   },
   shortDutyLine: {
-    en: "Today's duty was short. Talk to your field officer if something is wrong.",
-    hi: "आज की ड्यूटी कम रही। कोई परेशानी हो तो अपने फ़ील्ड ऑफ़िसर से बात करें।",
+    en: "Today's duty was short. Talk to your officer or manager if something is wrong.",
+    hi: "आज की ड्यूटी कम रही। कोई परेशानी हो तो अपने ऑफ़िसर या मैनेजर से बात करें।",
   },
   doubleDutyLine: {
     en: "Double duty today — you are a champion! {duties} duties done. 🏆",

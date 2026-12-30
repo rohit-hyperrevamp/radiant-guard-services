@@ -30,6 +30,7 @@ import {
   indiaToday,
   tripAction,
   tripPurposeLabel,
+  tripRoute,
   type TripStatus,
 } from "@/lib/transport";
 import { errorText } from "@/lib/form-copy";
@@ -168,7 +169,7 @@ function TripsPage() {
           <>
             <PageStat label="Today" value={todayCount.toLocaleString("en-IN")} icon={CalendarClock} onClick={() => { setFrom(today); setTo(today); setTab("all"); }} />
             <PageStat label="Waiting for driver" value={count("pending").toLocaleString("en-IN")} onClick={() => setTab("pending")} />
-            <PageStat label="On the way" value={count("started").toLocaleString("en-IN")} onClick={() => setTab("started")} />
+            <PageStat label="In transit" value={count("started").toLocaleString("en-IN")} onClick={() => setTab("started")} />
             <PageStat label="Declined — needs reassign" value={count("declined").toLocaleString("en-IN")} tone={count("declined") ? "destructive" : undefined} onClick={() => setTab("declined")} />
           </>
         }
@@ -213,7 +214,7 @@ function TripsPage() {
                     <td data-label="Vehicle · driver" className="px-4 py-3"><RegisterNameCell name={v?.vehicle_number ?? "No vehicle"} secondary={[t.driver?.full_name, t.driver?.employee_code].filter(Boolean).join(" · ") || undefined} /></td>
                     <td data-label="When" className="px-4 py-3 whitespace-nowrap tabular-nums">{fmtDate(t.trip_date)}<span className="block text-[12px] text-muted-foreground">{[hhmm(t.start_time), hhmm(t.end_time)].filter(Boolean).join(" – ") || "Time not set"}</span></td>
                     <td data-label="Purpose" className="px-4 py-3">{tripPurposeLabel(t.purpose_kind)}<span className="block text-[12px] text-muted-foreground">{[t.customer?.name, t.unit?.name, t.purpose].filter(Boolean).join(" · ")}</span></td>
-                    <td data-label="From → To" className="px-4 py-3">{t.from_location || "—"} → {t.to_location || "—"}</td>
+                    <td data-label="From → To" className="px-4 py-3">{tripRoute(t.from_location, t.to_location)}</td>
                     <td data-label="Passengers" className="max-w-[12rem] px-4 py-3"><span className="line-clamp-2">{t.passengers || "—"}</span></td>
                     <td data-label="Status" className="px-4 py-3">
                       <Badge variant="outline" className={statusClass(t.status)}>{TRIP_STATUS_LABEL[t.status] ?? t.status}</Badge>

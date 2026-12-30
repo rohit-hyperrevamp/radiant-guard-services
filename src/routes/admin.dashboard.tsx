@@ -1244,12 +1244,12 @@ function DashboardPage() {
           <div className="mb-4">{jobs}</div>
           <TransportFleetAssetsTiles />
           <div className="my-4"><MyPendingAndInterviews /></div>
+          <WorkTeamMap mode="transport" />
           {canWidget("transport") && <div className="my-4"><TransportSummaryCard /></div>}
           {can("office_expenses") && canWidget("office_expenses") && <div className="my-4"><OfficeExpensesCard /></div>}
           {/* My Team first (drivers I lead + Transport department, view only), then requests to Recruitment — no hiring hub, no onboarding here. */}
           <DepartmentTeamCard />
           <HireRequestCard defaultDesignation="Driver" />
-          <WorkTeamMap mode="transport" />
           <AttendanceTodayCard />
         </DashboardShell>
       </div>

@@ -188,7 +188,7 @@ export const TRIP_STATUS_LABEL: Record<TripStatus, string> = {
   pending: "Waiting for driver",
   accepted: "Accepted",
   declined: "Declined",
-  started: "On the way",
+  started: "In transit",
   completed: "Completed",
   cancelled: "Cancelled",
 };
@@ -207,9 +207,9 @@ export function timesOverlap(s1?: string | null, e1?: string | null, s2?: string
 
 /** The driver's next step on a trip (one big button). */
 export function nextTripAction(status: string): { action: "accept" | "start" | "complete"; label: string } | null {
-  if (status === "pending") return { action: "accept", label: "Accept trip" };
-  if (status === "accepted") return { action: "start", label: "Start trip" };
-  if (status === "started") return { action: "complete", label: "Complete trip" };
+  if (status === "pending") return { action: "accept", label: "Accept duty" };
+  if (status === "accepted") return { action: "start", label: "Start ride" };
+  if (status === "started") return { action: "complete", label: "Complete ride" };
   return null;
 }
 
@@ -396,6 +396,13 @@ export const reviewExpenses = (args: {
 
 export const tripAction = (trip: string, action: "accept" | "decline" | "start" | "complete" | "cancel", reason = "", km: number | null = null) =>
   rpc<string>("transport_trip_action", { _trip: trip, _action: action, _reason: reason, _km: km });
+
+/** Ring the driver again about a duty not answered yet (once in 2 minutes). */
+export const remindDriver = (trip: string) => rpc<void>("transport_trip_remind", { _trip: trip });
+
+/** "Office → Baner", or a car given for the day without a place. */
+export const tripRoute = (from: string | null | undefined, to: string | null | undefined) =>
+  to?.trim() ? `${from?.trim() || "Office"} → ${to.trim()}` : "Car for the day";
 
 export type TripOptionDriver = { id: string; full_name: string; employee_code: string | null; mobile: string | null; present: boolean | null; busy_with: string | null };
 export type TripOptionVehicle = { id: string; vehicle_number: string; name: string; busy_with: string | null };

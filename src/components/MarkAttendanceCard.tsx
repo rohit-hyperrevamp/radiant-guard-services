@@ -348,6 +348,8 @@ export function MarkAttendanceCard({
         );
         if (dist == null) return null;
         const deviated = dist > DEVIATION_THRESHOLD_M;
+        // Someone who may start and end anywhere (drivers) ends elsewhere every day: nothing to warn about.
+        if (deviated && !gated) return null;
         return (
           <div
             className={cn(

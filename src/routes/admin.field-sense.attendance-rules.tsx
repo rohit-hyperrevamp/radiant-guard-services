@@ -142,7 +142,8 @@ function AttendanceRulesPage() {
     onError: (e: unknown) => toast.error(errorText(e, "Could not remove")),
   });
 
-  const roles = rolesQ.data?.roles ?? [];
+  // Drivers share the Transport role but follow their own line (attendance_rule_key).
+  const roles = (rolesQ.data?.roles ?? []).flatMap((r) => (r.key === "transport" && policyMap.driver ? [{ key: "driver", name: "Drivers" }, { ...r, name: `${r.name} (office)` }] : [r]));
   const rolePg = usePagination(roles, 20);
   const overrides = overridesQ.data ?? [];
   const ovPg = usePagination(overrides, 20);

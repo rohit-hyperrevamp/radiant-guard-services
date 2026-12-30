@@ -22,6 +22,7 @@ import {
 import { isNativePlatform } from "@/lib/native";
 import { captureAttendanceSelfie } from "@/lib/attendance-selfie";
 import { requireLocation } from "@/lib/location-prompt";
+import { tripAction } from "@/lib/transport";
 import { attendancePositionStatus } from "@/lib/attendance-position";
 import { announceCelebration } from "@/lib/shift-start";
 import { earlyLeaveWarning, istTodayAt } from "@/lib/office-hours";
@@ -557,6 +558,28 @@ export function useSelfPunch({
       if (!punch?.id) throw new Error("You have not started duty yet.");
       if (openVisitQ.data?.id)
         throw new Error(t("closeVisitFirst"));
+      // Drivers: the ride is completed before the duty ends.
+      if (workdayQ.data?.role_key === "transport" && candidateId) {
+        const { data: ride } = await supabase
+          .from("driver_trips" as never)
+          .select("id")
+          .eq("driver_id", candidateId)
+          .eq("status", "started")
+          .limit(1)
+          .maybeSingle();
+        const open = ride as unknown as { id: string } | null;
+        if (open) {
+          const yes = await confirmAction({
+            title: t("rideOpenTitle"),
+            description: t("rideOpenBody"),
+            confirmText: t("rideOpenYes"),
+            cancelText: t("rideOpenNo"),
+          });
+          if (!yes) return null;
+          await tripAction(open.id, "complete");
+          void qc.invalidateQueries({ queryKey: ["driver-trips", candidateId] });
+        }
+      }
       let face = false;
       if (selfieRequired && isNativePlatform()) {
         face = await verifyFaceForAttendance(t("endDuty"));

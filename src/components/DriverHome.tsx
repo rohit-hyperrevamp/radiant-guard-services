@@ -22,6 +22,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useMe } from "@/lib/use-me";
 import { MarkAttendanceCard } from "@/components/MarkAttendanceCard";
+import { DriverRide } from "@/components/DriverRide";
 import { capturePhoto } from "@/lib/native-camera";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,6 +48,7 @@ import {
   submitExpense,
   tripAction,
   tripPurposeLabel,
+  tripRoute,
   uploadOwnProofOnce,
   type DriverVehicle,
   type ExpenseStatus,
@@ -258,7 +260,7 @@ function VehicleSelect({
       </select>
       {vehicles.length === 0 && (
         <p className="mt-1 text-xs text-muted-foreground">
-          No vehicle yet — your vehicles come from your trips. Ask your transport manager to put you on a trip.
+          No car yet. Your transport manager gives you the car.
         </p>
       )}
     </div>
@@ -292,6 +294,7 @@ export function DriverHome() {
 
   const [panel, setPanel] = useState<Panel>(null);
   const [highlightTrip, setHighlightTrip] = useState<string | null>(null);
+  const [askTrip, setAskTrip] = useState<{ trip: Trip; kind: "decline" | "start" | "complete" } | null>(null);
   const expensesRef = useRef<HTMLDivElement>(null);
 
   const vehiclesQ = useQuery({ queryKey: ["driver-vehicles", me.id], enabled: !!me.id, queryFn: fetchMyVehicles });
@@ -303,7 +306,7 @@ export function DriverHome() {
   const tripsQ = useQuery({
     queryKey: ["driver-trips", me.id],
     enabled: !!me.id,
-    refetchInterval: 60_000,
+    refetchInterval: 30_000,
     queryFn: async (): Promise<Trip[]> => {
       const { data, error } = await supabase
         .from("driver_trips" as never)
@@ -388,6 +391,10 @@ export function DriverHome() {
     }
   }, [deepTrip, deepDriver]);
 
+  const refreshTrips = () => {
+    void qc.invalidateQueries({ queryKey: ["driver-trips", me.id] });
+    void qc.invalidateQueries({ queryKey: ["driver-vehicles", me.id] });
+  };
   const refreshExpenses = () => {
     void qc.invalidateQueries({ queryKey: ["driver-expenses", me.id] });
   };
@@ -434,6 +441,22 @@ export function DriverHome() {
         </div>
       </header>
 
+      {/* The car the manager gave leads, then the duty card, then everything else. */}
+      {me.id && !tripsQ.isLoading && (
+        <DriverRide
+          driverId={me.id}
+          trips={trips}
+          today={today}
+          carName={vehicleName}
+          onChanged={refreshTrips}
+          onAsk={(trip, kind) => {
+            setAskTrip({ trip: trip as Trip, kind });
+            setPanel("trips");
+          }}
+        />
+      )}
+      <MarkAttendanceCard candidateId={me.id} compact />
+
       <div className="grid grid-cols-2 gap-3">
         {tiles.map((t) => (
           <button
@@ -452,18 +475,6 @@ export function DriverHome() {
           </button>
         ))}
       </div>
-
-      {waiting > 0 && (
-        <button
-          type="button"
-          onClick={() => setPanel("trips")}
-          className="w-full rounded-2xl bg-primary px-4 py-3 text-left text-base font-semibold text-primary-foreground"
-        >
-          {waiting === 1 ? "1 new trip — tap to accept" : `${waiting} new trips — tap to accept`}
-        </button>
-      )}
-
-      <MarkAttendanceCard candidateId={me.id} compact />
 
       <div ref={expensesRef} className="scroll-mt-20">
         <Section title="My expenses" icon={<Wallet className="h-5 w-5" />}>
@@ -549,15 +560,14 @@ export function DriverHome() {
         onClose={() => {
           setPanel(null);
           setHighlightTrip(null);
+          setAskTrip(null);
         }}
+        startWith={askTrip}
         trips={visibleTrips}
         loading={tripsQ.isLoading}
         highlight={highlightTrip}
         vehicleName={vehicleName}
-        onChanged={() => {
-          void qc.invalidateQueries({ queryKey: ["driver-trips", me.id] });
-          void qc.invalidateQueries({ queryKey: ["driver-vehicles", me.id] });
-        }}
+        onChanged={refreshTrips}
       />
     </div>
   );
@@ -1009,6 +1019,7 @@ function TripsDialog({
   trips,
   loading,
   highlight,
+  startWith,
   vehicleName,
   onChanged,
 }: {
@@ -1017,11 +1028,17 @@ function TripsDialog({
   trips: Trip[];
   loading: boolean;
   highlight: string | null;
+  /** Opened from the ride card: straight to this question. */
+  startWith: { trip: Trip; kind: "decline" | "start" | "complete" } | null;
   vehicleName: (id: string | null) => string;
   onChanged: () => void;
 }) {
   const [ask, setAsk] = useState<{ trip: Trip; kind: "decline" | "start" | "complete" } | null>(null);
   const [text, setText] = useState("");
+  useEffect(() => {
+    setAsk(open ? startWith : null);
+    setText("");
+  }, [open, startWith]);
 
   useEffect(() => {
     if (open && highlight) {
@@ -1034,11 +1051,12 @@ function TripsDialog({
       tripAction(v.trip, v.action, v.reason ?? "", v.km ?? null),
     onSuccess: (status) => {
       toast.success(
-        status === "accepted" ? "Trip accepted" : status === "declined" ? "Your manager has been told" : status === "started" ? "Trip started" : "Trip completed",
+        status === "accepted" ? "Accepted. Your manager has been told" : status === "declined" ? "Your manager has been told" : status === "started" ? "Ride started" : "Ride completed",
       );
       setAsk(null);
       setText("");
       onChanged();
+      if (startWith) onClose();
     },
     onError: (e) => toast.error(errText(e, "Could not update the trip.")),
   });
@@ -1079,10 +1097,10 @@ function TripsDialog({
             }}
           >
             <p className="text-base font-semibold">
-              {ask.kind === "decline" ? "Why can't you go?" : ask.kind === "start" ? "Start trip" : "Complete trip"}
+              {ask.kind === "decline" ? "Why can't you go?" : ask.kind === "start" ? "Start ride" : "Complete ride"}
             </p>
             <p className="text-sm text-muted-foreground">
-              {ask.trip.from_location || "Office"} → {ask.trip.to_location || "Destination"}
+              {tripRoute(ask.trip.from_location, ask.trip.to_location)}
             </p>
             {ask.kind === "decline" ? (
               <Input className="h-12 text-base" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Reason (required)" />
@@ -1093,7 +1111,7 @@ function TripsDialog({
               </div>
             )}
             <div className="grid grid-cols-2 gap-3">
-              <Button type="button" variant="outline" className="h-12" onClick={() => setAsk(null)}>
+              <Button type="button" variant="outline" className="h-12" onClick={() => (startWith ? onClose() : setAsk(null))}>
                 Back
               </Button>
               <Button type="submit" className="h-12" variant={ask.kind === "decline" ? "destructive" : "default"} disabled={act.isPending}>
@@ -1104,7 +1122,7 @@ function TripsDialog({
         ) : loading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : trips.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No trips yet. You will get a notification when a trip is given to you.</p>
+          <p className="text-sm text-muted-foreground">No rides yet. You will get a notification when your manager gives you a car.</p>
         ) : (
           <ul className="space-y-3">
             {trips.map((t) => {
@@ -1125,7 +1143,7 @@ function TripsDialog({
                   <p className="mt-1 flex items-center gap-1 text-base font-medium">
                     <MapPin className="h-4 w-4 shrink-0 text-primary" />
                     <span className="min-w-0 break-words">
-                      {t.from_location || "Office"} → {t.to_location || "Destination"}
+                      {tripRoute(t.from_location, t.to_location)}
                     </span>
                   </p>
                   <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">

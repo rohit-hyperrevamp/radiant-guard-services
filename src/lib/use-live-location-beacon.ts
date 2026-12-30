@@ -1,10 +1,13 @@
 import { useEffect, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { selfPunchTodayKey } from "@/lib/use-self-punch";
 import { useMe } from '@/lib/use-me';
 import { trackingEligible, usableLocationFix } from '@/lib/work-location';
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
 import { fetchTodayPunch, pushTelemetry, readBattery, readNetworkType, distanceMeters } from "@/lib/self-attendance";
 import { insertTrackPoint } from "@/lib/field-visits";
+import { keepRoutePoint, ROUTE_MIN_MOVE_M, sendRoute } from "@/lib/driver-route";
 import { REALTIME_THROTTLE_MS } from "@/lib/dashboard-realtime";
 import { readImpersonation } from "@/lib/impersonation";
 
@@ -32,33 +35,46 @@ export function useLiveLocationBeacon() {
   const eligible = trackingEligible(roleKey, me.designation);
   const punchRef = useRef<{ id: string; onDuty: boolean } | null>(null);
   const lastRef = useRef<Last>(null);
+  // The same answer the Start / End duty button uses, so tracking begins the moment duty starts, and a
+  // stretch without network keeps the last known answer.
+  const punchQ = useQuery({
+    queryKey: selfPunchTodayKey(candidateId),
+    enabled: eligible && !!candidateId,
+    queryFn: () => (candidateId ? fetchTodayPunch(candidateId) : null),
+    refetchInterval: PUNCH_POLL_MS,
+  });
+  const punchId = punchQ.data?.id ?? null;
+  const onDuty = !!punchQ.data?.check_in_at && !punchQ.data.check_out_at;
+
+  useEffect(() => {
+    const wasOnDuty = punchRef.current?.onDuty;
+    punchRef.current = punchId ? { id: punchId, onDuty } : null;
+    // Duty just ended: send the last stretch of the route now, not when the app opens next.
+    if (wasOnDuty && !onDuty && eligible && candidateId && roleKey !== "field_officer" && !readImpersonation()) void sendRoute(candidateId).catch(() => {});
+  }, [punchId, onDuty, eligible, candidateId, roleKey]);
 
   useEffect(() => {
     if (!eligible || !candidateId) return;
     // "View as user": the admin's own position must never be saved as this person's.
     if (readImpersonation()) return;
     const employeeId = candidateId;
-    punchRef.current = null; lastRef.current = null;
+    lastRef.current = null;
     if (typeof navigator === "undefined" || !navigator.geolocation) return;
 
     let cancelled = false;
     let watchId: number | null = null;
     let pushTimer: number | null = null;
-    let punchTimer: number | null = null;
     let current: { lat: number; lng: number; accuracy: number | null; timestamp: number } | null = null;
     let flushing = false;
     let lastPushedAt = 0;
 
-    async function refreshPunch() {
-      try {
-        const punch = await fetchTodayPunch(employeeId);
-        if (cancelled) return;
-        punchRef.current = punch
-          ? { id: punch.id, onDuty: !!punch.check_in_at && !punch.check_out_at }
-          : null;
-      } catch {
-        /* keep the last known punch state */
-      }
+    /** Drivers: a route point about every 75 m, kept on the phone first so a stretch without network is not lost. */
+    function noteRoute() {
+      if (roleKey === "field_officer" || !punchRef.current?.onDuty || !current || !usableLocationFix(current.timestamp, current.accuracy)) return;
+      const from = lastRef.current;
+      if (from && (distanceMeters(from, current) ?? 0) < ROUTE_MIN_MOVE_M) return;
+      keepRoutePoint(employeeId, { lat: current.lat, lng: current.lng, accuracy: current.accuracy ?? 0, at: new Date(current.timestamp).toISOString() });
+      lastRef.current = { lat: current.lat, lng: current.lng, at: Date.now() };
     }
 
     async function flush() {
@@ -66,6 +82,8 @@ export function useLiveLocationBeacon() {
       if (cancelled || flushing || Date.now() - lastPushedAt < BEACON_INTERVAL_MS || !punch?.onDuty || !current || !usableLocationFix(current.timestamp, current.accuracy)) return;
       flushing = true;
       const geo = { lat: current.lat, lng: current.lng, accuracy: current.accuracy ?? 0 };
+      // Drivers: the route kept on the phone goes with every live update; unsent points stay for the next try.
+      if (roleKey !== "field_officer") void sendRoute(employeeId).catch(() => {});
       try {
         const [battery, network] = await Promise.all([readBattery(), readNetworkType()]);
         if (cancelled) { flushing = false; return; }
@@ -96,12 +114,13 @@ export function useLiveLocationBeacon() {
       flushing = false;
     }
 
-    void refreshPunch();
-    punchTimer = window.setInterval(() => void refreshPunch(), PUNCH_POLL_MS);
+    // Points left from a duty that ended without network.
+    if (roleKey !== "field_officer") void sendRoute(employeeId).catch(() => {});
 
     watchId = navigator.geolocation.watchPosition(
       (p) => {
         current = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy ?? null, timestamp: p.timestamp };
+        noteRoute();
         void flush();
       },
       () => { /* permission denied or unavailable — stay silent */ },
@@ -112,7 +131,6 @@ export function useLiveLocationBeacon() {
 
     const onVisible = () => {
       if (document.visibilityState === "visible") {
-        void refreshPunch();
         void flush();
       }
     };
@@ -122,7 +140,6 @@ export function useLiveLocationBeacon() {
       cancelled = true;
       if (watchId != null) navigator.geolocation.clearWatch(watchId);
       if (pushTimer) window.clearInterval(pushTimer);
-      if (punchTimer) window.clearInterval(punchTimer);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [candidateId, eligible, roleKey]);

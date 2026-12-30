@@ -178,7 +178,7 @@ export const CARD_HELP = {
   },
   driver_team: {
     title: "Drivers on the map",
-    shows: "Where drivers logged in, and how many are present or not marked.",
+    shows: "Where each driver is, which car you gave them, whether they accepted, are in transit or finished. See live location shows the route driven.",
     from: "Today's log in and the last location sent by each phone.",
     covers: "Drivers mapped to you, for the date you choose.",
     fix: "No place on the map means the phone sent no location. Ask the driver to turn location on.",
