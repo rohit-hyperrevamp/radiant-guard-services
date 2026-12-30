@@ -77,7 +77,6 @@ import { WorkDayCompanion } from "@/components/WorkDayCompanion";
 import { HelpFinder } from "@/components/HelpFinder";
 import { AttendanceUploadTray } from "@/components/attendance/AttendanceUploadTray";
 import { QuickSearch, QuickSearchButton } from "@/components/QuickSearch";
-import { ApprovalCelebrationHost } from "@/components/celebration/ApprovalCelebration";
 import { TravelRecorder } from "@/components/field/TravelRecorder";
 import { DutyAlert } from "@/components/duty/DutyAlert";
 import { FirstLoginCode } from "@/components/FirstLoginCode";
@@ -1096,7 +1095,6 @@ function AdminLayout() {
       {isReady && user && !permsLoading ? <HelpFinder mobile={mobileApp} sidebarWidth={collapsed ? 84 : 260} /> : null}
       {isReady && user && !permsLoading ? <AttendanceUploadTray mobile={mobileApp} /> : null}
       {isReady && user && !permsLoading && !isGuard ? <QuickSearch groups={visibleGroups} /> : null}
-      <ApprovalCelebrationHost />
 
       {/* Phone / native: Material navigation bar + "More" sheet + FAB */}
       {mobileApp && (() => {

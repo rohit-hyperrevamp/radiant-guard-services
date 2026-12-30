@@ -11,7 +11,6 @@ import { PERIOD_STATUS_QK } from "@/lib/period-status";
 import { pageElementHtml, printDocument } from "@/lib/print-document";
 import { PeriodStepBar } from "@/components/PeriodStepBar";
 import { codesWithPhValue, topUpBaseFor, topUpWithRoles, type TopUpCode, type TopUpEntry, type TopUpRole } from "@/lib/weekly-off-top-up";
-import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { isDutyHours, normShift } from "@/lib/shift-resources";
 import { computeAttendanceTotals, type AttendanceCodeLike, type AttendanceEntryLike } from "@/lib/payroll-calc";
 import { TempIdNotice } from "@/components/TempIdNotice";
@@ -161,10 +160,13 @@ import {
 import { resolvePayrollDayCount, type PayrollDayBaseLike } from "@/lib/payroll-days";
 
 import { cn } from "@/lib/utils";
-import { MobileDayView } from "@/components/attendance/MobileDayView";
+import { MobileDayView, type DaySave } from "@/components/attendance/MobileDayView";
+import { MonthPreview } from "@/components/attendance/MonthPreview";
+import { OtSheet } from "@/components/attendance/OtSheet";
+import { PhoneSheetHead, type SheetPeriod } from "@/components/attendance/PhoneSheetHead";
+import { otDuties, otHours, type OtUnit } from "@/lib/attendance-ot";
 import { RoleScoreboard, RoleScoreChips } from "@/components/attendance/RoleScoreboard";
-import { useExplicitFab } from "@/components/mobile/MobileActions";
-import { useMobileApp } from "@/components/mobile/mobile-app";
+import { useMobileApp, usePhoneWidth } from "@/components/mobile/mobile-app";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { CorrectionButton, CorrectionHistory } from "@/components/AttendanceCorrection";
 import { useCorrectionState } from "@/lib/attendance-correction-api";
@@ -899,10 +901,13 @@ function MusterRollPage() {
     if (late || (y === running.year && m === running.monthIdx)) showPeriod(running.year, running.monthIdx, running);
     else showPeriod(y, m);
   };
+  const phone = usePhoneWidth();
+  // A phone opens on today's days unless the link names a period.
+  const openToday = Boolean(search.today) || (phone && !search.start && search.month === undefined);
   useEffect(() => {
-    if (search.today && contractInfo) showPeriod(running.year, running.monthIdx, running);
+    if (openToday && contractInfo) showPeriod(running.year, running.monthIdx, running);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search.today, contractInfo]);
+  }, [openToday, contractInfo]);
 
   const periodCells = useMemo(
     () =>
@@ -1160,15 +1165,10 @@ function MusterRollPage() {
       ),
     [rosterMapped, periodRosterIds, unitIsNonBillable, backOfficeBilledIds],
   );
-  // Phones open on the one-day view (owner 16-Dec); the month grid stays one tap away.
-  const [mobileView, setMobileViewState] = useState<"day" | "month">(() => {
-    if (typeof window === "undefined") return "day";
-    return window.localStorage.getItem("radiant.attendance.mobileView") === "month" ? "month" : "day";
-  });
-  const setMobileView = (v: "day" | "month") => {
-    setMobileViewState(v);
-    try { window.localStorage.setItem("radiant.attendance.mobileView", v); } catch { /* private mode */ }
-  };
+  // Phones mark one day at a time; the whole month is the read-only Preview.
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [focusRow, setFocusRow] = useState<string | null>(null);
+  const [daySave, setDaySave] = useState<DaySave>(null);
   const [mobileDate, setMobileDate] = useState(() => {
     const requested =
       search.start && search.end && todayStr >= search.start && todayStr <= search.end
@@ -1474,7 +1474,6 @@ function MusterRollPage() {
       queryClient.invalidateQueries({ queryKey: payrollRunQK });
       void queryClient.invalidateQueries({ queryKey: [PERIOD_STATUS_QK] });
       if (vars.status === "approved") approvedHereRef.current = `${unitId}:${periodStart}:${periodEnd}`;
-      if (vars.status === "approved") celebrateApproval("attendance", unit?.name ?? undefined);
       toast.success(
         vars.status === "submitted"
           ? "Submitted for approval"
@@ -2912,7 +2911,6 @@ function MusterRollPage() {
   const [selectedCells, setSelectedCells] = useState<Set<string>>(new Set());
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerCells, setPickerCells] = useState<string[]>([]);
-  const [mobileSelectedRows, setMobileSelectedRows] = useState<Set<string>>(new Set());
 
   const [otSelAnchor, setOtSelAnchor] = useState<CellRef | null>(null);
   const [isOtDragging, setIsOtDragging] = useState(false);
@@ -3427,20 +3425,27 @@ function MusterRollPage() {
       }
       const { saved } = await saveEntryWrites(writes);
       await applySavedEntries(saved, touched);
-      toast.success("Undone");
+      if (phone) setDaySave(null);
+      else toast.success("Undone");
     } catch (e) {
       refreshEntriesForCandidates(touched);
       toast.error(saveErrorMessage(e));
     }
   };
 
+  // On a phone the line under the day says what was saved (with Undo); elsewhere a short message does.
+  const announceSaved = (message: string, brief: string, steps: UndoStep[] | null) => {
+    const undo = steps ? () => void undoRef.current(steps) : undefined;
+    if (phone) setDaySave({ state: "saved", text: brief, undo });
+    else toast.success(message, undo ? { duration: 10_000, action: { label: "Undo", onClick: undo } } : undefined);
+  };
+
   const applyCodeToCells = async (
     cells: string[],
     code: string,
-    preserveMobileSelection = false,
-  ) => {
+  ): Promise<boolean> => {
     const grouped = groupCells(cells);
-    if (grouped.size === 0) return;
+    if (grouped.size === 0) return false;
     const touched: string[] = [];
     try {
       let blocked = 0;
@@ -3484,19 +3489,19 @@ function MusterRollPage() {
       await applySavedEntries(saved, touched);
       setPickerOpen(false);
       setSelectedCells(new Set());
-      if (!preserveMobileSelection) setMobileSelectedRows(new Set());
       setSelAnchor(null);
       if (applied > 0) {
-        toast.success(
-          `Applied ${code || "Clear"} to ${applied} cell${applied > 1 ? "s" : ""}`,
-          steps ? { duration: 10_000, action: { label: "Undo", onClick: () => void undoRef.current(steps) } } : undefined,
-        );
-      }
+        const one = marks.length === 1 ? findRow(marks[0].rowKey)?.emp.full_name : "";
+        announceSaved(`Applied ${code || "Clear"} to ${applied} cell${applied > 1 ? "s" : ""}`, `${one || applied} · ${code || "–"}`, steps);
+      } else if (phone) setDaySave(null);
+      return applied > 0;
     } catch (e) {
       // The write may still have reached the database (e.g. a read-back
       // mismatch): show what is actually saved for these people.
       refreshEntriesForCandidates(touched);
+      if (phone) setDaySave({ state: "error", text: "" });
       toast.error(saveErrorMessage(e));
+      return false;
     }
   };
 
@@ -3560,22 +3565,21 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     }
   };
 
-  // `hours` is ED in clock hours (0.5 – 16). It is stored as ED *days*,
-  // converted with each row's contractual shift length (8h or 12h).
-  // Keep 4 decimals so 1h on an 8h shift (0.125 d) round-trips back to exactly 1h.
-  const applyOtToSelection = async (hours: number) => {
+  // Clock hours, or half / whole duties. It is stored as ED *days*, converted with each
+  // row's contractual duty length (`otDuties`: 4 decimals, so 1h on an 8h duty reads back as exactly 1h).
+  const applyOtToSelection = async (hours: number, unit: OtUnit = "hours"): Promise<boolean> => {
     const grouped = groupCells(otPickerCells);
-    if (grouped.size === 0) return;
+    if (grouped.size === 0) return false;
     const touched: string[] = [];
     try {
       let count = 0;
       // Every line's cells are prepared first and saved in ONE upsert.
       const writes: PreparedEntryWrite[] = [];
+      const marks: Array<{ rowKey: string; date: string; before: EntryRow | undefined; asked: { code: string; ot_hours: number } }> = [];
       for (const [rowKey, dates] of grouped) {
         const row = findRow(rowKey);
         if (!row) continue;
-        const shift = rowShiftHours(row.key);
-        const otDays = roundDutyDays(hours / shift);
+        const otDays = otDuties(hours, unit, rowShiftHours(row.key));
 
         const rows = dates.map((d) => ({
           entry_date: d,
@@ -3586,22 +3590,34 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         if (write) {
           writes.push(write);
           touched.push(row.candidateId);
+          for (const c of write.capped)
+            marks.push({ rowKey: row.key, date: c.entry_date, before: entryMap.get(`${row.key}|${c.entry_date}`), asked: { code: c.code, ot_hours: c.ot_hours } });
         }
         count += dates.length;
       }
       const { saved } = await saveEntryWrites(writes);
+      const savedAt = new Map(saved.map((e) => [`${entryRowKey(e)}|${e.entry_date}`, e]));
+      const steps = undoPlan(
+        marks.map((m) => ({ ...m, saved: savedAt.get(`${m.rowKey}|${m.date}`) })),
+        writes.reduce((n, w) => n + w.convertedDays, 0),
+      );
       await applySavedEntries(saved, touched);
       setOtPickerOpen(false);
       setOtSelectedCells(new Set());
       setOtSelAnchor(null);
-      toast.success(
-        hours > 0
-          ? `Set ${formatEdDuration(hours)} ED on ${count} cell${count > 1 ? "s" : ""}`
-          : `Cleared ED on ${count} cell${count > 1 ? "s" : ""}`,
+      const one = count === 1 ? findRow([...grouped.keys()][0])?.emp.full_name : "";
+      const what = hours <= 0 ? "no OT" : unit === "duties" ? `OT ${hours} ${hours === 1 ? "duty" : "duties"}` : `OT ${formatEdDuration(hours)}`;
+      announceSaved(
+        hours > 0 ? `Set ${formatEdDuration(hours)} ED on ${count} cell${count > 1 ? "s" : ""}` : `Cleared ED on ${count} cell${count > 1 ? "s" : ""}`,
+        `${one || count} · ${what}`,
+        steps,
       );
+      return true;
     } catch (e) {
       refreshEntriesForCandidates(touched);
+      if (phone) setDaySave({ state: "error", text: "" });
       toast.error(saveErrorMessage(e));
+      return false;
     }
   };
 
@@ -3850,6 +3866,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           codes,
           ed,
           present: t.pDays,
+          wo: t.woDays,
           edDays: t.otDays,
           phDays: t.phDays,
           total: t.tDays,
@@ -3862,7 +3879,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
   // Compare view edits (owner 23-Dec): the same saves as the main sheet, one cell at a time.
   const compareEditable = editable && !invoiceLock;
   const compareSetCode = async (rowKey: string, date: string, code: string) => {
-    await applyCodeToCells([`${rowKey}|${date}`], code, true);
+    await applyCodeToCells([`${rowKey}|${date}`], code);
   };
   const compareSetEd = async (rowKey: string, date: string, edDays: number) => {
     const row = findRow(rowKey);
@@ -4030,39 +4047,44 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     setAddDesig("");
   };
 
-  // Stable handlers for the memoised mobile grid rows (state setters only).
-  const mobileRowHandlers = useMemo<MobileRowHandlers>(
-    () => ({
-      toggleSelect: (key, checked) =>
-        setMobileSelectedRows((current) => {
-          const next = new Set(current);
-          const add = checked ?? !next.has(key);
-          if (add) next.add(key);
-          else next.delete(key);
-          return next;
-        }),
-      pickCode: (key, date) => {
-        setMobileDate(date);
-        setPickerCells([`${key}|${date}`]);
-        setPickerOpen(true);
-      },
-      pickOt: (key, date) => {
-        setMobileDate(date);
-        setOtPickerCells([`${key}|${date}`]);
-        setOtPickerOpen(true);
-      },
-    }),
-    [],
-  );
-
-  // Phones / the app (owner 16-Dec): the floating button scans the paper sheet with the camera.
   const mobileApp = useMobileApp();
   // Same rule as the "No active contract" screen below: nothing to scan into there.
   const noContract = !contractInfoLoading && Boolean(contractInfo) && !contractInfo?.contractId && (unit as { is_billable?: boolean | null } | null)?.is_billable !== false;
-  useExplicitFab(
-    { label: "Scan attendance", icon: Camera, onClick: () => openCameraScan(), disabled: !editable || !canUpload },
-    mobileApp && editable && canUpload && !noContract && !contractInfoLoading,
-  );
+  // Phone taps are saved one after another, each with the sheet as the one before left it: a quick P then OT on the
+  // same person can never write an older mark back.
+  const phoneSaves = useRef<Promise<unknown>>(Promise.resolve());
+  const latestApply = useRef(applyCodeToCells);
+  latestApply.current = applyCodeToCells;
+  const latestOt = useRef(applyOtToSelection);
+  latestOt.current = applyOtToSelection;
+  const inTurn = (run: () => Promise<unknown>) => {
+    setDaySave({ state: "saving", text: "" });
+    const job = phoneSaves.current.then(async () => {
+      await run();
+      // Let the saved marks reach the page before the next one reads them.
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    phoneSaves.current = job.catch(() => undefined);
+    return job;
+  };
+  useEffect(() => setDaySave(null), [mobileDate]);
+  useEffect(() => {
+    if (daySave?.state !== "saved") return;
+    const timer = window.setTimeout(() => setDaySave(null), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [daySave]);
+  // Small photos for the phone cards only; the computer sheet has none.
+  const photoIds = phone ? [...new Set(musterRows.filter((r) => !r.vacant).map((r) => r.candidateId))].sort() : [];
+  const { data: photos } = useQuery({
+    queryKey: ["attendance-photos", photoIds.join(",")],
+    enabled: photoIds.length > 0,
+    staleTime: 600_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("candidates").select("id, photo_thumb_url" as never).in("id", photoIds);
+      if (error) throw error;
+      return Object.fromEntries((data as unknown as Array<{ id: string; photo_thumb_url: string | null }>).map((p) => [p.id, p.photo_thumb_url]));
+    },
+  });
   // ?scan=1 (phone quick action "Scan attendance") opens the scan choices once the sheet can take it.
   const scanOpenedRef = useRef(false);
   useEffect(() => {
@@ -4807,10 +4829,58 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     );
   };
 
+  const phoneHead = (() => {
+    if (!phone) return null;
+    const periods: SheetPeriod[] = [];
+    for (let back = 0; back < 12; back++) {
+      const at = shiftPayrollAnchor(running.year, running.monthIdx, -back);
+      const dates = back === 0 ? running : payrollPeriodForMonth(at.year, at.monthIdx, sheetWindow, now);
+      if (contractStartDate && dates.end < contractStartDate) break;
+      periods.push({ start: dates.start, end: dates.end, year: at.year, monthIdx: at.monthIdx, note: back === 0 ? "now" : undefined });
+    }
+    const send = async () => {
+      const blank = periodCells
+        .filter((c) => c.date <= todayStr)
+        .reduce((n, c) => n + musterRows.filter((r) => {
+          const e = entryMap.get(`${r.key}|${c.date}`);
+          return !r.vacant && !r.otOnly && (!r.emp.doj || c.date >= r.emp.doj) && !e?.code && !(Number(e?.ot_hours) > 0);
+        }).length, 0);
+      const ok = await confirm({
+        title: "Send for approval?",
+        description: [
+          `${unit?.name ?? "This site"}, ${dateRangeLabel(periodStart, periodEnd)}.`,
+          periodEnd > todayStr ? "This period is not finished yet." : "",
+          blank ? `${blank} ${blank === 1 ? "day is" : "days are"} not marked and will count as absent.` : "Every day is marked.",
+          "After sending you cannot change it.",
+        ].filter(Boolean).join(" "),
+        confirmText: "Send",
+      } as never);
+      if (ok) transitionSheet.mutate({ status: "submitted" });
+    };
+    return (
+      <PhoneSheetHead
+        site={unit?.name || unit?.code || "Attendance"}
+        sub={[unit?.code, unit?.customer_name].filter(Boolean).join(" · ")}
+        own={unitIsNonBillable}
+        periods={periods}
+        start={periodStart}
+        end={periodEnd}
+        onPeriod={(x) => showPeriod(x.year, x.monthIdx, x)}
+        onToday={todayStr < periodStart || todayStr > periodEnd ? () => showPeriod(running.year, running.monthIdx, running) : undefined}
+        scan={editable && canUpload ? { onClick: () => setUploadOpen(true) } : undefined}
+        onPreview={() => setPreviewOpen(true)}
+        submit={(status === "draft" || status === "rejected") && canSubmit ? { onClick: () => void send(), busy: transitionSheet.isPending, ready: periodEnd <= todayStr } : undefined}
+      />
+    );
+  })();
+
   return (
-    <div className="space-y-3 px-0 py-2 sm:space-y-4 sm:px-6 sm:py-6">
+    <div className={cn(phone ? "flex flex-col gap-3 py-2" : "space-y-3 px-0 py-2 sm:space-y-4 sm:px-6 sm:py-6")} data-attendance-sheet>
+      {phoneHead}
       <PeriodStepBar unitId={periodUnitId} start={periodStart} end={periodEnd} current="attendance" billed={!unitIsNonBillable} />
-      <div className="mobile-glass-surface rounded-xl border border-border/60 bg-card/80 p-2.5 shadow-sm sm:rounded-2xl sm:p-4 print:hidden">
+      {/* On a phone the top is PhoneSheetHead; the buttons used now and then sit under the guards. */}
+      <div className={cn("print:hidden", phone ? "order-1" : "mobile-glass-surface rounded-xl border border-border/60 bg-card/80 p-2.5 shadow-sm sm:rounded-2xl sm:p-4")}>
+        {phone ? null : <>
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 sm:flex sm:flex-wrap sm:justify-between">
           <Link
             to="/admin/attendance"
@@ -4882,12 +4952,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             </div>
           );
         })()}
-        <div className="mt-2 min-w-0 truncate px-1 text-sm font-medium text-foreground sm:hidden">
-          {unit?.name || unit?.code || "Attendance"}
-          {unit?.customer_name ? (
-            <span className="text-muted-foreground"> · {unit.customer_name}</span>
-          ) : null}
-        </div>
+        </>}
         <div className="mt-2 grid grid-cols-6 items-center gap-2 sm:mt-3 sm:grid-cols-[minmax(0,1fr)] sm:[grid-auto-columns:auto] sm:grid-flow-col">
           <Button
             onClick={() => {
@@ -4895,7 +4960,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             }}
             disabled={!editable || !canUpload}
             title={!canUpload ? "You do not have permission to upload attendance" : editable ? "Scan or upload the attendance sheet — it fills the muster and is kept as the attendance card" : "Sheet locked"}
-            className={cn("col-span-6 h-10 min-w-0 rounded-full px-3 text-sm shadow-sm sm:col-span-1 sm:rounded-xl", mobileApp && editable && canUpload && "max-sm:hidden")}
+            className={cn("col-span-6 h-10 min-w-0 rounded-full px-3 text-sm shadow-sm sm:col-span-1 sm:rounded-xl", phone && "hidden")}
           >
             <ScanLine className="mr-2 h-4 w-4 shrink-0" />
             <span className="truncate">Scan attendance</span>
@@ -4905,7 +4970,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             disabled={!canMark || phToggle.isPending}
             title={phEnabled ? "Public holiday credit is ON for this client — tap to turn off" : "Public holiday credit is OFF for this client — tap to turn on"}
             onClick={() => phToggle.mutate(!phEnabled)}
-            className={cn("col-span-3 h-10 min-w-0 rounded-full px-3 text-sm shadow-sm max-sm:order-3 sm:col-span-1", !toolsOpen && "max-sm:hidden")}
+            className={cn("col-span-3 h-10 min-w-0 rounded-full px-3 text-sm shadow-sm max-sm:order-3 sm:col-span-1", !toolsOpen && "max-md:hidden")}
           >
             <span className="truncate">PH: {phEnabled ? "On" : "Off"}</span>
           </Button>
@@ -4914,7 +4979,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             disabled={!canMark || !phEnabled}
             title="Turn public holiday credit off or on for individual employees"
             onClick={() => setPhEmpOpen(true)}
-            className={cn("col-span-3 h-10 min-w-0 rounded-full px-3 text-sm shadow-sm max-sm:order-3 sm:col-span-1", !toolsOpen && "max-sm:hidden")}
+            className={cn("col-span-3 h-10 min-w-0 rounded-full px-3 text-sm shadow-sm max-sm:order-3 sm:col-span-1", !toolsOpen && "max-md:hidden")}
           >
             <span className="truncate">PH by employee{phExcluded.size ? ` (${phExcluded.size} off)` : ""}</span>
           </Button>
@@ -4962,7 +5027,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             <span className="truncate">Add employee</span>
           </Button>
           {/* Phones: only what is used every day stays out; the rest opens here, delete with its name on it. */}
-          <Button variant="outline" aria-expanded={toolsOpen} onClick={() => setToolsOpen((o) => !o)} className="col-span-2 h-10 min-w-0 rounded-full max-sm:order-2 sm:hidden">
+          <Button variant="outline" aria-expanded={toolsOpen} onClick={() => setToolsOpen((o) => !o)} className="col-span-2 h-10 min-w-0 rounded-full max-sm:order-2 md:hidden">
             {toolsOpen ? "Less" : "More"} <ChevronDown className={cn("ml-1 h-4 w-4 transition-transform", toolsOpen && "rotate-180")} />
           </Button>
           <Button
@@ -4970,7 +5035,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             onClick={handleExportAttendance}
             disabled={isLoading || musterRows.length === 0}
             title="Export or print — PDF with the proof sheet, PDF, Excel or Print"
-            className={cn("h-10 min-w-0 shrink-0 rounded-full max-sm:order-3 sm:col-span-1 sm:rounded-xl", editable ? "col-span-3" : "col-span-6", !toolsOpen && "max-sm:hidden")}
+            className={cn("h-10 min-w-0 shrink-0 rounded-full max-sm:order-3 sm:col-span-1 sm:rounded-xl", editable ? "col-span-3" : "col-span-6", !toolsOpen && "max-md:hidden")}
           >
             <Download className="mr-2 h-4 w-4 shrink-0" />
             <span className="truncate">Export</span>
@@ -4982,7 +5047,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             disabled={!editable || clearingAll}
             title={editable ? "Delete every attendance entry on this sheet" : "Sheet locked"}
             style={{ ["--row-action" as string]: "var(--destructive)" }}
-            className={cn("col-span-3 h-10 w-full shrink-0 rounded-full text-destructive hover:text-destructive max-sm:order-3 sm:col-span-1 sm:w-10 sm:rounded-xl sm:px-0", !toolsOpen && "max-sm:hidden")}
+            className={cn("col-span-3 h-10 w-full shrink-0 rounded-full text-destructive hover:text-destructive max-sm:order-3 sm:col-span-1 sm:w-10 sm:rounded-xl sm:px-0", !toolsOpen && "max-md:hidden")}
           >
             {clearingAll ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -5275,8 +5340,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         onCapture={onCameraCapture}
       />
 
-      {/* Approval workflow */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/60 bg-card p-2.5 sm:gap-3 sm:p-3 print:hidden">
+      {/* Approval workflow. A plain draft on a phone needs none of it: its Submit is at the top. */}
+      <div className={cn(phone && status === "draft" && currentVersion <= 1 && "hidden", "flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/60 bg-card p-2.5 sm:gap-3 sm:p-3 print:hidden")}>
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
           <span className="hidden text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground sm:inline">
             Status
@@ -5338,7 +5403,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           )}
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:shrink-0 sm:gap-2">
-          {(status === "draft" || status === "rejected") && canSubmit && (
+          {(status === "draft" || status === "rejected") && canSubmit && !phone && (
             <Button
               size="sm"
               onClick={() => transitionSheet.mutate({ status: "submitted" })}
@@ -5428,7 +5493,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         </div>
       </div>
 
-      {!editable && (
+      {!editable && !phone && (
         <div className="rounded-lg border border-amber-300/60 bg-amber-50 dark:bg-amber-500/15 px-3 py-2 text-xs text-amber-800 dark:text-amber-200 print:hidden">
           <span className="sm:hidden">
             {status === "approved" ? "Approved and locked." : "Submitted and locked."}
@@ -5487,6 +5552,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <div className={cn("empty:hidden", phone ? "order-2 space-y-3" : "space-y-3 sm:space-y-4")}>
       {hiddenAttendance.length > 0 ? (
         <div className="rounded-xl border border-red-400 bg-red-50 p-3 text-xs text-red-900 dark:border-red-500/50 dark:bg-red-500/10 dark:text-red-200" data-testid="hidden-attendance-warning">
           <div className="font-semibold">
@@ -5663,6 +5729,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         </div>
       )}
 
+      </div>
+
       <Dialog
         open={amendOpen}
         onOpenChange={(o) => {
@@ -5782,7 +5850,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         </DialogContent>
       </Dialog>
 
-      <div className="flex items-center gap-2 print:hidden">
+      <div className={cn("flex items-center gap-2 print:hidden", phone && musterRows.length < 9 && "hidden")}>
         <div className="flex min-w-0 flex-1 basis-full items-center gap-2 rounded-md border border-border/70 bg-card px-3 py-2 sm:basis-auto sm:min-w-[260px]">
           <Search className="h-4 w-4 text-muted-foreground" />
           <input
@@ -5807,13 +5875,13 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             </span>
           )}
         </div>
-        <div className="hidden rounded-md border border-dashed border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground sm:block">
+        <div className="hidden rounded-md border border-dashed border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground md:block">
           {editable ? "Click or drag to mark attendance. Add another designation below when needed." : "This sheet is locked, so marks cannot be changed."}
         </div>
       </div>
 
       {/* Add line item panel: only while the sheet can be changed, so a locked sheet starts with the muster. */}
-      <div className={cn("hidden rounded-xl border border-border/70 bg-card p-3 print:hidden", editable && "sm:block")}>
+      <div className={cn("hidden rounded-xl border border-border/70 bg-card p-3 print:hidden", editable && "md:block")}>
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex w-full min-w-0 flex-col gap-1 sm:w-auto">
             <label className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
@@ -5878,280 +5946,76 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         </div>
       </div>
 
-      {/* Phone muster: same employee-by-day model as Form XVI, condensed for touch. */}
-      <section className="space-y-2 sm:hidden print:hidden" aria-label="Mobile attendance muster">
-        <div className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1" role="tablist" aria-label="Attendance view">
-          {(["day", "month"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              role="tab"
-              aria-selected={mobileView === v}
-              onClick={() => setMobileView(v)}
-              className={cn("h-10 rounded-full text-sm font-semibold transition-colors", mobileView === v ? "bg-card text-foreground shadow-sm" : "text-muted-foreground")}
-            >
-              {v === "day" ? "Day by day" : "Whole month"}
-            </button>
-          ))}
-        </div>
-        {mobileView === "day" && (() => {
-          const rowByKey = new Map(visibleMusterRows.map((mr) => [mr.key, mr]));
-          return (
-            <MobileDayView
-              dates={periodCells.map((c) => c.date)}
-              date={mobileDate}
-              onDate={setMobileDate}
-              todayStr={todayStr}
-              editable={editable}
-              loading={isLoading}
-              codes={codes}
-              rows={visibleMusterRows.map((mr) =>
-                mr.vacant
-                  ? { key: mr.key, name: "", employeeCode: "", designation: mr.designationName, doj: "", otOnly: false, vacant: true, totalDays: 0 }
-                  : {
-                      key: mr.key,
-                      name: mr.emp.full_name,
-                      employeeCode: mr.emp.employee_code,
-                      designation: mr.designationName,
-                      doj: mr.emp.doj || "",
-                      otOnly: Boolean(mr.otOnly),
-                      totalDays: computeTotalsForRow(mr.key, Boolean(mr.otOnly) || Boolean(mr.reliever) || phExcluded.has(String(mr.emp.id)), mr.emp.doj || null).tDays,
-                      nameFlag: nameMismatchByCandidate.has(mr.candidateId) ? (
-                        <NameMismatchFlag
-                          info={nameMismatchByCandidate.get(mr.candidateId)!}
-                          canClear={editable}
-                          onClear={clearNameFlag}
-                          onMove={editable && !invoiceLock ? (to) => movePersonAttendance(mr.candidateId, to) : undefined}
-                        />
-                      ) : undefined,
-                    },
-              )}
-              codeAt={(key, date) => entryMap.get(`${key}|${date}`)?.code || ""}
-              edHoursAt={(key, date) => Math.round((Number(entryMap.get(`${key}|${date}`)?.ot_hours) || 0) * rowShiftHours(key) * 100) / 100}
-              onSet={(key, code) => void applyCodeToCells([`${key}|${mobileDate}`], code, true)}
-              onMarkRest={(keys) => void applyCodeToCells(keys.map((k) => `${k}|${mobileDate}`), "P", true)}
-              onMore={(key) => mobileRowHandlers.pickCode(key, mobileDate)}
-              onEd={(key) => mobileRowHandlers.pickOt(key, mobileDate)}
-              onApplyCode={(cells, code) => applyCodeToCells(cells, code, true)}
-              onApplyEd={(cells) => {
-                setOtCustomHours("");
-                setOtCustomMinutes("");
-                setOtPickerCells(cells);
-                setOtPickerOpen(true);
-              }}
-              onVacant={(key) => {
-                const mr = rowByKey.get(key);
-                if (!mr || !editable) return;
-                setMapQuery("");
-                setMapSlot({ designationId: mr.designationId, designationName: mr.designationName });
-              }}
-            />
-          );
-        })()}
-        {mobileView === "month" && (<>
-        <div className="mobile-glass-surface sticky top-1 z-30 space-y-2 rounded-xl border border-border/70 bg-card/90 p-2 shadow-sm">
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-            <label className="relative min-w-0">
-              <CalendarDays className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
-              <select
-                aria-label="Bulk attendance date"
-                value={mobileDate}
-                onChange={(event) => setMobileDate(event.target.value)}
-                className="h-9 w-full appearance-none rounded-lg border border-primary/30 bg-primary/5 pl-8 pr-2 text-sm font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/20"
-              >
-                {periodCells.map((cell) => (
-                  <option key={cell.date} value={cell.date} disabled={cell.date > todayStr}>
-                    {new Date(`${cell.date}T12:00:00`).toLocaleDateString("en-IN", {
-                      weekday: "short",
-                      day: "numeric",
-                      month: "short",
-                    })}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-9 shrink-0 px-2.5 text-xs"
-              disabled={!editable}
-              onClick={() => {
-                const eligible = visibleMusterRows.filter(
-                  (row) =>
-                    !row.vacant &&
-                    !row.otOnly &&
-                    (!row.emp.doj || mobileDate >= row.emp.doj),
-                );
-                setMobileSelectedRows((current) =>
-                  current.size === eligible.length
-                    ? new Set()
-                    : new Set(eligible.map((row) => row.key)),
-                );
-              }}
-            >
-              {mobileSelectedRows.size > 0 ? `${mobileSelectedRows.size} selected` : "Select all"}
-            </Button>
-          </div>
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-t border-border/60 pt-2">
-            <div className="scrollbar-hide flex min-w-0 gap-1 overflow-x-auto">
-              {codes.map((code) => (
-                <Button
-                  key={code.id}
-                  size="sm"
-                  variant="outline"
-                  className="h-8 min-w-9 shrink-0 rounded-lg px-2 text-xs font-medium"
-                  disabled={!editable || mobileSelectedRows.size === 0}
-                  title={
-                    mobileSelectedRows.size === 0 ? "Select employees first" : `Apply ${code.label}`
-                  }
-                  onClick={() =>
-                    applyCodeToCells(
-                      Array.from(mobileSelectedRows, (row) => `${row}|${mobileDate}`),
-                      code.code,
-                      true,
-                    )
-                  }
-                >
-                  {code.code}
-                </Button>
-              ))}
-            </div>
-            {mobileSelectedRows.size > 0 && (
-              <Button
-                size="icon"
-                variant="ghost"
-                className="h-8 w-8 shrink-0"
-                aria-label="Clear selected employees"
-                onClick={() => setMobileSelectedRows(new Set())}
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            )}
-          </div>
-        </div>
-
-        <div className="overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm">
-          <div
-            className="scrollbar-hide overflow-x-auto overscroll-x-contain"
-            style={{ WebkitOverflowScrolling: "touch" }}
-          >
-            <table className="w-max min-w-full border-separate border-spacing-0 text-center text-xs">
-              <thead>
-                <tr>
-                  <th className="sticky left-0 z-30 w-[176px] min-w-[176px] border-b border-r border-border bg-card px-3 py-2 text-left font-medium text-foreground shadow-sm">
-                    Employee
-                  </th>
-                  {periodCells.map((cell) => (
-                    <th
-                      key={cell.date}
-                      className={cn(
-                        "h-11 w-10 min-w-10 border-b border-r border-border bg-muted p-0 font-medium",
-                        cell.date === mobileDate && "bg-primary/10 text-primary",
-                        cell.date > todayStr && "text-muted-foreground/50",
-                      )}
-                    >
-                      <span className="block text-[9px] uppercase leading-none">
-                        {MONTH_NAMES[cell.monthIdx]?.slice(0, 3)}
-                      </span>
-                      <span className="mt-1 block text-xs leading-none">{cell.dayNum}</span>
-                    </th>
-                  ))}
-                  <th className="h-11 w-12 min-w-12 border-b border-border bg-muted px-1 font-medium">
-                    Total
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {isLoading ? (
-                  <tr>
-                    <td colSpan={dayCount + 2} className="p-6 text-muted-foreground">
-                      Loading employees…
-                    </td>
-                  </tr>
-                ) : visibleMusterRows.length === 0 ? (
-                  <tr>
-                    <td colSpan={dayCount + 2} className="p-6 text-muted-foreground">
-                      No employees found.
-                    </td>
-                  </tr>
-                ) : (
-                  visibleMusterRows.map((mr) => {
-                    if (mr.vacant) {
-                      return (
-                        <tr key={mr.key}>
-                          <td className="sticky left-0 z-20 w-[176px] min-w-[176px] border-b border-r border-border bg-card p-1.5 text-left shadow-sm">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-auto w-full justify-start px-1 py-1 text-left"
-                              disabled={!editable}
-                              onClick={() => {
-                                setMapQuery("");
-                                setMapSlot({
-                                  designationId: mr.designationId,
-                                  designationName: mr.designationName,
-                                });
-                              }}
-                            >
-                              <Plus className="h-3.5 w-3.5 shrink-0" />
-                              <span className="min-w-0 truncate">{mr.designationName}</span>
-                            </Button>
-                          </td>
-                          <td
-                            colSpan={dayCount + 1}
-                            className="border-b border-border px-3 text-left text-[11px] text-muted-foreground"
-                          >
-                            Vacant deployment
-                          </td>
-                        </tr>
-                      );
-                    }
-                    const totals = computeTotalsForRow(
-                      mr.key,
-                      Boolean(mr.otOnly) || Boolean(mr.reliever) || phExcluded.has(String(mr.emp.id)),
-                      mr.emp.doj || null,
-                    );
-                    const selected = mobileSelectedRows.has(mr.key);
-                    const rowShift = rowShiftHours(mr.key);
-                    const rowEntries = periodCells.map((cell) => entryMap.get(`${mr.key}|${cell.date}`));
-                    return (
-                      <MobileMusterRow
-                        key={mr.key}
-                        rowKey={mr.key}
-                        fullName={mr.emp.full_name}
-                        employeeCode={mr.emp.employee_code}
-                        designationName={mr.designationName}
-                        doj={mr.emp.doj}
-                        otOnly={Boolean(mr.otOnly)}
-                        selected={selected}
-                        mobileDate={mobileDate}
-                        editable={editable}
-                        todayStr={todayStr}
-                        periodCells={periodCells}
-                        rowEntries={rowEntries}
-                        entriesSig={mobileEntriesSignature(rowEntries)}
-                        tDays={totals.tDays}
-                        otDays={totals.otDays}
-                        rowShift={rowShift}
-                        codeMap={codeMap}
-                        handlers={mobileRowHandlers}
+      {phone ? (
+        <section className="print:hidden" aria-label="Mark attendance">
+          <MobileDayView
+            dates={periodCells.map((c) => c.date)}
+            date={mobileDate}
+            onDate={(d) => { setFocusRow(null); setMobileDate(d); }}
+            todayStr={todayStr}
+            editable={editable}
+            loading={isLoading}
+            codes={codes}
+            save={daySave}
+            focusRow={focusRow}
+            rows={visibleMusterRows.map((mr) =>
+              mr.vacant
+                ? { key: mr.key, name: "", employeeCode: "", designation: mr.designationName, doj: "", otOnly: false, vacant: true }
+                : {
+                    key: mr.key,
+                    name: mr.emp.full_name,
+                    employeeCode: mr.emp.employee_code,
+                    photo: photos?.[mr.candidateId],
+                    designation: mr.designationName,
+                    doj: mr.emp.doj || "",
+                    otOnly: Boolean(mr.otOnly),
+                    nameFlag: nameMismatchByCandidate.has(mr.candidateId) ? (
+                      <NameMismatchFlag
+                        info={nameMismatchByCandidate.get(mr.candidateId)!}
+                        canClear={editable}
+                        onClear={clearNameFlag}
+                        onMove={editable && !invoiceLock ? (to) => movePersonAttendance(mr.candidateId, to) : undefined}
                       />
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-        </>)}
-      </section>
+                    ) : undefined,
+                  },
+            )}
+            codeAt={(key, date) => entryMap.get(`${key}|${date}`)?.code || ""}
+            edHoursAt={(key, date) => otHours(Number(entryMap.get(`${key}|${date}`)?.ot_hours) || 0, rowShiftHours(key))}
+            onSet={(key, code) => inTurn(() => latestApply.current([`${key}|${mobileDate}`], code))}
+            onMarkRest={(keys) => inTurn(() => latestApply.current(keys.map((k) => `${k}|${mobileDate}`), "P"))}
+            onMore={(key) => { setPickerCells([`${key}|${mobileDate}`]); setPickerOpen(true); }}
+            onEd={(key) => { setOtPickerCells([`${key}|${mobileDate}`]); setOtPickerOpen(true); }}
+            onApplyCode={(cells, code) => inTurn(() => latestApply.current(cells, code))}
+            onApplyEd={(cells) => { setOtPickerCells(cells); setOtPickerOpen(true); }}
+            onVacant={(key) => {
+              const mr = visibleMusterRows.find((r) => r.key === key);
+              if (!mr || !editable) return;
+              setMapQuery("");
+              setMapSlot({ designationId: mr.designationId, designationName: mr.designationName });
+            }}
+          />
+          <MonthPreview
+            open={previewOpen}
+            onClose={() => setPreviewOpen(false)}
+            title={unit?.name || unit?.code || "Attendance"}
+            subtitle={dateRangeLabel(periodStart, periodEnd)}
+            dates={compareSheet.dates}
+            rows={compareSheet.rows}
+            colorOf={(code) => codeMap.get(code)?.color}
+            hoursOf={(key, duties) => otHours(duties, rowShiftHours(key))}
+            todayStr={todayStr}
+            date={mobileDate}
+            onPick={(date, key) => { setMobileDate(date); setFocusRow(key ?? null); setPreviewOpen(false); }}
+          />
+        </section>
+      ) : null}
 
       {selectionBars}
 
       {/* Muster Roll Sheet */}
       <div
         id="form-xvi-print"
-        className="paper-light hidden rounded-xl border border-border/60 bg-white p-3 text-[11px] text-slate-900 shadow-sm print:block print:rounded-none print:border-0 print:shadow-none sm:block sm:p-6"
+        className="paper-light hidden rounded-xl border border-border/60 bg-white p-3 text-[11px] text-slate-900 shadow-sm print:block print:rounded-none print:border-0 print:shadow-none md:block sm:p-6"
       >
         <div className="text-center">
           <div className="text-base font-bold">Form XVI</div>
@@ -6222,7 +6086,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       </div>
       {/* Duties by role: floats over the muster on computers, plain chips on phones */}
       {!isLoading && <RoleScoreboard rows={compareSheet.rows} />}
-      {!isLoading && <RoleScoreChips rows={compareSheet.rows} className="md:hidden print:hidden" />}
+      {!isLoading && <RoleScoreChips rows={compareSheet.rows} className="order-3 md:hidden print:hidden" />}
 
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
         <DialogContent
@@ -6554,7 +6418,18 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         </DialogContent>
       </Dialog>
 
-      <Dialog open={otPickerOpen} onOpenChange={setOtPickerOpen}>
+      {phone ? (
+        <OtSheet
+          open={otPickerOpen}
+          onOpenChange={setOtPickerOpen}
+          who={otPickerCells.length === 1 ? (findRow(splitCellKey(otPickerCells[0]).rowKey)?.emp.full_name ?? "") : selectionLabel(otPickerCells)}
+          shift={rowShiftHours(otPickerCells[0] ? splitCellKey(otPickerCells[0]).rowKey : null)}
+          current={Number(entryMap.get(otPickerCells[0] ?? "")?.ot_hours) || 0}
+          busy={daySave?.state === "saving"}
+          onApply={(amount, unit) => { setOtPickerOpen(false); void inTurn(() => latestOt.current(amount, unit)); }}
+        />
+      ) : null}
+      <Dialog open={otPickerOpen && !phone} onOpenChange={setOtPickerOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle>Set ED hours</DialogTitle>
@@ -6677,195 +6552,3 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Mobile muster grid row. Memoised on its own cells' signature and selection
-// so a selection change elsewhere (desktop drag, another row) does not
-// re-render thousands of cells. Plain <button>s with the ghost Button's exact
-// classes / data attributes keep the look and accessibility labels.
-// ---------------------------------------------------------------------------
-type MobileRowHandlers = {
-  toggleSelect: (rowKey: string, checked?: boolean) => void;
-  pickCode: (rowKey: string, date: string) => void;
-  pickOt: (rowKey: string, date: string) => void;
-};
-
-type MobileMusterRowProps = {
-  rowKey: string;
-  fullName: string;
-  employeeCode: string;
-  designationName: string;
-  doj: string;
-  otOnly: boolean;
-  selected: boolean;
-  mobileDate: string;
-  editable: boolean;
-  todayStr: string;
-  periodCells: Array<{ date: string }>;
-  rowEntries: Array<EntryRow | undefined>;
-  /** Changes exactly when this row's code / ED cells change. */
-  entriesSig: string;
-  tDays: number;
-  otDays: number;
-  rowShift: number;
-  codeMap: Map<string, AttendanceCode>;
-  handlers: MobileRowHandlers;
-};
-
-function mobileEntriesSignature(rowEntries: Array<EntryRow | undefined>): string {
-  return rowEntries.map((e) => (e ? `${e.code ?? ""}~${Number(e.ot_hours) || 0}` : "")).join(",");
-}
-
-function ghostButtonProps(className: string) {
-  return {
-    "data-slot": "button",
-    "data-variant": "ghost",
-    "data-size": "default",
-    // A blank day is a plain empty cell, never an icon button (those are painted as blue circles in tables).
-    "data-icon-only": "false",
-    className: cn(buttonVariants({ variant: "ghost", className })),
-  } as const;
-}
-
-const MobileMusterRow = memo(function MobileMusterRow(p: MobileMusterRowProps) {
-  const { rowKey, otOnly, editable, todayStr, doj, fullName, codeMap, handlers } = p;
-  return (
-    <>
-      <tr className="bg-card">
-        <td
-          className={cn(
-            "sticky left-0 z-20 w-[176px] min-w-[176px] border-b border-r border-border !bg-card px-2 py-1.5 text-left shadow-sm",
-            p.selected && "ring-2 ring-inset ring-primary/30",
-            !otOnly && editable && "cursor-pointer",
-          )}
-          onClick={() => {
-            if (!editable || otOnly) return;
-            handlers.toggleSelect(rowKey);
-          }}
-        >
-          <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-1.5">
-            {!otOnly ? (
-              <Checkbox
-                checked={p.selected}
-                aria-label={`Select ${fullName}`}
-                onClick={(event) => event.stopPropagation()}
-                onCheckedChange={(checked) => handlers.toggleSelect(rowKey, Boolean(checked))}
-              />
-            ) : (
-              <Clock3 className="h-4 w-4 text-muted-foreground" />
-            )}
-            <div className="min-w-0 overflow-hidden px-1 py-1">
-              <div className="block overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-medium leading-tight text-foreground">
-                {fullName || "Unnamed"}
-              </div>
-              <div className="mt-0.5 block overflow-hidden text-ellipsis whitespace-nowrap text-[9px] leading-tight text-muted-foreground">
-                {p.employeeCode || "No ID"} · {p.designationName}
-              </div>
-            </div>
-          </div>
-        </td>
-        {p.periodCells.map((cell, i) => {
-          const date = cell.date;
-          const beforeDoj = Boolean(doj) && date < doj;
-          const edOnly = otOnly;
-          const blocked = !editable || date > todayStr || beforeDoj || edOnly;
-          const entry = p.rowEntries[i];
-          const displayCode = edOnly
-            ? ""
-            : entry?.code || (Number(entry?.ot_hours) > 0 ? "" : !blocked ? "A" : "");
-          const codeMeta = displayCode ? codeMap.get(displayCode) : undefined;
-          return (
-            <td
-              key={date}
-              className={cn(
-                "border-b border-r border-border !p-0",
-                date === p.mobileDate && "bg-primary/5",
-              )}
-            >
-              <button
-                type="button"
-                {...ghostButtonProps(
-                  cn(
-                    "h-11 !w-full !min-w-11 rounded-none p-0 text-xs font-medium",
-                    !entry?.code && displayCode === "A" && "text-muted-foreground",
-                  ),
-                )}
-                disabled={blocked}
-                aria-label={`${fullName}, ${date}: ${displayCode || "not marked"}`}
-                title={
-                  blocked
-                    ? beforeDoj
-                      ? "Before joining date"
-                      : edOnly
-                        ? "Extra Duty only"
-                        : "Not editable"
-                    : `${date} · ${codeMeta?.label || displayCode}`
-                }
-                style={{ color: codeMeta?.color }}
-                onClick={() => handlers.pickCode(rowKey, date)}
-              >
-                {displayCode}
-              </button>
-            </td>
-          );
-        })}
-        <td className="border-b border-border px-1 font-medium text-foreground">
-          {p.tDays}
-        </td>
-      </tr>
-      <tr className="bg-muted/25">
-        <td className="sticky left-0 z-20 w-[176px] min-w-[176px] border-b border-r border-border !bg-card px-3 py-1 text-left text-[9px] font-medium text-muted-foreground shadow-sm">
-          Extra duty
-        </td>
-        {p.periodCells.map((cell, i) => {
-          const beforeDoj = Boolean(doj) && cell.date < doj;
-          const blocked = !editable || cell.date > todayStr || beforeDoj;
-          const entry = p.rowEntries[i];
-          const hours =
-            Math.round((Number(entry?.ot_hours) || 0) * p.rowShift * 100) / 100;
-          const label = hours > 0 ? `${hours}h` : "·";
-          return (
-            <td
-              key={cell.date}
-              className={cn(
-                "border-b border-r border-border !p-0",
-                hours > 0 && "bg-secondary",
-              )}
-            >
-              <button
-                type="button"
-                {...ghostButtonProps("h-8 !w-full !min-w-11 rounded-none p-0 text-[10px] font-medium text-secondary-foreground")}
-                disabled={blocked}
-                aria-label={`${fullName}, ${cell.date}: ${hours || 0} Extra Duty hours`}
-                onClick={() => handlers.pickOt(rowKey, cell.date)}
-              >
-                {label}
-              </button>
-            </td>
-          );
-        })}
-        <td className="border-b border-border px-1 text-[10px] font-medium">
-          {Math.round(p.otDays * p.rowShift * 100) / 100}
-          h
-        </td>
-      </tr>
-    </>
-  );
-}, (a, b) =>
-  a.entriesSig === b.entriesSig &&
-  a.rowKey === b.rowKey &&
-  a.fullName === b.fullName &&
-  a.employeeCode === b.employeeCode &&
-  a.designationName === b.designationName &&
-  a.doj === b.doj &&
-  a.otOnly === b.otOnly &&
-  a.selected === b.selected &&
-  a.mobileDate === b.mobileDate &&
-  a.editable === b.editable &&
-  a.todayStr === b.todayStr &&
-  a.periodCells === b.periodCells &&
-  a.tDays === b.tDays &&
-  a.otDays === b.otDays &&
-  a.rowShift === b.rowShift &&
-  a.codeMap === b.codeMap &&
-  a.handlers === b.handlers);

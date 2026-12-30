@@ -8,7 +8,6 @@ import { CameraCaptureDialog } from "@/components/CameraCaptureDialog";
 import { whyNoMobile } from "@/lib/why";
 import { todayIST } from "@/lib/contract-renewals";
 import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
-import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { temporaryRequest } from "@/lib/temporary-access";
 import { formatDate } from "@/lib/format";
 import { normShift } from "@/lib/shift-resources";
@@ -2273,7 +2272,6 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       }))) return true;
       const { error } = await supabase.rpc("approval_decide" as never, { _id: st.request_id, _decision: "approve", _note: "" } as never);
       if (error) { toast.error(error.message); return true; }
-      celebrateApproval("employee", c.full_name || undefined);
       toast.success(`${c.full_name || "Guard"} accepted. The field officer is told.`);
       for (const queryKey of [["joiner-approval-states"], QK, TEMPORARY_QK, QK_CANDIDATE_UNITS]) void qc.invalidateQueries({ queryKey });
       return true;
@@ -4153,7 +4151,6 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         toast.success(`Approved — awaiting ${data.foName || "Field Officer"} to issue assets`);
       } else {
         toast.success(`Approved — ${data?.employee_code ?? "Employee code assigned"}`);
-        celebrateApproval("employee", data?.employee_code ? `Employee ID ${data.employee_code}` : undefined);
       }
       qc.invalidateQueries({ queryKey: QK });
     },
@@ -7305,7 +7302,6 @@ function CandidateWizard({
     if (cidForBranch && mode === "employee") await syncEmployeeWages(cidForBranch);
 
     toast.success(successMsg);
-    if (!editing && createdCandidateId) celebrateApproval("employee");
     const idForCache = editing?.id ?? createdCandidateId;
     if (idForCache) {
       const patch = { ...(payload as unknown as Record<string, unknown>), id: idForCache };

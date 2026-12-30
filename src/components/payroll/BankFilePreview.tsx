@@ -12,7 +12,6 @@ import { RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { BANK_FILE_QK, fetchBankPeople, fetchPayChanges, markBankFileExported, recordBankFile, useApprovedFile } from "@/lib/bank-file-api";
 import { PAY_MODES, bankDate, bankDay, bankFileAoa, bankFileName, bankTotal, bankWorkbook, buildBankLines, monthLabel, sharedAccounts, type BankEdit, type BankPerson, type PayMode } from "@/lib/bank-file";
-import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { payChangeTitle } from "@/lib/pay-change";
 import { todayIST } from "@/lib/contract-renewals";
 import { runExport } from "@/lib/export-progress";
@@ -94,7 +93,7 @@ export function PreviewBody({ people, debit, bankName, month, onApproved }: { pe
     setBusy(true);
     try {
       const id = await recordBankFile({ month, payDate, fileName, lines });
-      celebrateApproval("payroll");
+      toast.success("Bank file approved");
       onApproved(id);
     } catch (e) {
       toast.error(errorText(e, "Could not approve the bank file"));
