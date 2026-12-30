@@ -465,6 +465,8 @@ function StaffRoot() {
     const onOver = (e: Event) => {
       const tip = findTip(e.target);
       if (!tip || tip === current) return;
+      // Typing in a box must not cover the text under it: its tip shows only when a mouse rests on it.
+      if (tip.matches("input, textarea") && (e.type === "focusin" || window.matchMedia("(hover: none)").matches)) return;
       current = tip;
       if (showTimer) window.clearTimeout(showTimer);
       showTimer = window.setTimeout(() => place(tip), 120);

@@ -25,7 +25,6 @@ import { fetchAllPages } from "@/lib/supabase-batch";
 import { useFieldOfficerUnitScope } from "@/lib/use-fo-unit-scope";
 import { isNomansUnit } from "@/lib/business-constants";
 import { createRehireRequest, fetchRehireBlockReason, uploadRehireDocument } from "@/lib/workflows";
-import { DocumentChecklist } from "@/components/recruitment/DocumentChecklist";
 import { errorText } from "@/lib/form-copy";
 
 export type ExistingCandidateMatch = {
@@ -198,6 +197,14 @@ export function RehireRequestDialog({
     else if (unitOptions.length === 1) setUnitId(unitOptions[0].id);
   }, [open, unitId, match?.unit_id, unitOptions]);
 
+  // Only one possible answer: it is filled in.
+  useEffect(() => {
+    if (open && !roleKey && roleOptions.length === 1) setRoleKey(roleOptions[0].key);
+  }, [open, roleKey, roleOptions]);
+  useEffect(() => {
+    if (open && unitId && !contractDesigQ.isLoading && !designationId && designationOptions.length === 1) setDesignationId(designationOptions[0].id);
+  }, [open, unitId, contractDesigQ.isLoading, designationId, designationOptions]);
+
   const docSummary = useMemo(() => {
     if (missingCount === 0)
       return "Both the resignation copy and the ID card photo are already on file from the previous exit — just send this for approval.";
@@ -256,7 +263,7 @@ export function RehireRequestDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <AlertTriangle className="h-5 w-5 text-amber-500" />
-            {match?.aadhaar_number ? "This Aadhaar already exists" : "Already in our records"}
+            {match?.full_name ? `Rehire ${match.full_name}` : "Already in our records"}
           </DialogTitle>
           <DialogDescription>
             {match?.full_name || "This person"} is already in the system as{" "}
@@ -373,7 +380,6 @@ export function RehireRequestDialog({
           </div>
         )}
 
-        {stage === "docs" && !blockReason && match && <DocumentChecklist id={match.id} purpose="rehire" />}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
