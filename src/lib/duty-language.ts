@@ -13,7 +13,7 @@ const listeners = new Set<() => void>();
 /** Private mode cannot save the choice: it then lasts until the page is closed. */
 let unsaved: DutyLang = "en";
 
-function readLang(): DutyLang {
+export function readLang(): DutyLang {
   try {
     return window.localStorage.getItem(LANG_KEY) === "hi" ? "hi" : "en";
   } catch {

@@ -10,6 +10,7 @@ import { insertTrackPoint } from "@/lib/field-visits";
 import { keepRoutePoint, ROUTE_MIN_MOVE_M, sendRoute } from "@/lib/driver-route";
 import { REALTIME_THROTTLE_MS } from "@/lib/dashboard-realtime";
 import { readImpersonation } from "@/lib/impersonation";
+import { dutyTrackingPlugin, syncDutyTracking } from "@/lib/duty-tracking";
 
 /** How often (ms) we push the officer's position while on duty. */
 const BEACON_INTERVAL_MS = 30_000; // twice a minute
@@ -39,12 +40,25 @@ export function useLiveLocationBeacon() {
   // stretch without network keeps the last known answer.
   const punchQ = useQuery({
     queryKey: selfPunchTodayKey(candidateId),
-    enabled: eligible && !!candidateId,
+    enabled: (eligible || !!dutyTrackingPlugin()) && !!candidateId,
     queryFn: () => (candidateId ? fetchTodayPunch(candidateId) : null),
     refetchInterval: PUNCH_POLL_MS,
   });
   const punchId = punchQ.data?.id ?? null;
   const onDuty = !!punchQ.data?.check_in_at && !punchQ.data.check_out_at;
+
+  // New phone app: the app itself follows the whole duty, also with the screen off. Drivers, guards, field officers.
+  const nativeRef = useRef(false);
+  const answered = punchQ.isSuccess;
+  useEffect(() => {
+    if (!candidateId || !answered || !dutyTrackingPlugin() || readImpersonation()) return;
+    let gone = false;
+    const sync = () => void syncDutyTracking(punchId, onDuty).then((on) => { if (!gone) nativeRef.current = on; });
+    sync();
+    const again = () => { if (document.visibilityState === "visible") sync(); };
+    document.addEventListener("visibilitychange", again);
+    return () => { gone = true; document.removeEventListener("visibilitychange", again); };
+  }, [candidateId, answered, punchId, onDuty]);
 
   useEffect(() => {
     const wasOnDuty = punchRef.current?.onDuty;
@@ -70,7 +84,7 @@ export function useLiveLocationBeacon() {
 
     /** Drivers: a route point about every 75 m, kept on the phone first so a stretch without network is not lost. */
     function noteRoute() {
-      if (roleKey === "field_officer" || !punchRef.current?.onDuty || !current || !usableLocationFix(current.timestamp, current.accuracy)) return;
+      if (nativeRef.current || roleKey === "field_officer" || !punchRef.current?.onDuty || !current || !usableLocationFix(current.timestamp, current.accuracy)) return;
       const from = lastRef.current;
       if (from && (distanceMeters(from, current) ?? 0) < ROUTE_MIN_MOVE_M) return;
       keepRoutePoint(employeeId, { lat: current.lat, lng: current.lng, accuracy: current.accuracy ?? 0, at: new Date(current.timestamp).toISOString() });
@@ -79,7 +93,7 @@ export function useLiveLocationBeacon() {
 
     async function flush() {
       const punch = punchRef.current;
-      if (cancelled || flushing || Date.now() - lastPushedAt < BEACON_INTERVAL_MS || !punch?.onDuty || !current || !usableLocationFix(current.timestamp, current.accuracy)) return;
+      if (nativeRef.current || cancelled || flushing || Date.now() - lastPushedAt < BEACON_INTERVAL_MS || !punch?.onDuty || !current || !usableLocationFix(current.timestamp, current.accuracy)) return;
       flushing = true;
       const geo = { lat: current.lat, lng: current.lng, accuracy: current.accuracy ?? 0 };
       // Drivers: the route kept on the phone goes with every live update; unsent points stay for the next try.

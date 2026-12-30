@@ -8,13 +8,13 @@ import { TRIP_STATUS_LABEL, type TripStatus } from "@/lib/transport";
 import { clockTime } from "@/lib/map-people";
 import { indiaDate, validWorkCoordinates } from "@/lib/work-location";
 
-/** One driver's day for the transport manager: route line, start, end, where now, cars and duty photos. */
-export function DriverDayMap({ driverId, date }: { driverId: string; date: string }) {
+/** One person's day (a driver for the transport manager; a guard or field officer from the Radar map): route line, start, end, where now, cars and duty photos. */
+export function DriverDayMap({ driverId, date, radar = false }: { driverId: string; date: string; radar?: boolean }) {
   const live = date === indiaDate();
   const q = useQuery({
-    queryKey: ["driver-day", driverId, date],
+    queryKey: ["driver-day", driverId, date, radar],
     refetchInterval: live ? 30_000 : false,
-    queryFn: () => fetchDriverDay(driverId, date),
+    queryFn: () => fetchDriverDay(driverId, date, radar),
   });
   const photosQ = useQuery({
     queryKey: ["driver-day-photos", q.data?.start?.photo ?? "", q.data?.end?.photo ?? ""],
@@ -107,8 +107,8 @@ export function DriverDayMap({ driverId, date }: { driverId: string; date: strin
         <dl className="grid grid-cols-[minmax(90px,1fr)_minmax(0,2fr)] gap-2 text-sm">
           <dt className="text-muted-foreground">Route</dt>
           <dd>{d.points.length > 1 ? `About ${km.toFixed(1)} km` : "No movement recorded yet"}</dd>
-          <dt className="text-muted-foreground">Cars</dt>
-          <dd>{d.cars.length ? d.cars.map((c, i) => <span key={i} className="block">{[c.number, c.to_place].filter(Boolean).join(" → ")} · {TRIP_STATUS_LABEL[c.status as TripStatus] ?? c.status}{c.from ? ` · ${clockTime(c.from)}${c.to ? ` to ${clockTime(c.to)}` : ""}` : ""}</span>) : "No car given"}</dd>
+          {!radar && <dt className="text-muted-foreground">Cars</dt>}
+          {!radar && <dd>{d.cars.length ? d.cars.map((c, i) => <span key={i} className="block">{[c.number, c.to_place].filter(Boolean).join(" → ")} · {TRIP_STATUS_LABEL[c.status as TripStatus] ?? c.status}{c.from ? ` · ${clockTime(c.from)}${c.to ? ` to ${clockTime(c.to)}` : ""}` : ""}</span>) : "No car given"}</dd>}
         </dl>
       )}
       {photos.some(Boolean) && (

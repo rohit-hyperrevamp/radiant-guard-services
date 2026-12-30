@@ -36,7 +36,7 @@ function PrivacyPolicyPage() {
   return (
     <main className="mx-auto max-w-3xl px-6 py-14">
       <h1 className="text-3xl font-semibold tracking-tight text-foreground">Privacy Policy</h1>
-      <p className="mt-3 text-sm text-muted-foreground">Last updated: 16 September 2026</p>
+      <p className="mt-3 text-sm text-muted-foreground">Last updated: 31 December 2026</p>
       <p className="mt-5 text-sm leading-relaxed text-muted-foreground">
         This Privacy Policy explains how Radiant Guard Services Pvt. Ltd. (&ldquo;Radiant Guard&rdquo;,
         &ldquo;we&rdquo;, &ldquo;us&rdquo;) collects, uses, shares, stores and protects personal data
@@ -69,9 +69,12 @@ function PrivacyPolicyPage() {
             collected only for payroll, statutory filings and identity verification.
           </li>
           <li>
-            <strong className="text-foreground">Location data:</strong> precise GPS location captured
-            only at the moment you mark attendance (check-in / check-out) or record a site visit. The
-            App does not track your location in the background.
+            <strong className="text-foreground">Location data:</strong> precise GPS location at Start
+            duty and End duty. For drivers, security guards and field officers, the App also records
+            and shares live location with their managers for the whole duty, from Start duty to End
+            duty, including when the phone is locked or another app is open. The phone shows a
+            notification or location mark the whole time. This stops at End duty; nothing is
+            recorded outside duty.
           </li>
           <li>
             <strong className="text-foreground">Camera and photos:</strong> photographs you capture

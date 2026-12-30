@@ -69,10 +69,11 @@ export type DriverDay = {
   points: Array<{ lat: number; lng: number; at: string }>;
 };
 
-export async function fetchDriverDay(driverId: string, date: string): Promise<DriverDay> {
+/** `radar`: a guard or field officer, for the people who see them on the Radar map; else a driver, for their transport manager. */
+export async function fetchDriverDay(driverId: string, date: string, radar = false): Promise<DriverDay> {
   const d = await rpc<{ duty: Record<string, string | number | null> | null; cars: DriverDay["cars"]; points: Array<[number, number, string]> }>(
-    "transport_driver_day",
-    { _driver: driverId, _date: date },
+    radar ? "duty_day_route" : "transport_driver_day",
+    radar ? { _person: driverId, _date: date } : { _driver: driverId, _date: date },
   );
   const u = d.duty;
   const num = (v: unknown) => (v == null ? null : Number(v));

@@ -155,6 +155,7 @@ import { Route as AdminVehiclesPucsRouteImport } from './routes/admin.vehicles.p
 import { Route as AdminVehiclesServiceManagerRouteImport } from './routes/admin.vehicles.service-manager'
 import { Route as AdminVehiclesTripsRouteImport } from './routes/admin.vehicles.trips'
 import { Route as ApiPublicDataDeletionRequestRouteImport } from './routes/api/public/data-deletion-request'
+import { Route as ApiPublicDutyTrackRouteImport } from './routes/api/public/duty-track'
 import { Route as ApiPublicOtpHealthRouteImport } from './routes/api/public/otp-health'
 import { Route as ApiPublicSheetOcrRouteImport } from './routes/api/public/sheet-ocr'
 import { Route as AdminCandidatesIdDetailsRouteImport } from './routes/admin.candidates.$id.details'
@@ -940,6 +941,11 @@ const ApiPublicDataDeletionRequestRoute =
     path: '/api/public/data-deletion-request',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicDutyTrackRoute = ApiPublicDutyTrackRouteImport.update({
+  id: '/api/public/duty-track',
+  path: '/api/public/duty-track',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicOtpHealthRoute = ApiPublicOtpHealthRouteImport.update({
   id: '/api/public/otp-health',
   path: '/api/public/otp-health',
@@ -1219,6 +1225,7 @@ export interface FileRoutesByFullPath {
   '/admin/vehicles/service-manager': typeof AdminVehiclesServiceManagerRoute
   '/admin/vehicles/trips': typeof AdminVehiclesTripsRoute
   '/api/public/data-deletion-request': typeof ApiPublicDataDeletionRequestRoute
+  '/api/public/duty-track': typeof ApiPublicDutyTrackRoute
   '/api/public/otp-health': typeof ApiPublicOtpHealthRoute
   '/api/public/sheet-ocr': typeof ApiPublicSheetOcrRoute
   '/admin/attendance/': typeof AdminAttendanceIndexRoute
@@ -1384,6 +1391,7 @@ export interface FileRoutesByTo {
   '/admin/vehicles/service-manager': typeof AdminVehiclesServiceManagerRoute
   '/admin/vehicles/trips': typeof AdminVehiclesTripsRoute
   '/api/public/data-deletion-request': typeof ApiPublicDataDeletionRequestRoute
+  '/api/public/duty-track': typeof ApiPublicDutyTrackRoute
   '/api/public/otp-health': typeof ApiPublicOtpHealthRoute
   '/api/public/sheet-ocr': typeof ApiPublicSheetOcrRoute
   '/admin/attendance': typeof AdminAttendanceIndexRoute
@@ -1557,6 +1565,7 @@ export interface FileRoutesById {
   '/admin/vehicles/service-manager': typeof AdminVehiclesServiceManagerRoute
   '/admin/vehicles/trips': typeof AdminVehiclesTripsRoute
   '/api/public/data-deletion-request': typeof ApiPublicDataDeletionRequestRoute
+  '/api/public/duty-track': typeof ApiPublicDutyTrackRoute
   '/api/public/otp-health': typeof ApiPublicOtpHealthRoute
   '/api/public/sheet-ocr': typeof ApiPublicSheetOcrRoute
   '/admin/attendance/': typeof AdminAttendanceIndexRoute
@@ -1731,6 +1740,7 @@ export interface FileRouteTypes {
     | '/admin/vehicles/service-manager'
     | '/admin/vehicles/trips'
     | '/api/public/data-deletion-request'
+    | '/api/public/duty-track'
     | '/api/public/otp-health'
     | '/api/public/sheet-ocr'
     | '/admin/attendance/'
@@ -1896,6 +1906,7 @@ export interface FileRouteTypes {
     | '/admin/vehicles/service-manager'
     | '/admin/vehicles/trips'
     | '/api/public/data-deletion-request'
+    | '/api/public/duty-track'
     | '/api/public/otp-health'
     | '/api/public/sheet-ocr'
     | '/admin/attendance'
@@ -2068,6 +2079,7 @@ export interface FileRouteTypes {
     | '/admin/vehicles/service-manager'
     | '/admin/vehicles/trips'
     | '/api/public/data-deletion-request'
+    | '/api/public/duty-track'
     | '/api/public/otp-health'
     | '/api/public/sheet-ocr'
     | '/admin/attendance/'
@@ -2111,6 +2123,7 @@ export interface RootRouteChildren {
   WelcomeRoute: typeof WelcomeRoute
   DigilockerCallbackRoute: typeof DigilockerCallbackRoute
   ApiPublicDataDeletionRequestRoute: typeof ApiPublicDataDeletionRequestRoute
+  ApiPublicDutyTrackRoute: typeof ApiPublicDutyTrackRoute
   ApiPublicOtpHealthRoute: typeof ApiPublicOtpHealthRoute
   ApiPublicSheetOcrRoute: typeof ApiPublicSheetOcrRoute
   ApiPublicHooksAlertcheckinSyncRoute: typeof ApiPublicHooksAlertcheckinSyncRoute
@@ -3146,6 +3159,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicDataDeletionRequestRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/duty-track': {
+      id: '/api/public/duty-track'
+      path: '/api/public/duty-track'
+      fullPath: '/api/public/duty-track'
+      preLoaderRoute: typeof ApiPublicDutyTrackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/otp-health': {
       id: '/api/public/otp-health'
       path: '/api/public/otp-health'
@@ -3729,6 +3749,7 @@ const rootRouteChildren: RootRouteChildren = {
   WelcomeRoute: WelcomeRoute,
   DigilockerCallbackRoute: DigilockerCallbackRoute,
   ApiPublicDataDeletionRequestRoute: ApiPublicDataDeletionRequestRoute,
+  ApiPublicDutyTrackRoute: ApiPublicDutyTrackRoute,
   ApiPublicOtpHealthRoute: ApiPublicOtpHealthRoute,
   ApiPublicSheetOcrRoute: ApiPublicSheetOcrRoute,
   ApiPublicHooksAlertcheckinSyncRoute: ApiPublicHooksAlertcheckinSyncRoute,

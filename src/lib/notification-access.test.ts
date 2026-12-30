@@ -28,7 +28,7 @@ const TYPES: Record<string, string | null> = {
   inventory_cap: "inventory", inventory_purchase_orders: "inventory", inventory_goods_receipts: "inventory", inventory_demands: "inventory",
   recruitment: "recruitment", crm_lead: "sales_marketing", crm_alert: "sales_marketing",
   "contract_expiry:": "contracts", invoice_pending_weekly: "invoice",
-  vehicles_expiry_: "vehicles", vehicles_trip_: "vehicles", vehicles_trip_unanswered: "vehicles", vehicles_fastag_recharge: "vehicles", vehicles_expense_submitted: "vehicles", vehicles_expense_travel_submitted: "vehicles",
+  vehicles_expiry_: "vehicles", vehicles_trip_: "vehicles", vehicles_trip_unanswered: "vehicles", vehicles_trip_started: "vehicles", vehicles_fastag_recharge: "vehicles", vehicles_expense_submitted: "vehicles", vehicles_expense_travel_submitted: "vehicles",
 };
 
 /** Split "a, f(b, c), 'd,e'" on its outer commas; stops at the closing bracket or the end of the statement. */

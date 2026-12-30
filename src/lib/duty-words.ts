@@ -174,6 +174,18 @@ export const DUTY_WORDS = {
     en: "No internet on your phone. Nothing was saved — turn on mobile data or Wi-Fi, then try again.",
     hi: "फ़ोन में इंटरनेट नहीं है। कुछ भी सेव नहीं हुआ — मोबाइल डेटा या वाई-फ़ाई चालू करें, फिर दोबारा कोशिश करें।",
   },
+  trackTitle: { en: "Your location during duty", hi: "ड्यूटी के दौरान आपकी लोकेशन" },
+  trackBody: {
+    en: "From Start duty to End duty, Radiant shares your live location with your manager, also when the phone is locked or another app is open. A notification stays on the whole time. It stops when you end duty.",
+    hi: "ड्यूटी शुरू करने से खत्म करने तक, Radiant आपकी लाइव लोकेशन आपके मैनेजर को दिखाता है, फ़ोन लॉक होने या दूसरा ऐप खुला होने पर भी। पूरे समय एक सूचना दिखती रहती है। ड्यूटी खत्म करते ही यह बंद हो जाता है।",
+  },
+  batteryTitle: { en: "Keep Radiant running", hi: "Radiant को चालू रहने दें" },
+  batteryBody: {
+    en: "This phone may close Radiant to save battery. In the next list, find Radiant Guard and choose Don't optimise (or Allow).",
+    hi: "यह फ़ोन बैटरी बचाने के लिए Radiant को बंद कर सकता है। अगली सूची में Radiant Guard ढूँढें और Don't optimise (या Allow) चुनें।",
+  },
+  batteryYes: { en: "Open the list", hi: "सूची खोलें" },
+  batteryNo: { en: "Later", hi: "बाद में" },
   rideOpenTitle: { en: "Complete your ride first", hi: "पहले अपनी राइड पूरी करें" },
   rideOpenBody: {
     en: "Your ride is still open. Have you reached and finished?",

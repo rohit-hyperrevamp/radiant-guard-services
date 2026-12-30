@@ -50,9 +50,9 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>Use Face ID to sign in to Radiant Guard quickly and securely.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Radiant Guard captures your live GPS location when you check in or check out for attendance.</string>
+	<string>Radiant Guard uses your location at Start duty and End duty, and shares your live location with your manager during your duty, also when the phone is locked. It stops when you end duty.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Radiant Guard captures your live GPS location when you check in or check out for attendance.</string>
+	<string>Radiant Guard uses your location at Start duty and End duty, and shares your live location with your manager during your duty, also when the phone is locked. It stops when you end duty.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Radiant Guard uses the camera to capture client photos during site visits.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
@@ -63,6 +63,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
+		<string>location</string>
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>

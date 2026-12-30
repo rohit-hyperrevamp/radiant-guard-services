@@ -4,6 +4,7 @@ import LocalAuthentication
 import Security
 import Network
 import CoreTelephony
+import CoreLocation
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -66,6 +67,7 @@ class RadiantBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(RadiantBiometricsPlugin())
         bridge?.registerPluginInstance(RadiantNativeAuthStorePlugin())
         bridge?.registerPluginInstance(RadiantDeviceTelemetryPlugin())
+        bridge?.registerPluginInstance(RadiantDutyTrackingPlugin())
     }
 }
 
@@ -287,5 +289,168 @@ public class RadiantNativeAuthStorePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func clearPhone(_ call: CAPPluginCall) {
         SecItemDelete(baseQuery() as CFDictionary)
         call.resolve(["cleared": true])
+    }
+}
+
+/// Live location from Start duty to End duty, also with the phone locked or another app open.
+/// Started only while the app is open (iOS shows the blue location mark the whole time), keeps points on
+/// the phone while there is no network, and stops itself when the duty ends (the server answers "stop").
+@objc(RadiantDutyTrackingPlugin)
+public class RadiantDutyTrackingPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
+    public let identifier = "RadiantDutyTrackingPlugin"
+    public let jsName = "RadiantDutyTracking"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise)
+    ]
+
+    private let store = UserDefaults.standard
+    private let prefix = "radiant.duty."
+    private var manager: CLLocationManager?
+    private var waiting: CAPPluginCall?
+    private var running = false
+    private var sending = false
+    private var lastKept: CLLocation?
+    private var latest: CLLocation?
+    private var lastSendAt = Date.distantPast
+    private let iso: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+
+    private func text(_ name: String) -> String { store.string(forKey: prefix + name) ?? "" }
+    private func number(_ name: String, _ fallback: Double) -> Double { store.object(forKey: prefix + name) == nil ? fallback : store.double(forKey: prefix + name) }
+    private var points: [[String: Any]] {
+        get { store.array(forKey: prefix + "points") as? [[String: Any]] ?? [] }
+        set { store.set(Array(newValue.suffix(5000)), forKey: prefix + "points") }
+    }
+    private func state() -> [String: Any] { ["running": running, "duty": text("duty"), "batteryFree": true] }
+
+    @objc func start(_ call: CAPPluginCall) {
+        guard let key = call.getString("key"), let url = call.getString("url"), let duty = call.getString("duty"),
+              // Only our own server ever receives a location.
+              let own = bridge?.config.serverURL.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")), url.hasPrefix(own + "/") else {
+            call.reject("Not valid")
+            return
+        }
+        DispatchQueue.main.async {
+            if duty != self.text("duty") { self.points = [] }
+            self.store.set(key, forKey: self.prefix + "key")
+            self.store.set(url, forKey: self.prefix + "url")
+            self.store.set(duty, forKey: self.prefix + "duty")
+            self.store.set(call.getDouble("until") ?? 0, forKey: self.prefix + "until")
+            self.store.set(call.getDouble("send") ?? 45, forKey: self.prefix + "send")
+            self.store.set(call.getDouble("move") ?? 50, forKey: self.prefix + "move")
+            let m = self.manager ?? CLLocationManager()
+            m.delegate = self
+            self.manager = m
+            switch m.authorizationStatus {
+            case .notDetermined:
+                self.waiting = call
+                m.requestWhenInUseAuthorization()
+            case .denied, .restricted:
+                call.reject("Location is not allowed", "denied")
+            default:
+                self.begin()
+                call.resolve(self.state())
+            }
+        }
+    }
+
+    @objc func stop(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.finish()
+            call.resolve(self.state())
+        }
+    }
+
+    @objc func status(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(self.state()) }
+    }
+
+    private func begin() {
+        guard let m = manager else { return }
+        m.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+        m.distanceFilter = 10
+        m.activityType = .other
+        m.pausesLocationUpdatesAutomatically = false
+        m.allowsBackgroundLocationUpdates = true
+        m.showsBackgroundLocationIndicator = true
+        m.startUpdatingLocation()
+        running = true
+        lastSendAt = .distantPast
+    }
+
+    private func finish() {
+        manager?.stopUpdatingLocation()
+        manager?.allowsBackgroundLocationUpdates = false
+        running = false
+        for name in ["key", "url", "duty", "until", "points"] { store.removeObject(forKey: prefix + name) }
+        lastKept = nil
+        latest = nil
+    }
+
+    public func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
+        guard let call = waiting, m.authorizationStatus != .notDetermined else { return }
+        waiting = nil
+        if m.authorizationStatus == .denied || m.authorizationStatus == .restricted {
+            call.reject("Location is not allowed", "denied")
+        } else {
+            begin()
+            call.resolve(state())
+        }
+    }
+
+    public func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {}
+
+    public func locationManager(_ m: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard running else { return }
+        for l in locations where l.horizontalAccuracy >= 0 && l.horizontalAccuracy <= 100 && abs(l.timestamp.timeIntervalSinceNow) < 120 {
+            latest = l
+            if lastKept == nil || l.distance(from: lastKept!) >= max(number("move", 50), l.horizontalAccuracy) {
+                lastKept = l
+                points.append(json(l))
+            }
+        }
+        if Date().timeIntervalSince1970 > number("until", 0) {
+            finish()
+        } else if Date().timeIntervalSince(lastSendAt) >= number("send", 45) {
+            send()
+        }
+    }
+
+    private func json(_ l: CLLocation) -> [String: Any] {
+        ["lat": l.coordinate.latitude, "lng": l.coordinate.longitude, "accuracy": (l.horizontalAccuracy * 10).rounded() / 10, "at": iso.string(from: l.timestamp)]
+    }
+
+    private func send() {
+        guard !sending, let url = URL(string: text("url")) else { return }
+        sending = true
+        lastSendAt = Date()
+        let batch = Array(points.prefix(300))
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        var body: [String: Any] = ["key": text("key"), "points": batch]
+        if let l = latest { body["last"] = json(l) }
+        if UIDevice.current.batteryLevel >= 0 { body["battery"] = Int((UIDevice.current.batteryLevel * 100).rounded()) }
+        body["charging"] = UIDevice.current.batteryState == .charging || UIDevice.current.batteryState == .full
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        let duty = text("duty")
+        URLSession.shared.dataTask(with: request) { data, response, _ in
+            DispatchQueue.main.async {
+                self.sending = false
+                guard self.running, duty == self.text("duty"), (response as? HTTPURLResponse)?.statusCode == 200, let data = data,
+                      let reply = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
+                self.points = Array(self.points.dropFirst(batch.count))
+                if reply["stop"] as? Bool == true { self.finish(); return }
+                if let v = reply["send"] as? Double { self.store.set(v, forKey: self.prefix + "send") }
+                if let v = reply["move"] as? Double { self.store.set(v, forKey: self.prefix + "move") }
+                if !self.points.isEmpty { self.send() }
+            }
+        }.resume()
     }
 }
