@@ -26,7 +26,9 @@ final class PresenceRing {
   static final String EXTRA_TITLE = "ring_title";
   static final String EXTRA_BODY = "ring_body";
   static final String EXTRA_OPENED = "radiant_presence_opened";
+  /** Two notice numbers in turn: Android opens the full screen only for a new notice, not for one that is already shown. */
   private static final int NOTE_ID = 7201;
+  private static final String PREFS = "radiant_presence";
   private static final int[] BUZZ = { 0, 700, 300, 700, 300, 700 };
   /** The sound repeats this long; the server rings again if there is no answer. */
   private static final long RING_MS = 90_000;
@@ -36,6 +38,18 @@ final class PresenceRing {
   /** Our own check links only: /admin/dashboard?presence=<uuid>. */
   static boolean isCheck(String link) {
     return link != null && link.matches("/admin/[a-z/-]*\\?presence=[0-9a-fA-F-]{36}");
+  }
+
+  private static void clear(Context c) {
+    manager(c).cancel(NOTE_ID);
+    manager(c).cancel(NOTE_ID + 1);
+  }
+
+  private static int nextId(Context c) {
+    android.content.SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    int id = p.getInt("id", NOTE_ID) == NOTE_ID ? NOTE_ID + 1 : NOTE_ID;
+    p.edit().putInt("id", id).apply();
+    return id;
   }
 
   private static NotificationManager manager(Context c) {
@@ -81,7 +95,8 @@ final class PresenceRing {
       .build();
     if (ring) note.flags |= Notification.FLAG_INSISTENT;
     try {
-      manager(c).notify(NOTE_ID, note);
+      clear(c);
+      manager(c).notify(nextId(c), note);
     } catch (SecurityException notAllowed) {
       return; // notifications are switched off for the app
     }
@@ -98,7 +113,7 @@ final class PresenceRing {
   }
 
   static void cancel(Context c) {
-    manager(c).cancel(NOTE_ID);
+    clear(c);
     AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
     if (am != null) am.cancel(quietIntent(c, null, null, null));
   }
@@ -119,7 +134,6 @@ final class PresenceRing {
     public void onReceive(Context context, Intent intent) {
       Bundle e = intent.getExtras();
       if (e == null || !isCheck(e.getString(EXTRA_LINK))) return;
-      manager(context).cancel(NOTE_ID);
       show(context, e.getString(EXTRA_TITLE), e.getString(EXTRA_BODY), e.getString(EXTRA_LINK), false);
     }
   }
