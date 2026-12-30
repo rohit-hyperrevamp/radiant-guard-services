@@ -67,7 +67,7 @@ type DocCtx = {
   header: () => void; footer: () => void; newPage: () => number;
 };
 
-async function startDoc(title: string, subtitle: string, section: string, orientation: "portrait" | "landscape" = "portrait"): Promise<DocCtx> {
+async function startDoc(title: string, subtitle: string, section: string, orientation: "portrait" | "landscape" = "portrait", module = "Transport"): Promise<DocCtx> {
   const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const doc = new jsPDF({ orientation, unit: "pt", format: "a4" });
   const W = doc.internal.pageSize.getWidth();
@@ -85,7 +85,7 @@ async function startDoc(title: string, subtitle: string, section: string, orient
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8.5);
     doc.setTextColor(190, 190, 190);
-    doc.text(ascii(`Transport  ·  ${section}`), M + 54, 41);
+    doc.text(ascii(`${module}  ·  ${section}`), M + 54, 41);
     doc.setTextColor(255, 255, 255);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10);
@@ -171,11 +171,17 @@ export async function downloadProofRegisterPdf(opts: {
   rows: { cells: (string | number)[]; caption: string; proofs: { label: string; value: string }[] }[];
   includeProofs: boolean;
   progress?: ExportProgress;
+  /** Named at the top of every page; Transport unless said otherwise. */
+  module?: string;
+  /** Totals printed above the list. */
+  summary?: { head: string[]; rows: string[][] };
 }): Promise<void> {
-  const ctx = await startDoc(opts.title, opts.subtitle, opts.title, "landscape");
+  const ctx = await startDoc(opts.title, opts.subtitle, opts.title, "landscape", opts.module);
+  if (opts.summary) ctx.autoTable(ctx.doc, { startY: 74, margin: { left: ctx.M, right: ctx.M, top: 76 }, head: [opts.summary.head.map(ascii)], body: opts.summary.rows.map((r) => r.map(ascii)), styles: { fontSize: 8.5, cellPadding: 3.5 }, headStyles: { fillColor: INK, textColor: GOLD } });
+  const below = opts.summary ? ((ctx.doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 60) + 14 : 74;
   const proofs: ProofRef[] = [];
   ctx.autoTable(ctx.doc, {
-    startY: 74,
+    startY: below,
     margin: { left: ctx.M, right: ctx.M, top: 76 },
     head: [[...opts.head.map(ascii), "Proof"]],
     body: opts.rows.map((r) => [...r.cells.map((c) => ascii(String(c ?? ""))), r.proofs.length ? r.proofs.map((p) => p.label).join(", ") : "-"]),

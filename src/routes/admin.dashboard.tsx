@@ -55,6 +55,7 @@ import { tileHelpKey, type CardKey } from "@/lib/card-help";
 import { PageHeader } from "@/components/PageHeader";
 import { DriverHome } from "@/components/DriverHome";
 import { OfficeExpensesCard } from "@/components/office-expenses/OfficeExpensesCard";
+import { ExpensesCard } from "@/components/ExpensesCard";
 import { TransportSummaryCard } from "@/components/transport/TransportSummaryCard";
 import { useMe } from "@/lib/use-me";
 import { useAuth } from "@/lib/auth";
@@ -1225,6 +1226,8 @@ function DashboardPage() {
     );
   }
 
+  const seesAllExpenses = can("office_expenses") && canSub("vehicles", "expense_manager") && canWidget("expenses");
+
   if (showTransportDashboard) {
     return (
       <div className="px-0 py-1 sm:py-0">
@@ -1560,7 +1563,8 @@ function DashboardPage() {
             {canWidget("team_clients") && <LazyMount minHeight={240}><TeamClientsCard /></LazyMount>}
             {/* Transport for leadership: a small card mid-page, never at the top. */}
             {can("vehicles") && canWidget("transport") && <LazyMount minHeight={160}><TransportSummaryCard /></LazyMount>}
-            {can("office_expenses") && canWidget("office_expenses") && <LazyMount minHeight={240}><OfficeExpensesCard /></LazyMount>}
+            {/* Office and transport money on one card for whoever sees both; the office alone keeps its own card. */}
+            {seesAllExpenses ? <LazyMount minHeight={240}><ExpensesCard /></LazyMount> : can("office_expenses") && canWidget("office_expenses") && <LazyMount minHeight={240}><OfficeExpensesCard /></LazyMount>}
             {opsFocus ? (
               <>
                 {canWidget("radar") && (

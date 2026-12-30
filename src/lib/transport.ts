@@ -299,11 +299,14 @@ export function rupees(v: number | null | undefined): string {
  * transport-files bucket (signed for 5 minutes on demand); old rows stored a
  * full signed URL, which keeps working as it is.
  */
+/** Bills of the office expenses open through the same viewer: "office-expenses://<path>". */
+export const OFFICE_FILE_PREFIX = "office-expenses://";
 export async function transportFileUrl(value: string | null | undefined): Promise<string | null> {
   const v = String(value ?? "").trim();
   if (!v) return null;
   if (/^https?:\/\//i.test(v)) return v;
-  const { data, error } = await supabase.storage.from(TRANSPORT_BUCKET).createSignedUrl(v, SIGNED_LINK_SECONDS);
+  const [bucket, path] = v.startsWith(OFFICE_FILE_PREFIX) ? ["office-expenses", v.slice(OFFICE_FILE_PREFIX.length)] : [TRANSPORT_BUCKET, v];
+  const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, SIGNED_LINK_SECONDS);
   if (error) throw error;
   return data.signedUrl;
 }

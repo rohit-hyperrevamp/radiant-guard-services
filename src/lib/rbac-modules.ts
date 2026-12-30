@@ -372,6 +372,8 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "w_rate_revisions", label: "Rate revisions & arrears (in progress, arrears to settle)", path: "", icon: LayoutDashboard },
       { key: "w_commercial", label: "Invoice & profit figures on dashboards (Leadership only by default)", path: "", icon: LayoutDashboard },
       { key: "w_office_expenses", label: "Office expenses: stationery and pantry, bills pending", path: "", icon: LayoutDashboard },
+      { key: "w_expenses", label: "Expenses: today, this month and the month report for Office and Transport (needs both modules)", path: "", icon: LayoutDashboard },
+      { key: "w_team_exit", label: "Ask Recruitment to offboard a person of my own team (heads and transport managers)", path: "", icon: LayoutDashboard },
       { key: "w_id_cards", label: "ID cards ready to print (recruiter home page)", path: "", icon: LayoutDashboard },
       { key: "w_my_brief", label: "My brief: each person's own waiting work and own sites (on for everyone unless switched off)", path: "/admin/morning-brief", icon: Sunrise },
       { key: "w_morning_brief", label: "Morning brief: whole company, what is late, money stuck, who must act, early warnings (only where switched on)", path: "/admin/morning-brief", icon: Sunrise },
