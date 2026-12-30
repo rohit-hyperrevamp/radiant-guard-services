@@ -18,6 +18,7 @@ import type { CardKey } from "@/lib/card-help";
 import { fetchDashboardMasterCounts } from "@/lib/dashboard-master-counts";
 import { DETAIL_TYPES, DOCUMENT_TYPES, itemsLeftText, itemTicks, PURPOSE_LABELS } from "@/lib/document-followup";
 import { DOCUMENT_FOLLOWUP_QK, fetchDocumentList } from "@/lib/document-followup-data";
+import { OfficeExpensesCard } from "@/components/office-expenses/OfficeExpensesCard";
 import { fetchIdCards, ID_CARD_QK } from "@/lib/id-card-print";
 import { usePeopleInsights } from "@/lib/people-insights";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -60,6 +61,7 @@ export function RecruiterDashboard({ side, candidateId }: { side: HiringSide; ca
       <HiringNumbers side={side} />
       <CompanyOverview />
       {canWidget("document_followup") && <DocumentsByPerson />}
+      {can("office_expenses") && canWidget("office_expenses") && <OfficeExpensesCard />}
       {canWidget("id_cards") && <IdCardsReady />}
       <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-3">
         {canWidget("tasks") && <div className="flex min-w-0 flex-col [&>*]:flex-1"><TasksSummaryTile summary={tasks.data ?? null} /></div>}

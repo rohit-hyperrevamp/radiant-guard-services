@@ -177,6 +177,17 @@ export const RBAC_MODULES: ModuleDef[] = [
     ],
   },
   {
+    key: "office_expenses",
+    label: "Office Expenses",
+    path: "/admin/expenses",
+    icon: ReceiptText,
+    subModules: [
+      { key: "add", label: "Add expenses and order from vendors (Edit = can add and send)", path: "/admin/expenses#add", icon: ReceiptText },
+      { key: "all_expenses", label: "Everyone's expenses (View = see all; Edit = also attach bills or cancel for others)", path: "/admin/expenses#all", icon: ReceiptText },
+      { key: "told", label: "Always informed (View = already chosen under Also inform on a new order)", path: "/admin/expenses#told", icon: Bell },
+    ],
+  },
+  {
     key: "inventory",
     label: "Uniform Manager",
     path: "/admin/inventory",
@@ -360,6 +371,7 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "w_compliance", label: "Compliance: payroll approved, government files, client files (only where switched on)", path: "", icon: LayoutDashboard },
       { key: "w_rate_revisions", label: "Rate revisions & arrears (in progress, arrears to settle)", path: "", icon: LayoutDashboard },
       { key: "w_commercial", label: "Invoice & profit figures on dashboards (Leadership only by default)", path: "", icon: LayoutDashboard },
+      { key: "w_office_expenses", label: "Office expenses: stationery and pantry, bills pending", path: "", icon: LayoutDashboard },
       { key: "w_id_cards", label: "ID cards ready to print (recruiter home page)", path: "", icon: LayoutDashboard },
       { key: "w_my_brief", label: "My brief: each person's own waiting work and own sites (on for everyone unless switched off)", path: "/admin/morning-brief", icon: Sunrise },
       { key: "w_morning_brief", label: "Morning brief: whole company, what is late, money stuck, who must act, early warnings (only where switched on)", path: "/admin/morning-brief", icon: Sunrise },
@@ -436,7 +448,7 @@ export const RBAC_MODULES: ModuleDef[] = [
 // download XLS/PDF/CSV). No explicit row = follows the module's View access.
 export const EXPORT_CAPABLE_MODULES = [
   "organizations", "contracts", "sales_marketing", "recruitment", "employees", "vehicles",
-  "assets", "inventory", "attendance", "payroll", "invoice", "control_center", "field_sense",
+  "assets", "office_expenses", "inventory", "attendance", "payroll", "invoice", "control_center", "field_sense",
 ];
 for (const m of RBAC_MODULES) {
   if (!EXPORT_CAPABLE_MODULES.includes(m.key)) continue;

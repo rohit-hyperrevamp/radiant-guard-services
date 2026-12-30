@@ -10,7 +10,7 @@ export function recruiterSide({ isSuperAdmin, can, canAction }: Perms): HiringSi
 }
 
 /** What "My pending" shows on the hiring desk; documents to verify have their own card there. */
-export const recruiterPendingKinds: readonly string[] = ["approval", "interview", "hire_request", "document", "task", "asset", "handover"];
+export const recruiterPendingKinds: readonly string[] = ["approval", "interview", "hire_request", "document", "task", "asset", "handover", "expense"];
 
 export type ReviewItem = { candidate_id: string; full_name: string; code: string | null; item_key: string };
 export type PersonToCheck = { id: string; name: string; code: string | null; items: string[] };

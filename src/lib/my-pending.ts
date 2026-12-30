@@ -18,6 +18,7 @@ export type MyPendingKind =
   | "handover"
   | "presence"
   | "travel"
+  | "expense"
   | "rate_revision"
   | "arrears"
   | "contract_edit"
@@ -78,6 +79,7 @@ export const MY_PENDING_GROUPS: { kind: string; label: string }[] = [
   { kind: "arrears", label: "Arrears to settle" },
   { kind: "transport", label: "Transport claims" },
   { kind: "travel", label: "Travel claims" },
+  { kind: "expense", label: "Bills to attach" },
   { kind: "notification", label: "Unread notifications" },
 ];
 

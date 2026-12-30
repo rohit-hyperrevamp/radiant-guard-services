@@ -26,6 +26,7 @@ import {
   Receipt,
   PencilLine,
   MessageSquareWarning,
+  ReceiptText,
 } from "lucide-react";
 import { pollMs } from "@/lib/device-perf";
 import { supabase } from "@/integrations/supabase/client";
@@ -47,6 +48,7 @@ const KIND_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   sales: Target,
   transport: Car,
   travel: RouteIcon,
+  expense: ReceiptText,
   hire_request: UserPlus,
   rate_revision: TrendingUp,
   arrears: Receipt,

@@ -54,6 +54,7 @@ import { Route as AdminEmployeesRouteImport } from './routes/admin.employees'
 import { Route as AdminEmployerContributionsRouteImport } from './routes/admin.employer-contributions'
 import { Route as AdminEsicBranchManagerRouteImport } from './routes/admin.esic-branch-manager'
 import { Route as AdminExServiceManagerRouteImport } from './routes/admin.ex-service-manager'
+import { Route as AdminExpensesRouteImport } from './routes/admin.expenses'
 import { Route as AdminFieldDashboardRouteImport } from './routes/admin.field-dashboard'
 import { Route as AdminHearingAlertsRouteImport } from './routes/admin.hearing-alerts'
 import { Route as AdminInventoryRouteImport } from './routes/admin.inventory'
@@ -409,6 +410,11 @@ const AdminEsicBranchManagerRoute = AdminEsicBranchManagerRouteImport.update({
 const AdminExServiceManagerRoute = AdminExServiceManagerRouteImport.update({
   id: '/ex-service-manager',
   path: '/ex-service-manager',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminExpensesRoute = AdminExpensesRouteImport.update({
+  id: '/expenses',
+  path: '/expenses',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminFieldDashboardRoute = AdminFieldDashboardRouteImport.update({
@@ -1111,6 +1117,7 @@ export interface FileRoutesByFullPath {
   '/admin/employer-contributions': typeof AdminEmployerContributionsRoute
   '/admin/esic-branch-manager': typeof AdminEsicBranchManagerRoute
   '/admin/ex-service-manager': typeof AdminExServiceManagerRoute
+  '/admin/expenses': typeof AdminExpensesRoute
   '/admin/field-dashboard': typeof AdminFieldDashboardRoute
   '/admin/hearing-alerts': typeof AdminHearingAlertsRoute
   '/admin/inventory': typeof AdminInventoryRouteWithChildren
@@ -1278,6 +1285,7 @@ export interface FileRoutesByTo {
   '/admin/employer-contributions': typeof AdminEmployerContributionsRoute
   '/admin/esic-branch-manager': typeof AdminEsicBranchManagerRoute
   '/admin/ex-service-manager': typeof AdminExServiceManagerRoute
+  '/admin/expenses': typeof AdminExpensesRoute
   '/admin/field-dashboard': typeof AdminFieldDashboardRoute
   '/admin/hearing-alerts': typeof AdminHearingAlertsRoute
   '/admin/inventory': typeof AdminInventoryRouteWithChildren
@@ -1445,6 +1453,7 @@ export interface FileRoutesById {
   '/admin/employer-contributions': typeof AdminEmployerContributionsRoute
   '/admin/esic-branch-manager': typeof AdminEsicBranchManagerRoute
   '/admin/ex-service-manager': typeof AdminExServiceManagerRoute
+  '/admin/expenses': typeof AdminExpensesRoute
   '/admin/field-dashboard': typeof AdminFieldDashboardRoute
   '/admin/hearing-alerts': typeof AdminHearingAlertsRoute
   '/admin/inventory': typeof AdminInventoryRouteWithChildren
@@ -1617,6 +1626,7 @@ export interface FileRouteTypes {
     | '/admin/employer-contributions'
     | '/admin/esic-branch-manager'
     | '/admin/ex-service-manager'
+    | '/admin/expenses'
     | '/admin/field-dashboard'
     | '/admin/hearing-alerts'
     | '/admin/inventory'
@@ -1784,6 +1794,7 @@ export interface FileRouteTypes {
     | '/admin/employer-contributions'
     | '/admin/esic-branch-manager'
     | '/admin/ex-service-manager'
+    | '/admin/expenses'
     | '/admin/field-dashboard'
     | '/admin/hearing-alerts'
     | '/admin/inventory'
@@ -1950,6 +1961,7 @@ export interface FileRouteTypes {
     | '/admin/employer-contributions'
     | '/admin/esic-branch-manager'
     | '/admin/ex-service-manager'
+    | '/admin/expenses'
     | '/admin/field-dashboard'
     | '/admin/hearing-alerts'
     | '/admin/inventory'
@@ -2413,6 +2425,13 @@ declare module '@tanstack/react-router' {
       path: '/ex-service-manager'
       fullPath: '/admin/ex-service-manager'
       preLoaderRoute: typeof AdminExServiceManagerRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/expenses': {
+      id: '/admin/expenses'
+      path: '/expenses'
+      fullPath: '/admin/expenses'
+      preLoaderRoute: typeof AdminExpensesRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/field-dashboard': {
@@ -3529,6 +3548,7 @@ interface AdminRouteChildren {
   AdminEmployerContributionsRoute: typeof AdminEmployerContributionsRoute
   AdminEsicBranchManagerRoute: typeof AdminEsicBranchManagerRoute
   AdminExServiceManagerRoute: typeof AdminExServiceManagerRoute
+  AdminExpensesRoute: typeof AdminExpensesRoute
   AdminFieldDashboardRoute: typeof AdminFieldDashboardRoute
   AdminHearingAlertsRoute: typeof AdminHearingAlertsRoute
   AdminInventoryRoute: typeof AdminInventoryRouteWithChildren
@@ -3620,6 +3640,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminEmployerContributionsRoute: AdminEmployerContributionsRoute,
   AdminEsicBranchManagerRoute: AdminEsicBranchManagerRoute,
   AdminExServiceManagerRoute: AdminExServiceManagerRoute,
+  AdminExpensesRoute: AdminExpensesRoute,
   AdminFieldDashboardRoute: AdminFieldDashboardRoute,
   AdminHearingAlertsRoute: AdminHearingAlertsRoute,
   AdminInventoryRoute: AdminInventoryRouteWithChildren,

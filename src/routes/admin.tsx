@@ -41,6 +41,7 @@ import {
   Menu,
   PackageOpen,
   Receipt,
+  ReceiptText,
   ShieldCheck,
   ShoppingBag,
   SlidersHorizontal,
@@ -245,7 +246,7 @@ const controlCenterRadarChildren: LeafItem[] = [
 /** Sidebar categories — shared by the desktop sidebar and the phone "More" sheet. */
 const NAV_SECTIONS: Array<{ label: string; keys: string[] }> = [
   { label: "Menu", keys: ["dashboard", "morning-brief", "tasks", "approvals"] },
-  { label: "Operations", keys: ["inventory", "vehicles", "assets", "live-staff"] },
+  { label: "Operations", keys: ["inventory", "vehicles", "assets", "office-expenses", "live-staff"] },
   { label: "HR", keys: ["employees", "recruitment", "attendance", "payroll"] },
   // Organizations live with Sales (owner 15-Dec): new organisations are created from a deal.
   { label: "Sales & Contracts", keys: ["sales", "org-manager"] },
@@ -599,6 +600,7 @@ function AdminLayout() {
       { key: "inventory", label: "Uniform Manager", module: "inventory", icon: Boxes, children: inventoryChildren, activePrefixes: ["/admin/inventory"] },
       { key: "field-sense", label: "Radar", icon: Radio, children: fieldSenseChildren, activePrefixes: ["/admin/field-sense"], module: "field_sense" },
       { key: "vehicles", label: "Transport", module: "vehicles", icon: Car, to: "/admin/vehicles", children: vehiclesChildren, activePrefixes: ["/admin/vehicles"] },
+      { key: "office-expenses", label: "Expenses", module: "office_expenses", icon: ReceiptText, to: "/admin/expenses", activePrefixes: ["/admin/expenses"] },
       { key: "assets", label: "Assets", module: "assets", icon: Package, to: "/admin/assets", children: assetsChildren, activePrefixes: ["/admin/assets"] },
       
       { key: "tasks", label: "Tasks", icon: ListTodo, to: "/admin/tasks", activePrefixes: ["/admin/tasks"] },

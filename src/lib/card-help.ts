@@ -477,6 +477,13 @@ export const CARD_HELP = {
     covers: "Your side of hiring: office staff, or guards and field staff.",
     fix: "Open Print & share to print them. A card with something missing is listed under Details missing.",
   },
+  office_expenses: {
+    title: "Office expenses",
+    shows: "Money spent on stationery and pantry this month, and orders still waiting for a bill.",
+    from: "Office Expenses. An order counts as spent once its bill and amount are attached.",
+    covers: "This month. Orders without a bill stay on top until the bill is attached.",
+    fix: "Open the order and press Attach bill. The daily reminder then stops.",
+  },
 } as const satisfies Record<string, CardHelp>;
 
 export type CardKey = keyof typeof CARD_HELP;
@@ -683,6 +690,13 @@ export const PAGE_HELP: Record<string, CardHelp> = {
     from: "The employee record: photo, name, designation, employee ID, blood group and joining date.",
     covers: "Everyone being onboarded or joined since 1 December 2026. Search for anyone who joined earlier.",
     fix: "Add the photo or detail that is missing. The card then moves to Ready to print by itself.",
+  },
+  "/admin/expenses": {
+    title: "Office Expenses",
+    shows: "Stationery and pantry orders: what was asked, from which vendor, by whom, and the bill.",
+    from: "The orders added here. The amount is the total on the attached bill.",
+    covers: "The dates you choose. Orders still waiting for a bill always show, whatever their date.",
+    fix: "Bill pending comes down when the vendor's tax invoice is attached to the order.",
   },
   "/admin/live-staff": {
     title: "Staff Attendance",
