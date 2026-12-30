@@ -35,13 +35,13 @@ describe("nextStep", () => {
     expect(nextStep({ ...base, hasCalls: true, quotes: accepted, drafts: noCard }).title).toBe("Rate card needed");
     const ready = [{ quote_id: "Q1", approval_status: "pending", lines: [{ has_rate_card: true }] }];
     expect(nextStep({ ...base, hasCalls: true, quotes: accepted, drafts: ready }).action).toBe("submit");
-    // New client sites must be filled in before the deal can go to leadership.
+    // Missing client details never hold the deal back (owner 30-Dec): they are asked for after the win.
     const unfinished = [{ quote_id: "Q1", approval_status: "pending", lines: [{ has_rate_card: true }], setup_missing: ["Branch", "GSTIN"] }];
-    const finish = nextStep({ ...base, hasCalls: true, quotes: accepted, drafts: unfinished });
-    expect(finish.action).toBe("finish");
-    expect(finish.hint).toContain("2 details");
-    expect(finish.hint).toContain("GSTIN");
-    expect(nextStep({ ...base, hasCalls: true, quotes: accepted, drafts: [{ ...unfinished[0], setup_missing: [] }] }).action).toBe("submit");
+    expect(nextStep({ ...base, hasCalls: true, quotes: accepted, drafts: unfinished }).action).toBe("submit");
+    const won = nextStep({ ...base, stage: st("won"), hasCalls: true, quotes: accepted, drafts: [{ ...unfinished[0], approval_status: "approved" }] });
+    expect(won.action).toBe("finish");
+    expect(won.title).toBe("Deal won");
+    expect(won.hint).toContain("GSTIN");
     // A draft built from an older version does not count.
     expect(nextStep({ ...base, hasCalls: true, quotes: [quote({ id: "Q2", version: 2, status: "signed" }), quote({ status: "rejected" })], drafts: ready }).action).toBe("draft");
   });

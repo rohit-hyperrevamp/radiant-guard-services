@@ -135,8 +135,8 @@ function DealPage() {
       case "proposal": return setOpen("proposal");
       case "send": return setOpen("send");
       case "response": return setOpen("answer");
-      case "draft": return setOpen("draft");
-      case "finish": return setSetupUnit(drafts.find((d) => d.approval_status === "pending" && d.quote_id === cur?.id && (d.setup_missing?.length ?? 0) > 0)?.unit_id ?? null);
+      case "draft": return setOpen(drafts.some((d) => d.approval_status === "pending" && d.quote_id === cur?.id) ? "draft" : "answer");
+      case "finish": return setSetupUnit(drafts.find((d) => (d.setup_missing?.length ?? 0) > 0 && (d.quote_id === cur?.id || d.status === "active"))?.unit_id ?? null);
       case "submit": return setOpen("submit");
       case "decide": return setOpen("decide");
       case "wait": return remind.mutate();
@@ -189,7 +189,7 @@ function DealPage() {
         <div className="min-w-0 space-y-4 lg:col-span-2">
           {stage?.is_won && <SiteReadyChecklist leadId={leadId} />}
           <ProposalCard lead={lead} quotes={quotes} repName={repName} />
-          {drafts.length > 0 && <DraftCard drafts={drafts} cur={cur} curLines={curLinesQ.data ?? []} onFill={closed ? undefined : setSetupUnit} />}
+          {drafts.length > 0 && <DraftCard drafts={drafts} cur={cur} curLines={curLinesQ.data ?? []} onFill={stage?.is_lost ? undefined : setSetupUnit} />}
           <DetailsCard lead={lead} canAssign={!!me.data?.view_all} locked={!!stage?.is_won} />
           <RequirementsCard leadId={leadId} locked={closed} />
         </div>
@@ -202,7 +202,7 @@ function DealPage() {
         <ProposalEditorDialog lead={lead} base={cur && cur.status !== "signed" ? cur : null} requirements={reqQ.data ?? []} onClose={() => setOpen(null)} />
       )}
       {open === "send" && cur && <SendProposalDialog lead={lead} quote={cur} repName={repName} onClose={() => setOpen(null)} />}
-      {open === "answer" && cur && <ClientAnswerDialog quote={cur} onClose={() => setOpen(null)} />}
+      {open === "answer" && cur && <ClientAnswerDialog quote={cur} lead={lead} onClose={() => setOpen(null)} onOwnSetup={() => setOpen("draft")} />}
       {open === "draft" && cur && curLinesQ.data && (
         <ContractDraftDialog
           lead={lead} quote={cur} lines={curLinesQ.data} onClose={() => setOpen(null)}
@@ -217,7 +217,7 @@ function DealPage() {
 }
 
 const STEP_BUTTON: Record<NextStep["action"], string> = {
-  log: "Log a call", proposal: "Make proposal", send: "Send proposal", response: "Client's answer", draft: "Set up client & contract", finish: "Fill client details",
+  log: "Log a call", proposal: "Make proposal", send: "Send proposal", response: "Client's answer", draft: "Send to leadership", finish: "Fill client details",
   submit: "Send to leadership", decide: "Approve or send back", wait: "Remind leadership", reopen: "Reopen", none: "",
 };
 
@@ -310,7 +310,7 @@ function DraftCard({ drafts, cur, curLines, onFill }: { drafts: DealDraft[]; cur
                   );
                 })}
               </ul>
-              {!live && d.approval_status === "pending" && d.quote_id === cur?.id && d.unit_id && d.unit_status !== "active" ? (
+              {d.unit_id && (live ? (d.setup_missing?.length ?? 0) > 0 : d.approval_status === "pending" && d.quote_id === cur?.id && d.unit_status !== "active") ? (
                 <ClientSetupChecklist missing={d.setup_missing ?? []} onFill={onFill ? () => onFill(d.unit_id!) : undefined} />
               ) : null}
               {live || d.quote_id === cur?.id ? (
@@ -334,7 +334,7 @@ function ClientSetupChecklist({ missing, onFill }: { missing: string[]; onFill?:
     <div className={cn("mt-3 rounded-xl border p-3", done ? "border-emerald-500/30 bg-emerald-500/5" : "border-amber-500/40 bg-amber-500/5")}>
       <div className="flex flex-wrap items-center gap-2">
         {done ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <ClipboardList className="h-4 w-4 text-amber-600" />}
-        <span className="text-xs font-semibold">{done ? "Client details complete" : `Client details — ${missing.length} still needed before leadership`}</span>
+        <span className="text-xs font-semibold">{done ? "Client details complete" : `Client details — ${missing.length} still to fill in`}</span>
         {onFill ? (
           <Button size="sm" variant={done ? "outline" : "default"} className="ml-auto h-8" onClick={onFill}>
             {done ? "Review client details" : "Fill client details"}

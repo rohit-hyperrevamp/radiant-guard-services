@@ -7,9 +7,9 @@ import { CopyableId } from "@/components/CopyableId";
 import { cn } from "@/lib/utils";
 
 /** Record header. With onBack it is a sticky glass bar with a Back button (pop-up use). */
-export function RecordHeader({ icon: Icon, eyebrow, title, code, codeLabel, meta, actions, onBack }: {
+export function RecordHeader({ icon: Icon, eyebrow, title, code, codeLabel, meta, actions, onBack, tag }: {
   icon: LucideIcon; eyebrow: string; title: string; code?: string | null; codeLabel?: string;
-  meta?: (string | null | undefined)[]; actions?: ReactNode; onBack?: () => void;
+  meta?: (string | null | undefined)[]; actions?: ReactNode; onBack?: () => void; tag?: ReactNode;
 }) {
   const rest = (meta ?? []).filter((m): m is string => !!m && !!m.trim());
   return (
@@ -32,6 +32,7 @@ export function RecordHeader({ icon: Icon, eyebrow, title, code, codeLabel, meta
           <span className="font-semibold uppercase tracking-[0.12em] text-accent">{eyebrow}</span>
           {code ? <><Dot /><CopyableId value={code} label={codeLabel ?? "ID"} className="text-xs" /></> : null}
           {rest.map((m, i) => <span key={`${m}-${i}`} className="inline-flex min-w-0 items-center gap-1.5"><Dot /><span className="truncate">{m}</span></span>)}
+          {tag}
         </div>
       </div>
       {actions ? <div className="flex shrink-0 items-center gap-2 empty:hidden max-sm:w-full">{actions}</div> : null}

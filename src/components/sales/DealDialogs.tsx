@@ -363,33 +363,108 @@ export function SendProposalDialog({ lead, quote, repName, onClose }: { lead: Cr
   );
 }
 
-export function ClientAnswerDialog({ quote, onClose }: { quote: CrmQuote; onClose: () => void }) {
+/**
+ * The client's answer. "Accepted" does everything in one press (owner 30-Dec): organisation, client and contract are
+ * made from the lead and the accepted proposal, and one request goes to leadership. Only what cannot be known is asked:
+ * start date, payroll window and GST.
+ */
+export function ClientAnswerDialog({ quote, lead, onClose, onOwnSetup }: { quote: CrmQuote; lead: CrmLead; onClose: () => void; onOwnSetup: () => void }) {
   const qc = useQueryClient();
-  const [answer, setAnswer] = useState<"accepted" | "changes" | "">("");
+  const session = useHasSupabaseSession();
+  const already = quote.status === "signed";
+  const [answer, setAnswer] = useState<"accepted" | "changes" | "">(already ? "accepted" : "");
   const [note, setNote] = useState("");
+  const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10); // India date
+  const [c, setC] = useState({ start: today, end: "", window: "", gst: "csgst", gstin: lead.gstin ?? "" });
+  const [customerId, setCustomerId] = useState<string | null>(lead.customer_id ?? null);
+  const windows = useQuery({ queryKey: ["crm", "payroll-windows"], queryFn: () => fetchOpts("payroll_windows", "label"), enabled: session });
+  const orgs = useQuery({ queryKey: ["crm", "org-options"], queryFn: () => crmRpc<OrgOpt[]>("crm_org_options"), enabled: session });
+  const similar = useMemo(() => similarOrgs(lead.company_name, orgs.data ?? []), [lead.company_name, orgs.data]);
+  const accepted = answer === "accepted";
   const save = useMutation({
-    mutationFn: () => crmRpc("crm_client_response", { _quote: quote.id, _response: answer, _note: note.trim() }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success(answer === "accepted" ? "Great — next, set up the client & contract" : "Saved — change the proposal and send it again"); onClose(); },
-    onError: (e) => toast.error(errorMessage(e)),
+    mutationFn: async () => {
+      if (!accepted) return crmRpc<null>("crm_client_response", { _quote: quote.id, _response: answer, _note: note.trim() });
+      return crmRpc<{ submitted: boolean; rates_missing?: string }>("crm_client_accepted", {
+        _quote: quote.id, _note: note.trim(),
+        _contract: { start_date: c.start, end_date: c.end || null, payroll_window_id: c.window, gst_option: c.gst },
+        _org: customerId ? { customer_id: customerId } : {}, _gstin: c.gst === "none" ? "" : c.gstin.trim(),
+      });
+    },
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ["crm"] });
+      if (!accepted) toast.success("Saved — change the proposal and send it again");
+      else if (r?.submitted) toast.success("Client and contract made. Sent to leadership for approval.");
+      else toast.warning(`Client and contract made. Rate card still missing for ${r?.rates_missing ?? "a role"} — then send it to leadership.`);
+      onClose();
+    },
+    onError: (e) => toast.error(errorText(e, "Could not save the answer")),
   });
+  const missing = !answer ? "Choose the client's answer" : accepted
+    ? (!c.start ? "Choose the start date" : !c.window ? "Choose the payroll window" : "")
+    : !note.trim() ? "Write what they want changed" : "";
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>What did the client say?</DialogTitle><DialogDescription>Proposal v{quote.version} · {inr(quote.total_monthly)} / month</DialogDescription></DialogHeader>
-        <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => setAnswer("accepted")} className={cn("rounded-2xl border p-4 text-left", answer === "accepted" ? "border-emerald-500 bg-emerald-500/10" : "border-border")}>
-            <CheckCircle2 className="mb-1 h-5 w-5 text-emerald-600" /><div className="font-medium">Client accepted</div>
-          </button>
-          <button type="button" onClick={() => setAnswer("changes")} className={cn("rounded-2xl border p-4 text-left", answer === "changes" ? "border-amber-500 bg-amber-500/10" : "border-border")}>
-            <XCircle className="mb-1 h-5 w-5 text-amber-600" /><div className="font-medium">Asked for changes</div>
-          </button>
-        </div>
+      <DialogContent className="max-h-[92dvh] max-w-lg overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{already ? "Send the deal to leadership" : "What did the client say?"}</DialogTitle>
+          <DialogDescription>Proposal v{quote.version} · {inr(quote.total_monthly)} / month</DialogDescription>
+        </DialogHeader>
+        {already ? null : (
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" aria-pressed={accepted} onClick={() => setAnswer("accepted")} className={cn("rounded-2xl border p-4 text-left", accepted ? "border-emerald-500 bg-emerald-500/10" : "border-border")}>
+              <CheckCircle2 className="mb-1 h-5 w-5 text-emerald-600" /><div className="font-medium">Client accepted</div>
+            </button>
+            <button type="button" aria-pressed={answer === "changes"} onClick={() => setAnswer("changes")} className={cn("rounded-2xl border p-4 text-left", answer === "changes" ? "border-amber-500 bg-amber-500/10" : "border-border")}>
+              <XCircle className="mb-1 h-5 w-5 text-amber-600" /><div className="font-medium">Asked for changes</div>
+            </button>
+          </div>
+        )}
+        {accepted ? (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <FormField label="Contract start" required><Input type="date" value={c.start} onChange={(e) => setC({ ...c, start: e.target.value })} /></FormField>
+              <FormField label="Contract end" optional><Input type="date" min={c.start || undefined} value={c.end} onChange={(e) => setC({ ...c, end: e.target.value })} /></FormField>
+              <FormField label="Payroll window" required><OptSelect value={c.window} onChange={(v) => setC({ ...c, window: v })} opts={windows.data ?? []} placeholder="Choose" /></FormField>
+              <FormField label="GST">
+                <Select value={c.gst} onValueChange={(v) => setC({ ...c, gst: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="csgst">By state (CGST + SGST or IGST)</SelectItem><SelectItem value="igst_always">Always IGST</SelectItem><SelectItem value="none">No GST</SelectItem></SelectContent>
+                </Select>
+              </FormField>
+              {c.gst !== "none" ? (
+                <FormField label="Client GSTIN" optional className="sm:col-span-2"><Input value={c.gstin} maxLength={15} onChange={(e) => setC({ ...c, gstin: e.target.value.toUpperCase().replace(/\s/g, "") })} /></FormField>
+              ) : null}
+            </div>
+            {similar.length ? (
+              <div className="rounded-xl bg-muted/50 p-3 text-xs">
+                <p className="font-medium">Is it one of these companies we already work with?</p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {similar.map((o) => (
+                    <button key={o.id} type="button" aria-pressed={customerId === o.id} onClick={() => setCustomerId(customerId === o.id ? null : o.id)}
+                      className={cn("rounded-full border px-2.5 py-1", customerId === o.id ? "border-emerald-500 bg-emerald-500/15 font-semibold" : "border-border bg-card")}>
+                      {customerId === o.id ? "✓ " : ""}{o.name}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-2 text-muted-foreground">{customerId ? "The new client goes under this company." : "Nothing chosen = a new company."}</p>
+              </div>
+            ) : null}
+          </>
+        ) : null}
         <FormField label={answer === "changes" ? "What do they want changed?" : "Note"} required={answer === "changes"} optional>
-          <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+          <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
         </FormField>
+        {accepted ? (
+          <p className="text-xs text-muted-foreground">
+            Radiant makes the client and the contract from the proposal and asks leadership once. After approval the client is live.{" "}
+            <button type="button" className="underline" onClick={onOwnSetup}>Use a site that already exists</button>
+          </p>
+        ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button data-no-confirm="true" onClick={() => save.mutate()} disabled={!answer || (answer === "changes" && !note.trim()) || save.isPending}>Save</Button>
+          <Button data-no-confirm="true" onClick={() => (missing ? toast.warning(missing) : save.mutate())} disabled={!answer || save.isPending}>
+            {save.isPending ? "Saving…" : accepted ? "Send to leadership" : "Save"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -469,7 +544,7 @@ export function ContractDraftDialog({
         ? { site_name: s.site_name, unit_id: s.unit_id }
         : { site_name: s.site_name, new: { name: s.name, address: s.address, city: s.city, state: s.state, pincode: s.pincode, branch_id: s.branch_id || null } }),
     }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Contract draft ready — next, fill the client details"); onClose(); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Contract draft ready — now send it to leadership"); onClose(); },
     onError: (e) => toast.error(errorText(e, "Could not build the draft")),
   });
   const missing = [
@@ -660,8 +735,7 @@ export function ContractDraftDialog({
                 <ReviewRow label="Agreed value" value={`${inr(lines.reduce((t, l) => t + (Number(l.quantity) || 0) * (Number(l.billing_rate) || 0), 0))} / month · proposal v${quote.version}`} />
               </dl>
               <p className="rounded-xl bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-                Next you fill each new client's details (billing, GST, statutory, people) — the deal goes to leadership only when they are complete.
-                Everything stays switched off until leadership approves; then the organisation, client and contract go live together. Codes are final when the draft is built.
+                Next, send it to leadership. Everything stays switched off until leadership approves; then the organisation, client and contract go live together. Codes are final when the draft is built.
               </p>
               {missing.length ? <p className="text-xs font-medium text-amber-700 dark:text-amber-300">Still needed: {missing.join(", ")}</p> : null}
             </div>
@@ -768,9 +842,10 @@ export function DecideDialog({ requestId, company, onClose }: { requestId: strin
     onError: (e) => toast.error(errorMessage(e)),
   });
   const r = reqQ.data;
-  const p = (r?.payload ?? {}) as { quote_no?: string; version?: number; monthly_total?: number; lines?: { quantity: number }[] };
+  const p = (r?.payload ?? {}) as { quote_no?: string; version?: number; monthly_total?: number; lines?: { quantity: number }[]; lead_from?: string; contracts?: { site?: string; details_missing?: string[] }[] };
   const people = (p.lines ?? []).reduce((t, l) => t + (Number(l.quantity) || 0), 0);
   const overview = r ? approvalContractIds(r) : null;
+  const toFill = [...new Set((p.contracts ?? []).flatMap((x) => x.details_missing ?? []))];
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent data-workspace="" className="max-h-[94vh] overflow-y-auto">
@@ -781,7 +856,7 @@ export function DecideDialog({ requestId, company, onClose }: { requestId: strin
         </DialogHeader>
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           {[
-            ["Sent by", r?.by ?? "…"],
+            ["Lead from", p.lead_from || r?.by || "…"],
             ["Proposal", p.quote_no ? `${p.quote_no}${p.version ? ` · v${p.version}` : ""}` : "—"],
             ["Agreed value", p.monthly_total != null ? `${inr(Number(p.monthly_total) || 0)} / month` : "—"],
             ["People", people ? String(people) : "—"],
@@ -793,6 +868,7 @@ export function DecideDialog({ requestId, company, onClose }: { requestId: strin
           ))}
         </div>
         {r?.reason ? <p className="rounded-[var(--r-inner)] border border-border px-4 py-2 text-sm"><span className="text-muted-foreground">Message: </span>{r.reason}</p> : null}
+        {toFill.length ? <p className="rounded-[var(--r-inner)] bg-secondary/60 px-4 py-2 text-xs text-muted-foreground">To fill in after approval: {toFill.join(", ")}</p> : null}
         {overview ? <ContractOverview ids={overview.ids} /> : <div className="h-40 animate-pulse rounded-[var(--r-card)] bg-muted/40" />}
         <div className="sticky -bottom-6 z-20 -mx-6 -mb-6 mt-2 flex flex-wrap items-center gap-3 border-t border-border px-6 py-3 shadow-[0_-12px_30px_-18px_rgb(0_0_0_/_0.35)]" style={{ background: "var(--card)" }}>
           <div className="min-w-[16rem] flex-1">
@@ -809,7 +885,7 @@ export function DecideDialog({ requestId, company, onClose }: { requestId: strin
 /**
  * Finish a new client site of a deal (owner 15-Dec): the same 8-step client form as the Clients page, opened from
  * the deal. Saved through `crm_save_client_setup` (organisation, code and status stay fixed — approval switches the
- * site on); the deal goes to leadership only once `crm_unit_setup_missing` lists nothing for every new site.
+ * site on); missing details never hold the deal back (owner 30-Dec): they can be filled before or after approval.
  */
 export function DealClientSetupDialog({ unitId, onClose }: { unitId: string; onClose: () => void }) {
   const qc = useQueryClient();
@@ -834,7 +910,7 @@ export function DealClientSetupDialog({ unitId, onClose }: { unitId: string; onC
           const missing = await crmRpc<string[]>("crm_save_client_setup", { _unit: unitId, _row: unitToRow(data) });
           void qc.invalidateQueries({ queryKey: ["crm"] });
           if (missing?.length) toast.warning(`Saved. Still needed: ${missing.join(", ")}`);
-          else toast.success("Client details complete — you can send the deal to leadership");
+          else toast.success("Client details complete");
           return { error: null, id: null };
         } catch (e) {
           return { error: errorText(e, "Could not save the client details"), id: null };

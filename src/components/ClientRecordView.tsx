@@ -1,6 +1,7 @@
 // One read-only client (site) record, used everywhere a client is opened (owner 15-Dec): the left-menu Clients page
 // and "View client" in Clients & Contracts. Edit (top right) opens the same client form as the Clients page, only
 // for people with Clients (organizations › unit_manager) edit. The contract (rates, agreement) is a separate view.
+import { LeadFromTag } from "@/components/sales/LeadFromTag";
 import { Children, isValidElement, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, ExternalLink, MapPin, Pencil, Phone, Receipt, ShieldCheck, Users, Wallet, Warehouse } from "lucide-react";
@@ -119,6 +120,7 @@ export function ClientRecordView({ unit: u, onEdit, onBack }: { unit: Unit; onEd
           code={u.code}
           codeLabel="Client ID"
           meta={[org?.name, u.clientState || u.billingState]}
+          tag={<LeadFromTag unitId={u.id} />}
           actions={onEdit ? (
             <Button size="sm" className="h-8 rounded-full" onClick={onEdit}><Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit</Button>
           ) : null}

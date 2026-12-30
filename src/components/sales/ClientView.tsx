@@ -5,6 +5,7 @@
 // "Real rate sheet" (the attached proofs); "Agreement" — the signed agreement and the contract copy, opened
 // in the in-app viewer. Edit and Rate revision ask leadership first; a rate revision then goes
 // rep → client → leadership (crm_rate_revision_* RPCs) before the new rate applies (payroll's dated rule).
+import { LeadFromTag } from "@/components/sales/LeadFromTag";
 import { recruiterSide } from "@/lib/recruiter-desk";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { fmtMargin, marginOnBill } from "@/lib/margin";
@@ -321,6 +322,7 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
         code={unitQ.data?.code}
         codeLabel="Client ID"
         meta={[unitQ.data?.customer, unitQ.data?.billing_state || unitQ.data?.client_state]}
+        tag={<LeadFromTag unitId={unitId} contractId={contract?.id} />}
         actions={<>
           {askToEdit ? <EditButton edit={edit} onAsk={() => setDialog("ask-edit")} onEdit={() => setEditingContract(true)} /> : null}
           {!sales && onEditContract && contract ? (

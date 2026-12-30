@@ -1,3 +1,4 @@
+import { LeadFromTag } from "@/components/sales/LeadFromTag";
 import { fmtDate } from "@/lib/crm";
 import { dutyLimitLabel } from "@/lib/duty-limit";
 import { ClientView, ContractEditAccess } from "@/components/sales/ClientView";
@@ -926,6 +927,7 @@ function ClientContractsPage() {
                       status={deriveStatus(c)}
                       reason={c.approvalStatus === "rejected" ? c.rejectionReason : ""}
                     />
+                    <LeadFromTag contractId={c.id} />
                     {openRevisionsQ.data?.has(c.id) ? (
                       <span className="shrink-0 whitespace-nowrap rounded-full border border-amber-500/50 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300" title="A rate revision for this contract is in progress">
                         Rate revision in progress

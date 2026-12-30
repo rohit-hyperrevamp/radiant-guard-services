@@ -48,6 +48,10 @@ export function nextStep(input: {
   approval: ApprovalLike;
 }): NextStep {
   const { stage, quotes, drafts, approval } = input;
+  const left = [...new Set(drafts.filter((d) => stage?.is_won || d.approval_status === "pending").flatMap((d) => d.setup_missing ?? []))];
+  if (stage?.is_won && left.length) {
+    return { action: "finish", title: "Deal won", hint: `The client is live. Please fill in: ${left.slice(0, 6).join(", ")}${left.length > 6 ? "…" : ""}.`, tone: "done" };
+  }
   if (stage?.is_won) return { action: "none", title: "Deal won", hint: "The contract is live and recruitment has the openings.", tone: "done" };
   if (stage?.is_lost) return { action: "reopen", title: "Deal lost", hint: "Reopen it if the client comes back.", tone: "bad" };
   if (approval?.status === "pending") {
@@ -66,20 +70,9 @@ export function nextStep(input: {
   if (q.status === "changes") return { action: "proposal", title: "Change the proposal", hint: "Make the changes the client asked for and send it again.", tone: "act" };
   // Client accepted.
   const built = drafts.filter((d) => d.quote_id === q.id && d.approval_status === "pending");
-  if (built.length === 0) return { action: "draft", title: "Set up client & contract", hint: "Step by step: organisation (pick or create), client site (pick or create), contract dates — rates come from the accepted proposal.", tone: "act" };
+  if (built.length === 0) return { action: "draft", title: "Send to leadership", hint: "Choose the start date and payroll window. Radiant makes the client and the contract and asks leadership once.", tone: "act" };
   if (built.some((d) => d.lines.some((l) => !l.has_rate_card))) {
-    return { action: "draft", title: "Rate card needed", hint: "Some designations have no rate card yet. The contracts team fills it in Client Contracts, or price the line from an existing contract.", tone: "wait" };
-  }
-  // New client sites must be filled in (client form) before leadership sees the deal (owner 15-Dec).
-  const unfinished = built.filter((d) => (d.setup_missing?.length ?? 0) > 0);
-  if (unfinished.length) {
-    const items = [...new Set(unfinished.flatMap((d) => d.setup_missing ?? []))];
-    const n = unfinished.reduce((t, d) => t + (d.setup_missing?.length ?? 0), 0);
-    return {
-      action: "finish", title: "Finish client details",
-      hint: `${n} detail${n === 1 ? "" : "s"} still needed before leadership can approve: ${items.slice(0, 6).join(", ")}${items.length > 6 ? "…" : ""}.`,
-      tone: "act",
-    };
+    return { action: "draft", title: "Rate card needed", hint: "Some designations have no rate card yet. The contracts team fills it in Client Contracts; then send the deal to leadership.", tone: "wait" };
   }
   const sentBack = approval?.status === "rejected" ? ` Leadership sent it back: “${approval.decision_note ?? ""}”.` : "";
   return { action: "submit", title: "Send to leadership", hint: `Everything is ready for approval.${sentBack}`, tone: "act" };

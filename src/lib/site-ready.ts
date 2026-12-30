@@ -12,14 +12,17 @@ export type SiteReadiness = {
   payroll_window: string | null;
   hr_executive: string | null;
   payroll_manager: string | null;
+  details_missing?: string[];
 };
-export type ReadyItem = { key: "officer" | "guards" | "window"; label: string; detail: string; done: boolean };
+export type ReadyItem = { key: "details" | "officer" | "guards" | "window"; label: string; detail: string; done: boolean };
 
 export function readyItems(s: SiteReadiness): ReadyItem[] {
   const need = Number(s.headcount) || 0;
   const posted = Number(s.posted) || 0;
   const left = Math.max(0, need - posted);
+  const details = s.details_missing ?? [];
   return [
+    ...(details.length ? [{ key: "details" as const, label: "Client details", done: false, detail: `Still to fill in: ${details.join(", ")}` }] : []),
     {
       key: "officer",
       label: "Field officer",

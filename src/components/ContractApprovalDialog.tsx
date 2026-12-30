@@ -79,9 +79,21 @@ export function ContractApprovalDialog({
     }
   }
 
+  /** A contract from a Sales deal is decided as that deal, once (client live, win counted). False = a normal contract. */
+  async function decidedAsDeal(approve: boolean): Promise<boolean> {
+    const { data, error } = await supabase.rpc("crm_decide_contract" as never, { _contract: contract!.id, _approve: approve, _note: approve ? "" : reason.trim() } as never);
+    if (error) throw error;
+    if (String(data) === "no_deal") return false;
+    toast.success(!approve ? "Sent back to the sales person" : String(data) === "next_step" ? "Approved — sent to the next approver" : "Approved — the client is live and the win is counted");
+    onDone();
+    onOpenChange(false);
+    return true;
+  }
+
   async function handleApprove() {
     setSaving(true);
     try {
+      if (await decidedAsDeal(true)) return;
       const uid = await currentUserId();
       const nowIso = new Date().toISOString();
 
@@ -172,6 +184,7 @@ export function ContractApprovalDialog({
     }
     setSaving(true);
     try {
+      if (await decidedAsDeal(false)) return;
       const uid = await currentUserId();
       const { error } = await supabase
         .from("client_contracts" as never)
