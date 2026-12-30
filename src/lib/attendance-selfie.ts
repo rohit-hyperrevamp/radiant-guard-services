@@ -1,5 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { capturePhoto } from "@/lib/native-camera";
+import { captureFullBodyPhoto } from "@/lib/full-body-camera";
+import type { DutyKey } from "@/lib/duty-words";
 import { istDateOf, type Geo } from "@/lib/self-attendance";
 
 export const SELFIE_BUCKET = "attendance-selfies";
@@ -41,7 +43,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, max: number): string[
 }
 
 /** Burns a GPS stamp (place, lat/long, accuracy, time, name) into the photo. */
-async function stamp(dataUrl: string, info: { name: string; action: string; geo: Geo | null; place: string | null; at: Date; maxWidth?: number; quality?: number }): Promise<Blob> {
+async function stamp(dataUrl: string, info: { name: string; action: string; geo: Geo | null; place: string | null; at: Date; maxWidth?: number; quality?: number; /** Words under the picture, so shoes are never covered. */ below?: boolean }): Promise<Blob> {
   const img = await loadImage(dataUrl);
   // Attendance photos are identity thumbnails, not documents. Keep them tiny
   // so mobile uploads are fast and long-term private storage stays economical.
@@ -53,7 +55,6 @@ async function stamp(dataUrl: string, info: { name: string; action: string; geo:
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d")!;
-  ctx.drawImage(img, 0, 0, w, h);
 
   const fs = Math.max(11, Math.round(w / 38));
   const pad = Math.round(fs * 0.8);
@@ -69,12 +70,15 @@ async function stamp(dataUrl: string, info: { name: string; action: string; geo:
   ];
   const lh = Math.round(fs * 1.35);
   const boxH = lines.length * lh + pad * 2;
-  ctx.fillStyle = "rgba(0,0,0,0.6)";
-  ctx.fillRect(0, h - boxH, w, boxH);
+  const total = info.below ? h + boxH : h;
+  canvas.height = total; // clears the canvas, so the picture is drawn after it
+  ctx.drawImage(img, 0, 0, w, h);
+  ctx.fillStyle = info.below ? "#0b1220" : "rgba(0,0,0,0.6)";
+  ctx.fillRect(0, total - boxH, w, boxH);
   ctx.fillStyle = "#ffffff";
   lines.forEach((l, i) => {
     ctx.font = `${i === 0 ? 800 : 600} ${fs}px system-ui, sans-serif`;
-    ctx.fillText(l, pad, h - boxH + pad + lh * (i + 0.8));
+    ctx.fillText(l, pad, total - boxH + pad + lh * (i + 0.8));
   });
   return await new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not save photo."))), "image/jpeg", info.quality ?? 0.38),
@@ -101,24 +105,44 @@ export async function captureVisitPhoto(opts: { name: string; site: string; geo:
   return { dataUrl, place };
 }
 
+/**
+ * Duty photo of a presence check: the camera opens at once (whole person, cap to shoes) while the phone finds its place.
+ * Returns null when the guard closed the camera: the check then stays open.
+ */
+export async function capturePresencePhoto(opts: {
+  candidateId: string;
+  name: string;
+  geo: Promise<Geo>;
+  say: (key: DutyKey) => string;
+}): Promise<{ path: string; place: string | null; geo: Geo } | null> {
+  opts.geo.catch(() => undefined); // told after the photo, not as an unhandled error
+  const photo = await captureFullBodyPhoto(opts.say);
+  if (!photo) return null;
+  const geo = await opts.geo;
+  const place = await reversePlace(geo.lat, geo.lng);
+  const at = new Date();
+  const blob = await stamp(photo, { name: opts.name, action: "Presence check", geo, place, at, maxWidth: 640, quality: 0.6, below: true });
+  const path = `${opts.candidateId}/${istDateOf(at)}/presence-${at.getTime()}.jpg`;
+  const { error } = await supabase.storage.from(SELFIE_BUCKET).upload(path, blob, { contentType: "image/jpeg", upsert: false });
+  if (error) throw new Error(`Photo upload failed: ${error.message}`);
+  return { path, place, geo };
+}
+
 /** Opens the front camera, stamps GPS + time, uploads. Mandatory — throws when cancelled. */
 export async function captureAttendanceSelfie(opts: {
   candidateId: string;
   name: string;
-  /** "presence" = random presence check (same capture, stamp and private folder). */
-  action: "in" | "out" | "presence";
+  action: "in" | "out";
   /** null only for a punch accepted on the site's office network (device without location). */
   geo: Geo | null;
 }): Promise<{ path: string; place: string | null }> {
-  const label = opts.action === "in" ? "Start duty" : opts.action === "out" ? "End duty" : "Presence check";
+  const label = opts.action === "in" ? "Start duty" : "End duty";
   const [photo, place] = await Promise.all([
     capturePhoto({ front: true, title: `Face scan · ${label}`, cameraOnly: true }),
     opts.geo ? reversePlace(opts.geo.lat, opts.geo.lng) : Promise.resolve(null),
   ]);
   if (!photo) {
-    throw new Error(opts.action === "presence"
-      ? "A face photo is required for the presence check. Please take the photo."
-      : "A face photo is required to mark attendance. Please take the photo.");
+    throw new Error("A face photo is required to mark attendance. Please take the photo.");
   }
   const at = new Date();
   const blob = await stamp(photo, { name: opts.name, action: label, geo: opts.geo, place, at });

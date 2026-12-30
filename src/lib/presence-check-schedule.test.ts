@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
+import { markPresenceOpened, overtimeStretchMinutes, takePresenceOpened,
   DEFAULT_PRESENCE_SETTINGS,
   minutesUntilMissed,
   pickPresenceCheckTimes,
@@ -99,11 +99,29 @@ describe("presence check settings", () => {
   });
 
   it("rejects values outside the table limits", () => {
-    expect(presenceSettingsError({ ...DEFAULT_PRESENCE_SETTINGS, checks_per_shift: 4 })).toMatch(
-      /0 to 3/,
+    expect(presenceSettingsError({ ...DEFAULT_PRESENCE_SETTINGS, checks_per_shift: 7 })).toMatch(
+      /0 to 6/,
     );
     expect(
       presenceSettingsError({ ...DEFAULT_PRESENCE_SETTINGS, response_window_minutes: 2 }),
     ).toMatch(/5 to 120/);
+  });
+});
+
+describe("overtime pace and opened alerts", () => {
+  it("keeps the pace of the duty, between 1 and 3 hours", () => {
+    expect(overtimeStretchMinutes(8, 4)).toBe(120);
+    expect(overtimeStretchMinutes(12, 3)).toBe(180);
+    expect(overtimeStretchMinutes(8, 6)).toBe(80);
+    expect(overtimeStretchMinutes(4, 6)).toBe(60);
+    expect(overtimeStretchMinutes(8, 0)).toBe(0);
+  });
+  it("opens the camera once, only for the check that was tapped", () => {
+    const id = "11111111-2222-3333-4444-555555555555";
+    expect(markPresenceOpened("/admin/tasks")).toBe(false);
+    expect(markPresenceOpened(`/admin/dashboard?presence=${id}`)).toBe(true);
+    expect(takePresenceOpened("other")).toBe(false);
+    expect(takePresenceOpened(id)).toBe(true);
+    expect(takePresenceOpened(id)).toBe(false);
   });
 });

@@ -19,6 +19,7 @@ import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { errorMessage } from "@/lib/form-copy";
 import {
   DEFAULT_PRESENCE_SETTINGS,
+  MAX_CHECKS_PER_DUTY,
   minutesUntilMissed,
   presenceSettingsError,
   type PresenceCheckSettings,
@@ -45,7 +46,7 @@ const pick = (r: PresenceSettingsRow | PresenceCheckSettings): PresenceCheckSett
 const summary = (s: PresenceCheckSettings) =>
   !s.enabled || s.checks_per_shift === 0
     ? "Off"
-    : `${s.checks_per_shift} check${s.checks_per_shift === 1 ? "" : "s"} a shift · missed after ${minutesUntilMissed(s)} min`;
+    : `${s.checks_per_shift} check${s.checks_per_shift === 1 ? "" : "s"} a duty · missed after ${minutesUntilMissed(s)} min`;
 
 /**
  * Radar > Attendance Rules: random presence checks. One default for every site plus
@@ -106,10 +107,10 @@ export function PresenceCheckSettingsSection() {
       <div className="border-b border-border/60 px-4 py-3">
         <h2 className="text-sm font-semibold text-foreground">Presence checks</h2>
         <p className="text-xs text-muted-foreground">
-          During a guard's shift the phone rings at random times (different for every guard, every
-          day); the guard takes a selfie and the location is checked against the site. Unanswered
-          checks ring again, then count as missed and the reporting manager / site supervisor is
-          told. People whose rule is “Anywhere” are not checked.
+          The phone of a guard on duty rings at random times, different for every guard and every
+          day. The guard sends a full photo in uniform and the place is checked. It rings again
+          until answered, then counts as missed and the guard's field officer is told. A guard who
+          stays after the duty hours is checked too, at the same pace. No check after End duty.
         </p>
       </div>
       <div className="border-b border-border/60 px-4 py-4">
@@ -279,17 +280,17 @@ function SettingsForm({
           {s.enabled ? "On" : "Off"}
         </label>
         <label className="grid gap-1 text-xs text-muted-foreground">
-          Checks per shift
+          Checks in a duty
           <Select
             value={String(s.checks_per_shift)}
             disabled={disabled}
             onValueChange={(v) => set("checks_per_shift", Number(v))}
           >
-            <SelectTrigger className="h-9 w-28" aria-label="Checks per shift">
+            <SelectTrigger className="h-9 w-28" aria-label="Checks in a duty">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {[0, 1, 2, 3].map((n) => (
+              {Array.from({ length: MAX_CHECKS_PER_DUTY + 1 }, (_, n) => n).map((n) => (
                 <SelectItem key={n} value={String(n)}>
                   {n}
                 </SelectItem>

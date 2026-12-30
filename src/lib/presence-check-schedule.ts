@@ -13,6 +13,32 @@ export const PRESENCE_SLOT_MARGIN = 0.15;
 /** Window event fired by the push listener so an open app shows the presence alert at once. */
 export const PRESENCE_EVENT = "radiant:presence-check";
 
+/** Link of a tapped alert (`…?presence=<id>`): the camera opens by itself for that check, once. */
+let openedCheck: string | null = null;
+export const presenceIdOf = (link: string | null | undefined): string | null =>
+  /[?&]presence=([0-9a-f-]{36})/i.exec(link ?? "")?.[1] ?? null;
+export function markPresenceOpened(link: string | null | undefined): boolean {
+  const id = presenceIdOf(link);
+  if (id) openedCheck = id;
+  return !!id;
+}
+export function takePresenceOpened(id: string): boolean {
+  if (openedCheck !== id) return false;
+  openedCheck = null;
+  return true;
+}
+
+export const MAX_CHECKS_PER_DUTY = 6;
+
+/**
+ * Staying on after the duty hours: one check at a random moment of each stretch, at the pace of the duty itself
+ * (never closer than 1 hour or further than 3). Same maths as `_presence_checks_plan_overtime` in the database.
+ */
+export function overtimeStretchMinutes(dutyHours: number, checksPerDuty: number): number {
+  if (!(checksPerDuty >= 1)) return 0;
+  return Math.min(180, Math.max(60, Math.round((dutyHours * 60) / checksPerDuty)));
+}
+
 export function pickPresenceCheckTimes(
   startMs: number,
   endMs: number,
@@ -67,7 +93,7 @@ export function minutesUntilMissed(
 /** Validation shared by the settings form (same limits as the table CHECKs). */
 export function presenceSettingsError(s: PresenceCheckSettings): string | null {
   const within = (v: number, lo: number, hi: number) => Number.isInteger(v) && v >= lo && v <= hi;
-  if (!within(s.checks_per_shift, 0, 3)) return "Checks per shift must be 0 to 3.";
+  if (!within(s.checks_per_shift, 0, MAX_CHECKS_PER_DUTY)) return "Checks in a duty must be 0 to 6.";
   if (!within(s.min_gap_minutes, 0, 360))
     return "Gap from start / end of duty must be 0 to 360 minutes.";
   if (!within(s.response_window_minutes, 5, 120)) return "Time to answer must be 5 to 120 minutes.";
