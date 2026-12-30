@@ -1,0 +1,43 @@
+/* Control room: full map, photo pins that blink while on duty, number circles for groups. */
+html[data-full-map] main[data-admin-scroll],
+html[data-mobile-app][data-full-map] main[data-admin-scroll] { padding: 0 !important; }
+.cr-root { height: calc(100dvh - 104px); min-height: 460px; }
+html[data-mobile-app] .cr-root { height: calc(100dvh - var(--cr-top, 60px)); min-height: 0; }
+.cr-root .leaflet-top.leaflet-right { top: 100px; }
+.cr-root .leaflet-control-attribution { max-width: 420px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-mobile-app] .cr-root .leaflet-top.leaflet-right { top: 116px; }
+html[data-mobile-app] .cr-root .leaflet-bottom { bottom: calc(var(--dock-h) + var(--dock-gap) + var(--safe-bottom) + 72px); }
+html[data-mobile-app] .cr-root .rmap-switch-btn { padding: 6px 9px; }
+
+.cr-pin { --pin: oklch(0.6 0.15 158); position: relative; display: block; width: 40px; height: 40px; }
+.cr-pin-field_officer { --pin: oklch(0.55 0.21 292); }
+.cr-pin-ops, .cr-pin-staff { --pin: oklch(0.58 0.17 250); }
+.cr-pin-driver { --pin: oklch(0.68 0.16 62); }
+.cr-pin-face {
+  position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; border-radius: 9999px;
+  border: 3px solid var(--pin); background: var(--card); color: var(--foreground); font: 600 12px/1 var(--font-sans);
+  box-shadow: 0 3px 10px -2px rgb(0 0 0 / .4); transition: transform .15s ease;
+}
+.cr-pin-face img { width: 100%; height: 100%; object-fit: cover; }
+.cr-pin:hover .cr-pin-face { transform: scale(1.12); }
+.cr-pin.is-on::before {
+  content: ""; position: absolute; inset: 0; border-radius: 9999px; background: var(--pin); opacity: .4;
+  animation: rmap-pulse 1.8s ease-out infinite;
+}
+.cr-pin.is-off .cr-pin-face { filter: grayscale(1); opacity: .75; }
+.cr-pin.is-dim { opacity: .45; }
+.cr-pin.is-open .cr-pin-face { box-shadow: 0 0 0 4px color-mix(in oklab, var(--pin) 45%, transparent), 0 3px 10px -2px rgb(0 0 0 / .4); }
+.cr-pin-alert {
+  position: absolute; right: -4px; top: -4px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 9999px;
+  background: var(--destructive); color: #fff; border: 2px solid var(--card); font: 700 10px/1 var(--font-sans);
+}
+.cr-group { --pin: oklch(0.6 0.15 158); position: relative; display: grid; place-items: center; width: 46px; height: 46px; }
+.cr-group > b {
+  position: absolute; inset: 0; display: grid; place-items: center; border-radius: 9999px; border: 3px solid var(--card);
+  background: var(--pin); color: #fff; font: 600 14px/1 var(--font-sans); box-shadow: 0 4px 14px -3px rgb(0 0 0 / .45);
+}
+.cr-group.is-dim { opacity: .45; }
+.cr-group::before { content: ""; position: absolute; inset: 0; border-radius: 9999px; background: var(--pin); opacity: .4; animation: rmap-pulse 1.8s ease-out infinite; }
+.cr-dot { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 9999px; border: 2px solid #fff; color: #fff; font: 700 11px/1 var(--font-sans); box-shadow: 0 2px 8px -2px rgb(0 0 0 / .5); }
+@media (prefers-reduced-motion: reduce) { .cr-pin.is-on::before, .cr-group::before { animation: none; transform: scale(1.35); opacity: .25; } }
+html[data-perf="lite"] .cr-pin.is-on::before, html[data-perf="lite"] .cr-group::before { animation: none; transform: scale(1.35); opacity: .25; }

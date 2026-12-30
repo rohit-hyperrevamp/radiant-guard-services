@@ -1,4 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { ControlRoomPeople } from "@/components/control-room/ControlRoomPeople";
+import { isControlRoomHome } from "@/lib/control-room";
+import { useCurrentPermissions } from "@/lib/rbac";
 import { EmployeesPage, type EmployeesSearch } from "@/components/employees/EmployeesPage";
 
 
@@ -27,5 +30,11 @@ export const Route = createFileRoute("/admin/employees")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: EmployeesPage,
+  component: EmployeesRoute,
 });
+
+/** The control room (Access Control switch) gets its own list: people to watch and call, not records to manage. */
+function EmployeesRoute() {
+  const { isSuperAdmin, isFieldOfficer, isAdminConsole, can, canExplicit } = useCurrentPermissions();
+  return isControlRoomHome({ isSuperAdmin, isFieldOfficer, isGuard: !isAdminConsole, can, canExplicit }) ? <ControlRoomPeople /> : <EmployeesPage />;
+}

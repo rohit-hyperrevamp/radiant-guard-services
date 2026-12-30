@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { readStoredAuthUser, useAuth } from "@/lib/auth";
 import { useCurrentPermissions } from "@/lib/rbac";
+import { isControlRoomHome } from "@/lib/control-room";
 
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [
@@ -39,6 +40,7 @@ function Index() {
     isSuperAdmin,
     isAdminConsole,
     isFieldOfficer,
+    canExplicit,
   } = useCurrentPermissions();
 
   useEffect(() => {
@@ -71,6 +73,11 @@ function Index() {
       navigate({ to: "/admin/employee-dashboard", replace: true });
       return;
     }
+    // Control room people (Access Control switch) open on the full map.
+    if (isControlRoomHome({ isSuperAdmin, isFieldOfficer, isGuard: false, can, canExplicit })) {
+      navigate({ to: "/admin/field-sense", replace: true });
+      return;
+    }
     if (isAdminConsole) {
       navigate({ to: "/admin/dashboard", replace: true });
       return;
@@ -82,7 +89,7 @@ function Index() {
       }
     }
     navigate({ to: "/admin/employee-dashboard", replace: true });
-  }, [user, isReady, isLoading, isSuperAdmin, isAdminConsole, isFieldOfficer, can, navigate]);
+  }, [user, isReady, isLoading, isSuperAdmin, isAdminConsole, isFieldOfficer, can, canExplicit, navigate]);
 
   return <div className="min-h-screen bg-background" />;
 }
