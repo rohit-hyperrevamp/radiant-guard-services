@@ -311,6 +311,9 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "day_patrol",      label: "Day Patrol",      path: "/admin/field-sense/team",     icon: Users },
       { key: "expense_manager", label: "Expense Manager", path: "/admin/field-sense/expenses", icon: Wallet },
       { key: "reports",         label: "Reports",         path: "/admin/field-sense/reports",  icon: FileText },
+      // Switches (no page of their own). On = the person signs in to the full map, sees everyone on duty and gets the short menu.
+      { key: "control_room",    label: "Control room: opens on the full map, sees everyone on duty", path: "", icon: MapPin },
+      { key: "show_drivers",    label: "Show drivers on the control room map", path: "", icon: Car },
     ],
   },
   {

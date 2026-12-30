@@ -102,6 +102,7 @@ import { SaveConfirmGuard } from "@/components/SaveConfirmGuard";
 import { useDutyLanguage } from "@/lib/duty-language";
 import type { DutyKey } from "@/lib/duty-words";
 import { useCurrentPermissions } from "@/lib/rbac";
+import { isControlRoomHome } from "@/lib/control-room";
 import { TRANSPORT_COST_PAGES } from "@/components/transport/expenses/TransportCostTabs";
 import { RoutePermissionGuard } from "@/components/RoutePermissionGuard";
 import { currentNavPath } from "@/lib/current-nav-path";
@@ -245,6 +246,9 @@ const controlCenterRadarChildren: LeafItem[] = [
 
 
 
+/** Personal pages: not in the control room's short menu, they stay one tap away under the person's name. */
+const PERSONAL_GROUPS = new Set(["dashboard", "morning-brief", "tasks", "approvals", "my-attendance", "training", "live-staff", "compliance"]);
+
 /** Sidebar categories — shared by the desktop sidebar and the phone "More" sheet. */
 const NAV_SECTIONS: Array<{ label: string; keys: string[] }> = [
   { label: "Menu", keys: ["dashboard", "morning-brief", "tasks", "approvals"] },
@@ -297,7 +301,7 @@ function AdminLayout() {
     );
   }, [user]);
   useTrackOnlinePresence(presenceUid);
-  const { can, canSub, canWidget, canWidgetGranted, isLoading: permsReading, isSuperAdmin: isRbacSuperAdmin, roleKey } = useCurrentPermissions();
+  const { can, canSub, canExplicit, canWidget, canWidgetGranted, isLoading: permsReading, isSuperAdmin: isRbacSuperAdmin, roleKey } = useCurrentPermissions();
   // Only the first read of a person's access waits. A later re-read runs behind the open page:
   // taking the page down for it made everything flash and jump, and lost what was being typed.
   useCurrentUserRole(); // read together with the access rows, so the page behind them does not wait for a second round
@@ -327,9 +331,14 @@ function AdminLayout() {
   // Temporary guards: one page (duty, photos, documents) until their days are over.
   const isTemporaryGuard = isGuardRole && isTempCode(me.employeeCode);
 
+  // Access Control switch "Control room" (Radar): the full map is the home page and the menu is short.
+  const controlRoom = isControlRoomHome({ isSuperAdmin, isGuard: isGuardRole || !roleKey, isFieldOfficer: isFieldOfficerRole(roleKey), can, canExplicit });
+
   const dashboardHref =
     isGuardRole
       ? "/admin/employee-dashboard"
+      : controlRoom
+        ? "/admin/field-sense"
       : roleKey === "field_officer" && !isSuperAdmin
         ? "/admin/field-dashboard"
         : "/admin/dashboard";
@@ -454,8 +463,9 @@ function AdminLayout() {
     if (pathname === "/admin/hr/recruitment/interviews" || /^\/admin\/hr\/recruitment\/candidates\/[^/]+$/.test(pathname)) return null;
     // Recover managers stranded by old personal-dashboard bookmarks/fallbacks.
     if (!isGuardRole && !isFieldOfficerRole(roleKey) && !hasSecondary && pathname === "/admin/employee-dashboard") {
-      return "/admin/dashboard";
+      return dashboardHref;
     }
+    if (controlRoom && pathname.replace(/\/$/, "") === "/admin/dashboard") return dashboardHref;
     // Guards have no module-based permissions; restrict them to their personal pages.
     if (isGuardRole && isTemporaryGuard) {
       return pathname === "/admin/employee-dashboard" || pathname === "/admin/notifications" ? null : "/admin/employee-dashboard";
@@ -585,7 +595,8 @@ function AdminLayout() {
   const isActive = (path: string) => under(path) || (path === "/admin/vehicles/expense-manager" && TRANSPORT_RECORD_PAGES.some(under));
   const isFieldOfficer = !isSuperAdmin && roleKey === "field_officer";
   const secondaryDutyLabel = hasSecondary ? `My ${secondaryPostings[0].designation_name} Duty` : "";
-  const isControlCenterRole = roleKey === "control_center_head" || roleKey === "control_center";
+  // The older short menu of the control_center role, until its people get the switch.
+  const isControlCenterRole = !controlRoom && (roleKey === "control_center_head" || roleKey === "control_center");
 
   const groups: GroupItem[] = useMemo(
     () => [
@@ -714,8 +725,10 @@ function AdminLayout() {
         exact: idx === 0,
       })));
     }
-    const base = groups
+    // Control room: Radar first, then only the modules Access Control gives.
+    const base = (controlRoom ? [...groups].sort((a, b) => Number(b.key === "field-sense") - Number(a.key === "field-sense")) : groups)
       .filter((g) => {
+        if (controlRoom && PERSONAL_GROUPS.has(g.key)) return false;
         if (g.key === "field-sense") {
           // Field officers use the site visit workflow without the Radar map.
           // Other roles need RBAC access to the field_sense module and map.
@@ -756,6 +769,13 @@ function AdminLayout() {
       .map((g) => {
         if (g.key === "morning-brief" && !canWidgetGranted("morning_brief")) return { ...g, label: "My Brief" };
         if (g.key === "inventory") return { ...g, children: filteredInventoryChildren };
+        if (g.key === "field-sense" && controlRoom) {
+          // One page: no list of sub pages unless the person was given Expenses or Reports.
+          const kids = (g.children ?? []).filter((c) => c.sub && canSub("field_sense", c.sub));
+          return kids.some((c) => c.sub === "expense_manager" || c.sub === "reports")
+            ? { ...g, children: kids.map((c) => (c.sub === "dashboard" ? { ...c, label: "Live map" } : c)) }
+            : { ...g, to: "/admin/field-sense", children: undefined };
+        }
         if (g.key === "field-sense" && g.children) {
           let kids = g.children;
           if (isFieldOfficer) {
@@ -913,6 +933,16 @@ function AdminLayout() {
                       <Clock className="h-4 w-4" /> My Attendance
                     </Link>
                   </DropdownMenuItem>
+                  {controlRoom && (
+                    <>
+                      <DropdownMenuItem asChild>
+                        <Link to="/admin/tasks" search={{} as never} className="flex items-center gap-2"><ListTodo className="h-4 w-4" /> My Tasks</Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild>
+                        <Link to="/admin/my-training" className="flex items-center gap-2"><GraduationCap className="h-4 w-4" /> Training</Link>
+                      </DropdownMenuItem>
+                    </>
+                  )}
 
                   <DropdownMenuItem asChild>
                     <Link to="/admin/notifications" className="flex items-center gap-2">
@@ -1120,6 +1150,8 @@ function AdminLayout() {
           const priorityKeys = isFieldOfficer
             ? ["dashboard", "attendance", "field-sense", "employees"]
             // Finance works on invoices every day: it was two taps and a scroll away under "More".
+            : controlRoom
+            ? ["field-sense", "employees"]
             : roleKey === "finance" || roleKey === "accounts"
             ? ["dashboard", "invoice", "payroll", "attendance", "employees"]
             : ["dashboard", "employees", "attendance", "payroll", "invoice", "inventory", "unit-manager", "tasks"];
@@ -1171,6 +1203,10 @@ function AdminLayout() {
         }
         if (!isGuard) addMoreItem({ key: "profile", to: "/admin/profile", label: "My Profile", icon: Users, active: isActive("/admin/profile") });
         addMoreItem({ key: "my-attendance", to: "/admin/my-attendance", label: "My Attendance", icon: CalendarClock, active: isActive("/admin/my-attendance") });
+        if (controlRoom) {
+          addMoreItem({ key: "tasks", to: "/admin/tasks", label: "My Tasks", icon: ListTodo, active: isActive("/admin/tasks") });
+          addMoreItem({ key: "training", to: "/admin/my-training", label: "Training", icon: GraduationCap, active: isActive("/admin/my-training") });
+        }
         if (!isGuard) addMoreItem({ key: "notifications", to: "/admin/notifications", label: "Notifications", icon: Bell, active: isActive("/admin/notifications") });
         // "More" sheet: every module grouped like the desktop sidebar, then anything
         // reachable only from the phone menu (FO shortcuts, profile, notifications …).
