@@ -26,6 +26,7 @@ import { useSessionState } from "@/lib/use-session-state";
 import { TRANSPORT, openTransportFile, uploadTransportFile } from "@/lib/transport";
 import { FileText } from "lucide-react";
 import { errorText } from "@/lib/form-copy";
+import { TransportCostTabs } from "@/components/transport/expenses/TransportCostTabs";
 
 type StatusFilter = "all" | "expired" | "renewal" | "due" | "active";
 const STATUS_VALUES: StatusFilter[] = ["all", "expired", "renewal", "due", "active"];
@@ -234,6 +235,7 @@ function PucManagerPage() {
         }
       />
 
+      <TransportCostTabs active="puc" />
       <RegisterCard
         title="PUC register"
         subtitle={`${stats.total.toLocaleString("en-IN")} certificates · ${stats.expired.toLocaleString("en-IN")} expired · ${stats.renewal.toLocaleString("en-IN")} due in 60 days`}

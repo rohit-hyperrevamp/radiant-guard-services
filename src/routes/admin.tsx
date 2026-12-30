@@ -102,6 +102,7 @@ import { SaveConfirmGuard } from "@/components/SaveConfirmGuard";
 import { useDutyLanguage } from "@/lib/duty-language";
 import type { DutyKey } from "@/lib/duty-words";
 import { useCurrentPermissions } from "@/lib/rbac";
+import { TRANSPORT_COST_PAGES } from "@/components/transport/expenses/TransportCostTabs";
 import { RoutePermissionGuard } from "@/components/RoutePermissionGuard";
 import { currentNavPath } from "@/lib/current-nav-path";
 import { RBAC_MODULES } from "@/lib/rbac-modules";
@@ -182,9 +183,10 @@ const recruitmentChildren: LeafItem[] = [
 ];
 
 
+const TRANSPORT_RECORD_PAGES: string[] = TRANSPORT_COST_PAGES.filter((p) => p.key !== "all").map((p) => p.to);
 const vehiclesChildren: LeafItem[] = [
   { to: "/admin/vehicles/trips", label: "Trips", icon: RouteIcon, sub: "trips" },
-  { to: "/admin/vehicles/expense-manager", label: "Fuel & Expenses", icon: Fuel, sub: "expense_manager" },
+  { to: "/admin/vehicles/expense-manager", label: "Expenses", icon: Fuel, sub: "expense_manager" },
   { to: "/admin/vehicles/inventory", label: "Vehicles", icon: Car, sub: "vehicle_inventory" },
   { to: "/admin/vehicles/drivers", label: "Drivers", icon: UserRound, sub: "drivers" },
   { to: "/admin/vehicles/fastags", label: "FASTag", icon: CreditCard, sub: "fastag_manager" },
@@ -579,7 +581,8 @@ function AdminLayout() {
     navigate({ to: "/login", replace: true });
   }
 
-  const isActive = (path: string) => pathname === path || pathname.startsWith(path + "/");
+  const under = (path: string) => pathname === path || pathname.startsWith(path + "/");
+  const isActive = (path: string) => under(path) || (path === "/admin/vehicles/expense-manager" && TRANSPORT_RECORD_PAGES.some(under));
   const isFieldOfficer = !isSuperAdmin && roleKey === "field_officer";
   const secondaryDutyLabel = hasSecondary ? `My ${secondaryPostings[0].designation_name} Duty` : "";
   const isControlCenterRole = roleKey === "control_center_head" || roleKey === "control_center";
@@ -772,7 +775,9 @@ function AdminLayout() {
           const m = c.module ?? subModule;
           if (!can(m)) return false;
           return !c.sub || canSub(m, c.sub);
-        }).filter((c) => !(c.to === "/admin/sales/clients" && (isSuperAdmin || can("contracts"))));
+        }).filter((c) => !(c.to === "/admin/sales/clients" && (isSuperAdmin || can("contracts"))))
+          // Service, Insurance, FASTag and PUC are tabs of Transport → Expenses; alone in the menu only for people without Expenses.
+          .filter((c) => !(TRANSPORT_RECORD_PAGES.includes(c.to) && (isSuperAdmin || canSub("vehicles", "expense_manager"))));
         return { ...g, children: filtered };
       });
 

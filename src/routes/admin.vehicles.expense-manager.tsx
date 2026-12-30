@@ -1,7 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCircle2, ChevronRight, Download, FileDown, Pencil, Plus, Receipt, Trash2, Wallet, X, Clock3, HandCoins, Map as MapIcon, Calculator, Route as RouteIcon } from "lucide-react";
+import { Check, CheckCircle2, ChevronRight, Download, FileDown, Pencil, Plus, Receipt, Trash2, Wallet, X, Clock3, HandCoins, Map as MapIcon, Calculator, Route as RouteIcon, ExternalLink, Fuel, ShieldCheck, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { DataPagination, usePagination } from "@/components/DataPagination";
@@ -17,7 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useVehicleOptions, fmtDate } from "@/lib/vehicle-helpers";
 import { useSessionState } from "@/lib/use-session-state";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -31,6 +31,7 @@ import {
   expenseCategory,
   indiaToday,
   isReimbursable,
+  fetchVehicleOverview,
   openTransportFile,
   REIMBURSABLE_MODES,
   reviewExpenses,
@@ -46,6 +47,10 @@ import { ProofPhotosButton } from "@/components/transport/ProofPhotos";
 import { TravelRatesDialog, TravelRouteDialog, travelClaimSummary } from "@/components/transport/expenses/FieldTravel";
 import { PersonHistoryDialog, downloadHistoryPdf, type HistoryPerson } from "@/components/transport/expenses/PersonHistory";
 import type { HistoryExpense } from "@/lib/spend-history";
+import { COST_SOURCE_PAGE, fetchRecordCosts, isCostRecord, markSameBills, type RecordCost } from "@/lib/transport-costs";
+import { TransportCostTabs } from "@/components/transport/expenses/TransportCostTabs";
+import { AddServiceDialog } from "@/components/transport/expenses/AddServiceDialog";
+import { InsuranceFormDialog, insuranceRow } from "@/components/transport/expenses/InsuranceFormDialog";
 import { proofExportChoice } from "@/lib/transport-history-pdf";
 
 type Search = { status?: string; id?: string };
@@ -73,7 +78,16 @@ type Row = EditableExpense & {
   source: string;
   created_at: string;
   submitter: { full_name: string; employee_code: string | null } | null;
+  /** Service bill, premium or toll read from its own record book: shown here, changed there. */
+  record?: RecordCost;
 };
+const costRow = (c: RecordCost): Row => ({
+  ...toRow({ ...c, status: "approved" }), id: c.id, record: c,
+});
+const statusLabel = (r: Row) => (r.record ? (r.record.not_counted ? "Not added again" : "Recorded") : EXPENSE_STATUS_LABEL[r.status] ?? r.status);
+const proofsOf = (r: Row) => r.record?.proofs ?? [{ label: "Odometer", value: r.odometer_photo_url }, { label: "Receipt", value: r.receipt_photo_url }, { label: "Pump", value: r.pump_photo_url }, { label: "Filling", value: r.filling_photo_url }];
+/** What counts as money spent (a toll paid from the tag balance, or a bill saved twice, is listed but not added). */
+const counted = (rows: Row[]) => rows.filter((r) => !r.record?.not_counted);
 
 type Tab = "submitted" | "owed" | "reimbursed" | "rejected" | "all";
 type Period = "today" | "yesterday" | "week" | "month" | "last_month" | "custom" | "range";
@@ -165,9 +179,12 @@ function ExpensesPage() {
   const canDelete = permissions.canSub("vehicles", "expense_manager", "delete");
   const vehOptsQ = useVehicleOptions();
   const vehicles = useMemo(() => vehOptsQ.data ?? [], [vehOptsQ.data]);
-  const vehMap = useMemo(() => new Map(vehicles.map((v) => [v.id, v.vehicle_number])), [vehicles]);
+  // Names of removed vehicles too: their old bills keep the number.
+  const vehNamesQ = useVehicleOptions({ includeRemoved: true });
+  const vehMap = useMemo(() => new Map([...(vehNamesQ.data ?? []), ...vehicles].map((v) => [v.id, v.vehicle_number])), [vehNamesQ.data, vehicles]);
+  const navigate = useNavigate();
 
-  const [tab, setTab] = useSessionState<Tab>(`${SS}:tab`, "submitted");
+  const [tab, setTab] = useSessionState<Tab>(`${SS}:tab`, "all");
   const [period, setPeriod] = useSessionState<Period>(`${SS}:period`, "month");
   const [month, setMonth] = useSessionState<string>(`${SS}:month`, () => indiaToday().slice(0, 7));
   const [rangeFrom, setRangeFrom] = useSessionState<string>(`${SS}:rangeFrom`, () => `${indiaToday().slice(0, 7)}-01`);
@@ -212,7 +229,22 @@ function ExpensesPage() {
       return rows;
     },
   });
-  const all = useMemo(() => entriesQ.data ?? [], [entriesQ.data]);
+  // Service bills, premiums and tolls from their own record books, each only with that book's View.
+  const may = {
+    service: permissions.canSub("vehicles", "service_manager"),
+    insurance: permissions.canSub("vehicles", "insurance_manager"),
+    fastag: permissions.canSub("vehicles", "fastag_manager"),
+  };
+  const costsQ = useQuery({
+    queryKey: [...QK, "records", range.from, range.to, may.service, may.insurance, may.fastag],
+    enabled: !permissions.isLoading,
+    queryFn: () => fetchRecordCosts(range.from, range.to, may),
+  });
+  const all = useMemo(() => {
+    const own = entriesQ.data ?? [];
+    return [...own, ...markSameBills(costsQ.data ?? [], own).map(costRow)]
+      .sort((a, b) => b.entry_date.localeCompare(a.entry_date));
+  }, [entriesQ.data, costsQ.data]);
 
   // Field officers' travel claims (one per officer per day): km, rate and route live in fo_travel_claims.
   const travelIds = useMemo(() => all.filter((r) => r.expense_type === FIELD_TRAVEL_EXPENSE_TYPE).map((r) => r.id), [all]);
@@ -279,7 +311,8 @@ function ExpensesPage() {
   // Tiles: whole picture for the period (filters applied), not only the tab.
   const periodRows = useMemo(() => filteredBase.filter(inPeriod), // eslint-disable-next-line react-hooks/exhaustive-deps
     [filteredBase, range.from, range.to]);
-  const periodSummary = useMemo(() => summarizeExpenses(periodRows), [periodRows]);
+  const periodSummary = useMemo(() => summarizeExpenses(counted(periodRows)), [periodRows]);
+  const notAdded = useMemo(() => periodRows.filter((r) => r.record?.not_counted), [periodRows]);
   const periodRowsAll = periodRows;
   const waiting = useMemo(() => summarizeExpenses(filteredBase.filter((r) => r.status === "submitted" || owedRow(r))), [filteredBase]);
 
@@ -318,14 +351,13 @@ function ExpensesPage() {
   };
   const toHistory = (r: Row): HistoryExpense => {
     const travel = travelOf(r);
-    const proofs = ([["Odometer", r.odometer_photo_url], ["Receipt", r.receipt_photo_url], ["Pump", r.pump_photo_url], ["Filling", r.filling_photo_url]] as const)
-      .filter(([, v]) => !!v).map(([label, value]) => ({ label, value }));
+    const proofs = proofsOf(r).filter((p) => !!p.value);
     return {
       id: r.id, entry_date: r.entry_date, entry_time: r.entry_time, expense_type: r.expense_type,
       label: expenseLabel(r.expense_type), vehicle: travel ? "Own vehicle" : vehMap.get(r.vehicle_id) ?? "—",
       amount: r.amount, amount_known: !(travel && travel.amount == null),
       payment: ALL_PAYMENT_MODE_LABEL[r.payment_mode] ?? (r.payment_mode || "—"),
-      status: r.status, status_label: EXPENSE_STATUS_LABEL[r.status] ?? r.status, owed: owedRow(r),
+      status: r.status, status_label: statusLabel(r), owed: owedRow(r),
       detail: travel ? travelClaimSummary(travel)
         : [r.expense_type === "fuel" && r.quantity ? `${r.quantity} L${r.fuel_type ? ` ${r.fuel_type}` : ""}` : "", r.odometer_km ? `Odometer ${r.odometer_km.toLocaleString("en-IN")} km` : "", r.description, r.notes].filter(Boolean).join(" · "),
       where: r.location_text, geo: r.geo_lat != null && r.geo_lng != null ? { lat: r.geo_lat, lng: r.geo_lng } : null,
@@ -334,11 +366,11 @@ function ExpensesPage() {
   };
   // Everything in the period for a person (all statuses, other filters respected).
   const periodExpensesOf = (id: string) =>
-    periodRowsAll.filter((r) => (id === "office" ? !r.submitted_by : r.submitted_by === id)).map(toHistory);
+    counted(periodRowsAll).filter((r) => (id === "office" ? !r.submitted_by : r.submitted_by === id)).map(toHistory);
   const [historyFor, setHistoryFor] = useState<HistoryPerson | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
   const downloadAllPdf = async () => {
-    const ids = [...new Set(periodRowsAll.map((r) => r.submitted_by ?? "office"))];
+    const ids = [...new Set(counted(periodRowsAll).map((r) => r.submitted_by ?? "office"))];
     if (!ids.length) { toast.error("No expenses in this period."); return; }
     setPdfBusy(true);
     await downloadHistoryPdf({
@@ -350,13 +382,22 @@ function ExpensesPage() {
     setPdfBusy(false);
   };
 
+  // One "Add expense": the kind decides which form opens, and each is saved once, in its own book.
+  const [choosing, setChoosing] = useState(false);
+  const [adding, setAdding] = useState<"service" | "insurance" | null>(null);
+  const canAddService = permissions.canSub("vehicles", "service_manager", "edit");
+  const canAddInsurance = permissions.canSub("vehicles", "insurance_manager", "edit");
+  const overviewQ = useQuery({ queryKey: ["transport", "vehicle-overview"], enabled: adding === "service", queryFn: fetchVehicleOverview, staleTime: 60_000 });
+  const overview = useMemo(() => new Map((overviewQ.data ?? []).map((o) => [o.id, o] as const)), [overviewQ.data]);
+  const startAdd = () => { if (canAddService || canAddInsurance) setChoosing(true); else setOpen(true); };
+  const refresh = () => { void qc.invalidateQueries({ queryKey: QK }); void qc.invalidateQueries({ queryKey: ["transport"] }); };
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
   const delMut = useMutation({
     mutationFn: async (e: Row) => {
       const { error } = await supabase.from(ENTITY as never).delete().eq("id", e.id);
       if (error) throw error;
-      await logActivity({ module: TRANSPORT.expenses, action: "delete", entityType: ENTITY, entityId: e.id,
+      await logActivity({ module: "Fuel & Expenses", action: "delete", entityType: ENTITY, entityId: e.id,
         entityLabel: `${vehMap.get(e.vehicle_id) ?? "Vehicle"} • ${expenseLabel(e.expense_type)} • ${fmtDate(e.entry_date)} • ${rupees(e.amount)}`,
         before: e as unknown as Record<string, unknown> });
     },
@@ -371,6 +412,10 @@ function ExpensesPage() {
   }, [all]);
 
   const rowActions = (r: Row) => {
+    if (isCostRecord(r.source)) {
+      const page = COST_SOURCE_PAGE[r.source];
+      return [{ label: page.label, icon: ExternalLink, onClick: () => void navigate({ to: page.to as never }), destructive: false }];
+    }
     const acts: { label: string; icon: typeof Check; onClick: () => void; destructive?: boolean; hidden?: boolean }[] = [
       { label: "Approve", icon: Check, hidden: !canReview || !(r.status === "submitted" || r.status === "rejected"), onClick: () => review.mutate({ ids: [r.id], action: "approve" }) },
       { label: "Reject", icon: X, destructive: true, hidden: !canReview || !(r.status === "submitted" || r.status === "approved"), onClick: () => setRejectFor([r.id]) },
@@ -385,17 +430,17 @@ function ExpensesPage() {
     return acts.filter((a) => !a.hidden);
   };
 
-  const exportCsv = () => downloadCsv("fuel-and-expenses.csv", rows.map((e) => ({
+  const exportCsv = () => downloadCsv("transport-expenses.csv", rows.map((e) => ({
     date: fmtDate(e.entry_date), time: e.entry_time ?? "", vehicle: vehMap.get(e.vehicle_id) ?? "",
     submitted_by: e.submitter?.full_name ?? "Office", type: expenseLabel(e.expense_type), category: EXPENSE_CATEGORY_LABEL[expenseCategory(e.expense_type)],
     fuel_type: e.fuel_type, litres: e.quantity || "", odometer_km: e.odometer_km || "", amount: e.amount,
-    paid_by: ALL_PAYMENT_MODE_LABEL[e.payment_mode] ?? e.payment_mode, status: EXPENSE_STATUS_LABEL[e.status] ?? e.status,
+    paid_by: ALL_PAYMENT_MODE_LABEL[e.payment_mode] ?? e.payment_mode, status: statusLabel(e), counted_in_total: e.record?.not_counted ? "No" : "Yes",
     reject_reason: e.reject_reason, paid_back_on: e.reimbursed_on ?? "", paid_back_by: e.reimbursed_mode, reference: e.reimbursed_ref,
     description: e.description, notes: e.notes,
   })), undefined, proofExportChoice({
     title: TRANSPORT.expenses,
     subtitle: `${range.label} · ${fmtDate(range.from)} to ${fmtDate(range.to)}`,
-    fileBase: `fuel-and-expenses-${range.from}-to-${range.to}`,
+    fileBase: `transport-expenses-${range.from}-to-${range.to}`,
     head: ["Date", "Person", "Vehicle", "Type", "Details", "Amount", "Paid by", "Status"],
     rows: () => rows.map((e) => {
       const h = toHistory(e);
@@ -412,9 +457,9 @@ function ExpensesPage() {
     <div>
       <PageHeader
         title={TRANSPORT.expenses}
-        description="Drivers and field officers send fuel, travel and other expenses from their phone. Check the photos, approve or reject, mark the money paid back — and open anyone's day-by-day history."
+        description="Every vehicle cost in one place: fuel, service, insurance, FASTag and all other expenses. Approve what people send, mark money paid back, and open anyone's day-by-day history."
         crumbs={[{ label: TRANSPORT.module, to: "/admin/vehicles" }, { label: TRANSPORT.expenses }]}
-        primaryAction={canReview ? { label: "Add expense", icon: Plus, onClick: () => setOpen(true) } : undefined}
+        primaryAction={canReview ? { label: "Add expense", icon: Plus, onClick: startAdd } : undefined}
         actions={
           <>
             {permissions.canExport("vehicles") && (
@@ -433,13 +478,18 @@ function ExpensesPage() {
         }
       />
 
+      <TransportCostTabs active="all" />
+
       <TotalsPanel
         summary={tab === "submitted" || tab === "owed" ? waiting : periodSummary}
         title={tab === "submitted" || tab === "owed" ? "Waiting now" : range.label}
         driverName={driverName}
         kindOf={(id) => (id === "office" ? "Office" : kindOf.get(id) ?? "Driver")}
         vehicleName={(id) => vehMap.get(id) ?? "—"}
-        dayRows={periodRows}
+        dayRows={counted(periodRows)}
+        note={tab !== "submitted" && tab !== "owed" && notAdded.length ? `${notAdded.length} listed but not added again: ${rupees(notAdded.reduce((t, r) => t + r.amount, 0))} (tolls paid from the FASTag balance, or a bill saved twice).` : undefined}
+        hidden={permissions.isLoading ? "" : [!may.service && "service bills", !may.insurance && "insurance", !may.fastag && "FASTag tolls"].filter(Boolean).join(", ")}
+        onOpenType={(k) => { setCategory(k); setTab("all"); }}
         onOpenPerson={(id) => setHistoryFor(personOf(id))}
         onOpenDay={(d) => { setPeriod("range"); setRangeFrom(d); setRangeTo(d); setTab("all"); }}
         onDownloadPdf={() => void downloadAllPdf()}
@@ -504,7 +554,7 @@ function ExpensesPage() {
           </div>
         }
         search={<RegisterSearch value={q} onChange={setQ} placeholder="Search vehicle, driver or note" />}
-        count={`${rows.length.toLocaleString("en-IN")} ${rows.length === 1 ? "expense" : "expenses"} · ${rupees(rows.reduce((s, r) => s + r.amount, 0))}`}
+        count={`${rows.length.toLocaleString("en-IN")} ${rows.length === 1 ? "expense" : "expenses"} · ${rupees(counted(rows).reduce((s, r) => s + r.amount, 0))}`}
       >
         {canReview && rows.length > 0 && (tab === "submitted" || tab === "owed") && (
           <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3 text-sm">
@@ -536,6 +586,7 @@ function ExpensesPage() {
             </thead>
             <tbody>
               {entriesQ.isLoading && <tr><td colSpan={8} className="p-6 text-center text-muted-foreground">Loading…</td></tr>}
+              {costsQ.error && !entriesQ.error && <tr><td colSpan={8} className="p-3 text-center text-destructive">Service, insurance and FASTag costs could not be loaded. The totals here are not complete.</td></tr>}
               {entriesQ.error && <tr><td colSpan={8} className="p-6 text-center text-destructive">Expenses could not be loaded.</td></tr>}
               {!entriesQ.isLoading && !entriesQ.error && rows.length === 0 && (
                 <tr><td colSpan={8} className="p-6 text-center text-muted-foreground">{tab === "submitted" ? "Nothing waiting for review." : tab === "owed" ? "Nothing owed to drivers." : "No expenses in this view."}</td></tr>
@@ -572,18 +623,18 @@ function ExpensesPage() {
                             <MapIcon className="mr-1 h-3.5 w-3.5" /> View route
                           </Button>
                         )}
-<ProofPhotosButton
+                        <ProofPhotosButton
                           title={`${travel ? "Own vehicle" : vehMap.get(r.vehicle_id) ?? "Expense"} · ${expenseLabel(r.expense_type)} · ${fmtDate(r.entry_date)}`}
                           empty={travel ? "" : "No photo"}
-                          proofs={[{ label: "Odometer", value: r.odometer_photo_url }, { label: "Receipt", value: r.receipt_photo_url }, { label: "Pump", value: r.pump_photo_url }, { label: "Filling", value: r.filling_photo_url }]}
+                          proofs={proofsOf(r)}
                         />
                       </div>
                     </td>
                     <td data-label="Status" className="px-4 py-3">
-                      <Badge variant="secondary" className={cn("whitespace-nowrap font-normal", STATUS_TONE[r.status])}>{r.status === "submitted" ? "To review" : EXPENSE_STATUS_LABEL[r.status] ?? r.status}</Badge>
+                      <Badge variant="secondary" className={cn("whitespace-nowrap font-normal", r.record ? "bg-muted text-muted-foreground" : STATUS_TONE[r.status])} title={r.record?.not_counted || undefined}>{r.status === "submitted" ? "To review" : statusLabel(r)}</Badge>
                       {r.status === "rejected" && r.reject_reason && <div className="mt-1 line-clamp-3 max-w-[220px] whitespace-normal break-words text-[12px] text-muted-foreground" title={r.reject_reason}>{r.reject_reason}</div>}
                       {r.status === "reimbursed" && <div className="mt-1 text-[12px] text-muted-foreground">{fmtDate(r.reimbursed_on)} · {r.reimbursed_mode}{r.reimbursed_ref ? ` · ${r.reimbursed_ref}` : ""}</div>}
-                      {r.status === "approved" && !isReimbursable(r.payment_mode) && <div className="mt-1 text-[12px] text-muted-foreground">Nothing to pay back</div>}
+                      {r.status === "approved" && !r.record && !isReimbursable(r.payment_mode) && <div className="mt-1 text-[12px] text-muted-foreground">Nothing to pay back</div>}
                     </td>
                     <td data-label="Actions" data-col="actions" className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-1">
@@ -623,16 +674,50 @@ function ExpensesPage() {
         lastOdoByVehicle={lastOdoByVehicle}
         onSaved={() => void qc.invalidateQueries({ queryKey: QK })}
       />
+      <Dialog open={choosing} onOpenChange={setChoosing}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>What was the expense?</DialogTitle>
+            <DialogDescription>Each kind opens its own short form. All of them show on this page.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2">
+            {([
+              { key: "expense", label: "Fuel, FASTag recharge or other", sub: "Parking, washing, repair, toll, challan", icon: Fuel, show: true },
+              { key: "service", label: "Vehicle service", sub: "Bill, odometer photo and next service", icon: Wrench, show: canAddService },
+              { key: "insurance", label: "Insurance", sub: "Policy, premium and dates", icon: ShieldCheck, show: canAddInsurance },
+            ] as const).filter((k) => k.show).map((k) => (
+              <Button key={k.key} type="button" variant="outline" data-no-confirm="true" className="h-auto min-h-16 justify-start gap-3 rounded-2xl px-4 py-3 text-left"
+                onClick={() => { setChoosing(false); if (k.key === "expense") setOpen(true); else setAdding(k.key); }}>
+                <k.icon className="h-5 w-5 shrink-0 text-accent" />
+                <span className="min-w-0"><span className="block font-medium">{k.label}</span><span className="block text-[12px] font-normal text-muted-foreground">{k.sub}</span></span>
+              </Button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+      {adding === "service" && <AddServiceDialog vehicles={vehicles} overview={overview} onClose={() => setAdding(null)} onSaved={refresh} />}
+      <InsuranceFormDialog
+        open={adding === "insurance"} onOpenChange={(v) => { if (!v) setAdding(null); }} vehicles={vehicles} title="Add Insurance"
+        onSubmit={async (p) => {
+          const { error } = await supabase.from("vehicle_insurances" as never).insert(insuranceRow(p) as never);
+          if (error) return errorText(error, "Could not add");
+          void logActivity({ module: "Insurance", action: "create", entityType: "vehicle_insurances", entityLabel: p.policy_number || vehMap.get(p.vehicle_id) || "Insurance", details: p as Record<string, unknown> });
+          toast.success("Insurance added");
+          refresh();
+          void qc.invalidateQueries({ queryKey: ["admin", "vehicle_insurances"] });
+          return null;
+        }}
+      />
     </div>
   );
 }
 
-function TotalsPanel({ summary, title, driverName, kindOf, vehicleName, dayRows, onOpenPerson, onOpenDay, onDownloadPdf, pdfBusy }: {
+function TotalsPanel({ summary, title, driverName, kindOf, vehicleName, dayRows, note, hidden, onOpenType, onOpenPerson, onOpenDay, onDownloadPdf, pdfBusy }: {
   summary: ReturnType<typeof summarizeExpenses>; title: string; driverName: (id: string) => string; kindOf: (id: string) => string;
   vehicleName: (id: string) => string; dayRows: Row[]; onOpenPerson: (id: string) => void; onOpenDay: (date: string) => void;
-  onDownloadPdf: () => void; pdfBusy: boolean;
+  onDownloadPdf: () => void; pdfBusy: boolean; note?: string; hidden: string; onOpenType: (k: ExpenseCategory) => void;
 }) {
-  const [view, setView] = useState<"driver" | "day" | "vehicle" | "type">("driver");
+  const [view, setView] = useState<"driver" | "day" | "vehicle" | "type">("type");
   const groups = view === "driver" ? summary.byDriver : view === "vehicle" ? summary.byVehicle : [];
   const days = useMemo(() => {
     const m = new Map<string, { date: string; total: number; count: number; people: Set<string> }>();
@@ -652,7 +737,7 @@ function TotalsPanel({ summary, title, driverName, kindOf, vehicleName, dayRows,
         <h2 className="text-base font-medium text-foreground">Totals · {title}</h2>
         <div className="flex flex-wrap items-center gap-2">
           <RegisterTabs label="Totals by" value={view} onChange={(v) => setView(v as typeof view)} items={[
-            { value: "driver", label: "By person" }, { value: "day", label: "By day" }, { value: "vehicle", label: "By vehicle" }, { value: "type", label: "By type" },
+            { value: "type", label: "By type" }, { value: "vehicle", label: "By vehicle" }, { value: "driver", label: "By person" }, { value: "day", label: "By day" },
           ]} />
           <Button size="sm" variant="outline" className="rounded-full" onClick={onDownloadPdf} disabled={pdfBusy}>
             <FileDown className="mr-1.5 h-4 w-4" />{pdfBusy ? "Preparing…" : "Download PDF"}
@@ -660,12 +745,12 @@ function TotalsPanel({ summary, title, driverName, kindOf, vehicleName, dayRows,
         </div>
       </div>
       {summary.count === 0 && view !== "day" ? <p className="text-sm text-muted-foreground">No expenses here.</p> : view === "type" ? (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
           {(Object.keys(summary.byCategory) as ExpenseCategory[]).map((k) => (
-            <div key={k} className="rounded-2xl bg-muted/50 p-3">
-              <div className="text-[12px] text-muted-foreground">{EXPENSE_CATEGORY_LABEL[k]}</div>
-              <div className="text-lg font-medium tabular-nums">{rupees(summary.byCategory[k])}</div>
-            </div>
+            <button key={k} type="button" data-no-confirm="true" onClick={() => onOpenType(k)} className="rounded-2xl bg-muted/50 p-3 text-left transition-colors last:col-span-2 hover:bg-muted sm:last:col-span-1">
+              <span className="block text-[12px] text-muted-foreground">{EXPENSE_CATEGORY_LABEL[k]}</span>
+              <span className="block text-lg font-medium tabular-nums">{rupees(summary.byCategory[k])}</span>
+            </button>
           ))}
         </div>
       ) : view === "day" ? (
@@ -714,6 +799,8 @@ function TotalsPanel({ summary, title, driverName, kindOf, vehicleName, dayRows,
           </table>
         </div>
       )}
+      {hidden && <p className="mt-3 text-[13px] text-warning">Not in these totals, because your access does not include them: {hidden}.</p>}
+      {note && <p className="mt-3 text-[13px] text-muted-foreground">{note}</p>}
     </section>
   );
 }

@@ -32,12 +32,13 @@ describe("transport naming rules", () => {
     expect(isReimbursable("Company")).toBe(false);
   });
 
-  it("puts every expense type in one of four buckets", () => {
+  it("puts every expense type in one of five buckets", () => {
     expect(expenseCategory("fuel")).toBe("fuel");
     expect(expenseCategory("fastag")).toBe("fastag");
     expect(expenseCategory("toll")).toBe("fastag");
     expect(expenseCategory("maintenance")).toBe("service");
     expect(expenseCategory("repair")).toBe("service");
+    expect(expenseCategory("insurance")).toBe("insurance");
     expect(expenseCategory("parking")).toBe("other");
     expect(expenseCategory(null)).toBe("other");
   });
@@ -60,7 +61,7 @@ describe("summarizeExpenses", () => {
   });
 
   it("splits by fuel / FASTag / service / other", () => {
-    expect(s.byCategory).toEqual({ fuel: 1500, fastag: 400, service: 750, other: 200 });
+    expect(s.byCategory).toEqual({ fuel: 1500, fastag: 400, service: 750, insurance: 0, other: 200 });
   });
 
   it("knows what waits for review and what is owed", () => {

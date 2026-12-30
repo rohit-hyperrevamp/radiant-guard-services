@@ -21,6 +21,7 @@ import {
   summarizeExpenses,
   type ExpenseRow,
 } from "@/lib/transport";
+import { fetchRecordCosts, markSameBills } from "@/lib/transport-costs";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/vehicles")({
@@ -57,14 +58,14 @@ function TransportOverview() {
   const spendQ = useQuery({
     queryKey: ["transport", "spend-month", monthStart(today)],
     enabled: session && canExpenses,
-    queryFn: async (): Promise<ExpenseRow[]> => {
+    queryFn: async (): Promise<Array<ExpenseRow & { entry_date: string }>> => {
       const { data, error } = await supabase
         .from("vehicle_fuel_entries" as never)
-        .select("id,amount,status,payment_mode,expense_type,vehicle_id,submitted_by")
+        .select("id,entry_date,amount,status,payment_mode,expense_type,vehicle_id,submitted_by")
         .gte("entry_date", monthStart(today))
         .limit(5000);
       if (error) throw error;
-      return (data as unknown as ExpenseRow[]) ?? [];
+      return (data as unknown as Array<ExpenseRow & { entry_date: string }>) ?? [];
     },
   });
 
@@ -86,7 +87,17 @@ function TransportOverview() {
   const serviceDueRows = service.filter((s) => s.due.state === "expired" || s.due.state === "soon");
   const noOdometer = active.filter((o) => o.latest_km == null).length;
   const summary = summaryQ.data;
-  const spend = useMemo(() => summarizeExpenses(spendQ.data ?? []), [spendQ.data]);
+  const may = { service: canSub("vehicles", "service_manager"), insurance: canSub("vehicles", "insurance_manager"), fastag: canSub("vehicles", "fastag_manager") };
+  const costsQ = useQuery({
+    queryKey: ["admin", "vehicle-expense-entries", "records", monthStart(today), today, may.service, may.insurance, may.fastag],
+    enabled: canExpenses, queryFn: () => fetchRecordCosts(monthStart(today), today, may),
+  });
+  // Same rule as the Expenses page: everything counted once.
+  const spend = useMemo(() => {
+    const own = spendQ.data ?? [];
+    const costs = markSameBills(costsQ.data ?? [], own.map((r) => ({ vehicle_id: r.vehicle_id ?? "", entry_date: r.entry_date ?? "", amount: Number(r.amount) || 0, expense_type: r.expense_type ?? "", status: r.status ?? "" })));
+    return summarizeExpenses([...own, ...costs.filter((c) => !c.not_counted).map((c) => ({ ...c, status: "approved" }))]);
+  }, [spendQ.data, costsQ.data]);
   const expiring = summary?.expiring ?? [];
   // Same rule as road-ready above: a vehicle in use with no insurance / PUC on
   // file is not road-ready, so it is listed too — not only expiring ones.
@@ -136,10 +147,10 @@ function TransportOverview() {
   ].sort((a, b) => a.order - b.order);
 
   const loading = summaryQ.isLoading || overviewQ.isLoading;
-  const categories = (["fuel", "fastag", "service", "other"] as const).map((k, i) => ({
+  const categories = (["fuel", "fastag", "service", "insurance", "other"] as const).map((k, i) => ({
     label: EXPENSE_CATEGORY_LABEL[k],
     value: spend.byCategory[k],
-    color: ["var(--accent)", "var(--accent-secondary)", "var(--warning)", "var(--chart-3)"][i],
+    color: ["var(--accent)", "var(--accent-secondary)", "var(--warning)", "var(--success)", "var(--chart-3)"][i],
   }));
 
   return (
@@ -177,7 +188,7 @@ function TransportOverview() {
           value={rupees(summary?.to_review.amount)} onClick={() => void navigate({ to: "/admin/vehicles/expense-manager", search: { status: "submitted" } as never })} />
         <KpiTile tone={summary?.owed.count ? "warn" : "plain"} icon={HandCoins} label="Owed to drivers" sub={`${summary?.owed.count ?? 0} approved, not paid back`}
           value={rupees(summary?.owed.amount)} onClick={() => void navigate({ to: "/admin/vehicles/expense-manager" })} />
-        <KpiTile tone="plain" icon={Fuel} label="Spend this month" sub={canExpenses ? `${spend.count} entries` : "Needs Fuel & Expenses access"}
+        <KpiTile tone="plain" icon={Fuel} label="Spend this month" sub={canExpenses ? `${spend.count} entries` : "Needs Expenses access"}
           value={canExpenses ? rupees(spend.total) : "—"} onClick={() => void navigate({ to: "/admin/vehicles/expense-manager" })} />
       </HeroBento>
 

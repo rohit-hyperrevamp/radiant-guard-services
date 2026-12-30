@@ -158,7 +158,7 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "drivers",            label: "Drivers (register and Transport Manager team)", path: "/admin/vehicles/drivers", icon: Users },
       { key: "trips",              label: "Trips (book, track, history)",        path: "/admin/vehicles/trips", icon: Route },
       { key: "driver_team_all",    label: "Driver map: also show drivers mapped to my team (View; off unless granted)", path: "/admin/dashboard", icon: Users },
-      { key: "expense_manager",    label: "Fuel & Expenses (Edit = approve, reject, mark paid back)", path: "/admin/vehicles/expense-manager", icon: Fuel },
+      { key: "expense_manager",    label: "Expenses (all vehicle costs; Edit = add, approve, reject, mark paid back)", path: "/admin/vehicles/expense-manager", icon: Fuel },
       { key: "fastag_manager",     label: "FASTag (tolls, balance, recharge requests)", path: "/admin/vehicles/fastags",    icon: CreditCard },
       { key: "insurance_manager",  label: "Insurance",            path: "/admin/vehicles/insurances", icon: ShieldCheck },
       { key: "puc_manager",        label: "PUC",                  path: "/admin/vehicles/pucs",       icon: Wind },

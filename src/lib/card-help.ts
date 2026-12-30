@@ -228,9 +228,9 @@ export const CARD_HELP = {
   veh: {
     title: "Transport",
     shows: "Vehicles in the register, and what was entered for fuel and running costs.",
-    from: "The vehicle register and the Fuel & Expenses entries.",
+    from: "The vehicle register and the Transport Expenses page.",
     covers: "All vehicles on record. The spend is for the chosen period and includes entries that still wait for approval.",
-    fix: "Open Fuel & Expenses to check an entry that looks wrong.",
+    fix: "Open Transport Expenses to check an entry that looks wrong.",
   },
   transport: {
     title: "Transport",
@@ -801,9 +801,9 @@ export const PAGE_HELP: Record<string, CardHelp> = {
     fix: "A declined trip needs another driver. Open it and reassign.",
   },
   "/admin/vehicles/expense-manager": {
-    title: "Fuel & Expenses",
-    shows: "Claims to review, money owed to drivers, and spend in the chosen period.",
-    from: "Expenses sent by drivers and field officers with their proof photos.",
+    title: "Expenses",
+    shows: "Every vehicle cost: fuel, service, insurance, FASTag and other, with claims to review and money owed.",
+    from: "Expenses people send, service bills, insurance premiums (on the start date) and FASTag recharges. A toll paid from the tag is listed but not added again.",
     covers: "To review and Owed count all dates. Spend and Paid back count the chosen period.",
     fix: "Open a claim, check its photos, then approve or reject it.",
   },

@@ -45,6 +45,7 @@ const MODULE_LINKS: Record<string, string> = {
   "Transport Team": "/admin/vehicles/drivers",
   "Trips": "/admin/vehicles/trips",
   "Vehicle Trips": "/admin/vehicles/trips",
+  "Expenses": "/admin/vehicles/expense-manager",
   "Fuel & Expenses": "/admin/vehicles/expense-manager",
   "FASTag": "/admin/vehicles/fastags",
   "Insurance": "/admin/vehicles/insurances",

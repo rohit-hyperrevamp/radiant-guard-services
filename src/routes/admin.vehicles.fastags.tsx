@@ -27,6 +27,7 @@ import { useCurrentPermissions } from "@/lib/rbac";
 import { LOW_FASTAG_BALANCE, TRANSPORT } from "@/lib/transport";
 import { FastagLogTab, FastagRequestsTab, useOpenRechargeCount } from "@/components/transport/fastag/FastagActivity";
 import { errorText } from "@/lib/form-copy";
+import { TransportCostTabs } from "@/components/transport/expenses/TransportCostTabs";
 
 
 type FastagView = "tags" | "log" | "requests";
@@ -299,6 +300,7 @@ function FastTagManagerPage() {
         }
       />
 
+      <TransportCostTabs active="fastag" />
       {view !== "tags" ? (view === "log"
         ? <FastagLogTab tabs={viewTabs} vehicles={vehicles} canEdit={canEdit} />
         : <FastagRequestsTab tabs={viewTabs} vehicles={vehicles} canEdit={canEdit} highlightId={search.id} />) : (
