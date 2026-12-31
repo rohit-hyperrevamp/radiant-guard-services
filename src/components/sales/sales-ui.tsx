@@ -70,10 +70,14 @@ export function LogActivityDialog({ lead, open, onOpenChange }: { lead: Pick<Crm
   const o = OUTCOMES.find((x) => x.value === outcome);
   const reset = () => { setKind("call"); setOutcome(""); setNote(""); setNext(""); };
   const save = useMutation({
-    mutationFn: () => crmRpc("crm_log_activity", {
-      _lead: lead.id, _kind: kind, _outcome: kind === "note" ? "" : outcome, _note: note.trim(),
-      _next_follow_up: next ? new Date(next).toISOString() : null,
-    }),
+    mutationFn: async () => {
+      await crmRpc("crm_log_activity", {
+        _lead: lead.id, _kind: kind, _outcome: kind === "note" ? "" : outcome, _note: note.trim(),
+        _next_follow_up: next ? new Date(next).toISOString() : null,
+      });
+      // The call already gave the answer. If this part fails, the page simply still asks for it.
+      if (kind !== "note" && o?.saysYes) await crmRpc("crm_review_lead", { _lead: lead.id, _accepted: true, _reason: "" }).catch(() => undefined);
+    },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Saved"); reset(); onOpenChange(false); },
     onError: (e) => toast.error(errorMessage(e)),
   });

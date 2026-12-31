@@ -235,13 +235,13 @@ export const ACTIVITY_KINDS: { value: string; label: string }[] = [
   { value: "note", label: "Just a note" },
 ];
 
-/** How it went. `needsDate` = the next call/meeting date is required; `needsNote` = say why. */
-export const OUTCOMES: { value: string; label: string; needsDate?: boolean; needsNote?: boolean; moves?: string }[] = [
-  { value: "interested", label: "Interested", moves: "Contacted" },
+/** How it went. `saysYes` = the client is interested, so nobody is asked that again. `needsDate` = the next call/meeting date is required; `needsNote` = say why. */
+export const OUTCOMES: { value: string; label: string; needsDate?: boolean; needsNote?: boolean; moves?: string; saysYes?: boolean }[] = [
+  { value: "interested", label: "Interested", moves: "Contacted", saysYes: true },
   { value: "call_back", label: "Call back later", needsDate: true },
   { value: "meeting_fixed", label: "Meeting / visit fixed", needsDate: true, moves: "Meeting / Survey" },
-  { value: "wants_proposal", label: "Wants a proposal", moves: "Meeting / Survey" },
-  { value: "negotiating", label: "Discussing price", moves: "Negotiation" },
+  { value: "wants_proposal", label: "Wants a proposal", moves: "Meeting / Survey", saysYes: true },
+  { value: "negotiating", label: "Discussing price", moves: "Negotiation", saysYes: true },
   { value: "no_answer", label: "No answer" },
   { value: "not_interested", label: "Not interested", needsNote: true, moves: "Lost" },
   { value: "other", label: "Something else" },
