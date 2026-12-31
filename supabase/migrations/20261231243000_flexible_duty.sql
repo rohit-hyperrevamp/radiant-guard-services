@@ -208,8 +208,8 @@ BEGIN
       END IF;
     EXCEPTION WHEN others THEN
       PERFORM set_config('app.flex_duty', '', true);
-      RAISE WARNING 'flexible duty %: %', d.punch_id, SQLERRM; -- one person never stops the others
-    END;
+      -- one person never stops the others
+      RAISE WARNING 'flexible duty %: %', d.punch_id, SQLERRM; END;
   END LOOP;
   RETURN jsonb_build_object('asked', asked, 'closed', closed);
 END $function$;
