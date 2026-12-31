@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { DutyScreen, dutyScreens, useMyDuties } from "@/components/duty/my-duties";
 import { useDutyLanguage } from "@/lib/duty-language";
+import { onRing, useRing } from "@/lib/phone-ring";
 import { MY_PENDING_QK } from "@/lib/my-pending";
 import { MY_DUTIES_KEY, respondDuty, type DutyRow } from "@/lib/duty-assignments";
 
@@ -20,6 +21,8 @@ export function DutyAlert() {
   const [later, setLater] = useState<string[]>([]);
   const [accepted, setAccepted] = useState<DutyRow | null>(null);
   const duty = (q.data ?? []).find((d) => d.status === "pending" && !later.includes(d.id)) ?? null;
+  useRing(!!duty && !accepted, duty?.id);
+  useEffect(() => onRing((k) => { if (k === "duty") { setLater([]); void qc.invalidateQueries({ queryKey: MY_DUTIES_KEY }); } }), [qc]);
 
   const answer = useMutation({
     mutationFn: (a: { accept: boolean; reason?: string; note?: string }) => respondDuty(duty!.id, a.accept, a.reason, a.note),

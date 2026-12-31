@@ -713,7 +713,7 @@ export const PAGE_HELP: Record<string, CardHelp> = {
     fix: "Add the photo or detail that is missing. The card then moves to Ready to print by itself.",
   },
   "/admin/expenses": {
-    title: "Office Expenses",
+    title: "Expenses",
     shows: "Stationery and pantry orders: what was asked, from which vendor, by whom, and the bill.",
     from: "The orders added here. The amount is the total on the attached bill.",
     covers: "The dates you choose. Orders still waiting for a bill always show, whatever their date.",
@@ -823,8 +823,8 @@ export const PAGE_HELP: Record<string, CardHelp> = {
   },
   "/admin/vehicles/expense-manager": {
     title: "Expenses",
-    shows: "Every vehicle cost: fuel, service, insurance, FASTag and other, with claims to review and money owed.",
-    from: "Expenses people send, service bills, insurance premiums (on the start date) and FASTag recharges. A toll paid from the tag is listed but not added again.",
+    shows: "Every expense in one list: fuel, service, insurance, FASTag, stationery, pantry and other, with claims to review and money owed.",
+    from: "Expenses people send, service bills, insurance premiums (on the start date) and FASTag recharges. A toll paid from the tag is listed but not added again. Stationery and pantry orders count once their bill is attached.",
     covers: "To review and Owed count all dates. Spend and Paid back count the chosen period.",
     fix: "Open a claim, check its photos, then approve or reject it.",
   },

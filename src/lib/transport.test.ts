@@ -60,7 +60,7 @@ describe("summarizeExpenses", () => {
   });
 
   it("splits by fuel / FASTag / service / other", () => {
-    expect(s.byCategory).toEqual({ fuel: 1500, fastag: 400, service: 750, insurance: 0, other: 200 });
+    expect(s.byCategory).toEqual({ fuel: 1500, fastag: 400, service: 750, insurance: 0, other: 200, stationery: 0, pantry: 0 });
   });
 
   it("knows what waits for review and what is owed", () => {

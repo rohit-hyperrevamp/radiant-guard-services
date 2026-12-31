@@ -281,6 +281,10 @@ export const DUTY_WORDS = {
     hi: "आपने {time} काम किया (इसमें {overtime} ओवरटाइम है)। बहुत अच्छा।",
   },
 
+  // ---- New task ----
+  newTaskTitle: { en: "New task for you", hi: "आपके लिए नया काम" },
+  newTaskNote: { en: "Please confirm that you have seen it.", hi: "कृपया बताएँ कि आपने इसे देख लिया है।" },
+  taskSeen: { en: "OK, I have seen it", hi: "ठीक है, मैंने देख लिया" },
   // ---- New duty ----
   newDutyTitle: { en: "New duty assigned!", hi: "आपको नई ड्यूटी मिली है!" },
   allSetTitle: { en: "You're all set!", hi: "सब तैयार है!" },

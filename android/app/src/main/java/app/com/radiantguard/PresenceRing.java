@@ -35,9 +35,13 @@ final class PresenceRing {
 
   private PresenceRing() {}
 
-  /** Our own check links only: /admin/dashboard?presence=<uuid>. */
+  /** Our own links only: a check, the start or end of the duty, and a new trip, duty or task. */
   static boolean isCheck(String link) {
-    return link != null && link.matches("/admin/[a-z/-]*\\?presence=[0-9a-fA-F-]{36}");
+    return link != null && link.matches("/admin/[a-z/-]*\\?((presence|trip|duty|task)=[0-9a-fA-F-]{36}|ring=(start|end))");
+  }
+
+  static boolean isPresence(String link) {
+    return link != null && link.contains("?presence=");
   }
 
   private static void clear(Context c) {
@@ -65,8 +69,8 @@ final class PresenceRing {
     for (int i = 0; i < BUZZ.length; i++) buzz[i] = BUZZ[i];
     Uri sound = Uri.parse("android.resource://" + c.getPackageName() + "/raw/presence_alarm");
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      NotificationChannel ch = new NotificationChannel(CHANNEL, "Presence check ring", NotificationManager.IMPORTANCE_HIGH);
-      ch.setDescription("Rings until you answer the check");
+      NotificationChannel ch = new NotificationChannel(CHANNEL, "Duty and check ring", NotificationManager.IMPORTANCE_HIGH);
+      ch.setDescription("Rings for checks, duty time and new work");
       ch.setSound(sound, new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
       ch.enableVibration(true);
       ch.setVibrationPattern(buzz);

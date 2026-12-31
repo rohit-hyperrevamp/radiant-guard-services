@@ -41,6 +41,7 @@ import {
   MY_SHIFT_START_KEY,
   shiftPhase,
 } from "@/lib/shift-start";
+import { onRing, useRing } from "@/lib/phone-ring";
 import { useSelfPunch } from "@/lib/use-self-punch";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { DutyLanguageSwitch } from "@/components/duty/DutyLanguageSwitch";
@@ -185,6 +186,10 @@ function CompanionInner({ mobile, eligible, candidateId }: { mobile: boolean; el
     !startQ.isLoading &&
     (startAt ? phase === "now" : true);
   const minutesLate = startAt ? Math.max(0, -Math.round(minutesToStart(now, startAt))) : null;
+  // The phone rings with the screen: 10 minutes before, at the start and at the end (not when the app is opened hours later).
+  useRing(showSoon && minutesToStart(now, startAt!) <= 10, startAt, 6);
+  useRing(showStart && minutesLate != null && minutesLate <= 15, startAt);
+  useEffect(() => onRing((k) => { if (k === "start") setDismissed(false); if (k === "soon") setSoonClosed(false); }), []);
   const worked = workedMs(punch?.check_in_at, punch?.check_out_at, now);
   // Office staff (owner 21-Dec): fixed office end time — overtime is time after it.
   const officeEnd = sp.officeEnd;
@@ -260,6 +265,7 @@ function CompanionInner({ mobile, eligible, candidateId }: { mobile: boolean; el
     : punch?.check_in_at
       ? new Date(punch.check_in_at).getTime() + sp.shiftHours * 3_600_000
       : null;
+  useRing(stillWorkingOpen && !!shiftEnd && now - shiftEnd < 15 * 60_000, swKey);
   const unitName = (sp.allowedUnits ?? []).find((u) => u.id === punch?.unit_id)?.name ?? null;
   const workedText = formatHoursMinutes(worked, lang);
   const otLabel =

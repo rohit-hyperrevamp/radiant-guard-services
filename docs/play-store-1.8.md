@@ -14,10 +14,13 @@ The app opens the live website, so page changes need no new app. Only the phone 
 - Live location goes on from Start duty to End duty, also with the phone locked, another app open, or no network
   (sent later). A notice "You are on duty" stays on the screen the whole time. It stops at End duty.
 - A presence check rings like an alarm on a locked phone and opens the full screen with one button for the photo.
+- The start and end of the duty, and a new trip, duty or task, ring the same way on a locked phone. The button "Open"
+  asks for the phone's own lock first; only the photo check opens without it.
 
 ## Release notes (paste)
 - Live duty tracking from Start duty to End duty, with a clear notice on the phone
 - Presence checks ring on a locked phone and open the camera with one tap
+- The phone rings when your duty starts and ends, and for a new trip, duty or task
 - Faster and more stable
 
 ## Declarations Play Console will ask for (App content)
@@ -30,7 +33,8 @@ The app opens the live website, so page changes need no new app. Only the phone 
 
 **Full-screen intent** (`USE_FULL_SCREEN_INTENT`)
 - Text: "During a duty the guard gets a time-limited safety check that must be answered within minutes. It rings as an
-  alarm and opens the full screen on a locked phone." Until it is approved, the check still rings loudly as a notice at
+  alarm and opens the full screen on a locked phone. The start and end of the duty and a newly assigned trip, duty or
+  task ring in the same way, because they must be answered at once." Until it is approved, the check still rings loudly as a notice at
   the top of the screen; the guard can also allow the full screen in the phone's settings.
 
 **Not used:** background location (`ACCESS_BACKGROUND_LOCATION` is not in the app), so no declaration for it.

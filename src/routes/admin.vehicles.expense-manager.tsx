@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCircle2, ChevronRight, Download, FileDown, Pencil, Plus, Receipt, Trash2, Wallet, X, Clock3, HandCoins, Map as MapIcon, Calculator, Route as RouteIcon, ExternalLink, Fuel, ShieldCheck, Wrench } from "lucide-react";
+import { Check, CheckCircle2, ChevronRight, Download, FileDown, Pencil, Plus, Receipt, Trash2, Wallet, X, Clock3, HandCoins, Map as MapIcon, Calculator, Route as RouteIcon, ExternalLink, Fuel, NotebookPen, ShieldCheck, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { DataPagination, usePagination } from "@/components/DataPagination";
@@ -27,6 +27,7 @@ import {
   ALL_PAYMENT_MODE_LABEL,
   EXPENSE_CATEGORY_LABEL,
   EXPENSE_STATUS_LABEL,
+  OFFICE_CATEGORIES,
   TRANSPORT,
   expenseCategory,
   indiaToday,
@@ -47,18 +48,21 @@ import { ProofPhotosButton } from "@/components/transport/ProofPhotos";
 import { TravelRatesDialog, TravelRouteDialog, travelClaimSummary } from "@/components/transport/expenses/FieldTravel";
 import { PersonHistoryDialog, downloadHistoryPdf, type HistoryPerson } from "@/components/transport/expenses/PersonHistory";
 import type { HistoryExpense } from "@/lib/spend-history";
-import { COST_SOURCE_PAGE, fetchRecordCosts, isCostRecord, markSameBills, type RecordCost } from "@/lib/transport-costs";
+import { COST_SOURCE_PAGE, fetchRecordCosts, isCostRecord, markSameBills, officeCosts, officeOrderTitle, type RecordCost } from "@/lib/transport-costs";
+import { fetchExpenses, OFFICE_EXPENSE_QK, type OfficeExpense } from "@/lib/office-expenses";
+import { ExpenseView } from "@/components/office-expenses/ExpenseView";
 import { TransportCostTabs } from "@/components/transport/expenses/TransportCostTabs";
 import { AddServiceDialog } from "@/components/transport/expenses/AddServiceDialog";
 import { InsuranceFormDialog, insuranceRow } from "@/components/transport/expenses/InsuranceFormDialog";
 import { proofExportChoice } from "@/lib/transport-history-pdf";
 
-type Search = { status?: string; id?: string };
+type Search = { status?: string; id?: string; category?: string };
 
 export const Route = createFileRoute("/admin/vehicles/expense-manager")({
   validateSearch: (s: Record<string, unknown>): Search => ({
     status: typeof s.status === "string" ? s.status : undefined,
     id: typeof s.id === "string" ? s.id : undefined,
+    category: typeof s.category === "string" ? s.category : undefined,
   }),
   head: () => ({ meta: [{ title: `${TRANSPORT.expenses} | Radiant Guard Services` }] }),
   component: ExpensesPage,
@@ -84,8 +88,10 @@ type Row = EditableExpense & {
 const costRow = (c: RecordCost): Row => ({
   ...toRow({ ...c, status: "approved" }), id: c.id, record: c,
 });
-const statusLabel = (r: Row) => (r.record ? (r.record.not_counted ? "Not added again" : "Recorded") : EXPENSE_STATUS_LABEL[r.status] ?? r.status);
+const statusLabel = (r: Row) => (r.record?.office ? (r.record.not_counted ? "Bill pending" : "Done") : r.record ? (r.record.not_counted ? "Not added again" : "Recorded") : EXPENSE_STATUS_LABEL[r.status] ?? r.status);
 const proofsOf = (r: Row) => r.record?.proofs ?? [{ label: "Odometer", value: r.odometer_photo_url }, { label: "Receipt", value: r.receipt_photo_url }, { label: "Pump", value: r.pump_photo_url }, { label: "Filling", value: r.filling_photo_url }];
+/** What the money went on: the car, or the items ordered for the office. */
+const thingOf = (r: Row, cars: Map<string, string>) => (r.record?.office ? officeOrderTitle(r.record.office) : cars.get(r.vehicle_id) ?? "—");
 /** What counts as money spent (a toll paid from the tag balance, or a bill saved twice, is listed but not added). */
 const counted = (rows: Row[]) => rows.filter((r) => !r.record?.not_counted);
 
@@ -207,6 +213,11 @@ function ExpensesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search.status, search.id]);
 
+  // The tabs on top (All, Fuel) and the "Type" filter are the same choice.
+  useEffect(() => { if (search.category) setCategory(search.category); }, // eslint-disable-next-line react-hooks/exhaustive-deps
+    [search.category]);
+  const chooseCategory = (k: string) => { setCategory(k); if (search.category) void navigate({ to: "/admin/vehicles/expense-manager", search: { category: k } as never, replace: true }); };
+
   const range = periodRange(period, month, rangeFrom, rangeTo);
 
   const entriesQ = useQuery({
@@ -235,6 +246,12 @@ function ExpensesPage() {
     insurance: permissions.canSub("vehicles", "insurance_manager"),
     fastag: permissions.canSub("vehicles", "fastag_manager"),
   };
+  // Stationery and pantry of the office, for people who may see them (their own rows, or everyone's).
+  const mayOffice = permissions.can("office_expenses");
+  const officeQ = useQuery({ queryKey: [...OFFICE_EXPENSE_QK, "list", range.from, range.to], enabled: !permissions.isLoading && mayOffice, queryFn: () => fetchExpenses(range.from, range.to) });
+  const canOrder = officeQ.data?.can_add === true;
+  const [order, setOrder] = useState<OfficeExpense | null>(null);
+  const openOrder = (id: string) => void navigate({ to: "/admin/expenses", search: { open: id } as never });
   const costsQ = useQuery({
     queryKey: [...QK, "records", range.from, range.to, may.service, may.insurance, may.fastag],
     enabled: !permissions.isLoading,
@@ -242,9 +259,9 @@ function ExpensesPage() {
   });
   const all = useMemo(() => {
     const own = entriesQ.data ?? [];
-    return [...own, ...markSameBills(costsQ.data ?? [], own).map(costRow)]
+    return [...own, ...markSameBills(costsQ.data ?? [], own).map(costRow), ...officeCosts(mayOffice ? officeQ.data?.rows ?? [] : []).map(costRow)]
       .sort((a, b) => b.entry_date.localeCompare(a.entry_date));
-  }, [entriesQ.data, costsQ.data]);
+  }, [entriesQ.data, costsQ.data, officeQ.data, mayOffice]);
 
   // Field officers' travel claims (one per officer per day): km, rate and route live in fo_travel_claims.
   const travelIds = useMemo(() => all.filter((r) => r.expense_type === FIELD_TRAVEL_EXPENSE_TYPE).map((r) => r.id), [all]);
@@ -285,7 +302,7 @@ function ExpensesPage() {
     (driver === "all" || (driver === "office" ? !r.submitted_by : r.submitted_by === driver)) &&
     (vehicle === "all" || r.vehicle_id === vehicle) &&
     (category === "all" || expenseCategory(r.expense_type) === category) &&
-    matchesSearch(deferredQ, [vehMap.get(r.vehicle_id), r.submitter?.full_name, r.submitter?.employee_code, expenseLabel(r.expense_type), r.description, r.location_text, r.notes]);
+    matchesSearch(deferredQ, [vehMap.get(r.vehicle_id), r.submitter?.full_name, r.submitter?.employee_code, expenseLabel(r.expense_type), r.description, r.location_text, r.notes, r.record?.office ? officeOrderTitle(r.record.office) : "", r.record?.office?.order_no]);
 
   const filteredBase = useMemo(() => all.filter(matchesFilters), // eslint-disable-next-line react-hooks/exhaustive-deps
     [all, driver, vehicle, category, deferredQ, vehMap]);
@@ -341,7 +358,8 @@ function ExpensesPage() {
   // Person history (drivers and field officers): their expenses in the period, as history items.
   const kindOf = useMemo(() => {
     const m = new Map<string, string>();
-    for (const r of all) if (r.submitted_by && (r.expense_type === FIELD_TRAVEL_EXPENSE_TYPE || m.get(r.submitted_by) !== "Field officer")) m.set(r.submitted_by, r.expense_type === FIELD_TRAVEL_EXPENSE_TYPE ? "Field officer" : "Driver");
+    for (const r of all) if (r.submitted_by && r.record?.office) { if (!m.has(r.submitted_by)) m.set(r.submitted_by, r.record.office.by_department || "Office"); }
+    else if (r.submitted_by && (r.expense_type === FIELD_TRAVEL_EXPENSE_TYPE || m.get(r.submitted_by) !== "Field officer")) m.set(r.submitted_by, r.expense_type === FIELD_TRAVEL_EXPENSE_TYPE ? "Field officer" : "Driver");
     return m;
   }, [all]);
   const personOf = (id: string): HistoryPerson => {
@@ -354,7 +372,7 @@ function ExpensesPage() {
     const proofs = proofsOf(r).filter((p) => !!p.value);
     return {
       id: r.id, entry_date: r.entry_date, entry_time: r.entry_time, expense_type: r.expense_type,
-      label: expenseLabel(r.expense_type), vehicle: travel ? "Own vehicle" : vehMap.get(r.vehicle_id) ?? "—",
+      label: expenseLabel(r.expense_type), vehicle: travel ? "Own vehicle" : thingOf(r, vehMap),
       amount: r.amount, amount_known: !(travel && travel.amount == null),
       payment: ALL_PAYMENT_MODE_LABEL[r.payment_mode] ?? (r.payment_mode || "—"),
       status: r.status, status_label: statusLabel(r), owed: owedRow(r),
@@ -376,8 +394,8 @@ function ExpensesPage() {
     await downloadHistoryPdf({
       people: ids.map(personOf).sort((a, b) => a.name.localeCompare(b.name)),
       expensesOf: periodExpensesOf, range, vehicleName: (id) => vehMap.get(id) ?? "—",
-      title: "All drivers & field officers",
-      fileName: `Transport-expenses-${range.from}-to-${range.to}.pdf`,
+      title: "Everyone's expenses",
+      fileName: `Expenses-${range.from}-to-${range.to}.pdf`,
     });
     setPdfBusy(false);
   };
@@ -389,7 +407,7 @@ function ExpensesPage() {
   const canAddInsurance = permissions.canSub("vehicles", "insurance_manager", "edit");
   const overviewQ = useQuery({ queryKey: ["transport", "vehicle-overview"], enabled: adding === "service", queryFn: fetchVehicleOverview, staleTime: 60_000 });
   const overview = useMemo(() => new Map((overviewQ.data ?? []).map((o) => [o.id, o] as const)), [overviewQ.data]);
-  const startAdd = () => { if (canAddService || canAddInsurance) setChoosing(true); else setOpen(true); };
+  const startAdd = () => { if (canAddService || canAddInsurance || canOrder) setChoosing(true); else setOpen(true); };
   const refresh = () => { void qc.invalidateQueries({ queryKey: QK }); void qc.invalidateQueries({ queryKey: ["transport"] }); };
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
@@ -412,6 +430,8 @@ function ExpensesPage() {
   }, [all]);
 
   const rowActions = (r: Row) => {
+    const placed = r.record?.office;
+    if (placed) return [{ label: "View order", icon: ExternalLink, onClick: () => setOrder(placed), destructive: false }];
     if (isCostRecord(r.source)) {
       const page = COST_SOURCE_PAGE[r.source];
       return [{ label: page.label, icon: ExternalLink, onClick: () => void navigate({ to: page.to as never }), destructive: false }];
@@ -430,8 +450,8 @@ function ExpensesPage() {
     return acts.filter((a) => !a.hidden);
   };
 
-  const exportCsv = () => downloadCsv("transport-expenses.csv", rows.map((e) => ({
-    date: fmtDate(e.entry_date), time: e.entry_time ?? "", vehicle: vehMap.get(e.vehicle_id) ?? "",
+  const exportCsv = () => downloadCsv("expenses.csv", rows.map((e) => ({
+    date: fmtDate(e.entry_date), time: e.entry_time ?? "", vehicle: vehMap.get(e.vehicle_id) ?? "", items: e.record?.office ? officeOrderTitle(e.record.office) : "",
     submitted_by: e.submitter?.full_name ?? "Office", type: expenseLabel(e.expense_type), category: EXPENSE_CATEGORY_LABEL[expenseCategory(e.expense_type)],
     fuel_type: e.fuel_type, litres: e.quantity || "", odometer_km: e.odometer_km || "", amount: e.amount,
     paid_by: ALL_PAYMENT_MODE_LABEL[e.payment_mode] ?? e.payment_mode, status: statusLabel(e), counted_in_total: e.record?.not_counted ? "No" : "Yes",
@@ -440,8 +460,8 @@ function ExpensesPage() {
   })), undefined, proofExportChoice({
     title: TRANSPORT.expenses,
     subtitle: `${range.label} · ${fmtDate(range.from)} to ${fmtDate(range.to)}`,
-    fileBase: `transport-expenses-${range.from}-to-${range.to}`,
-    head: ["Date", "Person", "Vehicle", "Type", "Details", "Amount", "Paid by", "Status"],
+    fileBase: `expenses-${range.from}-to-${range.to}`,
+    head: ["Date", "Person", "Vehicle / items", "Type", "Details", "Amount", "Paid by", "Status"],
     rows: () => rows.map((e) => {
       const h = toHistory(e);
       const who = e.submitter?.full_name ?? "Office";
@@ -457,9 +477,9 @@ function ExpensesPage() {
     <div>
       <PageHeader
         title={TRANSPORT.expenses}
-        description="Every vehicle cost in one place: fuel, service, insurance, FASTag and all other expenses. Approve what people send, mark money paid back, and open anyone's day-by-day history."
-        crumbs={[{ label: TRANSPORT.module, to: "/admin/vehicles" }, { label: TRANSPORT.expenses }]}
-        primaryAction={canReview ? { label: "Add expense", icon: Plus, onClick: startAdd } : undefined}
+        description={`Every expense in one place: ${mayOffice ? "stationery, pantry, " : ""}fuel, service, insurance, FASTag and all others. Approve what people send, mark money paid back, and open anyone's day-by-day history.`}
+        crumbs={mayOffice ? [{ label: TRANSPORT.expenses }] : [{ label: TRANSPORT.module, to: "/admin/vehicles" }, { label: TRANSPORT.expenses }]}
+        primaryAction={canReview || canOrder ? { label: "Add expense", icon: Plus, onClick: startAdd } : undefined}
         actions={
           <>
             {permissions.canExport("vehicles") && (
@@ -478,18 +498,19 @@ function ExpensesPage() {
         }
       />
 
-      <TransportCostTabs active="all" />
+      <TransportCostTabs active={category === "all" ? "all" : category === "fuel" ? "fuel" : null} />
 
       <TotalsPanel
         summary={tab === "submitted" || tab === "owed" ? waiting : periodSummary}
         title={tab === "submitted" || tab === "owed" ? "Waiting now" : range.label}
         driverName={driverName}
         kindOf={(id) => (id === "office" ? "Office" : kindOf.get(id) ?? "Driver")}
-        vehicleName={(id) => vehMap.get(id) ?? "—"}
+        vehicleName={(id) => vehMap.get(id) ?? (mayOffice ? "No vehicle (office, own vehicle)" : "Own vehicle")}
+        types={(Object.keys(EXPENSE_CATEGORY_LABEL) as ExpenseCategory[]).filter((k) => mayOffice || !OFFICE_CATEGORIES.includes(k))}
         dayRows={counted(periodRows)}
-        note={tab !== "submitted" && tab !== "owed" && notAdded.length ? `${notAdded.length} listed but not added again: ${rupees(notAdded.reduce((t, r) => t + r.amount, 0))} (tolls paid from the FASTag balance, or a bill saved twice).` : undefined}
+        note={tab !== "submitted" && tab !== "owed" && notAdded.length ? `${notAdded.length} listed but not added again: ${rupees(notAdded.reduce((t, r) => t + r.amount, 0))} (tolls paid from the FASTag balance, a bill saved twice, or an order still waiting for its bill).` : undefined}
         hidden={permissions.isLoading ? "" : [!may.service && "service bills", !may.insurance && "insurance", !may.fastag && "FASTag tolls"].filter(Boolean).join(", ")}
-        onOpenType={(k) => { setCategory(k); setTab("all"); }}
+        onOpenType={(k) => { chooseCategory(k); setTab("all"); }}
         onOpenPerson={(id) => setHistoryFor(personOf(id))}
         onOpenDay={(d) => { setPeriod("range"); setRangeFrom(d); setRangeTo(d); setTab("all"); }}
         onDownloadPdf={() => void downloadAllPdf()}
@@ -544,16 +565,16 @@ function ExpensesPage() {
                 {vehicles.map((v) => <SelectItem key={v.id} value={v.id}>{v.vehicle_number}</SelectItem>)}
               </SelectContent>
             </Select>
-            <Select value={category} onValueChange={setCategory}>
+            <Select value={category} onValueChange={chooseCategory}>
               <SelectTrigger className="h-10 w-full rounded-full sm:w-44" aria-label="Type"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All types</SelectItem>
-                {(Object.keys(EXPENSE_CATEGORY_LABEL) as ExpenseCategory[]).map((c) => <SelectItem key={c} value={c}>{EXPENSE_CATEGORY_LABEL[c]}</SelectItem>)}
+                {(Object.keys(EXPENSE_CATEGORY_LABEL) as ExpenseCategory[]).filter((c) => mayOffice || !OFFICE_CATEGORIES.includes(c)).map((c) => <SelectItem key={c} value={c}>{EXPENSE_CATEGORY_LABEL[c]}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
         }
-        search={<RegisterSearch value={q} onChange={setQ} placeholder="Search vehicle, driver or note" />}
+        search={<RegisterSearch value={q} onChange={setQ} placeholder={mayOffice ? "Search vehicle, item, person or note" : "Search vehicle, driver or note"} />}
         count={`${rows.length.toLocaleString("en-IN")} ${rows.length === 1 ? "expense" : "expenses"} · ${rupees(counted(rows).reduce((s, r) => s + r.amount, 0))}`}
       >
         {canReview && rows.length > 0 && (tab === "submitted" || tab === "owed") && (
@@ -574,8 +595,8 @@ function ExpensesPage() {
           <table className="ios-table w-full text-left text-sm">
             <thead>
               <tr className="border-b border-border text-[12px] text-muted-foreground">
-                <th className="px-4 py-3 font-medium">Vehicle · type</th>
-                <th className="px-4 py-3 font-medium">Submitted by</th>
+                <th className="px-4 py-3 font-medium">{mayOffice ? "Vehicle or items" : "Vehicle · type"}</th>
+                <th className="px-4 py-3 font-medium">By</th>
                 <th className="px-4 py-3 font-medium">Date</th>
                 <th className="px-4 py-3 text-right font-medium">Amount</th>
                 <th className="px-4 py-3 font-medium">Fuel</th>
@@ -587,6 +608,7 @@ function ExpensesPage() {
             <tbody>
               {entriesQ.isLoading && <tr><td colSpan={8} className="p-6 text-center text-muted-foreground">Loading…</td></tr>}
               {costsQ.error && !entriesQ.error && <tr><td colSpan={8} className="p-3 text-center text-destructive">Service, insurance and FASTag costs could not be loaded. The totals here are not complete.</td></tr>}
+              {officeQ.error && !entriesQ.error && <tr><td colSpan={8} className="p-3 text-center text-destructive">Stationery and pantry could not be loaded. The totals here are not complete.</td></tr>}
               {entriesQ.error && <tr><td colSpan={8} className="p-6 text-center text-destructive">Expenses could not be loaded.</td></tr>}
               {!entriesQ.isLoading && !entriesQ.error && rows.length === 0 && (
                 <tr><td colSpan={8} className="p-6 text-center text-muted-foreground">{tab === "submitted" ? "Nothing waiting for review." : tab === "owed" ? "Nothing owed to drivers." : "No expenses in this view."}</td></tr>
@@ -601,17 +623,17 @@ function ExpensesPage() {
                     <td data-label="Vehicle · type" className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         {selectable && <Checkbox checked={selected.has(r.id)} onCheckedChange={() => toggle(r.id)} aria-label="Select expense" />}
-                        <RegisterNameCell keepName name={travel ? "Own vehicle" : vehMap.get(r.vehicle_id) ?? "—"} secondary={travel ? `${expenseLabel(r.expense_type)} · ${travelClaimSummary(travel)}` : [expenseLabel(r.expense_type), r.description].filter(Boolean).join(" · ")} />
+                        <RegisterNameCell keepName={!r.record?.office} name={travel ? "Own vehicle" : thingOf(r, vehMap)} secondary={travel ? `${expenseLabel(r.expense_type)} · ${travelClaimSummary(travel)}` : [expenseLabel(r.expense_type), r.description].filter(Boolean).join(" · ")} />
                       </div>
                     </td>
-                    <td data-label="Submitted by" className="px-4 py-3">
+                    <td data-label="By" className="px-4 py-3">
                       {r.submitter ? <><div className="whitespace-nowrap font-medium">{r.submitter.full_name}</div><div className="text-[12px] text-muted-foreground">{r.submitter.employee_code ?? ""}</div></> : <span className="text-muted-foreground">Office</span>}
                     </td>
                     <td data-label="Date" className="whitespace-nowrap px-4 py-3 tabular-nums">{fmtDate(r.entry_date)}{r.entry_time ? <div className="text-[12px] text-muted-foreground">{r.entry_time.slice(0, 5)}</div> : null}</td>
                     <td data-label="Amount" className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
-                      <div className="font-medium">{travel && travel.amount == null ? "—" : rupees(r.amount)}</div>
+                      <div className="font-medium">{(travel && travel.amount == null) || (r.record?.office && r.record.not_counted) ? "—" : rupees(r.amount)}</div>
                       {travel && travel.amount == null && <div className="text-[12px] text-warning">Rate not set</div>}
-                      <div className="text-[12px] text-muted-foreground">{ALL_PAYMENT_MODE_LABEL[r.payment_mode] ?? (r.payment_mode || "—")}</div>
+                      <div className="text-[12px] text-muted-foreground">{r.record?.office?.bill_no ? `Bill ${r.record.office.bill_no}` : ALL_PAYMENT_MODE_LABEL[r.payment_mode] ?? (r.payment_mode || "—")}</div>
                     </td>
                     <td data-label="Fuel" className="whitespace-nowrap px-4 py-3 text-[13px] tabular-nums">
                       {travel ? <>{(Number(travel.total_km) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })} km<div className="text-[12px] text-muted-foreground">{travel.trip_count} {travel.trip_count === 1 ? "trip" : "trips"} · {travel.point_count} GPS points</div></> : r.expense_type === "fuel" ? <>{r.quantity ? `${r.quantity} L` : "—"}{r.fuel_type ? ` · ${r.fuel_type}` : ""}<div className="text-[12px] text-muted-foreground">{r.odometer_km ? `${r.odometer_km.toLocaleString("en-IN")} km` : "No km"}</div></> : r.odometer_km ? `${r.odometer_km.toLocaleString("en-IN")} km` : "—"}
@@ -624,14 +646,14 @@ function ExpensesPage() {
                           </Button>
                         )}
                         <ProofPhotosButton
-                          title={`${travel ? "Own vehicle" : vehMap.get(r.vehicle_id) ?? "Expense"} · ${expenseLabel(r.expense_type)} · ${fmtDate(r.entry_date)}`}
-                          empty={travel ? "" : "No photo"}
+                          title={`${travel ? "Own vehicle" : thingOf(r, vehMap)} · ${expenseLabel(r.expense_type)} · ${fmtDate(r.entry_date)}`}
+                          empty={travel ? "" : r.record?.office ? "No bill yet" : "No photo"}
                           proofs={proofsOf(r)}
                         />
                       </div>
                     </td>
                     <td data-label="Status" className="px-4 py-3">
-                      <Badge variant="secondary" className={cn("whitespace-nowrap font-normal", r.record ? "bg-muted text-muted-foreground" : STATUS_TONE[r.status])} title={r.record?.not_counted || undefined}>{r.status === "submitted" ? "To review" : statusLabel(r)}</Badge>
+                      <Badge variant="secondary" className={cn("whitespace-nowrap font-normal", r.record?.office ? (r.record.not_counted ? STATUS_TONE.submitted : STATUS_TONE.reimbursed) : r.record ? "bg-muted text-muted-foreground" : STATUS_TONE[r.status])} title={r.record?.not_counted || undefined}>{r.status === "submitted" ? "To review" : statusLabel(r)}</Badge>
                       {r.status === "rejected" && r.reject_reason && <div className="mt-1 line-clamp-3 max-w-[220px] whitespace-normal break-words text-[12px] text-muted-foreground" title={r.reject_reason}>{r.reject_reason}</div>}
                       {r.status === "reimbursed" && <div className="mt-1 text-[12px] text-muted-foreground">{fmtDate(r.reimbursed_on)} · {r.reimbursed_mode}{r.reimbursed_ref ? ` · ${r.reimbursed_ref}` : ""}</div>}
                       {r.status === "approved" && !r.record && !isReimbursable(r.payment_mode) && <div className="mt-1 text-[12px] text-muted-foreground">Nothing to pay back</div>}
@@ -682,12 +704,13 @@ function ExpensesPage() {
           </DialogHeader>
           <div className="grid gap-2">
             {([
-              { key: "expense", label: "Fuel, FASTag recharge or other", sub: "Parking, washing, repair, toll, challan", icon: Fuel, show: true },
+              { key: "expense", label: "Fuel, FASTag recharge or other", sub: "Parking, washing, repair, toll, challan", icon: Fuel, show: canReview },
               { key: "service", label: "Vehicle service", sub: "Bill, odometer photo and next service", icon: Wrench, show: canAddService },
               { key: "insurance", label: "Insurance", sub: "Policy, premium and dates", icon: ShieldCheck, show: canAddInsurance },
+              { key: "office", label: "Stationery or pantry", sub: "Order from a vendor, then attach the bill", icon: NotebookPen, show: canOrder },
             ] as const).filter((k) => k.show).map((k) => (
               <Button key={k.key} type="button" variant="outline" data-no-confirm="true" className="h-auto min-h-16 justify-start gap-3 rounded-2xl px-4 py-3 text-left"
-                onClick={() => { setChoosing(false); if (k.key === "expense") setOpen(true); else setAdding(k.key); }}>
+                onClick={() => { setChoosing(false); if (k.key === "expense") setOpen(true); else if (k.key === "office") void navigate({ to: "/admin/expenses", search: { add: 1 } as never }); else setAdding(k.key); }}>
                 <k.icon className="h-5 w-5 shrink-0 text-accent" />
                 <span className="min-w-0"><span className="block font-medium">{k.label}</span><span className="block text-[12px] font-normal text-muted-foreground">{k.sub}</span></span>
               </Button>
@@ -695,6 +718,7 @@ function ExpensesPage() {
           </div>
         </DialogContent>
       </Dialog>
+      {order && <ExpenseView x={order} onClose={() => setOrder(null)} onSend={() => openOrder(order.id)} onBill={() => openOrder(order.id)} onEdit={() => openOrder(order.id)} onChanged={() => void qc.invalidateQueries({ queryKey: OFFICE_EXPENSE_QK })} />}
       {adding === "service" && <AddServiceDialog vehicles={vehicles} overview={overview} onClose={() => setAdding(null)} onSaved={refresh} />}
       <InsuranceFormDialog
         open={adding === "insurance"} onOpenChange={(v) => { if (!v) setAdding(null); }} vehicles={vehicles} title="Add Insurance"
@@ -712,9 +736,9 @@ function ExpensesPage() {
   );
 }
 
-function TotalsPanel({ summary, title, driverName, kindOf, vehicleName, dayRows, note, hidden, onOpenType, onOpenPerson, onOpenDay, onDownloadPdf, pdfBusy }: {
+function TotalsPanel({ summary, title, driverName, kindOf, vehicleName, types, dayRows, note, hidden, onOpenType, onOpenPerson, onOpenDay, onDownloadPdf, pdfBusy }: {
   summary: ReturnType<typeof summarizeExpenses>; title: string; driverName: (id: string) => string; kindOf: (id: string) => string;
-  vehicleName: (id: string) => string; dayRows: Row[]; onOpenPerson: (id: string) => void; onOpenDay: (date: string) => void;
+  vehicleName: (id: string) => string; types: ExpenseCategory[]; dayRows: Row[]; onOpenPerson: (id: string) => void; onOpenDay: (date: string) => void;
   onDownloadPdf: () => void; pdfBusy: boolean; note?: string; hidden: string; onOpenType: (k: ExpenseCategory) => void;
 }) {
   const [view, setView] = useState<"driver" | "day" | "vehicle" | "type">("type");
@@ -745,9 +769,9 @@ function TotalsPanel({ summary, title, driverName, kindOf, vehicleName, dayRows,
         </div>
       </div>
       {summary.count === 0 && view !== "day" ? <p className="text-sm text-muted-foreground">No expenses here.</p> : view === "type" ? (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-          {(Object.keys(summary.byCategory) as ExpenseCategory[]).map((k) => (
-            <button key={k} type="button" data-no-confirm="true" onClick={() => onOpenType(k)} className="rounded-2xl bg-muted/50 p-3 text-left transition-colors last:col-span-2 hover:bg-muted sm:last:col-span-1">
+        <div className={cn("grid grid-cols-2 gap-2", types.length > 5 ? "sm:grid-cols-4 xl:grid-cols-7" : "sm:grid-cols-5")}>
+          {types.map((k) => (
+            <button key={k} type="button" data-no-confirm="true" onClick={() => onOpenType(k)} className="rounded-2xl bg-muted/50 p-3 text-left transition-colors last:col-span-2 hover:bg-muted sm:last:col-span-1 sm:max-xl:last:[&:nth-child(7)]:col-span-2">
               <span className="block text-[12px] text-muted-foreground">{EXPENSE_CATEGORY_LABEL[k]}</span>
               <span className="block text-lg font-medium tabular-nums">{rupees(summary.byCategory[k])}</span>
             </button>

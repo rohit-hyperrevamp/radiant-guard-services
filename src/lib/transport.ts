@@ -88,13 +88,17 @@ export const OTHER_EXPENSE_TYPES = [
   { value: "other", label: "Other" },
 ] as const;
 
-export type ExpenseCategory = "fuel" | "fastag" | "service" | "insurance" | "other";
+export type ExpenseCategory = "fuel" | "fastag" | "service" | "insurance" | "other" | "stationery" | "pantry";
+/** Kinds that belong to the office, not to a vehicle: shown on Expenses only to people with Office Expenses. */
+export const OFFICE_CATEGORIES: readonly ExpenseCategory[] = ["stationery", "pantry"];
 export const EXPENSE_CATEGORY_LABEL: Record<ExpenseCategory, string> = {
   fuel: "Fuel",
   fastag: "FASTag & tolls",
   service: "Service & repair",
   insurance: "Insurance",
   other: "Other",
+  stationery: "Stationery",
+  pantry: "Pantry",
 };
 
 /** The five buckets the Transport Manager totals by. */
@@ -104,6 +108,7 @@ export function expenseCategory(type: string | null | undefined): ExpenseCategor
   if (t === "fastag" || t === "toll") return "fastag";
   if (t === "service" || t === "maintenance" || t === "repair") return "service";
   if (t === "insurance") return "insurance";
+  if (t === "stationery" || t === "pantry") return t;
   return "other";
 }
 
@@ -136,7 +141,7 @@ const money = (v: number | null | undefined) => (Number.isFinite(Number(v)) ? Nu
  * owed = approved, self-paid (cash/UPI) and not yet paid back.
  */
 export function summarizeExpenses(rows: ExpenseRow[]): ExpenseSummary {
-  const byCategory: Record<ExpenseCategory, number> = { fuel: 0, fastag: 0, service: 0, insurance: 0, other: 0 };
+  const byCategory: Record<ExpenseCategory, number> = { fuel: 0, fastag: 0, service: 0, insurance: 0, other: 0, stationery: 0, pantry: 0 };
   const drivers = new Map<string, ExpenseGroup>();
   const vehicles = new Map<string, ExpenseGroup>();
   const out: ExpenseSummary = {

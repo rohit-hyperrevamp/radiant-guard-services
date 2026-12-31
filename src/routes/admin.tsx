@@ -79,6 +79,7 @@ import { AttendanceUploadTray } from "@/components/attendance/AttendanceUploadTr
 import { QuickSearch, QuickSearchButton } from "@/components/QuickSearch";
 import { TravelRecorder } from "@/components/field/TravelRecorder";
 import { DutyAlert } from "@/components/duty/DutyAlert";
+import { TaskAlert } from "@/components/tasks/TaskAlert";
 import { FirstLoginCode } from "@/components/FirstLoginCode";
 import { ImpersonationBanner, ViewAsUserButton } from "@/components/ImpersonationControls";
 import { AppleNativeSetupCard } from "@/components/AppleNativeSetupCard";
@@ -596,7 +597,11 @@ function AdminLayout() {
   }
 
   const under = (path: string) => pathname === path || pathname.startsWith(path + "/");
-  const isActive = (path: string) => under(path) || (path === "/admin/vehicles/expense-manager" && TRANSPORT_RECORD_PAGES.some(under));
+  // One "Expenses" in the menu: people who see vehicle and office expenses get the joint page, never two entries.
+  const seesTransportCosts = isSuperAdmin || canSub("vehicles", "expense_manager");
+  const jointExpenses = seesTransportCosts && (isSuperAdmin || can("office_expenses"));
+  const onExpenses = ["/admin/expenses", "/admin/vehicles/expense-manager", ...TRANSPORT_RECORD_PAGES].some(under);
+  const isActive = (path: string) => under(path) || (path === "/admin/vehicles/expense-manager" && (jointExpenses ? onExpenses : TRANSPORT_RECORD_PAGES.some(under)));
   const isFieldOfficer = !isSuperAdmin && roleKey === "field_officer";
   const secondaryDutyLabel = hasSecondary ? `My ${secondaryPostings[0].designation_name} Duty` : "";
   // The older short menu of the control_center role, until its people get the switch.
@@ -792,6 +797,8 @@ function AdminLayout() {
           }
           return { ...g, children: kids };
         }
+        if (g.key === "office-expenses" && jointExpenses)
+          return { ...g, to: "/admin/vehicles/expense-manager", activePrefixes: ["/admin/expenses", "/admin/vehicles/expense-manager", ...TRANSPORT_RECORD_PAGES] };
         if (!g.module || !g.children) return g;
         const subModule = g.module;
         const filtered = g.children.filter((c) => {
@@ -801,7 +808,8 @@ function AdminLayout() {
           return !c.sub || canSub(m, c.sub);
         }).filter((c) => !(c.to === "/admin/sales/clients" && (isSuperAdmin || can("contracts"))))
           // Service, Insurance, FASTag and PUC are tabs of Transport → Expenses; alone in the menu only for people without Expenses.
-          .filter((c) => !(TRANSPORT_RECORD_PAGES.includes(c.to) && (isSuperAdmin || canSub("vehicles", "expense_manager"))));
+          .filter((c) => !(TRANSPORT_RECORD_PAGES.includes(c.to) && seesTransportCosts))
+          .filter((c) => !(c.to === "/admin/vehicles/expense-manager" && jointExpenses));
         return { ...g, children: filtered };
       });
 
@@ -827,7 +835,7 @@ function AdminLayout() {
 
 
   const isGroupActive = (g: GroupItem) =>
-    (g.activePrefixes ?? []).some((p) => {
+    !(g.key === "vehicles" && jointExpenses && onExpenses) && (g.activePrefixes ?? []).some((p) => {
       if (g.exact) return pathname === p;
       return pathname === p || pathname.startsWith(p + "/");
     });
@@ -1125,6 +1133,7 @@ function AdminLayout() {
 
       {isReady && user && !permsLoading ? <NotificationSlideIn /> : null}
       {isReady && user && !permsLoading ? <DutyAlert /> : null}
+      {mobileApp && isReady && user && !permsLoading ? <TaskAlert /> : null}
       {isReady && user && isFieldOfficer ? <TravelRecorder /> : null}
       {isReady && user && !permsLoading ? <FirstLoginCode /> : null}
       {isReady && user && !permsLoading ? <HelpFinder mobile={mobileApp} sidebarWidth={collapsed ? 84 : 260} /> : null}

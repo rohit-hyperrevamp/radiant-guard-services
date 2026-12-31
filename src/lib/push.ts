@@ -14,6 +14,7 @@ import { saveMyPushTokenViaApi } from "./native-push-api";
 import { openPushLink } from "./push-deeplink";
 import { errorText } from "@/lib/form-copy";
 import { PRESENCE_EVENT } from "@/lib/presence-check-schedule";
+import { announceRing } from "@/lib/phone-ring";
 
 /** Android notification channel for presence-check pushes (must match fcm.server.ts). */
 export const PRESENCE_CHANNEL_ID = "radiant_presence";
@@ -264,6 +265,7 @@ async function preparePushNotificationsOnce(): Promise<void> {
           window.dispatchEvent(new CustomEvent(PRESENCE_EVENT));
           return;
         }
+        announceRing(link); // duty time, a trip, a duty or a task: its own full screen opens and rings
         try {
           playNotificationChime();
         } catch {

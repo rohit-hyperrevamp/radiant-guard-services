@@ -2,12 +2,15 @@
 // (vehicle_fuel_entries) plus the costs saved with their own records: service bills, insurance premiums and
 // FASTag tolls. The records stay where they are; this only reads them, so nothing is typed or stored twice.
 import { supabase } from "@/integrations/supabase/client";
+import { itemsText, type OfficeExpense } from "@/lib/office-expenses";
+import { OFFICE_FILE_PREFIX } from "@/lib/transport";
 
-export type CostSource = "service_record" | "insurance_policy" | "fastag_toll";
+export type CostSource = "service_record" | "insurance_policy" | "fastag_toll" | "office_order";
 export const COST_SOURCE_PAGE: Record<CostSource, { label: string; to: string }> = {
   service_record: { label: "Open service history", to: "/admin/vehicles/service-manager" },
   insurance_policy: { label: "Open insurance", to: "/admin/vehicles/insurances" },
   fastag_toll: { label: "Open FASTag", to: "/admin/vehicles/fastags" },
+  office_order: { label: "View order", to: "/admin/expenses" },
 };
 export const isCostRecord = (source: string | null | undefined): source is CostSource => !!source && source in COST_SOURCE_PAGE;
 
@@ -15,7 +18,7 @@ export type RecordCost = {
   id: string;
   source: CostSource;
   vehicle_id: string;
-  expense_type: "service" | "insurance" | "toll";
+  expense_type: "service" | "insurance" | "toll" | OfficeExpense["category"];
   entry_date: string;
   entry_time: string | null;
   amount: number;
@@ -26,6 +29,8 @@ export type RecordCost = {
   proofs: Array<{ label: string; value: string }>;
   /** Why the amount is not added to the totals; empty = it counts. */
   not_counted: string;
+  /** The stationery or pantry order itself. */
+  office?: OfficeExpense;
 };
 
 const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -60,6 +65,19 @@ export function tollCost(r: Raw): RecordCost {
     proofs: proof("Toll message", r.screenshot_path), not_counted: "Paid from the FASTag balance. The recharge is already counted.",
   };
 }
+
+/** Stationery and pantry orders of the office. The money counts once the bill is attached, as on their own list. */
+export function officeCost(x: OfficeExpense): RecordCost {
+  return {
+    id: `office-${x.id}`, source: "office_order", vehicle_id: "", expense_type: x.category, entry_date: x.order_date, entry_time: null,
+    amount: n(x.amount), payment_mode: "Company", description: x.vendor_name, submitted_by: x.by_id, submitter: { full_name: x.by_name, employee_code: x.by_code },
+    proofs: x.bill_files.map((f, i) => ({ label: x.bill_files.length > 1 ? `Bill ${i + 1}` : "Bill", value: OFFICE_FILE_PREFIX + f.path })),
+    not_counted: x.status === "closed" ? "" : "The amount is added when the bill is attached.", office: x,
+  };
+}
+/** Orders that belong on the joint list: sent or done (not a draft, not cancelled). */
+export const officeCosts = (rows: OfficeExpense[]) => rows.filter((x) => x.status === "closed" || x.status === "ordered").map(officeCost);
+export const officeOrderTitle = (x: OfficeExpense) => itemsText(x.items) || "Order";
 
 type Typed = { vehicle_id: string; entry_date: string; amount: number; expense_type: string; status: string };
 /** The same service bill saved both as an expense and in the service history counts once. */

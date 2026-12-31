@@ -3,11 +3,12 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Car, CheckCircle2, Clock3, Fuel, MapPin, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { RingScreen } from "@/components/RingScreen";
 import { fetchTodayPunch } from "@/lib/self-attendance";
 import { selfPunchTodayKey } from "@/lib/use-self-punch";
 import { rideStep, rideSteps, tripAction, tripKindLabel, tripKmText, tripRoute, type RideStep, type TripSteps } from "@/lib/transport";
 import { useDriverWords } from "@/lib/driver-words";
+import { onRing } from "@/lib/phone-ring";
 import { clockTime } from "@/lib/map-people";
 import { errorMessage } from "@/lib/form-copy";
 
@@ -48,6 +49,8 @@ export function DriverRide({ driverId, trips, today, carName, onChanged, onAsk, 
     const timer = window.setTimeout(() => setLater(null), 5 * 60_000);
     return () => window.clearTimeout(timer);
   }, [later]);
+  useEffect(() => onRing((k) => { if (k === "trip") { setLater(null); onChanged(); } }), // eslint-disable-next-line react-hooks/exhaustive-deps
+    []);
   const punchQ = useQuery({ queryKey: selfPunchTodayKey(driverId), queryFn: () => fetchTodayPunch(driverId), staleTime: 30_000 });
   const onDuty = !!punchQ.data?.check_in_at && !punchQ.data.check_out_at;
   const accept = useMutation({
@@ -144,15 +147,10 @@ export function DriverRide({ driverId, trips, today, carName, onChanged, onAsk, 
         </section>
       ) : null}
       {waiting && later !== waiting.id && (
-        <Dialog open onOpenChange={(o) => !o && setLater(waiting.id)}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>{w("New duty for you")}</DialogTitle>
-              <DialogDescription>{w("Your transport manager is waiting for your answer.")}</DialogDescription>
-            </DialogHeader>
-            <div>{head(w("Your car"), waiting)}{facts(waiting)}{answer(waiting)}</div>
-          </DialogContent>
-        </Dialog>
+        <RingScreen id={waiting.id} title={w("New duty for you")} note={w("Your transport manager is waiting for your answer.")} icon={Car}
+          actions={<>{answer(waiting)}<Button type="button" variant="ghost" className="h-11 rounded-full" onClick={() => setLater(waiting.id)}>{w("Not now")}</Button></>}>
+          {head(w("Your car"), waiting)}{facts(waiting)}
+        </RingScreen>
       )}
     </>
   );

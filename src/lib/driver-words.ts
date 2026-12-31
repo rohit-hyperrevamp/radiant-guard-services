@@ -8,6 +8,7 @@ export const DRIVER_HI: Record<string, string> = {
   "Your transport manager is waiting for your answer.": "ट्रांसपोर्ट मैनेजर आपके जवाब का इंतज़ार कर रहे हैं।",
   "New duty. Can you do it?": "नई ड्यूटी। क्या आप जा सकते हैं?",
   "I can't go": "नहीं जा सकता",
+  "Not now": "अभी नहीं",
   "I accept": "हाँ, जाऊँगा",
   "Sending…": "भेज रहे हैं…",
   "Your car": "आपकी गाड़ी",

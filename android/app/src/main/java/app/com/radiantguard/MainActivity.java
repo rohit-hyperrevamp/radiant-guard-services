@@ -40,11 +40,11 @@ public class MainActivity extends BridgeActivity {
     super.onNewIntent(intent);
   }
 
-  /** Only for a check opened from the ring: the camera works without unlocking, like answering a call. */
+  /** Only for a photo check opened from the ring: the camera works without unlocking, like answering a call. Duty, trips and tasks need the phone unlocked. */
   private void answering(Intent intent) {
     if (intent == null || !intent.getBooleanExtra(PresenceRing.EXTRA_OPENED, false)) return;
     PresenceRing.cancel(this);
-    if (PresenceRing.isCheck(intent.getStringExtra(PresenceRing.EXTRA_LINK))) overLockScreen(this, true);
+    overLockScreen(this, PresenceRing.isPresence(intent.getStringExtra(PresenceRing.EXTRA_LINK)));
   }
 
   static void overLockScreen(Activity a, boolean on) {

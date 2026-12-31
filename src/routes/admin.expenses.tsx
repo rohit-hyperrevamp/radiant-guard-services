@@ -7,6 +7,7 @@ import { BillDialog } from "@/components/office-expenses/BillDialog";
 import { HandlersDialog } from "@/components/office-expenses/HandlersDialog";
 import { ExpenseStatusPill, ExpenseView } from "@/components/office-expenses/ExpenseView";
 import { OrderDialog, SendOrderDialog } from "@/components/office-expenses/OrderDialog";
+import { TransportCostTabs } from "@/components/transport/expenses/TransportCostTabs";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
@@ -49,13 +50,14 @@ function OfficeExpensesPage() {
   const navigate = Route.useNavigate();
   const session = useHasSupabaseSession();
   const qc = useQueryClient();
-  const { canExport } = useCurrentPermissions();
+  const { canExport, canSub, isLoading: permsLoading } = useCurrentPermissions();
   const today = indiaDate();
   const [period, setPeriod] = useSessionState<ExpensePeriod>("office-expenses:period", "month");
   const [from, setFrom] = useSessionState("office-expenses:from", today);
   const [to, setTo] = useSessionState("office-expenses:to", today);
   const [status, setStatus] = useState(search.status ?? "all");
-  const [category, setCategory] = useState(search.category ?? "all");
+  const category = search.category ?? "all";
+  const setCategory = (c: string) => void navigate({ search: c === "all" ? { status: "all" } : { category: c }, replace: true });
   const [person, setPerson] = useState("all");
   const [text, setText] = useState("");
   const words = useDeferredValue(text);
@@ -67,12 +69,16 @@ function OfficeExpensesPage() {
   const rows = useMemo(() => q.data?.rows ?? [], [q.data]);
   const handlers = useQuery({ queryKey: [...OFFICE_EXPENSE_QK, "handlers"], queryFn: fetchHandlers, enabled: session, staleTime: 60_000 });
   const canAdd = q.data?.can_add === true;
+  // People who see vehicle costs too have one joint list ("All expenses"); this page is then its Stationery and Pantry tabs.
+  const joint = !permsLoading && canSub("vehicles", "expense_manager");
+  const plain = !search.open && !search.add && !search.status && !search.category && !showing;
+  useEffect(() => { if (joint && plain) void navigate({ to: "/admin/vehicles/expense-manager", replace: true }); }, [joint, plain, navigate]);
 
   useEffect(() => {
-    if (search.add && canAdd) { setShowing({ mode: "add" }); void navigate({ search: {}, replace: true }); }
+    if (search.add && canAdd) { setShowing({ mode: "add" }); void navigate({ search: { status: "all" }, replace: true }); }
   }, [search.add, canAdd, navigate]);
   useEffect(() => { if (search.open) setShowing({ mode: "view", id: search.open }); }, [search.open]);
-  const close = () => { setShowing(null); if (search.open) void navigate({ search: {}, replace: true }); };
+  const close = () => { setShowing(null); if (search.open) void navigate({ search: { status: "all" }, replace: true }); };
   const refresh = () => { void qc.invalidateQueries({ queryKey: OFFICE_EXPENSE_QK }); void qc.invalidateQueries({ queryKey: MY_PENDING_QK }); };
 
   const totals = useMemo(() => expenseTotals(rows), [rows]);
@@ -109,7 +115,7 @@ function OfficeExpensesPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Office Expenses"
+        title="Expenses"
         description="Stationery and pantry orders. An order stays open until its bill is attached."
         icon={ReceiptText}
         primaryAction={canAdd ? { label: "Add expense", icon: Plus, onClick: () => setShowing({ mode: "add" }) } : undefined}
@@ -128,6 +134,7 @@ function OfficeExpensesPage() {
           </>
         }
       />
+      <TransportCostTabs active={category === "stationery" || category === "pantry" ? category : joint ? null : "all"} />
       <RegisterCard
         title="Expense list"
         subtitle={`${formatMoney(expenseTotals(shown).total)} in the list shown`}

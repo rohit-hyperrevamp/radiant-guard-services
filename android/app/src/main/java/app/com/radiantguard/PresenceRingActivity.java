@@ -1,10 +1,13 @@
 package app.com.radiantguard;
 
 import android.app.Activity;
+import android.app.KeyguardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.WindowManager;
@@ -45,6 +48,11 @@ public class PresenceRingActivity extends Activity {
     return Math.round(v * getResources().getDisplayMetrics().density);
   }
 
+  private void open(String link) {
+    startActivity(PresenceRing.openApp(this, link));
+    finish();
+  }
+
   private void draw() {
     String link = getIntent().getStringExtra(PresenceRing.EXTRA_LINK);
     if (!PresenceRing.isCheck(link)) {
@@ -56,12 +64,15 @@ public class PresenceRingActivity extends Activity {
     box.setGravity(Gravity.CENTER);
     box.setPadding(dp(24), dp(48), dp(24), dp(48));
     box.setBackgroundColor(Color.parseColor("#0B1220"));
-    box.addView(line("Presence check\nमौजूदगी की जाँच", 30, true, Color.WHITE, 20));
-    box.addView(line("Full uniform, cap to shoes\nपूरी वर्दी, टोपी से जूते तक", 22, true, Color.parseColor("#FDE68A"), 20));
+    boolean check = PresenceRing.isPresence(link);
+    String title = getIntent().getStringExtra(PresenceRing.EXTRA_TITLE);
+    if (check || title == null || title.isEmpty()) title = "Presence check\nमौजूदगी की जाँच";
+    box.addView(line(title, 30, true, Color.WHITE, 20));
+    if (check) box.addView(line("Full uniform, cap to shoes\nपूरी वर्दी, टोपी से जूते तक", 22, true, Color.parseColor("#FDE68A"), 20));
     String body = getIntent().getStringExtra(PresenceRing.EXTRA_BODY);
     if (body != null && !body.isEmpty()) box.addView(line(body, 15, false, Color.parseColor("#CBD5E1"), 32));
     Button go = new Button(this);
-    go.setText("Take photo / फोटो लें");
+    go.setText(check ? "Take photo / फोटो लें" : "Open / खोलें");
     go.setAllCaps(false);
     go.setTextSize(22);
     go.setTypeface(Typeface.DEFAULT_BOLD);
@@ -73,8 +84,28 @@ public class PresenceRingActivity extends Activity {
     go.setOnClickListener(v -> {
       go.setEnabled(false);
       PresenceRing.cancel(this);
-      startActivity(PresenceRing.openApp(this, link));
-      finish();
+      KeyguardManager lock = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+      if (check || Build.VERSION.SDK_INT < Build.VERSION_CODES.O || lock == null || !lock.isKeyguardLocked()) {
+        open(link);
+        return;
+      }
+      // Duty, a trip or a task: the phone asks for its own lock first, then the app opens.
+      lock.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
+        @Override
+        public void onDismissSucceeded() {
+          open(link);
+        }
+
+        @Override
+        public void onDismissCancelled() {
+          go.setEnabled(true);
+        }
+
+        @Override
+        public void onDismissError() {
+          open(link);
+        }
+      });
     });
     box.addView(go, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)));
     setContentView(box);
