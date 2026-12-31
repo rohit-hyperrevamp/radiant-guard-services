@@ -1,3 +1,4 @@
+import { DriverOwnVehicle } from "@/components/transport/DriverOwnVehicle";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -98,12 +99,12 @@ function DriversPage() {
         <div className="overflow-x-auto">
           <table className="ios-table w-full text-left text-sm">
             <thead><tr className="border-b border-border text-[12px] text-muted-foreground">
-              {["Driver", TRANSPORT.manager, "Today", "Current trip", "Trips (30 days)", "To review / Owed"].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}
+              {["Driver", TRANSPORT.manager, "Today", "Current trip", "Own vehicle", "Trips (30 days)", "To review / Owed"].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}
               {canEdit && <th className="px-4 py-3" aria-label="Actions" />}
             </tr></thead>
             <tbody>
-              {shown.map((d) => <DriverRow key={d.id} d={d} onEdit={canEdit ? () => setEditing({ id: d.id, name: d.full_name }) : undefined} />)}
-              {shown.length === 0 && <tr><td colSpan={canEdit ? 7 : 6} className="p-6 text-center text-muted-foreground">{regQ.error ? "Drivers could not be loaded." : regQ.isLoading ? "Loading…" : "No drivers in this view."}</td></tr>}
+              {shown.map((d) => <DriverRow key={d.id} d={d} canGive={perms.canSub("vehicles", "trips", "edit")} nameOf={(id) => drivers.find((x) => x.id === id)?.full_name} onEdit={canEdit ? () => setEditing({ id: d.id, name: d.full_name }) : undefined} />)}
+              {shown.length === 0 && <tr><td colSpan={canEdit ? 8 : 7} className="p-6 text-center text-muted-foreground">{regQ.error ? "Drivers could not be loaded." : regQ.isLoading ? "Loading…" : "No drivers in this view."}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -117,7 +118,7 @@ function DriversPage() {
   );
 }
 
-function DriverRow({ d, onEdit }: { d: DriverRegisterRow; onEdit?: () => void }) {
+function DriverRow({ d, canGive, nameOf, onEdit }: { d: DriverRegisterRow; canGive: boolean; nameOf: (id: string) => string | undefined; onEdit?: () => void }) {
   return (
     <tr className="border-t border-border hover:bg-secondary/60">
       <td data-label="Driver" className="px-4 py-3">
@@ -142,6 +143,7 @@ function DriverRow({ d, onEdit }: { d: DriverRegisterRow; onEdit?: () => void })
           </Link>
         ) : <span className="text-muted-foreground">None</span>}
       </td>
+      <td data-label="Own vehicle" className="px-4 py-3"><DriverOwnVehicle driver={d} canEdit={canGive} nameOf={nameOf} /></td>
       <td data-label="Trips (30 days)" className="px-4 py-3 tabular-nums">{d.trips_30d.toLocaleString("en-IN")}</td>
       <td data-label="To review / Owed" className="px-4 py-3 tabular-nums">
         <Link to="/admin/vehicles/expense-manager" className="hover:underline">

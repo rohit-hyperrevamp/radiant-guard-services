@@ -1,5 +1,6 @@
 // Office "Add expense" form for Fuel & Expenses. Proof photos go to the private
 // transport-files bucket; the row stores the PATH (signed on view), never a URL.
+import { useAssignedVehicle } from "@/lib/driver-vehicles";
 import { FormFooter } from "@/components/FormFooter";
 import { FormField, useFormErrors } from "@/components/FormField";
 import { todayIST } from "@/lib/contract-renewals";
@@ -124,6 +125,7 @@ export function AddExpenseDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editing?.id]);
 
+  useAssignedVehicle({ active: open && !editing, value: vehicleId, onChange: setVehicleId, options: vehicles });
   const isFuel = expenseType === "fuel";
   const minOdo = vehicleId ? (lastOdoByVehicle.get(vehicleId) ?? 0) : 0;
   const selectedVehicle = vehicles.find((v) => v.id === vehicleId);

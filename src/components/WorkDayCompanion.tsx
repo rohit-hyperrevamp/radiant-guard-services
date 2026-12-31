@@ -41,6 +41,8 @@ import {
   MY_SHIFT_START_KEY,
   shiftPhase,
 } from "@/lib/shift-start";
+import { FlexDutyAsk } from "@/components/duty/FlexDutyAsk";
+import { flexOvertimeMs, flexWorkedMs } from "@/lib/flex-duty";
 import { onRing, useRing } from "@/lib/phone-ring";
 import { useSelfPunch } from "@/lib/use-self-punch";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -190,10 +192,11 @@ function CompanionInner({ mobile, eligible, candidateId }: { mobile: boolean; el
   useRing(showSoon && minutesToStart(now, startAt!) <= 10, startAt, 6);
   useRing(showStart && minutesLate != null && minutesLate <= 15, startAt);
   useEffect(() => onRing((k) => { if (k === "start") setDismissed(false); if (k === "soon") setSoonClosed(false); }), []);
-  const worked = workedMs(punch?.check_in_at, punch?.check_out_at, now);
+  const flex = sp.flex; // flexible duty: several parts, OT only after "Continue"
+  const worked = flex ? flexWorkedMs(flex, now) : workedMs(punch?.check_in_at, punch?.check_out_at, now);
   // Office staff (owner 21-Dec): fixed office end time — overtime is time after it.
-  const officeEnd = sp.officeEnd;
-  const overtime = officeEnd
+  const officeEnd = flex ? null : sp.officeEnd;
+  const overtime = flex ? flexOvertimeMs(flex, now) : officeEnd
     ? officeOvertimeMs(punch?.check_in_at, punch?.check_out_at, now, officeEnd)
     : sp.isGuard ? 0 : overtimeMs(worked, sp.shiftHours);
 
@@ -219,6 +222,7 @@ function CompanionInner({ mobile, eligible, candidateId }: { mobile: boolean; el
   // A ringing presence check comes first; this question waits until it is answered.
   const presenceQ = useQuery({ queryKey: MY_OPEN_PRESENCE_KEY, queryFn: fetchMyOpenPresenceChecks, enabled: false });
   const stillWorkingDue =
+    !flex &&
     !presenceQ.data?.length &&
     state === "in" &&
     !sp.loggingOut &&
@@ -260,7 +264,9 @@ function CompanionInner({ mobile, eligible, candidateId }: { mobile: boolean; el
     });
   };
 
-  const shiftEnd = officeEnd
+  const shiftEnd = flex
+    ? flex.regular_end_at ? new Date(flex.regular_end_at).getTime() : null
+    : officeEnd
     ? istTodayAt(now, officeEnd)
     : punch?.check_in_at
       ? new Date(punch.check_in_at).getTime() + sp.shiftHours * 3_600_000
@@ -425,6 +431,11 @@ function CompanionInner({ mobile, eligible, candidateId }: { mobile: boolean; el
                 {otLabel}
               </p>
             )}
+            {sp.canStartAgain && (
+              <Button className="h-11 w-full rounded-full" disabled={sp.loggingIn} onClick={() => sp.logIn()}>
+                {sp.loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}{t("startAgain")}
+              </Button>
+            )}
             <Link
               to="/admin/my-attendance"
               className="inline-flex items-center gap-1 text-[12px] font-medium text-accent hover:underline"
@@ -475,6 +486,8 @@ function CompanionInner({ mobile, eligible, candidateId }: { mobile: boolean; el
           onClose={() => setEndSoonClosed(true)}
         />
       )}
+
+      <FlexDutyAsk candidateId={candidateId} flex={presenceQ.data?.length ? null : flex} now={now} ending={sp.loggingOut} onEnd={() => sp.logOut()} />
 
       <Dialog open={stillWorkingOpen} onOpenChange={(o) => !o && keepWorking()}>
         <DialogContent className="text-center sm:max-w-md">

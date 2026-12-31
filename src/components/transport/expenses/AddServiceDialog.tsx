@@ -1,4 +1,5 @@
 // "Add service record" form, used on Transport → Expenses and on the service history page.
+import { useAssignedVehicle } from "@/lib/driver-vehicles";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -31,6 +32,7 @@ export function AddServiceDialog({ vehicles, overview, onClose, onSaved }: {
   const [notes, setNotes] = useState("");
   const [nextKm, setNextKm] = useState("");
   const [nextDate, setNextDate] = useState("");
+  useAssignedVehicle({ active: true, value: vehicleId, onChange: setVehicleId, options: vehicles });
   const o = overview.get(vehicleId);
   const latest = o?.latest_km ?? null;
   const lower = latest != null && km !== "" && Number(km) < latest;
