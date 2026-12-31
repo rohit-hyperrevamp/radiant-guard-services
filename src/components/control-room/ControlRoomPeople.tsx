@@ -86,7 +86,7 @@ export function ControlRoomPeople() {
                   <td data-label="Site"><span className="truncate" title={r.site}>{r.site ?? "No site"}</span></td>
                   <td data-label="Status"><span title={times(r) || undefined} className={cn("inline-flex rounded-full px-2.5 py-1 text-[12px] font-medium", STATE[r.state].cls)}>{STATE[r.state].label}</span></td>
                   <td data-label="Duty time" className="hidden min-[1440px]:table-cell tabular-nums text-muted-foreground">{times(r) || "No duty today"}</td>
-                  <td data-label="Actions">
+                  <td data-label="Actions" className="lg:!min-w-[272px] lg:!max-w-none">
                     <div className="flex items-center justify-end gap-1.5">
                       {r.mobile ? <Button asChild size="sm" className="rounded-full"><a href={`tel:${r.mobile}`} aria-label={`Call ${r.name}`}><Phone className="mr-1.5 h-4 w-4" />Call</a></Button> : null}
                       {r.on_map && <Button size="sm" variant="outline" className="rounded-full" onClick={() => void navigate({ to: "/admin/field-sense", search: { person: r.id, view: "map" } as never })}><MapPin className="mr-1.5 h-4 w-4" />Live location</Button>}
