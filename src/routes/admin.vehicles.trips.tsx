@@ -2,7 +2,8 @@ import { FormFooter } from "@/components/FormFooter";
 import { FormField, useFormErrors } from "@/components/FormField";
 import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { cn } from "@/lib/utils";
 import { CalendarClock, Eye, Plus, RotateCcw, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,7 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -33,6 +34,9 @@ import {
   tripKmText,
   tripPurposeLabel,
   tripRoute,
+  DRIVER_STATES,
+  driverGroups,
+  driverState,
   tripStage,
   type TripStatus,
 } from "@/lib/transport";
@@ -291,11 +295,12 @@ function BookTripDialog({ initial, places, onClose, onSaved }: {
     queryKey: ["transport", "trip-options", date, start, end],
     enabled: !!date,
     queryFn: () => fetchTripOptions(date, start || null, end || null),
+    // A driver who starts duty while the form is open turns green.
+    refetchInterval: 30_000,
+    placeholderData: keepPreviousData,
   });
-  const driverOptions = useMemo(() => [...(optionsQ.data?.drivers ?? [])].sort((a, b) => {
-    const rank = (d: typeof a) => (d.busy_with ? 2 : d.present ? 0 : 1);
-    return rank(a) - rank(b) || a.full_name.localeCompare(b.full_name);
-  }), [optionsQ.data]);
+  const driverOptions = useMemo(() => optionsQ.data?.drivers ?? [], [optionsQ.data]);
+  const driverList = useMemo(() => driverGroups(driverOptions), [driverOptions]);
   const vehicleOptions = optionsQ.data?.vehicles ?? [];
   const chosenDriver = driverOptions.find((d) => d.id === driverId);
   const chosenVehicle = vehicleOptions.find((v) => v.id === vehicleId);
@@ -333,8 +338,7 @@ function BookTripDialog({ initial, places, onClose, onSaved }: {
     onSuccess: () => { toast.success("Trip booked. The driver has been told"); onSaved(); onClose(); },
   });
 
-  const driverNote = (d: { present: boolean | null; busy_with: string | null }) =>
-    d.busy_with ? `On another trip: ${d.busy_with}` : d.present ? "Present today" : "Not marked";
+  const chosenState = chosenDriver && DRIVER_STATES.find((x) => x.key === driverState(chosenDriver));
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -385,14 +389,23 @@ function BookTripDialog({ initial, places, onClose, onSaved }: {
             <Select value={driverId} onValueChange={setDriverId}>
               <SelectTrigger><SelectValue placeholder={optionsQ.isLoading ? "Checking who is free…" : "Choose driver"} /></SelectTrigger>
               <SelectContent>
-                {driverOptions.map((d) => (
-                  <SelectItem key={d.id} value={d.id} disabled={!!d.busy_with}>
-                    {d.full_name}{d.employee_code ? ` · ${d.employee_code}` : ""} · {driverNote(d)}
-                  </SelectItem>
+                {driverList.map((g) => (
+                  <SelectGroup key={g.key}>
+                    <SelectLabel className={cn("text-xs", g.text)}>{g.heading} ({g.drivers.length})</SelectLabel>
+                    {g.drivers.map((d) => (
+                      <SelectItem key={d.id} value={d.id} disabled={!!d.busy_with} className="group/driver">
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span aria-hidden="true" className={cn("h-2.5 w-2.5 shrink-0 rounded-full group-data-[highlighted]/driver:ring-2 group-data-[highlighted]/driver:ring-white", g.dot)} />
+                          <span className="truncate">{d.full_name}{d.employee_code ? ` · ${d.employee_code}` : ""}</span>
+                          <span className={cn("shrink-0 text-xs", g.text, "group-data-[highlighted]/driver:!text-white")}>{d.busy_with ? `On trip: ${d.busy_with}` : g.note}</span>
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
                 ))}
               </SelectContent>
             </Select>
-            {chosenDriver && !form.errors.driver && <p className={chosenDriver.present ? "text-xs text-muted-foreground" : "text-xs text-warning"}>{driverNote(chosenDriver)}</p>}
+            {chosenDriver && chosenState?.key === "absent" && !form.errors.driver && <p className="text-xs text-warning">Has not started duty today. Call before you book.</p>}
           </FormField>
           <FormField label="Vehicle" required error={form.errors.vehicle}>
             <Select value={vehicleId} onValueChange={setVehicleId}>

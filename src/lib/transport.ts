@@ -456,6 +456,23 @@ export const tripRoute = (from: string | null | undefined, to: string | null | u
   to?.trim() ? `${from?.trim() || "Office"} → ${to.trim()}` : "Car for the day";
 
 export type TripOptionDriver = { id: string; full_name: string; employee_code: string | null; mobile: string | null; present: boolean | null; busy_with: string | null };
+export type DriverState = "present" | "absent" | "busy" | "later";
+/** Trip form: green = started duty today, red = has not, amber = on another trip, grey = another day (attendance not known yet). */
+export const DRIVER_STATES: Array<{ key: DriverState; heading: string; note: string; dot: string; text: string }> = [
+  { key: "present", heading: "Present today", note: "Present", dot: "bg-emerald-500", text: "text-emerald-600 dark:text-emerald-400" },
+  { key: "later", heading: "Free on this day", note: "Free", dot: "bg-muted-foreground", text: "text-muted-foreground" },
+  { key: "busy", heading: "On another trip", note: "On another trip", dot: "bg-amber-500", text: "text-amber-600 dark:text-amber-400" },
+  { key: "absent", heading: "Absent: duty not started today", note: "Absent", dot: "bg-red-500", text: "text-red-600 dark:text-red-400" },
+];
+export const driverState = (d: Pick<TripOptionDriver, "present" | "busy_with">): DriverState =>
+  d.busy_with ? "busy" : d.present === null ? "later" : d.present ? "present" : "absent";
+/** Present on top, absent at the bottom, names A to Z inside each group; empty groups are left out. */
+export function driverGroups(drivers: TripOptionDriver[]) {
+  return DRIVER_STATES.map((s) => ({
+    ...s,
+    drivers: drivers.filter((d) => driverState(d) === s.key).sort((a, b) => a.full_name.localeCompare(b.full_name)),
+  })).filter((g) => g.drivers.length);
+}
 export type TripOptionVehicle = { id: string; vehicle_number: string; name: string; busy_with: string | null };
 export const fetchTripOptions = (date: string, start: string | null, end: string | null, trip: string | null = null) =>
   rpc<{ drivers: TripOptionDriver[]; vehicles: TripOptionVehicle[] }>("transport_trip_options", {

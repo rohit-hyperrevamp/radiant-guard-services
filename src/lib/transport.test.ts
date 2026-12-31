@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
 import {
+  driverGroups,
   rupees,
   expenseCategory,
   expiryState,
@@ -143,5 +144,16 @@ describe("job steps", () => {
     expect(tripKm({ status: "completed", start_km: 100, end_km: 142, route_km: "40.2" })).toEqual({ km: 42, from: "odometer" });
     expect(tripKmText({ status: "completed", start_km: 100, end_km: null, route_km: "40.2" })).toBe("about 40.2 km");
     expect(tripKmText({ status: "completed", route_km: null })).toBe("");
+  });
+});
+
+describe("trip form: driver list", () => {
+  const d = (full_name: string, present: boolean | null, busy_with: string | null = null) => ({ id: full_name, full_name, employee_code: null, mobile: null, present, busy_with });
+  it("present on top, absent at the bottom, A to Z inside", () => {
+    const g = driverGroups([d("Zed", false), d("Bala", true), d("Chetan", true, "Pune 10:00"), d("Asha", true), d("Amit", false)]);
+    expect(g.map((x) => [x.key, x.drivers.map((y) => y.full_name)])).toEqual([["present", ["Asha", "Bala"]], ["busy", ["Chetan"]], ["absent", ["Amit", "Zed"]]]);
+  });
+  it("a trip on another day never calls anybody absent", () => {
+    expect(driverGroups([d("Asha", null)]).map((x) => x.key)).toEqual(["later"]);
   });
 });
