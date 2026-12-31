@@ -47,7 +47,7 @@ export function SitePlacesEditor({ unitId, defaultRadius, Map }: { unitId: strin
           <h3 className="text-sm font-semibold text-foreground">Locations on this site{places.length ? ` (${places.length})` : ""}</h3>
           <p className="text-xs text-muted-foreground">For big sites: Gate 1, Gate 2… A client visit then needs a photo and review at each one.</p>
         </div>
-        {canEdit && !edit && <Button type="button" size="sm" variant="outline" className="h-10 shrink-0 rounded-full" onClick={() => start()}><Plus className="mr-1 h-4 w-4" />Add location</Button>}
+        {canEdit && !edit && <Button type="button" size="sm" variant="outline" data-no-confirm="true" className="h-10 shrink-0 rounded-full" onClick={() => start()}><Plus className="mr-1 h-4 w-4" />Add location</Button>}
       </div>
       {q.error && <p role="alert" className="text-[13px] text-destructive">The locations could not load.</p>}
       {places.length > 0 && (
@@ -58,7 +58,7 @@ export function SitePlacesEditor({ unitId, defaultRadius, Map }: { unitId: strin
               <span className="min-w-0 flex-1 text-[14px]"><span className="block break-words font-medium">{p.name}</span><span className="text-[12px] text-muted-foreground">within {p.radius_m ?? defaultRadius} m</span></span>
               {canEdit && (removing === p.id
                 ? <Button type="button" size="sm" variant="destructive" data-no-confirm="true" className="h-10 rounded-full" disabled={remove.isPending} onClick={() => remove.mutate(p.id)}>Remove {p.name}?</Button>
-                : <><Button type="button" size="icon" variant="ghost" aria-label={`Edit ${p.name}`} onClick={() => start(p)}><Pencil className="h-4 w-4" /></Button><Button type="button" size="icon" variant="ghost" aria-label={`Remove ${p.name}`} onClick={() => setRemoving(p.id)}><Trash2 className="h-4 w-4" /></Button></>)}
+                : <><Button type="button" size="icon" variant="ghost" data-no-confirm="true" aria-label={`Edit ${p.name}`} onClick={() => start(p)}><Pencil className="h-4 w-4" /></Button><Button type="button" size="icon" variant="ghost" data-no-confirm="true" aria-label={`Remove ${p.name}`} onClick={() => setRemoving(p.id)}><Trash2 className="h-4 w-4" /></Button></>)}
             </li>
           ))}
         </ul>

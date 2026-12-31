@@ -79,8 +79,29 @@ SELECT tt.chk('driver cannot place people','ERR: You cannot change%',tt.act('dri
 INSERT INTO person_site_places(candidate_id,unit_id,place_id) VALUES (tt.fill('{fo}')::uuid,tt.fill('{u1}')::uuid,tt.fill('{g1}')::uuid);
 SELECT tt.chk('posted place','true',(_person_place(tt.fill('{fo}')::uuid,tt.fill('{u1}')::uuid)=tt.fill('{g1}')::uuid)::text);
 SELECT tt.chk('phone gets only that place','1',jsonb_array_length(_my_places(tt.fill('{fo}')::uuid,tt.fill('{u1}')::uuid,300))::text);
+SET LOCAL session_replication_role = replica;
+UPDATE attendance_location_policies SET mode='assigned_unit' WHERE role_key='field_officer';
+DELETE FROM attendance_location_overrides WHERE candidate_id=tt.fill('{fo}')::uuid;
+UPDATE candidates SET unit_id=tt.fill('{u1}')::uuid WHERE id=tt.fill('{fo}')::uuid;
+INSERT INTO candidate_units(candidate_id,unit_id) VALUES (tt.fill('{fo}')::uuid,tt.fill('{u1}')::uuid) ON CONFLICT DO NOTHING;
+DELETE FROM self_attendance_punches WHERE candidate_id=tt.fill('{fo}')::uuid;
+INSERT INTO storage.objects(bucket_id,name) VALUES ('attendance-selfies',tt.fill('{fo}/a/in.jpg'));
+SET LOCAL session_replication_role = origin;
+CREATE FUNCTION tt.start(lat text) RETURNS text LANGUAGE sql AS $x$ SELECT tt.act('fo', format($q$INSERT INTO self_attendance_punches(candidate_id,punch_date,check_in_at,check_in_lat,check_in_lng,check_in_accuracy,check_in_photo_path,unit_id) VALUES('{fo}','{today}',now(),%s,72.8,10,'{fo}/a/in.jpg','{u1}')$q$,lat)) $x$;
+SELECT tt.chk('posted to gate 1: starting at gate 2 is refused','ERR: You are % m from % - Gate 1%',tt.start('19.11'));
+SELECT tt.chk('starts at gate 1','1 rows',tt.start('19.1'));
 UPDATE unit_places SET active=false WHERE id=tt.fill('{g1}')::uuid;
 SELECT tt.chk('removed place: anywhere again','true',(_person_place(tt.fill('{fo}')::uuid,tt.fill('{u1}')::uuid) IS NULL)::text);
+DO $d$ BEGIN DELETE FROM self_attendance_punches WHERE candidate_id=tt.fill('{fo}')::uuid; END $d$;
+SELECT tt.chk('not posted to a place: gate 2 is fine','1 rows',tt.start('19.11'));
+SET LOCAL session_replication_role = replica;
+UPDATE units SET operations_manager_id=tt.fill('{manager}')::uuid WHERE id=tt.fill('{u1}')::uuid;
+INSERT INTO duty_assignments(candidate_id,unit_id,duty_date,end_date,shift,start_time,duty_hours,status) VALUES (tt.fill('{fo}')::uuid,tt.fill('{u1}')::uuid,tt.fill('{today}')::date,tt.fill('{today}')::date,'morning','08:00',8,'accepted');
+SELECT tt.put('d',id::text) FROM duty_assignments WHERE candidate_id=tt.fill('{fo}')::uuid AND unit_id=tt.fill('{u1}')::uuid AND duty_date=tt.fill('{today}')::date ORDER BY created_at DESC LIMIT 1;
+SET LOCAL session_replication_role = origin;
+SELECT tt.chk('driver cannot set the duty''s place','ERR: This duty is not yours%',tt.act('driver',$q$SELECT duty_assignment_set_place('{d}','{g2}')$q$));
+SELECT tt.chk('admin sets gate 2 on the duty','',tt.act('admin',$q$SELECT duty_assignment_set_place('{d}','{g2}')$q$));
+SELECT tt.chk('accepted duty decides the place','true',(_person_place(tt.fill('{fo}')::uuid,tt.fill('{u1}')::uuid)=tt.fill('{g2}')::uuid)::text);
 SELECT tt.chk('operations managers start from anywhere','anywhere',(SELECT mode FROM attendance_location_policies WHERE role_key='operations_manager'));
 
 """
