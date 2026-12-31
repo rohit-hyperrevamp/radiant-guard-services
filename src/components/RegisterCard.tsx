@@ -211,8 +211,11 @@ export function RegisterNameCell({
   secondary,
   avatarText,
   avatar,
+  keepName,
 }: {
   name: ReactNode;
+  /** Never shorten the name (a car number); only the second detail gives way. */
+  keepName?: boolean;
   /** Optional picture (e.g. an employee photo) shown in place of the initials circle. */
   avatar?: ReactNode;
   secondary?: ReactNode;
@@ -231,7 +234,7 @@ export function RegisterNameCell({
       )}
       {/* Computers: one line, the ID / second detail muted beside the name. Phones: under it, so the full name shows. */}
       <div className="flex min-w-0 items-baseline gap-2 max-md:flex-col max-md:items-stretch max-md:gap-0">
-        <span className="min-w-0 truncate text-sm font-medium text-foreground" title={typeof name === "string" ? name : undefined}>{name}</span>
+        <span className={cn("text-sm font-medium text-foreground", keepName ? "shrink-0 whitespace-nowrap" : "min-w-0 truncate")} title={typeof name === "string" ? name : undefined}>{name}</span>
         {secondary && <span className="min-w-0 max-w-[12rem] shrink-[6] truncate text-[12px] text-muted-foreground max-md:max-w-none" title={typeof secondary === "string" ? secondary : undefined}>{secondary}</span>}
       </div>
     </div>

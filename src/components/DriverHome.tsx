@@ -267,7 +267,7 @@ function VehicleSelect({
         {vehicles.map((v) => (
           <option key={v.id} value={v.id}>
             {v.vehicle_number}
-            {v.name ? ` — ${v.name}` : ""}
+            {v.name ? ` · ${v.name}` : ""}
             {v.on_my_trip ? " (my trip)" : ""}
           </option>
         ))}
@@ -701,7 +701,7 @@ function FuelDialog({
       });
     },
     onSuccess: () => {
-      toast.success("Fuel sent to your manager");
+      toast.success(w("Fuel sent to your manager"));
       try { if (mode) localStorage.setItem(PAY_MODE_KEY, mode); } catch { /* private mode */ }
       reset();
       onSaved();
@@ -1105,7 +1105,7 @@ function TripsDialog({
       tripAction(v.trip, v.action, v.reason ?? "", v.km ?? null),
     onSuccess: (status) => {
       toast.success(
-        status === "accepted" ? "Accepted. Your manager has been told" : status === "declined" ? "Your manager has been told" : status === "started" ? "Ride started" : "Ride completed",
+        w(status === "accepted" ? "Accepted. Your manager has been told" : status === "declined" ? "Your manager has been told" : status === "started" ? "Ride started" : "Ride completed"),
       );
       setAsk(null);
       setText("");

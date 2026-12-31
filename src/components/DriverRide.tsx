@@ -52,7 +52,7 @@ export function DriverRide({ driverId, trips, today, carName, onChanged, onAsk, 
   const onDuty = !!punchQ.data?.check_in_at && !punchQ.data.check_out_at;
   const accept = useMutation({
     mutationFn: (id: string) => tripAction(id, "accept"),
-    onSuccess: () => { toast.success("Accepted. Your manager has been told"); onChanged(); },
+    onSuccess: () => { toast.success(w("Accepted. Your manager has been told")); onChanged(); },
     onError: (e: unknown) => toast.error(errorMessage(e)),
   });
   const step = useMutation({

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { UserMinus } from "lucide-react";
@@ -29,10 +29,11 @@ export function AskExitDialog({ person, onClose }: { person: { id: string; full_
   const [day, setDay] = useState(indiaDate());
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
+  const sent = useRef(false); // a double tap sends once
   const send = useMutation({
     mutationFn: () => askTeamExit(person.id, day, reason, note.trim()),
     onSuccess: () => { toast.success("Sent to Recruitment. You will see the answer here."); void qc.invalidateQueries({ queryKey: TEAM_EXIT_QK }); onClose(); },
-    onError: (e) => toast.error(errorText(e, "Could not send. Try again.")),
+    onError: (e) => { sent.current = false; toast.error(errorText(e, "Could not send. Try again.")); },
   });
   return (
     <Dialog open onOpenChange={(o) => !o && !send.isPending && onClose()}>
@@ -55,7 +56,7 @@ export function AskExitDialog({ person, onClose }: { person: { id: string; full_
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={send.isPending}>Cancel</Button>
-          <Button data-no-confirm="true" onClick={() => send.mutate()} disabled={!day || !reason || send.isPending}>{send.isPending ? "Sending…" : "Send to Recruitment"}</Button>
+          <Button data-no-confirm="true" onClick={() => { if (sent.current) return; sent.current = true; send.mutate(); }} disabled={!day || !reason || send.isPending}>{send.isPending ? "Sending…" : "Send to Recruitment"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

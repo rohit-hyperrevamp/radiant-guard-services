@@ -354,7 +354,7 @@ function FastTagManagerPage() {
                 return (
                   <tr key={i.id} className="border-t border-border transition-colors hover:bg-secondary/60">
                     <td data-label="Vehicle" className="px-4 py-3">
-                      <RegisterNameCell
+                      <RegisterNameCell keepName
                         name={v?.vehicle_number || "—"}
                         secondary={i.fastag_number || undefined}
                         avatarText={v?.vehicle_number}

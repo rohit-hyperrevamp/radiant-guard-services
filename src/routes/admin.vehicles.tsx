@@ -222,7 +222,7 @@ function TransportOverview() {
             empty={spend.total === 0 ? "No spend this month yet." : undefined}
             chart={<SlitLanes series={categories} />}
             legend={categories.map((r) => ({ ...r, display: `${rupees(r.value)} · ${spend.total > 0 ? Math.round((r.value / spend.total) * 100) : 0}%` }))}
-            legendCols={2}
+            legendCols={1}
           />
         )}
         <DashCard title="Vehicles added and removed" subtitle="Last 30 days" icon={Wrench} right={<OpenLink to="/admin/vehicles/inventory" />}>

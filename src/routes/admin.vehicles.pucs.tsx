@@ -288,7 +288,7 @@ function PucManagerPage() {
                 return (
                   <tr key={i.id} className="border-t border-border transition-colors hover:bg-secondary/60">
                     <td data-label="Vehicle" className="px-4 py-3">
-                      <RegisterNameCell name={v?.vehicle_number || "—"} secondary={i.puc_number ? `PUC ${i.puc_number}` : undefined} avatarText={v?.vehicle_number} />
+                      <RegisterNameCell keepName name={v?.vehicle_number || "—"} secondary={i.puc_number ? `PUC ${i.puc_number}` : undefined} avatarText={v?.vehicle_number} />
                     </td>
                     <td data-label="Authority" className="px-4 py-3"><span className="block max-w-[14rem] truncate">{i.issuing_authority || "—"}</span></td>
                     <td data-label="Expires" className="px-4 py-3 whitespace-nowrap tabular-nums">

@@ -360,7 +360,7 @@ function VehicleInventoryPage() {
               {filtered.map((i) => (
                 <tr key={i.id} className="border-t border-border transition-colors hover:bg-secondary/60">
                   <td data-label="Vehicle" className="px-4 py-3">
-                    <RegisterNameCell
+                    <RegisterNameCell keepName
                       name={i.vehicle_number || "—"}
                       secondary={[i.name, [i.brand, i.make].filter(Boolean).join(" / "), i.year, i.color].filter(Boolean).join(" · ") || undefined}
                       avatarText={i.name || i.vehicle_number}

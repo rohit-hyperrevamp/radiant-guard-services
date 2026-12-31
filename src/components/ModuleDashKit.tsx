@@ -558,7 +558,8 @@ export function SignatureCard({
   /** Shown instead of the chart when there is nothing to draw. */
   empty?: ReactNode;
   className?: string;
-  legendCols?: 2 | 3 | 4;
+  /** 1 = one line each: name left, amount right, nothing cut. */
+  legendCols?: 1 | 2 | 3 | 4;
   /** Wide cards: chart on the left, legend as one column on the right (from lg). */
   side?: boolean;
 }) {
@@ -570,7 +571,8 @@ export function SignatureCard({
         side
           ? "mt-3 grid-cols-2 lg:mt-0 lg:grid-cols-1 lg:content-center"
           : cn(
-              "mt-3 grid-cols-2",
+              "mt-3",
+              legendCols >= 2 && "grid-cols-2",
               legendCols >= 3 && "lg:grid-cols-3",
               legendCols === 4 && "xl:grid-cols-4",
             ),
