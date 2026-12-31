@@ -6,13 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { fetchClientMeetings, fetchMeetingsDue } from "@/lib/client-meetings";
 import { pollMs } from "@/lib/device-perf";
+import { useCurrentPermissions } from "@/lib/rbac";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { cn } from "@/lib/utils";
 
 const lastWords = (iso: string | null) => (iso ? `last met ${new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}` : "no meeting yet");
 const useDue = () => {
   const ready = useHasSupabaseSession();
-  return useQuery({ queryKey: ["client-meetings-due"], enabled: ready, staleTime: 60_000, refetchInterval: () => pollMs(120_000), queryFn: fetchMeetingsDue });
+  // Managers only: a field officer has their own list on their page.
+  const { isLoading, isFieldOfficer } = useCurrentPermissions();
+  return useQuery({ queryKey: ["client-meetings-due"], enabled: ready && !isLoading && !isFieldOfficer, staleTime: 60_000, refetchInterval: () => pollMs(120_000), queryFn: fetchMeetingsDue });
 };
 
 /** Red list for managers: which officer has not met which client (field officer weekly, operations manager 2 weeks). */

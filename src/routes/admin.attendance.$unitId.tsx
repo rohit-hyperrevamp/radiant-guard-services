@@ -347,7 +347,8 @@ function buildPeriodCells(
   const prevMonthIdx = monthIdx === 0 ? 11 : monthIdx - 1;
   const prevYear = monthIdx === 0 ? year - 1 : year;
   const prevLast = daysInMonth(prevYear, prevMonthIdx);
-  for (let day = Math.min(startDay, prevLast); day <= prevLast; day += 1) {
+  // Same first day as payrollPeriodForMonth: "29 to 28" starts on 1 March after a 28-day February.
+  for (let day = Math.max(Math.min(startDay, prevLast), Math.min(endDayRaw, prevLast) + 1); day <= prevLast; day += 1) {
     cells.push({
       date: ymd(prevYear, prevMonthIdx, day),
       dayNum: day,

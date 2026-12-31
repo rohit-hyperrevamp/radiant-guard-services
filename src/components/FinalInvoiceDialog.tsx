@@ -156,12 +156,12 @@ export function FinalInvoiceDialog({
       const starts = Array.from(new Set(targets.map((t) => t.periodStart)));
       const { data, error } = await supabase
         .from("final_invoices" as never)
-        .select("id, invoice_no, period_start, period_end, part_key, final_invoice_reopens(unit_ids, reopened_at), final_invoice_units(id)")
+        .select("id, invoice_no, invoice_date, period_start, period_end, part_key, final_invoice_reopens(unit_ids, reopened_at), final_invoice_units(id)")
         .not("reopened_at", "is", null)
         .in("period_start", starts);
       if (error) return [];
       return ((data ?? []) as unknown as Array<{
-        invoice_no: string; period_start: string; period_end: string; part_key: string | null;
+        invoice_no: string; invoice_date: string | null; period_start: string; period_end: string; part_key: string | null;
         final_invoice_reopens: { unit_ids: string[]; reopened_at: string }[] | null;
         final_invoice_units: { id: string }[] | null;
       }>)
@@ -170,6 +170,7 @@ export function FinalInvoiceDialog({
           const last = [...(f.final_invoice_reopens ?? [])].sort((a, b) => b.reopened_at.localeCompare(a.reopened_at))[0];
           return {
             invoiceNo: f.invoice_no,
+            invoiceDate: f.invoice_date,
             key: `${f.period_start}|${f.period_end}|${f.part_key ?? "main"}|${[...(last?.unit_ids ?? [])].sort().join(",")}`,
           };
         });
@@ -208,6 +209,14 @@ export function FinalInvoiceDialog({
     }
     return Array.from(map.values());
   }, [targets]);
+
+  // A re-issued invoice starts with its own date, not today's: same number, same financial year.
+  const reservedDate = groups.length === 1
+    ? (reservedQ.data ?? []).find((r) => r.invoiceNo === reservedNo(groups[0]))?.invoiceDate ?? null
+    : null;
+  useEffect(() => {
+    if (open && reservedDate) setInvoiceDate(reservedDate.slice(0, 10));
+  }, [open, reservedDate]);
 
   const submit = async () => {
     setBusy(true);

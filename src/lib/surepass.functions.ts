@@ -184,6 +184,9 @@ async function assertOwnSession(db: Db, clientId: string, userId: string): Promi
  * are never called and all details are captured manually.
  */
 async function assertVerificationEnabled(db: Db): Promise<void> {
+  // Paid look-ups that return another person's details: office staff and field officers only.
+  const { data: office, error: officeError } = await (db as unknown as { rpc: (fn: string) => Promise<{ data: unknown; error: unknown }> }).rpc("current_user_is_backoffice");
+  if (officeError || office !== true) throw new Error("Only office staff and field officers can verify these details.");
   try {
     const { data } = await db
       .from("inv_settings")

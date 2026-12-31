@@ -115,7 +115,7 @@ export function tallyVoucherNo(unitCode: string, periodStart: string) {
   const [ys, ms] = periodStart.split("-").map(Number);
   const fyStart = ms >= 4 ? ys : ys - 1;
   const fyEnd = fyStart + 1;
-  return `${MONTH_ABBR[ms - 1]}${String(ys).slice(2)}-${String(fyEnd).slice(2)}${(unitCode || "").toUpperCase()}`;
+  return `${MONTH_ABBR[ms - 1]}${String(fyStart).slice(2)}-${String(fyEnd).slice(2)}${(unitCode || "").toUpperCase()}`;
 }
 
 export function buildTallyVoucherRows(args: {

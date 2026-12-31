@@ -36,9 +36,10 @@ export function ControlDashboard() {
   const cards = overviewCards(q.data);
   // Only whoever Access Control names sees their own team here (the control room manager).
   const { canExplicit } = useCurrentPermissions();
+  // One clear line instead of a page of empty graphs for someone without this access.
+  if (q.error && !q.data) return <p role="alert" className="rounded-2xl bg-card p-4 text-sm text-destructive">{errorText(q.error, "The numbers could not load.")}</p>;
   return (
     <div className="space-y-4">
-      {q.error && !q.data ? <p role="alert" className="rounded-2xl bg-card p-4 text-sm text-destructive">{errorText(q.error, "The numbers could not load.")}</p> : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
           {(q.isLoading ? [] : cards).map((c) => {
             const Icon = ICON[c.kind]!;
@@ -61,7 +62,6 @@ export function ControlDashboard() {
           })}
           {q.isLoading && [0, 1, 2, 3].map((i) => <div key={i} className="h-52 animate-pulse rounded-[var(--r-card)] bg-card" />)}
         </div>
-      )}
       <p className="px-1 text-[13px] text-muted-foreground">Absent = marked absent, cannot come, or duty not started. "Not marked" = no duty started in the app and nothing on today's attendance sheet.</p>
       {canExplicit("dashboard", "w_attendance_today") && <AttendanceTodayCard title="My staff attendance" />}
       <ControlCharts />

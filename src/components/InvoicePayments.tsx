@@ -18,6 +18,8 @@ import { notifyApprovers } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
 
 const BUCKET = "invoice-payments";
+/** "1,20,000.50" typed with commas or ₹ is read as the number it shows. */
+const num = (v: string) => Number(v.replace(/[,\s₹]/g, ""));
 const money = (n: number) => `₹${Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const day = (d?: string | null) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—");
 const todayIst = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
@@ -113,13 +115,13 @@ function RecordPaymentDialog({ finalInvoiceId, arrearsInvoiceId, invoiceNo, due,
   const [ref, setRef] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [note, setNote] = useState("");
-  const covers = (Number(amount) || 0) + (Number(tds) || 0) >= due - 1;
-  const over = overpaidBy(due, Number(amount), Number(tds));
+  const covers = (num(amount) || 0) + (num(tds) || 0) >= due - 1;
+  const over = overpaidBy(due, num(amount), num(tds));
   const [closeShort, setCloseShort] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function save() {
-    if (!(Number(amount) > 0)) return toast.error("Enter the amount received");
+    if (!(num(amount) > 0)) return toast.error("Enter the amount received");
     if (!file) return toast.error("Attach the payment proof (bank statement, UTR screenshot, cheque)");
     if (!covers && closeShort && !note.trim()) return toast.error("Write why it is closed on a short payment");
     if (over && !note.trim()) return toast.error("More than the invoice: check the amount, or write why in the note");
@@ -130,11 +132,11 @@ function RecordPaymentDialog({ finalInvoiceId, arrearsInvoiceId, invoiceNo, due,
     if (up.error) { setBusy(false); return toast.error(up.error.message); }
     const { data, error } = await db.rpc("invoice_payment_record", {
       _final_invoice: finalInvoiceId ?? null, _arrears_invoice: arrearsInvoiceId ?? null, _received_on: on,
-      _amount: Number(amount), _tds: Number(tds) || 0, _reference: ref.trim(), _proof_path: path, _closes: covers ? false : closeShort, _note: note.trim(),
+      _amount: num(amount), _tds: num(tds) || 0, _reference: ref.trim(), _proof_path: path, _closes: covers ? false : closeShort, _note: note.trim(),
     });
     setBusy(false);
     if (error) { void supabase.storage.from(BUCKET).remove([path]); return toast.error(error.message); }
-    void logActivity({ module: "Invoice", action: "create", entityType: "invoice_payments", entityId: String(data ?? ""), entityLabel: `Payment received · ${invoiceNo}`, details: { amount: Number(amount), tds: Number(tds) || 0, on } });
+    void logActivity({ module: "Invoice", action: "create", entityType: "invoice_payments", entityId: String(data ?? ""), entityLabel: `Payment received · ${invoiceNo}`, details: { amount: num(amount), tds: num(tds) || 0, on } });
     if (covers || closeShort) {
       // Finance and leadership (Invoice approvers) hear that the invoice is closed.
       void notifyApprovers({

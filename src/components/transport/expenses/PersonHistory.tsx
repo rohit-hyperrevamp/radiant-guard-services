@@ -36,7 +36,7 @@ export async function fetchPeopleActivity(ids: string[], from: string, to: strin
   if (!ids.length) return out;
   const [tripsR, travelR, visitsR] = await Promise.all([
     supabase.from("driver_trips" as never)
-      .select("id,driver_id,vehicle_id,trip_date,start_time,end_time,from_location,to_location,purpose_kind,purpose,status,start_km,end_km,decline_reason,customer:customers!customer_id(name),unit:units!unit_id(name)")
+      .select("id,driver_id,vehicle_id,trip_date,start_time,end_time,from_location,to_location,purpose_kind,purpose,status,start_km,end_km,route_km,decline_reason,customer:customers!customer_id(name),unit:units!unit_id(name)")
       .in("driver_id", ids).gte("trip_date", from).lte("trip_date", to).limit(2000),
     supabase.from("fo_travel_trips" as never)
       .select("id,candidate_id,travel_date,vehicle_type,kind,started_at,ended_at,tracked_km,manual_km,note,proof_path")
@@ -45,7 +45,7 @@ export async function fetchPeopleActivity(ids: string[], from: string, to: strin
       .select("id,candidate_id,unit_id,visit_date,check_in_at,check_out_at,purpose,outcome,client_name")
       .in("candidate_id", ids).gte("visit_date", from).lte("visit_date", to).limit(2000),
   ]);
-  type TripRow = { id: string; driver_id: string; vehicle_id: string | null; trip_date: string; start_time: string | null; end_time: string | null; from_location: string | null; to_location: string | null; purpose_kind: string | null; purpose: string | null; status: string; start_km: number | null; end_km: number | null; decline_reason: string | null; customer: { name: string } | null; unit: { name: string } | null };
+  type TripRow = { id: string; driver_id: string; vehicle_id: string | null; trip_date: string; start_time: string | null; end_time: string | null; from_location: string | null; to_location: string | null; purpose_kind: string | null; purpose: string | null; status: string; start_km: number | null; end_km: number | null; route_km: number | string | null; decline_reason: string | null; customer: { name: string } | null; unit: { name: string } | null };
   for (const t of ((tripsR.data ?? []) as unknown as TripRow[])) {
     out.get(t.driver_id)?.trips.push({
       id: t.id, trip_date: t.trip_date, start_time: t.start_time, end_time: t.end_time,
@@ -53,7 +53,7 @@ export async function fetchPeopleActivity(ids: string[], from: string, to: strin
       purpose: [tripPurposeLabel(t.purpose_kind), t.customer?.name, t.unit?.name, t.purpose].filter(Boolean).join(" · "),
       vehicle: t.vehicle_id ? vehicleName(t.vehicle_id) : "No vehicle",
       status: TRIP_STATUS_LABEL[t.status as TripStatus] ?? t.status,
-      km: tripKm(t.start_km, t.end_km), decline_reason: t.decline_reason ?? "",
+      km: tripKm(t.start_km, t.end_km, t.status === "completed" ? t.route_km : null), decline_reason: t.decline_reason ?? "",
     });
   }
   type TravelRow = { id: string; candidate_id: string; travel_date: string; vehicle_type: string; kind: "tracked" | "manual"; started_at: string; ended_at: string | null; tracked_km: number | string | null; manual_km: number | string | null; note: string | null; proof_path: string | null };

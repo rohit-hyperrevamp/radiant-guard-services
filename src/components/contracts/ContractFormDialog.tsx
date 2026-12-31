@@ -695,7 +695,7 @@ export function ContractFormDialog({
           <div className={stepKey === "client" ? "space-y-5" : "hidden"}>
           {/* Client Information */}
           <Section title="Client Information">
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid items-start gap-4 sm:grid-cols-2">
               <Field label="Contract ID">
                 <Input
                   value={editing && editing.recordType === "client" ? contractCode : prospectCode}

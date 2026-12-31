@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { fetchInChunks } from "@/lib/supabase-batch";
 import { getReference } from "@/lib/reference-data";
+import { isPreviousPeriodLine } from "@/lib/statutory-heads";
 import { resolvePtAmount, roundGrossRupees, type PincodeRangeLike, type PtSlabLike } from "@/lib/payroll-calc";
 
 /**
@@ -184,7 +185,7 @@ export async function fetchOtherSitePtTotals(
   }
   for (const s of latest.values()) {
     const deds = Array.isArray(s.deductions) ? (s.deductions as { name?: string; amount?: number | string }[]) : [];
-    const pt = deds.filter((d) => PT_RE.test(String(d?.name ?? ""))).reduce((a, d) => a + (Number(d.amount) || 0), 0);
+    const pt = deds.filter((d) => PT_RE.test(String(d?.name ?? "")) && !isPreviousPeriodLine(d?.name)).reduce((a, d) => a + (Number(d.amount) || 0), 0);
     const cur = out.get(s.candidate_id) ?? { gross: 0, pt: 0 };
     out.set(s.candidate_id, { gross: cur.gross + (Number(s.gross) || 0), pt: cur.pt + pt });
   }

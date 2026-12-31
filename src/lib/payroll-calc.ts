@@ -13,6 +13,7 @@
 // REPLACES the legacy proration for that line. Statutory ESI/EPF/PT still
 // run as a final post-pass unless the line opts out of statutory via its
 // own formula.
+import { isPreviousPeriodLine } from "@/lib/statutory-heads";
 import { formatMoney } from "./format";
 import { normalizeBaseComponents } from "@/lib/base-components";
 import { roundDutyDays } from "./duty-days";
@@ -627,7 +628,8 @@ function applyEsiRule(
   // but the statutory wage ceiling still zeroes it.
   let placed = false;
   return items.map((i) => {
-    if (!ESI_NAME_RE.test(i.name) || isEdEsiLine(i)) return i;
+    // A correction of an earlier month ("… previous period") is an amount of its own, never this month's ESIC.
+    if (!ESI_NAME_RE.test(i.name) || isEdEsiLine(i) || isPreviousPeriodLine(i.name)) return i;
     // Per-line opt-out: `noEsiCeiling` charges the formula regardless of gross.
     if (hasConfiguredFormula(i))
       return aboveCeiling && !(i as { noEsiCeiling?: boolean }).noEsiCeiling
@@ -681,7 +683,7 @@ export function applyEsiToWageComputation(
   wages: WageComputation,
   opts: { isDisabled?: boolean; extraEsiWage?: number } = {},
 ): WageComputation {
-  const firstEsi = (items: WageComponent[]) => items.find((i) => ESI_NAME_RE.test(i.name) && !isEdEsiLine(i));
+  const firstEsi = (items: WageComponent[]) => items.find((i) => ESI_NAME_RE.test(i.name) && !isEdEsiLine(i) && !isPreviousPeriodLine(i.name));
   const employeeEsi = firstEsi(wages.deductions);
   const employerEsi = firstEsi(wages.employerContributions);
   // Statutory disability workers get raised ceiling of ₹25,000.
@@ -874,7 +876,7 @@ function applyPtRule(items: WageComponent[], amount: number, _defaultName: strin
   // amount. Statutory slab lookup only fills plain (formula-less) PT rows.
   let placed = false;
   return items.map((i) => {
-    if (!PT_NAME_RE.test(i.name)) return i;
+    if (!PT_NAME_RE.test(i.name) || isPreviousPeriodLine(i.name)) return i;
     if (hasConfiguredFormula(i)) return i;
     if (placed) return { ...i, amount: 0 };
     placed = true;
@@ -913,7 +915,7 @@ export type LwfApplyInput = {
 function applyLwfRule(items: WageComponent[], amount: number, applies: boolean): WageComponent[] {
   let placed = false;
   return items.map((i) => {
-    if (!LWF_NAME_RE.test(i.name)) return i;
+    if (!LWF_NAME_RE.test(i.name) || isPreviousPeriodLine(i.name)) return i;
     if (hasConfiguredFormula(i)) return i; // custom formula wins
     if (!applies) return { ...i, amount: 0 };
     if (placed) return { ...i, amount: 0 };
@@ -1949,9 +1951,10 @@ export function applyEmployeeAdditions(
     .filter((a) => a.amount > 0);
   const sum = (list: typeof payable) => round2(list.reduce((s, a) => s + a.amount, 0));
   const addTotal = sum(payable);
-  const nonEsiTotal = sum(payable.filter((a) => a.countsForEsi === false));
+  // Arrears of an earlier month bring their own PF / ESIC correction lines, so they never add to this month's.
+  const nonEsiTotal = sum(payable.filter((a) => a.countsForEsi === false || isPreviousPeriodLine(a.name)));
   const esiTotal = round2(addTotal - nonEsiTotal);
-  const pfTotal = sum(payable.filter((a) => a.countsForPf));
+  const pfTotal = sum(payable.filter((a) => a.countsForPf && !isPreviousPeriodLine(a.name)));
   const fullGross = round2(wages.earnedGross + addTotal);
   let w = applyEsiToWageComputation(
     { ...wages, earnedGross: round2(fullGross - nonEsiTotal) },

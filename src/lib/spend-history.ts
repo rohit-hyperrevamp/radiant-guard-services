@@ -89,11 +89,12 @@ export type HistoryTotals = {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Trip km only when both odometer readings exist and make sense. */
-export function tripKm(start: number | null | undefined, end: number | null | undefined): number | null {
-  if (start == null || end == null) return null;
-  const d = Number(end) - Number(start);
-  return Number.isFinite(d) && d >= 0 ? d : null;
+/** The same kilometres as the Trips page: the two odometer readings, else the saved route. */
+export function tripKm(start: number | null | undefined, end: number | null | undefined, route?: number | string | null): number | null {
+  const d = start == null || end == null ? NaN : Number(end) - Number(start);
+  if (Number.isFinite(d) && d > 0) return d;
+  const r = Number(route ?? 0);
+  return r > 0 ? r : d === 0 ? 0 : null;
 }
 
 export function buildHistoryDays(input: {

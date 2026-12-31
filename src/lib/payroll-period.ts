@@ -64,7 +64,9 @@ export function payrollPeriodForMonth(
   } else {
     const prevMonthIdx = monthIdx === 0 ? 11 : monthIdx - 1;
     const prevYear = monthIdx === 0 ? year - 1 : year;
-    start = new Date(prevYear, prevMonthIdx, Math.min(startDay, daysInMonth(prevYear, prevMonthIdx)));
+    // "29 to 28" after a 28-day February: the previous period already ended on the 28th, so this one starts on 1 March.
+    const prevDays = daysInMonth(prevYear, prevMonthIdx);
+    start = new Date(prevYear, prevMonthIdx, Math.max(Math.min(startDay, prevDays), Math.min(endDayRaw, prevDays) + 1));
     end = new Date(year, monthIdx, Math.min(endDayRaw, daysInMonth(year, monthIdx)));
   }
 
