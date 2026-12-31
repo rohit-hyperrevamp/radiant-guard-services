@@ -1,3 +1,4 @@
+import { RechecksCard } from "@/components/employees/RechecksCard";
 import { dateRangeLabel } from "@/lib/date-range-label";
 import { CardInfo } from "@/components/WhyHint";
 import { MiniDotMatrix } from "@/components/charts/MiniViz";
@@ -110,6 +111,7 @@ export function DocumentFollowupPanel({ compact = false, tile = false, initialTy
   </section>;
   return <section className="space-y-4 border-y border-border py-5">
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="flex items-center gap-2 font-semibold"><FileClock className="h-5 w-5 text-primary"/>Pending documents & details{sideLabel&&<span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium">{sideLabel}</span>}</h2><div className="flex flex-wrap gap-2">{canAsk&&<Button size="sm" disabled={!!notifying} onClick={()=>void countEveryone()}><Bell className="mr-2 h-4 w-4"/>Ask everyone</Button>}{perms.can("recruitment","edit")&&<Button variant="outline" size="sm" disabled={!policies.data} onClick={()=>setSettings(structuredClone(policies.data??[]))}><Settings2 className="mr-2 h-4 w-4"/>Requirements</Button>}</div></div>
+    <RechecksCard/>
     <div className="flex flex-wrap items-end gap-3">
       <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground" htmlFor="document-date-period">Joining / action date</label><Select value={period} onValueChange={v=>{setPeriod(v as DocumentDatePeriod);setPage(0);}}><SelectTrigger id="document-date-period" className="w-48"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">All dates</SelectItem><SelectItem value="6months">Last 6 months</SelectItem><SelectItem value="1year">Last 1 year</SelectItem><SelectItem value="2years">Last 2 years</SelectItem><SelectItem value="custom">Custom dates</SelectItem></SelectContent></Select></div>
       {period==="custom"&&<><div className="space-y-1"><label htmlFor="document-date-from" className="text-xs font-medium text-muted-foreground">From</label><Input id="document-date-from" type="date" className="w-44" value={customFrom} max={customTo||undefined} onChange={e=>{setCustomFrom(e.target.value);setPage(0);}}/></div><div className="space-y-1"><label htmlFor="document-date-to" className="text-xs font-medium text-muted-foreground">To</label><Input id="document-date-to" type="date" className="w-44" value={customTo} min={customFrom||undefined} onChange={e=>{setCustomTo(e.target.value);setPage(0);}}/></div></>}

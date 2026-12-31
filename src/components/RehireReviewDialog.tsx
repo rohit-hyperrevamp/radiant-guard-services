@@ -149,11 +149,17 @@ export function RehireReviewDialog({
                   value={(request.role_key || "").replace(/_/g, " ") || "—"}
                 />
                 <Field label="Designation" value={targetQ.data?.designation || "—"} />
+                {request.bank_choice && <Field label="Bank account" value={request.bank_choice === "same" ? "Old account still active"
+                  : request.bank_choice === "later" ? `New account pending: ${request.bank_reason ?? ""}`
+                  : <span className="grid gap-0.5"><span>New: <SensitiveValue field="bank_account_number" value={request.bank_account_number ?? ""} context="rehire review"
+                      subject={request.previous_candidate_id ? { kind: "employee", id: request.previous_candidate_id, name: request.full_name } : undefined} /></span>
+                      <span>{request.bank_ifsc} · {request.bank_account_holder}</span></span>} />}
               </div>
 
               <div className="flex flex-wrap gap-2">
                 {request.resignation_url && <DocumentPill href={request.resignation_url} label="Resignation" />}
                 {request.id_card_url && <DocumentPill href={request.id_card_url} label="ID card" />}
+                {request.bank_proof_url && <DocumentPill href={request.bank_proof_url} label="Passbook or cheque" />}
               </div>
 
               {request.notes && (

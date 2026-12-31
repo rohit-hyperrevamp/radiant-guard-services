@@ -1,3 +1,4 @@
+import { RechecksCard } from "@/components/employees/RechecksCard";
 import { fetchActivePlan } from "@/lib/field-visits";
 import { isCompletedVisit, isOpenVisit } from "@/lib/visit-flow";
 import { CardInfo } from "@/components/WhyHint";
@@ -898,6 +899,7 @@ function FieldOfficerDashboard() {
         </div>
         {/* Pending sits under the overview tiles, not at the top. */}
         <MyPendingItems />
+        <RechecksCard />
 
         <OtDutyCard candidateId={data?.meId ?? null} />
         <MarkAttendanceCard candidateId={data?.meId ?? null} />
