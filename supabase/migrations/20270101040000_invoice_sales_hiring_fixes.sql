@@ -126,3 +126,7 @@ SELECT pg_temp.patch('exit_pay_due', $o$     CROSS JOIN LATERAL (SELECT coalesce
 -- 12. Bank file: someone first added by a correction is paid with the next payroll (as arrears), so never in this file too.
 SELECT pg_temp.patch('_bank_file_payable', $o$and (rel.released_version is null or s.version >= rel.released_version)$o$, $n$and (rel.released_version is null or s.version >= rel.released_version)
              and (rel.candidate_id is not null or s.version = (select min(v.version) from payroll_run_snapshots v where v.payroll_run_id = s.payroll_run_id))$n$);
+
+-- The same Aadhaar typed with spaces is still the same person.
+SELECT pg_temp.patch(f, $o$x.aadhaar_number = d->>'aadhaar_number'$o$, $n$regexp_replace(coalesce(x.aadhaar_number,''),'\D','','g') = regexp_replace(d->>'aadhaar_number','\D','','g')$n$)
+  FROM unnest(ARRAY['rec_send_to_hr_head','rec_onboard_do']) f;

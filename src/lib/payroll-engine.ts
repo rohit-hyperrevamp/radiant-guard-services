@@ -491,6 +491,8 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
         .lt("entry_date", start),
       pre!.addTypes.then((data) => ({ data })),
     ]);
+    // A failed read stops the calculation: without it an incentive or a recovery would silently be missing.
+    for (const r of [addsRes, dedsRes, priorAttendanceRes] as { error?: unknown }[]) if (r.error) throw r.error;
     const phTypeIds = new Set<string>(
       ((addTypesRes.data ?? []) as { id: string; code: string | null }[])
         .filter((t) => (t.code ?? "").toLowerCase() === "paid_holidays")
