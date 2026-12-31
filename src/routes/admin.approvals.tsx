@@ -347,7 +347,7 @@ function RequestDialog({ req: r, canAct, isRequester, person, wfName, stepName, 
               <div className="font-medium">{by?.full_name ?? "—"} {by?.employee_code ? `(${by.employee_code})` : ""}</div>
               <div className="text-xs text-muted-foreground">{[by?.designation, by?.department].filter(Boolean).join(" · ")}</div>
             </div>
-            {r.workflow_key !== "contract_rate_backdate" && r.workflow_key !== "period_reopen" && r.workflow_key !== "attendance_correction" && !wide && <div className="rounded-xl bg-secondary/50 p-3">
+            {r.workflow_key !== "contract_rate_backdate" && r.workflow_key !== "period_reopen" && r.workflow_key !== "attendance_correction" && !wide && (target?.full_name || r.payload?.employee_name) && <div className="rounded-xl bg-secondary/50 p-3">
               <div className="text-xs text-muted-foreground">For employee</div>
               <div className="font-medium">{target?.full_name ?? r.payload?.employee_name ?? "—"} {target?.employee_code ? `(${target.employee_code})` : r.payload?.employee_code ? `(${r.payload.employee_code})` : ""}</div>
               <div className="text-xs text-muted-foreground">{[target?.designation, target?.department].filter(Boolean).join(" · ")}</div>
@@ -505,9 +505,9 @@ function OfferSummary({ req }: { req: Req }) {
   const nm = (list: { id: string; name: string }[] | undefined, id?: unknown): string => (id ? list?.find((x) => x.id === id)?.name : undefined) || "—";
   const cells: [string, string][] = [
     ["Monthly CTC", inr(Number(o.monthly_ctc) || 0)], ["Monthly gross", Number(o.monthly_gross) ? inr(Number(o.monthly_gross)) : "—"],
-    ["Joining", String(o.joining_date ?? "—")], ["Designation", nm(mq.data?.designations, o.designation_id)],
+    ["Joining", formatDate(o.joining_date ? String(o.joining_date) : null)], ["Designation", nm(mq.data?.designations, o.designation_id)],
     ["Department", nm(mq.data?.departments, o.department_id)], ["Reports to", o.reports_to ? String(mgrQ.data ?? "…") : "—"],
-    ...(o.unit_id ? [["Works at", siteQ.data?.name ? `${siteQ.data.name} (${siteQ.data.code})` : "…"] as [string, string]] : []),
+    ...(o.unit_id ? [["Works at", siteQ.data?.name ? `${siteQ.data.name} (${siteQ.data.code})` : siteQ.isPending ? "…" : "—"] as [string, string]] : []),
   ];
   return (
     <div className="space-y-2 rounded-xl border border-border/60 p-3">

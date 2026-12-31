@@ -6,6 +6,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, CalendarPlus, Check, MoreHorizontal, FileText, Pause, Send, Upload, UserCheck, UserCog, UserMinus, X } from "lucide-react";
 import { toast } from "sonner";
+import { formatDate } from "@/lib/format";
 import { PageHeader } from "@/components/PageHeader";
 import { EmployeePicker } from "@/components/EmployeePicker";
 import { SearchSelect } from "@/components/SearchSelect";
@@ -269,7 +270,7 @@ function CandidatePage() {
             <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm sm:grid-cols-4">
               <Item k="Monthly CTC" v={inr(c.offer.monthly_ctc)} />
               <Item k="Monthly gross" v={inr(c.offer.monthly_gross)} />
-              <Item k="Joining" v={c.offer.joining_date ?? ""} />
+              <Item k="Joining" v={c.offer.joining_date ? formatDate(c.offer.joining_date) : ""} />
               <Item k="Reports to" v={c.offer.reports_to ? namesQ.data?.get(c.offer.reports_to) ?? "" : ""} />
             </dl>
           ) : null}
