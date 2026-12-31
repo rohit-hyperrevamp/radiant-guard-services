@@ -160,7 +160,8 @@ import {
 import { resolvePayrollDayCount, type PayrollDayBaseLike } from "@/lib/payroll-days";
 
 import { cn } from "@/lib/utils";
-import { MobileDayView, type DaySave } from "@/components/attendance/MobileDayView";
+import { PhoneSheet, type DaySave } from "@/components/attendance/PhoneSheet";
+import { everydayFirst } from "@/lib/phone-sheet";
 import { MonthPreview } from "@/components/attendance/MonthPreview";
 import { OtSheet } from "@/components/attendance/OtSheet";
 import { PhoneSheetHead, type SheetPeriod } from "@/components/attendance/PhoneSheetHead";
@@ -1165,9 +1166,9 @@ function MusterRollPage() {
       ),
     [rosterMapped, periodRosterIds, unitIsNonBillable, backOfficeBilledIds],
   );
-  // Phones mark one day at a time; the whole month is the read-only Preview.
+  // Phones mark on the sheet itself (PhoneSheet); Preview shows it full screen.
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [focusRow, setFocusRow] = useState<string | null>(null);
+  const [phoneFocus, setPhoneFocus] = useState<{ row: string | null; date: string } | null>(null);
   const [daySave, setDaySave] = useState<DaySave>(null);
   const [mobileDate, setMobileDate] = useState(() => {
     const requested =
@@ -3486,7 +3487,7 @@ function MusterRollPage() {
       }
 
       await applySavedEntries(saved, touched);
-      setPickerOpen(false);
+      if (!phone) setPickerOpen(false); // a phone has closed it already; the next one may be open by now
       setSelectedCells(new Set());
       setSelAnchor(null);
       if (applied > 0) {
@@ -3504,7 +3505,13 @@ function MusterRollPage() {
     }
   };
 
-  const applyCodeToSelection = async (code: string) => applyCodeToCells(pickerCells, code);
+  const applyCodeToSelection = async (code: string) => {
+    if (!phone) return applyCodeToCells(pickerCells, code);
+    // A phone closes the choices at once and saves in turn with the other taps.
+    const cells = pickerCells;
+    setPickerOpen(false);
+    return inTurn(() => latestApply.current(cells, code));
+  };
 
   // Voice input for the custom ED time: speak "1 hour 30 minutes" (or
   // "one and a half hours", "90 minutes", "one thirty", …) and the hours /
@@ -3566,8 +3573,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
 
   // Clock hours, or half / whole duties. It is stored as ED *days*, converted with each
   // row's contractual duty length (`otDuties`: 4 decimals, so 1h on an 8h duty reads back as exactly 1h).
-  const applyOtToSelection = async (hours: number, unit: OtUnit = "hours"): Promise<boolean> => {
-    const grouped = groupCells(otPickerCells);
+  const applyOtToSelection = async (hours: number, unit: OtUnit = "hours", cells = otPickerCells): Promise<boolean> => {
+    const grouped = groupCells(cells);
     if (grouped.size === 0) return false;
     const touched: string[] = [];
     try {
@@ -3601,7 +3608,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         writes.reduce((n, w) => n + w.convertedDays, 0),
       );
       await applySavedEntries(saved, touched);
-      setOtPickerOpen(false);
+      if (!phone) setOtPickerOpen(false);
       setOtSelectedCells(new Set());
       setOtSelAnchor(null);
       const one = count === 1 ? findRow([...grouped.keys()][0])?.emp.full_name.split(" ")[0] : "";
@@ -3875,6 +3882,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [musterRows, periodCells, entryMap, phExcluded]);
 
+  const phoneTotals = useMemo(() => new Map(compareSheet.rows.map((r) => [r.key, r])), [compareSheet]);
+
   // Compare view edits (owner 23-Dec): the same saves as the main sheet, one cell at a time.
   const compareEditable = editable && !invoiceLock;
   const compareSetCode = async (rowKey: string, date: string, code: string) => {
@@ -4066,24 +4075,12 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     phoneSaves.current = job.catch(() => undefined);
     return job;
   };
-  useEffect(() => setDaySave(null), [mobileDate]);
+  useEffect(() => { setDaySave(null); setPhoneFocus(null); }, [periodStart, periodEnd]);
   useEffect(() => {
     if (daySave?.state !== "saved") return;
     const timer = window.setTimeout(() => setDaySave(null), 10_000);
     return () => window.clearTimeout(timer);
   }, [daySave]);
-  // Small photos for the phone cards only; the computer sheet has none.
-  const photoIds = phone ? [...new Set(musterRows.filter((r) => !r.vacant).map((r) => r.candidateId))].sort() : [];
-  const { data: photos } = useQuery({
-    queryKey: ["attendance-photos", photoIds.join(",")],
-    enabled: photoIds.length > 0,
-    staleTime: 600_000,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("candidates").select("id, photo_thumb_url" as never).in("id", photoIds);
-      if (error) throw error;
-      return Object.fromEntries((data as unknown as Array<{ id: string; photo_thumb_url: string | null }>).map((p) => [p.id, p.photo_thumb_url]));
-    },
-  });
   // ?scan=1 (phone quick action "Scan attendance") opens the scan choices once the sheet can take it.
   const scanOpenedRef = useRef(false);
   useEffect(() => {
@@ -5946,27 +5943,27 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
 
       {phone ? (
         <section className="print:hidden" aria-label="Mark attendance">
-          <MobileDayView
-            dates={periodCells.map((c) => c.date)}
+          <PhoneSheet
+            days={compareSheet.dates}
             date={mobileDate}
-            onDate={(d) => { setFocusRow(null); setMobileDate(d); }}
             todayStr={todayStr}
             editable={editable}
             loading={isLoading}
-            codes={codes}
             save={daySave}
-            focusRow={focusRow}
+            focus={phoneFocus}
+            picking={pickerOpen || otPickerOpen}
             rows={visibleMusterRows.map((mr) =>
               mr.vacant
-                ? { key: mr.key, name: "", employeeCode: "", designation: mr.designationName, doj: "", otOnly: false, vacant: true }
+                ? { key: mr.key, name: "", employeeCode: "", designation: mr.designationName, doj: "", otOnly: false, reliever: false, vacant: true }
                 : {
                     key: mr.key,
                     name: mr.emp.full_name,
                     employeeCode: mr.emp.employee_code,
-                    photo: photos?.[mr.candidateId],
                     designation: mr.designationName,
                     doj: mr.emp.doj || "",
                     otOnly: Boolean(mr.otOnly),
+                    reliever: Boolean(mr.reliever),
+                    totals: phoneTotals.get(mr.key),
                     nameFlag: nameMismatchByCandidate.has(mr.candidateId) ? (
                       <NameMismatchFlag
                         info={nameMismatchByCandidate.get(mr.candidateId)!}
@@ -5977,14 +5974,12 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                     ) : undefined,
                   },
             )}
+            colorOf={(code) => codeMap.get(code)?.color}
             codeAt={(key, date) => entryMap.get(`${key}|${date}`)?.code || ""}
-            edHoursAt={(key, date) => otHours(Number(entryMap.get(`${key}|${date}`)?.ot_hours) || 0, rowShiftHours(key))}
-            onSet={(key, code) => inTurn(() => latestApply.current([`${key}|${mobileDate}`], code))}
-            onMarkRest={(keys) => inTurn(() => latestApply.current(keys.map((k) => `${k}|${mobileDate}`), "P"))}
-            onMore={(key) => { setPickerCells([`${key}|${mobileDate}`]); setPickerOpen(true); }}
-            onEd={(key) => { setOtPickerCells([`${key}|${mobileDate}`]); setOtPickerOpen(true); }}
-            onApplyCode={(cells, code) => inTurn(() => latestApply.current(cells, code))}
-            onApplyEd={(cells) => { setOtPickerCells(cells); setOtPickerOpen(true); }}
+            otAt={(key, date) => otHours(Number(entryMap.get(`${key}|${date}`)?.ot_hours) || 0, rowShiftHours(key))}
+            onPresent={(cells) => inTurn(() => latestApply.current(cells, "P"))}
+            onPickMark={(cells) => { setPickerCells(cells); setPickerOpen(true); }}
+            onPickOt={(cells) => { setOtPickerCells(cells); setOtPickerOpen(true); }}
             onVacant={(key) => {
               const mr = visibleMusterRows.find((r) => r.key === key);
               if (!mr || !editable) return;
@@ -6003,7 +5998,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             hoursOf={(key, duties) => otHours(duties, rowShiftHours(key))}
             todayStr={todayStr}
             date={mobileDate}
-            onPick={(date, key) => { setMobileDate(date); setFocusRow(key ?? null); setPreviewOpen(false); }}
+            onPick={(date, key) => { setPhoneFocus({ row: key ?? null, date }); setPreviewOpen(false); }}
           />
         </section>
       ) : null}
@@ -6108,17 +6103,18 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             </DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-4 gap-2">
-            {codes.map((c) => (
+            {(phone ? everydayFirst(codes) : codes).map((c) => (
               <Button
                 key={c.id}
                 type="button"
                 variant="outline"
                 onClick={() => applyCodeToSelection(c.code)}
-                className="h-12 rounded-xl px-2 text-sm font-medium"
+                className={cn("rounded-xl px-1 text-sm font-medium", phone ? "h-16 flex-col gap-0.5" : "h-12 px-2")}
                 style={{ color: c.color }}
                 title={c.label}
               >
-                {c.code}
+                {phone ? <span className="text-lg font-bold leading-none">{c.code}</span> : c.code}
+                {phone ? <span className="max-w-full truncate text-[11px] font-normal leading-tight text-muted-foreground">{c.label}</span> : null}
               </Button>
             ))}
           </div>
@@ -6423,8 +6419,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           who={otPickerCells.length === 1 ? (findRow(splitCellKey(otPickerCells[0]).rowKey)?.emp.full_name ?? "") : selectionLabel(otPickerCells)}
           shift={rowShiftHours(otPickerCells[0] ? splitCellKey(otPickerCells[0]).rowKey : null)}
           current={Number(entryMap.get(otPickerCells[0] ?? "")?.ot_hours) || 0}
-          busy={daySave?.state === "saving"}
-          onApply={(amount, unit) => { setOtPickerOpen(false); void inTurn(() => latestOt.current(amount, unit)); }}
+          onApply={(amount, unit) => { const cells = otPickerCells; setOtPickerOpen(false); void inTurn(() => latestOt.current(amount, unit, cells)); }}
         />
       ) : null}
       <Dialog open={otPickerOpen && !phone} onOpenChange={setOtPickerOpen}>
