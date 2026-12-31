@@ -97,6 +97,7 @@ import {
   useOperationsOverview,
   VisitInsightTile,
 } from "@/components/OperationsOverview";
+import { ClientMeetingsDueCard, MyClientMeetingsCard } from "@/components/radar/ClientMeetingsDue";
 import { AdminVisitProgressCard } from "@/components/AdminVisitProgressCard";
 import { useOperationsFocus, OPS_PEOPLE_ROLE_KEYS } from "@/lib/ops-scope";
 import { useManagerFieldOfficerScope, useOperationalUnitScope } from "@/lib/use-manager-scope";
@@ -1315,6 +1316,7 @@ function DashboardPage() {
             />
             {/* Owner (13-Dec): the field officer list leads the Radar dashboard, the map follows. */}
             <LiveFieldOfficersCard />
+            <ClientMeetingsDueCard />
             <OperationsRadarSummary expanded />
             <MyPendingAndInterviews />
             <DepartmentTeamCard />
@@ -1679,6 +1681,9 @@ function DashboardPage() {
         {!opsFocus && !teamOverview && <TodayAndDocumentsRow />}
         {tilesBesideRail && tilesGrid}
         {/* Operations has no overview cards above, so pending comes after its tiles (never at the top). */}
+        {/* Operations managers visit clients too (owner 31-Dec): their own due clients, then their officers'. */}
+        {roleKey === "operations_manager" && meProfile?.id && <MyClientMeetingsCard candidateId={meProfile.id} />}
+        {opsFocus && can("field_sense") && <ClientMeetingsDueCard />}
         {opsFocus && <MyPendingAndInterviews />}
         {/* Operations: today's attendance sits under the tiles (beside the activity rail), so the
             left column never leaves a hole next to a long rail. */}

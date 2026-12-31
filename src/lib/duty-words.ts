@@ -44,7 +44,7 @@ export const DUTY_WORDS = {
   visitGoingNow: { en: "Going now", hi: "अभी जा रहे हैं" },
   visitKeepHold: { en: "Keep on hold and go", hi: "रोककर रखें और जाएँ" },
   visitDropOld: { en: "Cancel it and go", hi: "उसे रद्द करें और जाएँ" },
-  visitKindRegular: { en: "Regular visit", hi: "नियमित विज़िट" },
+  visitKindRegular: { en: "Site visit", hi: "साइट विज़िट" },
   visitKindMeeting: { en: "Client meeting", hi: "क्लाइंट मीटिंग" },
   visitWhyFar: { en: "Too far away", hi: "बहुत दूर है" },
   visitWhyBusy: { en: "Busy with another client", hi: "दूसरे क्लाइंट के साथ व्यस्त" },

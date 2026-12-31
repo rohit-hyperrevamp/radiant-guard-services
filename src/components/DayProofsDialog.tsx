@@ -24,6 +24,7 @@ import { mapsUrl } from "@/lib/self-attendance";
 import { clockIST, durationLabel } from "@/lib/radar-status";
 import { errorMessage } from "@/lib/form-copy";
 import { cn } from "@/lib/utils";
+import { VisitPointsView } from "@/components/radar/VisitPoints";
 
 const TONE = {
   ok: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
@@ -241,7 +242,9 @@ function ProofCard({ item: it, person, title }: { item: DayProof; person: string
         </a>
       ) : null,
     ],
-    ["Why", visitPurposeLabel(v?.purpose)],
+    ["Kind", visitPurposeLabel(v?.purpose)],
+    ["Reason", v?.reason],
+    ["Nearest location", it.at_place],
     ["Met", v?.met],
     [
       "Rating",
@@ -286,6 +289,7 @@ function ProofCard({ item: it, person, title }: { item: DayProof; person: string
             </div>
           ))}
       </dl>
+      <VisitPointsView points={v?.points} />
       {it.signature && (
         <div>
           <div className="mb-1 text-[13px] text-muted-foreground">Client signature</div>

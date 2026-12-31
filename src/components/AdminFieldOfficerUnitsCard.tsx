@@ -406,7 +406,7 @@ function RequestVisitDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="site_visit">Regular visit: photo and feedback</SelectItem>
+                <SelectItem value="site_visit">Site visit: photo and feedback</SelectItem>
                 <SelectItem value="client_meeting">Client meeting: also rating, name and signature</SelectItem>
               </SelectContent>
             </Select>

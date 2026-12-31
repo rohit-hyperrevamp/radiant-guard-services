@@ -19,6 +19,7 @@ import { getCurrentPosition } from "@/lib/self-attendance";
 import { parseLatLng } from "@/lib/site-location";
 import { errorMessage, errorText } from "@/lib/form-copy";
 import { cn } from "@/lib/utils";
+import { SitePlacesEditor } from "@/components/SitePlacesEditor";
 
 type State = "missing" | "auto" | "set";
 type SiteRow = {
@@ -364,6 +365,7 @@ function SiteLocationDialog({
               </div>
             </>
           )}
+          <SitePlacesEditor unitId={site.id} defaultRadius={site.radius_m ?? defaultRadius} Map={SiteMap} />
         </div>
         {canEdit && (
           <DialogFooter>

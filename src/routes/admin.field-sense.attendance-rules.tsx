@@ -266,7 +266,7 @@ function AttendanceRulesPage() {
           {(
             [
               ["visit_photo_required", "Photo at the client to finish a visit", "Camera only; name, place and time are written on it"],
-              ["visit_signature_required", "Signature after a client meeting", "The person met signs on the phone; regular visits need no signature"],
+              ["visit_signature_required", "Signature after a client meeting", "The person met signs on the phone; site visits need no signature"],
               ["visit_checkout_at_site", "Finish the visit only at the client", "The same distance is checked again at the end"],
             ] as const
           ).map(([key, label, hint]) => (

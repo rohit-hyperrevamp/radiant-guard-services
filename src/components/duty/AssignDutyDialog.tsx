@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
 import { cn } from "@/lib/utils";
+import { fetchPlaces, setDutyPlace } from "@/lib/site-places";
 import {
   assignDuty, DUTY_SHIFTS, dutyDays, dutyRoleOf, fetchDutySiteRoles, searchDutyPeople, searchDutySites, SENT_DUTIES_KEY, todayIST,
   type DutyPerson, type DutyShift, type DutySite,
@@ -107,9 +108,18 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
   const otLength = isOt && role ? Math.min(otHours ?? role.shift_hours, role.shift_hours) : null;
   const isSelf = !!person && person.candidate_id === candidateId;
 
+  // Several places on the site ("Gate 2"): optional, the person then starts duty only there.
+  const [placeId, setPlaceId] = useState<string | null>(null);
+  const siteId = site?.unit_id ?? null;
+  const placesQ = useQuery({ queryKey: ["unit-places", siteId], enabled: open && !!siteId, queryFn: async () => (await fetchPlaces([siteId!])).get(siteId!) ?? [] });
+  const places = placesQ.data ?? [];
+
   const save = useMutation({
-    mutationFn: () =>
-      assignDuty({ candidateId: person!.candidate_id, unitId: site!.unit_id, from, to, shift, start, designationId: role!.designation_id, dutyHours: roles.filter((r) => r.designation_id === role!.designation_id).length > 1 ? role!.shift_hours : undefined, note, replacesId: prefill?.replacesId ?? null, otHours: otLength }),
+    mutationFn: async () => {
+      const id = await assignDuty({ candidateId: person!.candidate_id, unitId: site!.unit_id, from, to, shift, start, designationId: role!.designation_id, dutyHours: roles.filter((r) => r.designation_id === role!.designation_id).length > 1 ? role!.shift_hours : undefined, note, replacesId: prefill?.replacesId ?? null, otHours: otLength });
+      if (placeId && places.some((p) => p.id === placeId)) await setDutyPlace(id, placeId);
+      return id;
+    },
     onSuccess: () => {
       toast.success(isSelf ? "You are on this duty" : `Duty sent to ${person?.name ?? "the employee"} — waiting for them to accept`);
       void qc.invalidateQueries({ queryKey: SENT_DUTIES_KEY });
@@ -220,6 +230,18 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
                   </ul>
                 </>
               )}
+            </section>
+          )}
+
+          {person && site && !changingSite && places.length > 1 && (
+            <section className="space-y-2" aria-label="Location on this site">
+              <p className="text-sm font-medium">Where on this site? <span className="font-normal text-muted-foreground">(optional)</span></p>
+              <div className="flex flex-wrap gap-2">
+                {[{ id: null as string | null, name: "Anywhere" }, ...places].map((p) => {
+                  const on = (places.some((x) => x.id === placeId) ? placeId : null) === p.id;
+                  return <button key={p.id ?? "any"} type="button" aria-pressed={on} onClick={() => setPlaceId(p.id)} className={cn("min-h-11 rounded-full border px-4 text-sm font-medium", on ? "border-primary bg-primary/10" : "hover:bg-secondary/50")}>{p.name}</button>;
+                })}
+              </div>
             </section>
           )}
 

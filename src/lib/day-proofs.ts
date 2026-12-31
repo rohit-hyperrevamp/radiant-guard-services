@@ -20,6 +20,8 @@ export type DayProof = {
   status: string | null;
   distance_m: number | null;
   radius_m: number;
+  /** The place of the site it was measured from, when the site has several. */
+  at_place?: string | null;
   visit: {
     in: string;
     out: string | null;
@@ -29,6 +31,8 @@ export type DayProof = {
     met: string | null;
     notes: string | null;
     next_step: string | null;
+    reason?: string | null;
+    points?: { place: string; photo: string; review: string; at: string; distance_m: number | null }[];
   } | null;
 };
 export type DayProofs = {
@@ -55,7 +59,7 @@ export function proofTitle(p: DayProof, checkNo?: number): string {
   if (p.kind === "start") return "Started duty";
   if (p.kind === "end") return "Ended duty";
   if (p.kind === "check") return `Presence check${checkNo ? ` ${checkNo}` : ""}`;
-  return "Client visit";
+  return visitPurposeLabel(p.visit?.purpose) ?? "Client visit";
 }
 
 /** Where the person was against the allowed distance. A GPS reading may be off, so its own error is allowed for (≤ 150 m). */

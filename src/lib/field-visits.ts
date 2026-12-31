@@ -27,6 +27,7 @@ export type FieldVisit = {
   next_step?: string | null;
   /** On hold for a more urgent visit / left before finishing (20261231240000). */
   hold_at?: string | null;
+  visit_reason?: string | null;
   cancelled_at?: string | null;
   cancel_reason?: string | null;
   created_at: string;
@@ -37,9 +38,17 @@ export type VisitPurpose = "site_visit" | "client_meeting" | "other";
 export type VisitOutcome = "positive" | "neutral" | "follow_up" | "issue";
 
 export const VISIT_PURPOSES: { value: VisitPurpose; label: string; hint: string }[] = [
-  { value: "site_visit", label: "Regular visit", hint: "Site photo and feedback" },
+  { value: "site_visit", label: "Site visit", hint: "Routine check: photo and feedback" },
   { value: "client_meeting", label: "Client meeting", hint: "Photo, rating, feedback, name and signature" },
 ];
+
+/** Why a site visit is made: one of these, plus free words (owner 31-Dec). */
+export const VISIT_REASONS = ["Regular check", "Met the guards", "Met the client", "Other work"] as const;
+export function visitReasonText(choice: string | null, words: string): string | null {
+  const w = words.trim();
+  if (choice === "Other work" && !w) return null; // say which work
+  return choice ? (w ? `${choice}: ${w}` : choice) : w || null;
+}
 
 export const VISIT_OUTCOMES: { value: VisitOutcome; label: string }[] = [
   { value: "positive", label: "Went well" },
@@ -305,6 +314,7 @@ export async function completeVisit(params: {
   clientName?: string | null;
   outcome?: VisitOutcome | null;
   nextStep?: string | null;
+  reason?: string | null;
 }): Promise<FieldVisit> {
   const base: Record<string, unknown> = {
     check_out_at: new Date().toISOString(),
@@ -318,7 +328,7 @@ export async function completeVisit(params: {
     client_photo_url: params.clientPhotoUrl ?? null,
     client_name: params.clientName ?? null,
   };
-  const extra = { outcome: params.outcome ?? null, next_step: params.nextStep?.trim() || null };
+  const extra = { outcome: params.outcome ?? null, next_step: params.nextStep?.trim() || null, ...(params.reason ? { visit_reason: params.reason } : {}) };
   let res = await supabase.from("field_visits" as never).update({ ...base, ...extra } as never).eq("id", params.id).select("*").single();
   if (res.error && isMissingSchemaError(res.error)) {
     // Outcome / next-step columns not deployed yet: keep them in the saved notes so nothing is lost.
