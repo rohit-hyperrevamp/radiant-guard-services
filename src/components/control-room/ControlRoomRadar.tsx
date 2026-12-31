@@ -175,7 +175,7 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
               <Row key={m.id} id={m.id} name={m.name} line={`${CONTROL_KIND_LABEL[m.kind]}${m.site ? ` · ${m.site}` : ""}`} right={m.cannot_come ? "Cannot come" : `Due ${startLabel(m.starts)}`} warn mobile={m.mobile} onOpen={open} />
             ))}
             {view.people.slice(0, Math.max(0, limit - view.missing.length)).map((p) => (
-              <Row key={p.id} id={p.id} name={p.name} selfie={p.selfie} line={p.at_client ? `At ${p.at_client}` : `${CONTROL_KIND_LABEL[p.kind]}${p.site ? ` · ${p.site}` : ""}`}
+              <Row key={p.id} id={p.id} name={p.name} selfie={p.selfie} line={p.on && p.at_client ? `At ${p.at_client}` : `${CONTROL_KIND_LABEL[p.kind]}${p.site ? ` · ${p.site}` : ""}`}
                 right={filter === "checks" ? `${p.missed} missed` : !p.on ? "Ended" : p.late && filter === "missing" ? `Late ${clockIST(p.in_at)}` : clockIST(p.in_at)}
                 warn={filter === "checks" || (filter === "missing" && !!p.late)} on={p.on} quiet={isQuiet(p)} mobile={p.mobile} onOpen={open} />
             ))}
@@ -273,7 +273,7 @@ function HoverCard({ h, width, onEnter, onLeave, onOpen }: { h: { person: BoardP
         </div>
       </div>
       <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px]">
-        {([["Site", p.site], ["At client", p.at_client], [p.on ? "On duty since" : "Duty", p.on ? clockIST(p.in_at) : p.out_at ? `${clockIST(p.in_at)} to ${clockIST(p.out_at)}` : clockIST(p.in_at)],
+        {([["Site", p.site], ["At client", p.on ? p.at_client : null], [p.on ? "On duty since" : "Duty", p.on ? clockIST(p.in_at) : p.out_at ? `${clockIST(p.in_at)} to ${clockIST(p.out_at)}` : clockIST(p.in_at)],
           ["Last seen", p.live ? timeAgo(p.seen_at) : "At start of duty"], ["Checks", p.passed || p.missed ? `${p.passed ?? 0} passed, ${p.missed ?? 0} missed` : null]] as Array<[string, string | null | undefined]>)
           .filter(([, v]) => v)
           .map(([k, v]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="truncate text-right text-foreground" title={v ?? ""}>{v}</dd></div>)}
