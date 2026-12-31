@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/FormField";
@@ -89,7 +89,7 @@ export function NewProspectDialog({ viewAll, meId, onClose, onSaved }: { viewAll
             <h3 className="text-base font-semibold">1. Company</h3>
             <div className="flex rounded-full bg-muted p-1">
               <button type="button" data-no-pill aria-pressed={isNew} className={twoWay(isNew)} onClick={() => { setIsNew(true); setUnitId(NEW_SITE); }}>New company</button>
-              <button type="button" data-no-pill aria-pressed={!isNew} className={twoWay(!isNew)} onClick={() => setIsNew(false)}>Works with us already</button>
+              <button type="button" data-no-pill aria-pressed={!isNew} className={twoWay(!isNew)} onClick={() => setIsNew(false)}>Existing client</button>
             </div>
             {isNew ? (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -166,11 +166,11 @@ export function NewProspectDialog({ viewAll, meId, onClose, onSaved }: { viewAll
           </section>
           </div>
         </form>
-        <div className="sticky -bottom-6 z-20 -mx-6 -mb-6 mt-2 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-card px-6 py-3 shadow-[0_16px_0_var(--card)]">
-          <p className="mr-auto min-w-0 text-sm text-muted-foreground" aria-live="polite">{missing.length ? `Still needed: ${missing.join(", ")}` : "Ready to save"}</p>
+        <DialogFooter className="flex-wrap sm:items-center">
+          <p className="text-sm max-sm:!flex-[1_0_100%] sm:mr-auto text-muted-foreground" aria-live="polite">{missing.length ? `Still needed: ${missing.join(", ")}` : "Ready to save"}</p>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" form="new-prospect" data-no-confirm="true" disabled={save.isPending}>{save.isPending ? "Saving…" : "Add prospect"}</Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

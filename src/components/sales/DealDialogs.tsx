@@ -68,10 +68,10 @@ export function ClientAnswerDialog({ quote, lead, clientMade, onClose, onOwnSetu
     },
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["crm"] });
-      if (!accepted) toast.success("Saved — change the proposal and send it again");
+      if (!accepted) toast.success("Saved. Change the proposal and send it again");
       else if (r?.submitted) toast.success("Sent to leadership for approval.");
       else if (r?.unit_id) { toast.success("Saved. Now fill the client details."); onClose(); onFill(r.unit_id); return; }
-      else toast.warning(`Saved. Rate card still missing for ${r?.rates_missing ?? "a role"} — then send it to leadership.`);
+      else toast.warning(`Saved. Rate card still missing for ${r?.rates_missing ?? "a role"}. Then send it to leadership.`);
       onClose();
     },
     onError: (e) => toast.error(errorText(e, "Could not save the answer")),
@@ -292,7 +292,7 @@ export function ContractDraftDialog({
                 <button type="button" className={choice(orgMode === "existing")} style={choiceStyle(orgMode === "existing")} aria-pressed={orgMode === "existing"} onClick={() => setOrgMode("existing")}>{tick(orgMode === "existing")}
                   <Building2 className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
                   <span><span className="block text-sm font-semibold">Existing organisation</span>
-                    <span className="block text-xs text-muted-foreground">The company already works with us (e.g. SBI) — this is a new site of it.</span></span>
+                    <span className="block text-xs text-muted-foreground">The company already works with us (for example SBI). This is a new site of it.</span></span>
                 </button>
                 <button type="button" className={choice(orgMode === "new")} style={choiceStyle(orgMode === "new")} aria-pressed={orgMode === "new"} onClick={() => setOrgMode("new")}>{tick(orgMode === "new")}
                   <Plus className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
@@ -302,7 +302,7 @@ export function ContractDraftDialog({
               </div>
               {similar.length && !(orgMode === "existing" && customerId) ? (
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
-                  <div className="text-xs font-semibold text-amber-800 dark:text-amber-200">Already with us? These organisations have a similar name — pick one instead of making a duplicate:</div>
+                  <div className="text-xs font-semibold text-amber-800 dark:text-amber-200">Already with us? These organisations have a similar name. Pick one instead of making a duplicate:</div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {similar.map((o) => (
                       <button key={o.id} type="button" onClick={() => { setOrgMode("existing"); pickOrg(o.id); }}
@@ -471,7 +471,7 @@ export function DecideDialog({ requestId, company, onClose }: { requestId: strin
     onSuccess: (res) => {
       // The deal page first (stage, contract card, next step), then everything else the approval switched on.
       void qc.invalidateQueries({ queryKey: ["crm"] }).then(() => qc.invalidateQueries());
-      toast.success(res === "approved" ? "Approved — the contract is live and recruitment has the openings" : res === "next_step" ? "Approved — sent to the next approver" : "Sent back to the rep");
+      toast.success(res === "approved" ? "Approved. The contract is live." : res === "next_step" ? "Approved. Sent to the next approver." : "Sent back to the rep");
       onClose();
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -505,13 +505,13 @@ export function DecideDialog({ requestId, company, onClose }: { requestId: strin
         {r?.reason ? <p className="rounded-[var(--r-inner)] border border-border px-4 py-2 text-sm"><span className="text-muted-foreground">Message: </span>{r.reason}</p> : null}
         {toFill.length ? <p className="rounded-[var(--r-inner)] bg-secondary/60 px-4 py-2 text-xs text-muted-foreground">Client details still missing: {toFill.join(", ")}</p> : null}
         {overview ? <ContractOverview ids={overview.ids} /> : <div className="h-40 animate-pulse rounded-[var(--r-card)] bg-muted/40" />}
-        <div className="sticky -bottom-6 z-20 -mx-6 -mb-6 mt-2 flex flex-wrap items-center gap-3 border-t border-border px-6 py-3 shadow-[0_-12px_30px_-18px_rgb(0_0_0_/_0.35)]" style={{ background: "var(--card)" }}>
-          <div className="min-w-[16rem] flex-1">
-            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Message — needed to send back (what should the rep change?)" aria-label="Message" className="h-10 rounded-full" />
+        <DialogFooter className="flex-wrap sm:items-center">
+          <div className="max-sm:!flex-[1_0_100%] sm:min-w-[16rem] sm:!flex-1">
+            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="What should they change? (needed to send back)" aria-label="Message" className="h-10 rounded-full" />
           </div>
           <Button variant="outline" data-no-confirm="true" onClick={() => decide.mutate("reject")} disabled={!note.trim() || decide.isPending}><X className="mr-1 h-4 w-4" /> Send back</Button>
           <Button onClick={() => decide.mutate("approve")} disabled={decide.isPending || !r}><CheckCircle2 className="mr-1 h-4 w-4" /> Approve deal</Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -406,10 +406,10 @@ nav[data-bottom-nav][data-m3-nav][data-glass="dock"] {
   border-color: rgb(255 255 255 / 0.12) !important;
   box-shadow: 0 26px 64px -18px rgb(0 0 0 / 0.75), inset 0 1px 0 rgb(255 255 255 / 0.08) !important;
 }
-[data-sonner-toaster] [data-sonner-toast][data-type="success"] { background: color-mix(in oklab, #10b981 16%, color-mix(in oklab, var(--card) 62%, transparent)) !important; }
-[data-sonner-toaster] [data-sonner-toast][data-type="error"] { background: color-mix(in oklab, #ef4444 16%, color-mix(in oklab, var(--card) 62%, transparent)) !important; }
-[data-sonner-toaster] [data-sonner-toast][data-type="warning"] { background: color-mix(in oklab, #f59e0b 18%, color-mix(in oklab, var(--card) 62%, transparent)) !important; }
-[data-sonner-toaster] [data-sonner-toast][data-type="info"] { background: color-mix(in oklab, #3b82f6 14%, color-mix(in oklab, var(--card) 62%, transparent)) !important; }
+[data-sonner-toaster] [data-sonner-toast][data-type="success"] { background: color-mix(in oklab, #10b981 16%, color-mix(in oklab, var(--card) 96%, transparent)) !important; }
+[data-sonner-toaster] [data-sonner-toast][data-type="error"] { background: color-mix(in oklab, #ef4444 16%, color-mix(in oklab, var(--card) 96%, transparent)) !important; }
+[data-sonner-toaster] [data-sonner-toast][data-type="warning"] { background: color-mix(in oklab, #f59e0b 18%, color-mix(in oklab, var(--card) 96%, transparent)) !important; }
+[data-sonner-toaster] [data-sonner-toast][data-type="info"] { background: color-mix(in oklab, #3b82f6 14%, color-mix(in oklab, var(--card) 96%, transparent)) !important; }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   nav[data-bottom-nav][data-m3-nav][data-glass="dock"], [data-sonner-toaster] [data-sonner-toast] { background: var(--card) !important; }
