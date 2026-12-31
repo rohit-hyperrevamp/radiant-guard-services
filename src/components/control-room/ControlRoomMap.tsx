@@ -62,6 +62,14 @@ export function ControlRoomMap({
         map.current = m;
         detach = attachModernBasemap(lib as never, m as never);
         lib.control.zoom({ position: "topright" }).addTo(m);
+        // + and - keep the middle of the part you can see: the list covers the left (phones: the bottom).
+        const step = (by: number) => {
+          const p = cb.current.pad;
+          const size = m.getSize();
+          return m.setZoomAround(lib.point((p.left + size.x) / 2, (p.top + size.y - p.bottom) / 2), m.getZoom() + by);
+        };
+        m.zoomIn = (by) => step(by ?? 1);
+        m.zoomOut = (by) => step(-(by ?? 1));
         layer.current = lib.layerGroup().addTo(m);
         m.on("moveend zoomend", () => setView((v) => v + 1));
         m.on("movestart zoomstart", () => cb.current.onHover(null));

@@ -27,6 +27,11 @@ describe("control room board", () => {
   });
 });
 
+it("the name you type comes before people who only share the role", () => {
+  const list = [p("7", { name: "Amit Testwala", role: "Field Officer" }), p("8", { name: "Field Officer Test", role: "Field Officer" })];
+  expect(boardView(list, [], "all", "Field Officer Test").people[0].id).toBe("8");
+});
+
 describe("clusters", () => {
   it("joins near people when zoomed out, takes them apart when zoomed in, loses nobody", () => {
     const many = Array.from({ length: 1500 }, (_, i) => p(String(i), { lat: 18 + (i % 40) * 0.02, lng: 73 + Math.floor(i / 40) * 0.02 }));
