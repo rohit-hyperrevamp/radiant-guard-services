@@ -1,11 +1,18 @@
 /* Control room: full map, photo pins that blink while on duty, number circles for groups. */
-html[data-full-map] main[data-admin-scroll],
+/* In the base layer: only an earlier layer wins over the page frame's own "important" padding. */
+@layer base {
+  html[data-full-map] main[data-admin-scroll] { padding: 0 !important; }
+}
 html[data-mobile-app][data-full-map] main[data-admin-scroll] { padding: 0 !important; }
+/* The "?" stays clear of the list: above the closed bar, away while the list is open. */
+html[data-mobile-app][data-full-map] [data-help-button] { bottom: calc(var(--help-row) + 62px) !important; }
+html[data-mobile-app][data-full-map="open"] [data-help-button] { opacity: 0; pointer-events: none; }
 .cr-root { height: calc(100dvh - 104px); min-height: 460px; }
 html[data-mobile-app] .cr-root { height: calc(100dvh - var(--cr-top, 60px)); min-height: 0; }
 .cr-root .leaflet-top.leaflet-right { top: 100px; }
+.cr-root .leaflet-bottom.leaflet-right { right: 84px; }
 .cr-root .leaflet-control-attribution { max-width: 420px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html[data-mobile-app] .cr-root .leaflet-top.leaflet-right { top: 116px; }
+html[data-mobile-app] .cr-root .leaflet-top.leaflet-right { top: 74px; }
 html[data-mobile-app] .cr-root .leaflet-bottom { bottom: calc(var(--dock-h) + var(--dock-gap) + var(--safe-bottom) + 72px); }
 html[data-mobile-app] .cr-root .rmap-switch-btn { padding: 6px 9px; }
 
@@ -18,7 +25,8 @@ html[data-mobile-app] .cr-root .rmap-switch-btn { padding: 6px 9px; }
   border: 3px solid var(--pin); background: var(--card); color: var(--foreground); font: 600 12px/1 var(--font-sans);
   box-shadow: 0 3px 10px -2px rgb(0 0 0 / .4); transition: transform .15s ease;
 }
-.cr-pin-face img { width: 100%; height: 100%; object-fit: cover; }
+/* Leaflet sizes pictures inside the map itself, hence the stronger rule. */
+.cr-pin-face img { width: 100% !important; height: 100% !important; max-width: none !important; object-fit: cover; }
 .cr-pin:hover .cr-pin-face { transform: scale(1.12); }
 .cr-pin.is-on::before {
   content: ""; position: absolute; inset: 0; border-radius: 9999px; background: var(--pin); opacity: .4;
@@ -31,7 +39,11 @@ html[data-mobile-app] .cr-root .rmap-switch-btn { padding: 6px 9px; }
   position: absolute; right: -4px; top: -4px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 9999px;
   background: var(--destructive); color: #fff; border: 2px solid var(--card); font: 700 10px/1 var(--font-sans);
 }
-.cr-group { --pin: oklch(0.6 0.15 158); position: relative; display: grid; place-items: center; width: 46px; height: 46px; }
+.cr-group { --pin: oklch(0.36 0.02 260); position: relative; display: grid; place-items: center; width: 46px; height: 46px; }
+.cr-group-guard { --pin: oklch(0.6 0.15 158); }
+.cr-group-field_officer { --pin: oklch(0.55 0.21 292); }
+.cr-group-ops, .cr-group-staff { --pin: oklch(0.58 0.17 250); }
+.dark .cr-group:not([class*="cr-group-"]) { --pin: oklch(0.5 0.03 260); }
 .cr-group > b {
   position: absolute; inset: 0; display: grid; place-items: center; border-radius: 9999px; border: 3px solid var(--card);
   background: var(--pin); color: #fff; font: 600 14px/1 var(--font-sans); box-shadow: 0 4px 14px -3px rgb(0 0 0 / .45);

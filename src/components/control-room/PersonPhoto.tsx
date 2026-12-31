@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
  */
 type Want = { id: string; selfie?: string };
 const KEEP_MS = 50 * 60_000;
-const cache = new Map<string, { url: string | null; at: number }>();
+const cache = new Map<string, { url: string | null; at: number; selfie?: string }>();
 const waiting = new Map<string, Want>();
 const listeners = new Set<() => void>();
 let version = 0;
@@ -38,7 +38,7 @@ async function flush() {
     const rest = list.filter((w) => !thumbs.get(w.id) && w.selfie);
     const signed = rest.length ? (await supabase.storage.from(SELFIE_BUCKET).createSignedUrls(rest.map((w) => w.selfie!), 3600)).data ?? [] : [];
     const byPath = new Map(signed.map((s) => [s.path, s.signedUrl]));
-    for (const w of list) cache.set(w.id, { url: thumbs.get(w.id) || (w.selfie && byPath.get(w.selfie)) || null, at });
+    for (const w of list) cache.set(w.id, { url: thumbs.get(w.id) || (w.selfie && byPath.get(w.selfie)) || null, at, selfie: w.selfie });
   } catch {
     for (const w of list) cache.set(w.id, { url: null, at: at - KEEP_MS + 60_000 }); // try again in a minute
   }
@@ -48,7 +48,8 @@ export function wantPhotos(list: Want[]) {
   const now = Date.now();
   for (const w of list) {
     const c = cache.get(w.id);
-    if (!c || now - c.at > KEEP_MS) waiting.set(w.id, w);
+    // Asked before without a start photo: ask again now that there is one.
+    if (!c || now - c.at > KEEP_MS || (!c.url && w.selfie && c.selfie !== w.selfie)) waiting.set(w.id, w);
   }
   if (waiting.size && !timer) timer = setTimeout(flush, 60);
 }

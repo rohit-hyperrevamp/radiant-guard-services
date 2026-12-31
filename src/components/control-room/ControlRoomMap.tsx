@@ -105,7 +105,7 @@ export function ControlRoomMap({
       const url = one ? photoOf(one.id) : null;
       const html = one
         ? `<span class="cr-pin cr-pin-${one.kind} ${one.on ? "is-on" : "is-off"}${dim ? " is-dim" : ""}${one.id === openId ? " is-open" : ""}"><span class="cr-pin-face">${url ? `<img src="${esc(url)}" alt="" onerror="this.replaceWith('${esc(initialsOf(one.name))}')">` : esc(initialsOf(one.name))}</span>${alert}</span>`
-        : `<span class="cr-group${dim ? " is-dim" : ""}"><b>${g.members.length}</b>${alert}</span>`;
+        : `<span class="cr-group${g.members.every((p) => p.kind === g.members[0].kind) ? ` cr-group-${g.members[0].kind}` : ""}${dim ? " is-dim" : ""}"><b>${g.members.length}</b>${alert}</span>`;
       const key = one ? one.id : `g:${g.key}`;
       seen.add(key);
       const label = one ? `${one.name}, ${one.on ? "on duty" : "duty ended"}` : `${g.members.length} people here`;

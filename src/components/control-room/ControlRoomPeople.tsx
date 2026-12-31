@@ -7,7 +7,7 @@ import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs } from "@/
 import { EmployeeRecordView } from "@/components/EmployeeRecordView";
 import { PersonPhoto } from "@/components/control-room/PersonPhoto";
 import { Button } from "@/components/ui/button";
-import { fetchPeople, type PeopleRow } from "@/lib/control-room";
+import { fetchPeople, startLabel, type PeopleRow } from "@/lib/control-room";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useAuth } from "@/lib/auth";
 import { pollMs } from "@/lib/device-perf";
@@ -23,7 +23,7 @@ const STATE: Record<PeopleRow["state"], { label: string; cls: string }> = {
 };
 const times = (r: PeopleRow) =>
   r.state === "on" ? `Since ${clockIST(r.in_at)}`
-    : r.state === "missing" ? (r.cannot_come ? "Cannot come" : r.starts ? `Due ${r.starts}` : "")
+    : r.state === "missing" ? (r.cannot_come ? "Cannot come" : r.starts ? `Due ${startLabel(r.starts)}` : "")
       : r.in_at && r.out_at ? `${clockIST(r.in_at)} to ${clockIST(r.out_at)}` : "";
 
 /** Employees for the control room: field officers, guards and operations managers, with Call and the map one tap away. */
@@ -76,7 +76,7 @@ export function ControlRoomPeople() {
         count={d ? `${d.total.toLocaleString("en-IN")} ${d.total === 1 ? "person" : "people"}` : undefined}
       >
         <div className="ios-table-wrap overflow-x-auto">
-          <table className="ios-table w-full text-sm">
+          <table data-stable-directory="" className="ios-table w-full text-sm">
             <thead><tr><th>Name</th><th>Role</th><th>Site</th><th>Status</th><th>Duty time</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody className={cn(q.isPlaceholderData && "opacity-60")}>
               {rows.map((r) => (

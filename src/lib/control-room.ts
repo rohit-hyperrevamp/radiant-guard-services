@@ -186,6 +186,14 @@ export function isOneSpot(members: Array<{ lat?: number | null; lng?: number | n
   return Math.max(...lat) - Math.min(...lat) < 0.0002 && Math.max(...lng) - Math.min(...lng) < 0.0002;
 }
 
+/** "04:30" from the server as "4:30 am". */
+export function startLabel(hhmm: string | null | undefined): string {
+  const m = /^(\d{1,2}):(\d{2})/.exec(hhmm ?? "");
+  if (!m) return "";
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? "am" : "pm"}`;
+}
+
 /** The phone has been quiet for longer than it should (guards send every 3 minutes, others more often). */
 export function isQuiet(p: Pick<BoardPerson, "live" | "seen_at" | "kind">, now = Date.now()): boolean {
   if (!p.live || !p.seen_at) return false;
