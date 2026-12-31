@@ -373,7 +373,8 @@ export const DUTY_WORDS = {
   showAll: { en: "Show all ({count})", hi: "सभी देखें ({count})" },
   showLess: { en: "Show less", hi: "कम दिखाएँ" },
   qUniform: { en: "Full uniform?", hi: "पूरी वर्दी?" },
-  qShaven: { en: "Clean shaven? (moustache is fine)", hi: "दाढ़ी बनी है? (मूँछ ठीक है)" },
+  qShaven: { en: "Clean shaven?", hi: "दाढ़ी बनी है?" },
+  qShavenHint: { en: "A moustache is fine", hi: "मूँछ ठीक है" },
   qNeat: { en: "Neat and tidy?", hi: "साफ-सुथरा?" },
   yes: { en: "Yes", hi: "हाँ" },
   no: { en: "No", hi: "नहीं" },
@@ -395,10 +396,10 @@ export const DUTY_WORDS = {
   visitOpen: { en: "still there", hi: "अभी वहीं हैं" },
   checksShaven: { en: "Not shaven", hi: "दाढ़ी नहीं बनाई" },
   presenceConfirmed: { en: "Presence confirmed", hi: "मौजूदगी पक्की हुई" },
-  presenceOutside: { en: "Saved — outside the site", hi: "सेव हुआ — साइट से बाहर" },
-  presenceThanks: { en: "Thank you — presence confirmed.", hi: "धन्यवाद — आपकी मौजूदगी पक्की हो गई।" },
+  presenceOutside: { en: "Saved, but away from the site", hi: "सेव हुआ — साइट से बाहर" },
+  presenceThanks: { en: "Thank you, presence confirmed.", hi: "धन्यवाद — आपकी मौजूदगी पक्की हो गई।" },
   presenceThanksAt: {
-    en: "Thank you — presence confirmed at {place}.",
+    en: "Thank you, presence confirmed at {place}.",
     hi: "धन्यवाद — {place} पर आपकी मौजूदगी पक्की हो गई।",
   },
   presenceFar: {
