@@ -249,6 +249,9 @@ const controlCenterRadarChildren: LeafItem[] = [
 /** Personal pages: not in the control room's short menu, they stay one tap away under the person's name. */
 const PERSONAL_GROUPS = new Set(["dashboard", "morning-brief", "tasks", "approvals", "my-attendance", "training", "live-staff", "compliance"]);
 
+/** The control room's short menu: one heading, the map first. */
+const CONTROL_ROOM_SECTIONS: typeof NAV_SECTIONS = [{ label: "Menu", keys: ["field-sense", "employees"] }];
+
 /** Sidebar categories — shared by the desktop sidebar and the phone "More" sheet. */
 const NAV_SECTIONS: Array<{ label: string; keys: string[] }> = [
   { label: "Menu", keys: ["dashboard", "morning-brief", "tasks", "approvals"] },
@@ -990,7 +993,7 @@ function AdminLayout() {
         )}
         <nav ref={sideNavRef} className={cn("scrollbar-hide flex-1 overflow-y-auto pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent)]", collapsed ? "px-3" : "px-5")}>
           {!frameReady ? <MenuSkeleton /> : (() => {
-            const sections = NAV_SECTIONS;
+            const sections = controlRoom ? CONTROL_ROOM_SECTIONS : NAV_SECTIONS;
             const used = new Set<string>();
             return (
               <div className={collapsed ? "space-y-1.5" : "space-y-3 short:space-y-1.5"}>

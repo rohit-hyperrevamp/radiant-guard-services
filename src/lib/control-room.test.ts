@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardCounts, boardView, clusterPeople, isControlRoomHome, isOneSpot, isQuiet, type BoardPerson, type MissingPerson } from "./control-room";
+import { boardCounts, boardView, clusterPeople, isControlRoomHome, isOneSpot, isQuiet, startLabel, type BoardPerson, type MissingPerson } from "./control-room";
 
 const p = (id: string, x: Partial<BoardPerson> = {}): BoardPerson => ({ id, name: `Person ${id}`, kind: "guard", on: true, date: "2026-12-31", in_at: "2026-12-31T02:00:00Z", lat: 18.5, lng: 73.8, ...x });
 const rows = [p("1"), p("2", { kind: "field_officer", late: true }), p("3", { kind: "ops" }), p("4", { on: false }), p("5", { missed: 2, site: "Demo Mall" }), p("6", { on: false, missed: 1, late: true })];
@@ -42,6 +42,10 @@ describe("clusters", () => {
     expect(isOneSpot([p("1"), p("2")])).toBe(true);
     expect(isOneSpot([p("1"), p("2", { lat: 18.51 })])).toBe(false);
   });
+});
+
+it("start times read like a clock", () => {
+  expect([startLabel("04:30"), startLabel("00:05"), startLabel("12:00"), startLabel("21:15"), startLabel(undefined)]).toEqual(["4:30 am", "12:05 am", "12:00 pm", "9:15 pm", ""]);
 });
 
 it("a quiet phone is flagged, a duty without live position is not", () => {

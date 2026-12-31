@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { DayProofsDialog } from "@/components/DayProofsDialog";
 import { PersonPhoto } from "@/components/control-room/PersonPhoto";
 import type { DayRoute } from "@/components/control-room/ControlRoomMap";
-import { CONTROL_KIND_LABEL, isQuiet, type BoardPerson, type MissingPerson } from "@/lib/control-room";
+import { CONTROL_KIND_LABEL, isQuiet, startLabel, type BoardPerson, type MissingPerson } from "@/lib/control-room";
 import { fetchDayProofs, proofTitle, proofVerdict, visitPurposeLabel, type DayProof } from "@/lib/day-proofs";
 import { fetchDriverDay, routeKm } from "@/lib/driver-route";
 import { clockIST, durationLabel } from "@/lib/radar-status";
@@ -140,7 +140,7 @@ export function PersonDay({
                 ? `On duty since ${clockIST(b.in_at)} · ${b.live ? `seen ${timeAgo(b.seen_at)}` : "place where duty started"}${b.late ? " · came late" : ""}`
                 : b.out_at ? `Duty ended at ${clockIST(b.out_at)}` : `Started at ${clockIST(b.in_at)}, end of duty not marked`
               : p.missing
-                ? `Not started. ${p.missing.source === "usual" ? "Usually starts" : "Should start"} at ${p.missing.starts}${p.missing.cannot_come ? `. Said cannot come: ${p.missing.cannot_come}` : ""}`
+                ? `Not started. ${p.missing.source === "usual" ? "Usually starts" : "Should start"} at ${startLabel(p.missing.starts)}${p.missing.cannot_come ? `. Said cannot come: ${p.missing.cannot_come}` : ""}`
                 : "Not on duty now"}
         </p>
         <div className="mt-3 flex gap-2">
@@ -150,16 +150,16 @@ export function PersonDay({
             <Button disabled className="flex-1 rounded-full">No phone number</Button>
           )}
           {onProfile && <Button variant="outline" className="rounded-full" onClick={onProfile}><IdCard className="mr-1.5 h-4 w-4" />Profile</Button>}
-          {onCentre && <Button variant="outline" size="icon" className="rounded-full" aria-label="Show on the map" onClick={onCentre}><LocateFixed className="h-4 w-4" /></Button>}
+          {onCentre && <Button variant="outline" size="icon" data-no-pill className="h-10 w-10 shrink-0 rounded-full" aria-label="Show on the map" onClick={onCentre}><LocateFixed className="h-4 w-4" /></Button>}
         </div>
       </div>
       <div className="flex shrink-0 items-center justify-between px-3 py-2">
-        <Button variant="ghost" size="icon" className="rounded-full" aria-label="Day before" onClick={() => onDate(previousIndiaDate(date))}><ChevronLeft className="h-4 w-4" /></Button>
+        <Button variant="ghost" size="icon" data-no-pill className="h-9 w-9 rounded-full" aria-label="Day before" onClick={() => onDate(previousIndiaDate(date))}><ChevronLeft className="h-4 w-4" /></Button>
         <span className="text-[13px] font-medium">
           {date === today ? "Today" : date === previousIndiaDate(today) ? "Yesterday" : new Date(`${date}T12:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}
           {day.km >= 0.1 ? <span className="font-normal text-muted-foreground"> · about {day.km.toFixed(1)} km</span> : null}
         </span>
-        <Button variant="ghost" size="icon" className="rounded-full" aria-label="Day after" disabled={date >= today} onClick={() => onDate(next())}><ChevronRight className="h-4 w-4" /></Button>
+        <Button variant="ghost" size="icon" data-no-pill className="h-9 w-9 rounded-full" aria-label="Day after" disabled={date >= today} onClick={() => onDate(next())}><ChevronRight className="h-4 w-4" /></Button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-5" data-lenis-prevent>
         {day.proofs.isLoading ? (

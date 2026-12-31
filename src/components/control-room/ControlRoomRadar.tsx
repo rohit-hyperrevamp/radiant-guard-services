@@ -11,7 +11,7 @@ import { pollMs } from "@/lib/device-perf";
 import { indiaDate } from "@/lib/work-location";
 import { clockIST } from "@/lib/radar-status";
 import { timeAgo } from "@/lib/map-people";
-import { boardCounts, boardView, CONTROL_KIND_LABEL, fetchBoard, fetchMissing, isQuiet, type BoardPerson, type ControlFilter, type MissingPerson } from "@/lib/control-room";
+import { boardCounts, boardView, CONTROL_KIND_LABEL, fetchBoard, fetchMissing, isQuiet, startLabel, type BoardPerson, type ControlFilter, type MissingPerson } from "@/lib/control-room";
 import { ControlRoomMap } from "@/components/control-room/ControlRoomMap";
 import { PersonDay, usePersonDay, type OpenPerson } from "@/components/control-room/PersonDay";
 import { PersonPhoto } from "@/components/control-room/PersonPhoto";
@@ -22,10 +22,10 @@ import { errorMessage } from "@/lib/form-copy";
 import { cn } from "@/lib/utils";
 
 const TILES: Array<{ key: ControlFilter; label: string; icon: LucideIcon; tone: string }> = [
-  { key: "guard", label: "Guards on duty", icon: Shield, tone: "text-emerald-600 dark:text-emerald-400" },
+  { key: "guard", label: "Guards", icon: Shield, tone: "text-emerald-600 dark:text-emerald-400" },
   { key: "field_officer", label: "Field officers", icon: Radio, tone: "text-violet-600 dark:text-violet-400" },
-  { key: "others", label: "Managers, others", icon: Briefcase, tone: "text-blue-600 dark:text-blue-400" },
-  { key: "missing", label: "Not started, late", icon: Clock, tone: "text-amber-600 dark:text-amber-400" },
+  { key: "others", label: "Others", icon: Briefcase, tone: "text-blue-600 dark:text-blue-400" },
+  { key: "missing", label: "Not started", icon: Clock, tone: "text-amber-600 dark:text-amber-400" },
   { key: "checks", label: "Checks missed", icon: ShieldAlert, tone: "text-rose-600 dark:text-rose-400" },
 ];
 const STEP = 60;
@@ -37,11 +37,6 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
   const { can } = useCurrentPermissions();
   const mobile = useMobileApp();
   const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const h = document.documentElement;
-    h.setAttribute("data-full-map", "");
-    return () => h.removeAttribute("data-full-map");
-  }, []);
   // Phones: the map starts under the top bar, whatever its height is.
   useEffect(() => {
     if (!mobile || !root.current) return;
@@ -59,6 +54,12 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
   const [dates, setDates] = useState<Record<string, string>>({});
   const [centre, setCentre] = useState(0);
   const search = useDeferredValue(query);
+  // The page frame gives its whole space to the map; the "?" button moves out of the way of an open list.
+  const covered = mobile && (sheet || !!personId);
+  useEffect(() => {
+    document.documentElement.setAttribute("data-full-map", covered ? "open" : "");
+  }, [covered]);
+  useEffect(() => () => document.documentElement.removeAttribute("data-full-map"), []);
 
   const rows = useMemo(() => boardQ.data?.rows ?? [], [boardQ.data]);
   const missing = useMemo(() => missingQ.data ?? [], [missingQ.data]);
@@ -128,7 +129,8 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
   const pad = useMemo(() => (mobile ? { left: 0, top: 110, bottom: personId ? 420 : 150 } : { left: 352, top: 100, bottom: 0 }), [mobile, personId]);
   const mapPeople = useMemo(() => (board && !view.people.includes(board) ? [...view.people, board] : view.people), [view.people, board]);
   const total = view.people.length + view.missing.length;
-  const title = group ? `${group.length} people here` : search.trim() ? `${total} found` : filter === "all" ? `${counts.all} on duty now` : `${TILES.find((t) => t.key === filter)!.label}: ${total}`;
+  const title = group ? `${group.length} people here` : search.trim() ? `${total} found` : filter === "all" ? `${counts.all} on duty now` : filter === "missing" ? `${view.missing.length} not started, ${view.people.length} came late`
+    : filter === "checks" ? `${counts.checks} missed by ${total} ${total === 1 ? "person" : "people"}` : `${TILES.find((t) => t.key === filter)!.label}: ${total}`;
   const failed = boardQ.error && !boardQ.data;
   const late = boardQ.data && (boardQ.error || Date.now() - boardQ.dataUpdatedAt > 150_000);
 
@@ -169,7 +171,7 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
         ) : (
           <>
             {view.missing.slice(0, limit).map((m) => (
-              <Row key={m.id} id={m.id} name={m.name} line={`${CONTROL_KIND_LABEL[m.kind]}${m.site ? ` · ${m.site}` : ""}`} right={m.cannot_come ? "Cannot come" : `Due ${m.starts}`} warn mobile={m.mobile} onOpen={open} />
+              <Row key={m.id} id={m.id} name={m.name} line={`${CONTROL_KIND_LABEL[m.kind]}${m.site ? ` · ${m.site}` : ""}`} right={m.cannot_come ? "Cannot come" : `Due ${startLabel(m.starts)}`} warn mobile={m.mobile} onOpen={open} />
             ))}
             {view.people.slice(0, Math.max(0, limit - view.missing.length)).map((p) => (
               <Row key={p.id} id={p.id} name={p.name} selfie={p.selfie} line={p.at_client ? `At ${p.at_client}` : `${CONTROL_KIND_LABEL[p.kind]}${p.site ? ` · ${p.site}` : ""}`}
@@ -203,7 +205,7 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
                 <t.icon className={cn("h-4 w-4 shrink-0", t.tone)} />
               </span>
               <span className="mt-1.5 block truncate text-[12px] leading-tight text-muted-foreground">{t.label}</span>
-              {!mobile && <span className="block truncate text-[11px] leading-tight text-muted-foreground/80">{t.key === "missing" ? `${counts.late} came late` : t.key === "checks" ? "today" : "\u00a0"}</span>}
+              {!mobile && <span className="block truncate text-[11px] leading-tight text-muted-foreground/80">{t.key === "missing" ? `${counts.late} came late` : t.key === "checks" ? "today" : t.key === "others" ? "managers, office" : "on duty now"}</span>}
             </button>
           );
         })}
