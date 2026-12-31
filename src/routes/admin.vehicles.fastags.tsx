@@ -1,3 +1,4 @@
+import { useAssignedVehicle } from "@/lib/driver-vehicles";
 import { FormField } from "@/components/FormField";
 import { todayIST } from "@/lib/contract-renewals";
 import { matchesSearch } from "@/lib/search-match";
@@ -473,6 +474,7 @@ function FastTagFormDialog({ open, onOpenChange, title, initial, vehicles, onSub
     setLoginPassword(initial?.login_password ?? "");
     setRegisteredEmail(initial?.registered_email ?? "");
   });
+  useAssignedVehicle({ active: open && !initial, value: vehicleId, onChange: setVehicleId, options: vehicles });
 
   const selectedVehicle = vehicles.find((v) => v.id === vehicleId);
 

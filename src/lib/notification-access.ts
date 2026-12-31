@@ -49,6 +49,7 @@ const EXPLICIT: Record<string, string> = {
   // work and stay role-agnostic so drivers without Transport access see them.
   vehicles: "vehicles",
   vehicles_trip: "vehicles",
+  vehicles_assignment: "vehicles",
   vehicles_expense: "vehicles",
   vehicles_fastag: "vehicles",
   vehicles_expiry: "vehicles",

@@ -1,4 +1,5 @@
 // Insurance policy form, used on Transport → Expenses and on the insurance page.
+import { useAssignedVehicle } from "@/lib/driver-vehicles";
 import { useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -74,6 +75,7 @@ export function InsuranceFormDialog({ open, onOpenChange, title, initial, vehicl
     setEnabled(initial?.enabled ?? true);
     setFile(null);
   });
+  useAssignedVehicle({ active: open && !initial, value: vehicleId, onChange: setVehicleId, options: vehicles });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

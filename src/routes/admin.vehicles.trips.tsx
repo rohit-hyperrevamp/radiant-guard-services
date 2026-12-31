@@ -1,3 +1,4 @@
+import { useAssignedVehicle } from "@/lib/driver-vehicles";
 import { FormFooter } from "@/components/FormFooter";
 import { FormField, useFormErrors } from "@/components/FormField";
 import { createFileRoute } from "@tanstack/react-router";
@@ -302,6 +303,7 @@ function BookTripDialog({ initial, places, onClose, onSaved }: {
   const driverOptions = useMemo(() => optionsQ.data?.drivers ?? [], [optionsQ.data]);
   const driverList = useMemo(() => driverGroups(driverOptions), [driverOptions]);
   const vehicleOptions = optionsQ.data?.vehicles ?? [];
+  useAssignedVehicle({ active: !initial.id && !!driverId, driverId, value: vehicleId, onChange: setVehicleId, options: vehicleOptions });
   const chosenDriver = driverOptions.find((d) => d.id === driverId);
   const chosenVehicle = vehicleOptions.find((v) => v.id === vehicleId);
 

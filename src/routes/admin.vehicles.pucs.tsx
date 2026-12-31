@@ -1,3 +1,4 @@
+import { useAssignedVehicle } from "@/lib/driver-vehicles";
 import { FormField } from "@/components/FormField";
 import { todayIST } from "@/lib/contract-renewals";
 import { matchesSearch } from "@/lib/search-match";
@@ -383,6 +384,7 @@ function PucFormDialog({ open, onOpenChange, title, initial, vehicles, onSubmit 
     setEnabled(initial?.enabled ?? true);
     setFile(null);
   });
+  useAssignedVehicle({ active: open && !initial, value: vehicleId, onChange: setVehicleId, options: vehicles });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

@@ -81,6 +81,7 @@ import { TravelRecorder } from "@/components/field/TravelRecorder";
 import { DutyAlert } from "@/components/duty/DutyAlert";
 import { NightRouteAlert } from "@/components/night/NightRouteAlert";
 import { VisitAlert } from "@/components/radar/VisitAlert";
+import { DriverVehicleAlert } from "@/components/transport/DriverVehicleAlert";
 import { TaskAlert } from "@/components/tasks/TaskAlert";
 import { FirstLoginCode } from "@/components/FirstLoginCode";
 import { ImpersonationBanner, ViewAsUserButton } from "@/components/ImpersonationControls";
@@ -1137,7 +1138,7 @@ function AdminLayout() {
       {isReady && user && !permsLoading ? <NotificationSlideIn /> : null}
       {isReady && user && !permsLoading ? <DutyAlert /> : null}
       {isFieldOfficer && isReady && user && !permsLoading ? <><VisitAlert /><NightRouteAlert /></> : null}
-      {mobileApp && isReady && user && !permsLoading ? <TaskAlert /> : null}
+      {mobileApp && isReady && user && !permsLoading ? <><TaskAlert /><DriverVehicleAlert /></> : null}
       {isReady && user && isFieldOfficer ? <TravelRecorder /> : null}
       {isReady && user && !permsLoading ? <FirstLoginCode /> : null}
       {isReady && user && !permsLoading ? <HelpFinder mobile={mobileApp} sidebarWidth={collapsed ? 84 : 260} /> : null}

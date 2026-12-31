@@ -17,6 +17,7 @@ const TYPES: Record<string, string | null> = {
   "approval:": null, "approval:no_approver": null, own_request_waiting: null, "revised_rates:allowed": null, "revised_rates:approved": null, "revised_rates:sent": null,
   duty_assigned: null, duty_accepted: null, duty_declined: null, duty_cancelled: null, duty_last_day: null, duty_finished: null,
   reliever_wait: null, shift_absence: null, shift_absence_reply: null, presence_check: null, presence_check_: null, presence_check_not_proper: null, presence_check_moved_away: null, presence_check_nudge: null,
+  own_duty_closed: null, own_vehicle: null, vehicles_assignment: "vehicles",
   driver_trip: null, driver_trip_cancelled: null, driver_expense_: null,
   driver_fastag_acknowledged: null, driver_fastag_cancelled: null, driver_fastag_recharged: null,
   held_asset_issued: null, held_asset_returned: null, new_team_member: null, document_submitted: null,

@@ -14,6 +14,7 @@ import { clockTime, timeAgo } from "@/lib/map-people";
 import { TripKindPicker, type JobKind } from "@/components/transport/TripKindPicker";
 import { TRIP_VIEW_COLS, TripViewDialog, type TripView } from "@/components/transport/TripViewDialog";
 import { fetchTripOptions, indiaToday, remindDriver, tripKindLabel, tripKmText, tripRoute, tripStage } from "@/lib/transport";
+import { useAssignedVehicle } from "@/lib/driver-vehicles";
 import { errorMessage, errorText } from "@/lib/form-copy";
 import { cn } from "@/lib/utils";
 import { locationFreshness, type WorkPerson } from "@/lib/work-location";
@@ -137,6 +138,7 @@ function AssignCarDialog({ driver, job, onClose, onSaved }: { driver: WorkPerson
   const optionsQ = useQuery({ queryKey: ["transport", "assign-car", today, start, change], enabled: !!start, queryFn: () => fetchTripOptions(today, start, null, change) });
   const cars = optionsQ.data?.vehicles ?? [];
   const chosen = cars.find((v) => v.id === vehicle);
+  useAssignedVehicle({ active: !change, driverId: driver.id, value: vehicle, onChange: setVehicle, options: cars });
   const current = change ? cars.find((v) => v.vehicle_number === driver.vehicle_number)?.id : undefined;
   useEffect(() => { if (current) setVehicle((v) => v || current); }, [current]);
   const form = useFormErrors({

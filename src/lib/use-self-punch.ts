@@ -1,4 +1,5 @@
 import { siteFrom } from "@/lib/site-places";
+import { flexDutyKey, flexOvertimeMs, flexWorkedMs, useFlexDuty } from "@/lib/flex-duty";
 import { MY_OT_DUTY_KEY } from "@/lib/ot-duty";
 import { isGuardRole } from "@/lib/role-keys";
 import { useEffect, useState, useRef } from "react";
@@ -34,6 +35,7 @@ import {
   logoutSummary,
   overtimeMs,
   workedMs,
+  formatHoursMinutes,
 } from "@/lib/workday";
 import { MY_WORKDAY_KEY, shiftHoursForPunch, useMyWorkday } from "@/lib/my-workday";
 import { errorText } from "@/lib/form-copy";
@@ -72,6 +74,17 @@ type AttendanceLocationRule = {
   shift_start?: string | null;
   shift_end?: string | null;
 };
+
+/** A second part on the same day (flexible duty): the server keeps the first start and adds the hours. */
+async function startAgain(candidateId: string, geo: Geo | null, photo: { path: string; place: string | null } | null): Promise<SelfPunch> {
+  const { error } = await supabase.rpc("duty_start_again" as never, {
+    _lat: geo?.lat ?? null, _lng: geo?.lng ?? null, _accuracy: geo?.accuracy ?? null, _photo: photo?.path ?? null, _place: photo?.place ?? null,
+  } as never);
+  if (error) throw error;
+  const row = await fetchTodayPunch(candidateId);
+  if (!row) throw new Error("Duty started, but it could not be read. Open the app again.");
+  return row;
+}
 
 export type PunchState = "idle" | "in" | "done";
 
@@ -239,6 +252,12 @@ export function useSelfPunch({
   const punch = (punchQ.data ?? null) as SelfPunch | null;
   const state: PunchState = !punch ? "idle" : punch.check_out_at ? "done" : "in";
 
+  const flexQ = useFlexDuty(candidateId);
+  const flex = flexQ.data ?? null;
+  /** Today's duty follows the flexible rules (parts, OT only after "Continue"). */
+  const flexDay = flex?.tracked && flex.punch_id === punch?.id ? flex : null;
+  const canStartAgain = state === "done" && !!flex?.can_start_again && flex.punch_id === punch?.id;
+
   const openVisitQ = useQuery({
     queryKey: ["fo-open-visit", candidateId],
     enabled: !!candidateId && state === "in",
@@ -315,6 +334,18 @@ export function useSelfPunch({
   const confirmPunch = (action: "in" | "out", location: string) => {
     // Short duty (owner 16-Dec): say how long is left and what today becomes (HD / A) before logging out.
     // Office staff (owner 21-Dec): before the office end time it is "leaving early".
+    if (action === "out" && flexDay) {
+      const now = Date.now() + (workdayQ.data?.skewMs ?? 0);
+      const left = 8 * 3_600_000 - flexWorkedMs(flexDay, now);
+      const lateNoOt = !flexDay.ot_from && !!flexDay.regular_end_at && now - new Date(flexDay.regular_end_at).getTime() >= 60_000;
+      return confirmAction({
+        title: t("endNowAsk"),
+        description: left >= 60_000 ? t("flexEarly", { left: formatHoursMinutes(left, lang) }) : lateNoOt ? t("flexNoOt") : t("endNowText", { time: istTimeLabel(now), place: location }),
+        confirmText: t("endDuty"),
+        cancelText: t("keepWorking"),
+        ...(left >= 60_000 || lateNoOt ? { tone: "warning" as const } : {}),
+      });
+    }
     const officeEnd = rule?.shift_end ?? null;
     const leaving =
       action === "out" && punch?.check_in_at && officeEnd
@@ -422,7 +453,7 @@ export function useSelfPunch({
     if (!geo && !viaNetwork) throw new Error("Location is required.");
     const photo = placeRef.current.selfieRequired ? await takeSelfie("in", geo) : null;
     const [row, battery, network] = await Promise.allSettled([
-      checkIn(candidateId, geo, face, unitId, photo),
+      canStartAgain ? startAgain(candidateId, geo, photo) : checkIn(candidateId, geo, face, unitId, photo),
       readBattery(),
       readNetworkType(),
     ]);
@@ -441,6 +472,7 @@ export function useSelfPunch({
     void qc.invalidateQueries({ queryKey: ["self-attendance-month", candidateId] });
     void qc.invalidateQueries({ queryKey: ["attendance-person-month"] });
     void qc.invalidateQueries({ queryKey: MY_WORKDAY_KEY });
+    void qc.invalidateQueries({ queryKey: flexDutyKey(candidateId) });
     // A first login at a site without coordinates saves them as its reference
     // location (capture_unit_coordinates); re-read this person's one-row rule so
     // the card stops saying "No coordinates set" without a page refresh.
@@ -448,6 +480,10 @@ export function useSelfPunch({
   };
 
   const announceLogin = (row: SelfPunch, location: string) => {
+    if (canStartAgain) {
+      void notifySaved({ title: t("dutyStartedAt", { time: istTimeLabel(Date.now()) }), description: location, actionText: t("thanks") });
+      return;
+    }
     // Full-screen welcome (owner 16-Dec) when the companion is mounted; otherwise the toast.
     if (
       announceCelebration({
@@ -652,7 +688,9 @@ export function useSelfPunch({
     },
     onSuccess: (row) => {
       if (!row) return;
-      const worked = workedMs(row.check_in_at, row.check_out_at, Date.now());
+      const ended = new Date(row.check_out_at ?? Date.now()).getTime();
+      const worked = flexDay ? flexWorkedMs(flexDay, ended) : workedMs(row.check_in_at, row.check_out_at, Date.now());
+      const noOt = isGuard || (!!flexDay && !flexDay.ot_from);
       const shift = shiftHoursForPunch(workdayQ.data, row.unit_id);
       const shown = announceCelebration({
         kind: "out",
@@ -662,11 +700,11 @@ export function useSelfPunch({
         workedMs: worked,
         shiftHours: shift,
         location: (allowedUnits ?? []).find((u) => u.id === row.unit_id)?.name ?? null,
-        noOvertime: isGuard,
+        noOvertime: noOt,
       });
       if (!shown)
         void notifySaved({
-          ...logoutSummary(firstName, worked, isGuard ? 0 : overtimeMs(worked, shift), lang),
+          ...logoutSummary(firstName, worked, noOt ? 0 : flexDay ? flexOvertimeMs(flexDay, ended) : overtimeMs(worked, shift), lang),
           actionText: t("done"),
         });
       refresh();
@@ -692,6 +730,8 @@ export function useSelfPunch({
     workday: workdayQ.data ?? null,
     shiftHours: shiftHoursForPunch(workdayQ.data, punch?.unit_id),
     isGuard,
+    flex: flexDay,
+    canStartAgain,
     /** Office staff: role office hours ("HH:MM"), else null. */
     officeStart: rule?.shift_start ?? null,
     officeEnd: rule?.shift_end ?? null,

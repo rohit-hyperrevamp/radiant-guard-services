@@ -415,7 +415,7 @@ const rpc = async <T>(fn: string, args?: Record<string, unknown>): Promise<T> =>
 };
 
 export type DriverVehicle = {
-  id: string; vehicle_number: string; name: string; fuel_type: string; on_my_trip: boolean; fastag_balance: number | null;
+  id: string; vehicle_number: string; name: string; fuel_type: string; on_my_trip: boolean; is_mine?: boolean; fastag_balance: number | null;
 };
 export const fetchMyVehicles = () => rpc<DriverVehicle[]>("transport_my_vehicles");
 

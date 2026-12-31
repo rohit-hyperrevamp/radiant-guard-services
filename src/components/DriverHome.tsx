@@ -268,7 +268,7 @@ function VehicleSelect({
           <option key={v.id} value={v.id}>
             {v.vehicle_number}
             {v.name ? ` · ${v.name}` : ""}
-            {v.on_my_trip ? " (my trip)" : ""}
+            {v.is_mine ? " (my vehicle)" : v.on_my_trip ? " (my trip)" : ""}
           </option>
         ))}
       </select>
@@ -611,7 +611,8 @@ function useSendOnce() {
 
 function defaultVehicle(vehicles: DriverVehicle[]) {
   // One vehicle only: nothing to choose.
-  return vehicles.find((v) => v.on_my_trip)?.id ?? (vehicles.length === 1 ? vehicles[0].id : "");
+  // On a trip with another car the claim is about that car; else the vehicle the driver keeps.
+  return vehicles.find((v) => v.on_my_trip && v.is_mine)?.id ?? vehicles.find((v) => v.on_my_trip)?.id ?? vehicles.find((v) => v.is_mine)?.id ?? (vehicles.length === 1 ? vehicles[0].id : "");
 }
 
 function useVehicleChoice(open: boolean, vehicles: DriverVehicle[]) {
