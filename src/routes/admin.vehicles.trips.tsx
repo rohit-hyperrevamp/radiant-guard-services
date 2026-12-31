@@ -188,7 +188,7 @@ function TripsPage() {
             <PageStat label="Today" value={todayCount.toLocaleString("en-IN")} icon={CalendarClock} onClick={() => { setFrom(today); setTo(today); setTab("all"); }} />
             <PageStat label="Waiting for driver" value={count("pending").toLocaleString("en-IN")} onClick={() => setTab("pending")} />
             <PageStat label="In transit" value={count("started").toLocaleString("en-IN")} onClick={() => setTab("started")} />
-            <PageStat label="Declined — needs reassign" value={count("declined").toLocaleString("en-IN")} tone={count("declined") ? "destructive" : undefined} onClick={() => setTab("declined")} />
+            <PageStat label="Declined: needs a driver" value={count("declined").toLocaleString("en-IN")} tone={count("declined") ? "destructive" : undefined} onClick={() => setTab("declined")} />
           </>
         }
       />
@@ -220,7 +220,7 @@ function TripsPage() {
         <div className="overflow-x-auto">
           <table className="ios-table w-full text-left text-sm">
             <thead><tr className="border-b border-border text-[12px] text-muted-foreground">
-              {["Vehicle · driver", "When", "Job", "From → To", "Passengers", "Status", "Km", "Fuel", ""].map((h, i) => <th key={h || i} className="px-4 py-3 font-medium">{h}</th>)}
+              {["Vehicle · driver", "When", "Job", "From → To", "Status", "Km", "Fuel", ""].map((h, i) => <th key={h || i} className="px-4 py-3 font-medium">{h}</th>)}
             </tr></thead>
             <tbody>
               {shown.map((t) => {
@@ -228,11 +228,10 @@ function TripsPage() {
                 const active = ACTIVE_TRIP_STATUSES.includes(t.status);
                 return (
                   <tr key={t.id} id={`trip-${t.id}`} onClick={() => setViewing(t)} className={`cursor-pointer border-t border-border hover:bg-secondary/60 ${focusTrip === t.id ? "bg-accent/10 ring-2 ring-inset ring-accent" : ""}`}>
-                    <td data-label="Vehicle · driver" className="px-4 py-3"><RegisterNameCell name={v?.vehicle_number ?? "No vehicle"} secondary={[t.driver?.full_name, t.driver?.employee_code].filter(Boolean).join(" · ") || undefined} /></td>
+                    <td data-label="Vehicle · driver" className="px-4 py-3"><RegisterNameCell keepName name={v?.vehicle_number ?? "No vehicle"} secondary={[t.driver?.full_name, t.driver?.employee_code].filter(Boolean).join(" · ") || undefined} /></td>
                     <td data-label="When" className="px-4 py-3 whitespace-nowrap tabular-nums">{fmtDate(t.trip_date)}<span className="block text-[12px] text-muted-foreground">{[hhmm(t.start_time), hhmm(t.end_time)].filter(Boolean).join(" – ") || "Time not set"}</span></td>
                     <td data-label="Job" className="px-4 py-3">{tripKindLabel(t.trip_kind)}<span className="block text-[12px] text-muted-foreground">{[tripPurposeLabel(t.purpose_kind), t.customer?.name, t.unit?.name, t.purpose].filter(Boolean).join(" · ")}</span></td>
-                    <td data-label="From → To" className="px-4 py-3">{tripRoute(t.from_location, t.to_location)}</td>
-                    <td data-label="Passengers" className="max-w-[12rem] px-4 py-3"><span className="line-clamp-2">{t.passengers || "—"}</span></td>
+                    <td data-label="From → To" className="px-4 py-3">{tripRoute(t.from_location, t.to_location)}{t.passengers && <span className="block text-[12px] text-muted-foreground">{t.passengers}</span>}</td>
                     <td data-label="Status" className="px-4 py-3">
                       <Badge variant="outline" className={statusClass(t.status)}>{tripStage(t)}</Badge>
                       {t.status === "declined" && t.decline_reason && <span className="mt-1 block text-[12px] text-destructive">{t.decline_reason}</span>}
@@ -254,7 +253,7 @@ function TripsPage() {
                   </tr>
                 );
               })}
-              {shown.length === 0 && <tr><td colSpan={9} className="p-6 text-center text-muted-foreground">{tripsQ.error ? "Trips could not be loaded." : tripsQ.isLoading ? "Loading…" : "No trips in this view."}</td></tr>}
+              {shown.length === 0 && <tr><td colSpan={8} className="p-6 text-center text-muted-foreground">{tripsQ.error ? "Trips could not be loaded." : tripsQ.isLoading ? "Loading…" : "No trips in this view."}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -321,7 +320,7 @@ function BookTripDialog({ initial, places, onClose, onSaved }: {
         passengers: passengers.trim(), from_location: fromLoc.trim(), to_location: toLoc.trim(), trip_kind: kind || null, notes: notes.trim(), status: "pending",
       };
       // Reassign updates the declined trip itself (back to "waiting for driver"),
-      // so it leaves the "Declined — needs reassign" list instead of staying there
+      // so it leaves the "Declined: needs a driver" list instead of staying there
       // next to a second copy.
       const { error } = initial.id
         ? await supabase.from("driver_trips" as never)
@@ -388,7 +387,7 @@ function BookTripDialog({ initial, places, onClose, onSaved }: {
               <SelectContent>
                 {driverOptions.map((d) => (
                   <SelectItem key={d.id} value={d.id} disabled={!!d.busy_with}>
-                    {d.full_name}{d.employee_code ? ` · ${d.employee_code}` : ""} — {driverNote(d)}
+                    {d.full_name}{d.employee_code ? ` · ${d.employee_code}` : ""} · {driverNote(d)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -401,7 +400,7 @@ function BookTripDialog({ initial, places, onClose, onSaved }: {
               <SelectContent>
                 {vehicleOptions.map((v) => (
                   <SelectItem key={v.id} value={v.id} disabled={!!v.busy_with}>
-                    {vehicleLabel(v)}{v.busy_with ? ` — On another trip: ${v.busy_with}` : ""}
+                    {vehicleLabel(v)}{v.busy_with ? ` · On another trip: ${v.busy_with}` : ""}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -429,7 +428,7 @@ function CancelDialog({ trip, onClose, onSaved }: { trip: Trip; onClose: () => v
   const [reason, setReason] = useState("");
   const cancel = useMutation({
     mutationFn: () => tripAction(trip.id, "cancel", reason.trim()),
-    onSuccess: () => { toast.success("Trip cancelled — the driver has been told"); onSaved(); onClose(); },
+    onSuccess: () => { toast.success("Trip cancelled. The driver has been told"); onSaved(); onClose(); },
     onError: (e) => toast.error(errorText(e, "Could not cancel")),
   });
   return (

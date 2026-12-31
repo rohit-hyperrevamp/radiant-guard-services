@@ -168,7 +168,7 @@ function ServiceHistoryPage() {
                   const v = vMap.get(r.vehicle_id);
                   return (
                     <tr key={r.id} className="border-t border-border hover:bg-secondary/60">
-                      <td data-label="Vehicle" className="px-4 py-3"><RegisterNameCell name={v?.vehicle_number ?? "Vehicle"} secondary={v?.name || undefined} /></td>
+                      <td data-label="Vehicle" className="px-4 py-3"><RegisterNameCell keepName name={v?.vehicle_number ?? "Vehicle"} secondary={v?.name || undefined} /></td>
                       <td data-label="Service date" className="px-4 py-3 whitespace-nowrap tabular-nums">{fmtDate(r.service_date)}</td>
                       <td data-label="Odometer" className="px-4 py-3 whitespace-nowrap tabular-nums">{r.odometer_km.toLocaleString("en-IN")} km</td>
                       <td data-label="Workshop · cost" className="px-4 py-3">{r.workshop || "—"}<span className="block text-[12px] text-muted-foreground">{rupees(r.cost)}</span></td>
@@ -197,7 +197,7 @@ function ServiceHistoryPage() {
               <tbody>
                 {shownDue.map(({ v, o, due }) => (
                   <tr key={v.id} className="border-t border-border hover:bg-secondary/60">
-                    <td data-label="Vehicle" className="px-4 py-3"><RegisterNameCell name={v.vehicle_number} secondary={v.name || undefined} /></td>
+                    <td data-label="Vehicle" className="px-4 py-3"><RegisterNameCell keepName name={v.vehicle_number} secondary={v.name || undefined} /></td>
                     <td data-label="Odometer now" className="px-4 py-3 tabular-nums">{o?.latest_km != null ? `${o.latest_km.toLocaleString("en-IN")} km` : "—"}</td>
                     <td data-label="Last service" className="px-4 py-3 tabular-nums">{o?.last_service_on ? `${fmtDate(o.last_service_on)} · ${o.last_service_km?.toLocaleString("en-IN")} km` : "—"}</td>
                     <td data-label="Next due" className="px-4 py-3 tabular-nums">{[o?.next_due_km != null ? `${o.next_due_km.toLocaleString("en-IN")} km` : "", o?.next_due_date ? fmtDate(o.next_due_date) : ""].filter(Boolean).join(" · ") || "—"}</td>

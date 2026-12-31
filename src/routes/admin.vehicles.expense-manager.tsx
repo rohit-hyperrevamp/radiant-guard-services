@@ -601,7 +601,7 @@ function ExpensesPage() {
                     <td data-label="Vehicle · type" className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         {selectable && <Checkbox checked={selected.has(r.id)} onCheckedChange={() => toggle(r.id)} aria-label="Select expense" />}
-                        <RegisterNameCell name={travel ? "Own vehicle" : vehMap.get(r.vehicle_id) ?? "—"} secondary={travel ? `${expenseLabel(r.expense_type)} · ${travelClaimSummary(travel)}` : [expenseLabel(r.expense_type), r.description].filter(Boolean).join(" · ")} />
+                        <RegisterNameCell keepName name={travel ? "Own vehicle" : vehMap.get(r.vehicle_id) ?? "—"} secondary={travel ? `${expenseLabel(r.expense_type)} · ${travelClaimSummary(travel)}` : [expenseLabel(r.expense_type), r.description].filter(Boolean).join(" · ")} />
                       </div>
                     </td>
                     <td data-label="Submitted by" className="px-4 py-3">

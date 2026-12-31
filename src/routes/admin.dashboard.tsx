@@ -74,6 +74,7 @@ import { Button } from "@/components/ui/button";
 import { useCountUp } from "@/hooks/useCountUp";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentPermissions } from "@/lib/rbac";
+import { fetchExpenseEntries, monthRange, sumAmount } from "@/lib/expense-report";
 import { CONTROL_CENTER_ROLES, ROLE_KEYS } from "@/lib/role-keys";
 import { InventoryOwnerDashboard } from "@/components/inventory/InventoryOwnerDashboard";
 import { dashboardCard, inr as inrWhole } from "@/lib/inventory-api";
@@ -2422,8 +2423,11 @@ type FleetAssetsSnapshot = {
 };
 
 function TransportFleetAssetsTiles() {
+  const { canSub, isLoading: permsLoading } = useCurrentPermissions();
+  const scope = { office: false, transport: canSub("vehicles", "expense_manager"), service: canSub("vehicles", "service_manager"), insurance: canSub("vehicles", "insurance_manager"), fastag: canSub("vehicles", "fastag_manager") };
   const q = useQuery<FleetAssetsSnapshot>({
-    queryKey: ["transport-fleet-assets"],
+    queryKey: ["transport-fleet-assets", scope],
+    enabled: !permsLoading,
     staleTime: 2 * 60_000,
     refetchOnWindowFocus: false,
     retry: 2,
@@ -2433,9 +2437,10 @@ function TransportFleetAssetsTiles() {
       const horizonStr = istAddDays(todayStr, 30);
       const monthStart = `${todayStr.slice(0, 8)}01`;
 
-      const [veh, fuel, ins, puc, props, expenses, loans] = await Promise.all([
+      const [veh, spend, ins, puc, props, expenses, loans] = await Promise.all([
         supabase.from("vehicles").select("id", { count: "exact", head: true }),
-        supabase.from("vehicle_fuel_entries").select("amount").gte("entry_date", monthStart).neq("status" as never, "rejected" as never),
+        // Same entries as Transport Expenses, so the tile and the page always agree.
+        fetchExpenseEntries(monthStart, monthRange(todayStr.slice(0, 7))[1], scope),
         supabase
           .from("vehicle_insurances")
           .select("id", { count: "exact", head: true })
@@ -2461,7 +2466,7 @@ function TransportFleetAssetsTiles() {
 
       return {
         vehicles: veh.count ?? 0,
-        vehicleSpend: sum(fuel.data as Array<Record<string, unknown>> | null, "amount"),
+        vehicleSpend: sumAmount(spend),
         insuranceDue: ins.count ?? 0,
         pucDue: puc.count ?? 0,
         properties: propertyRows.length,
