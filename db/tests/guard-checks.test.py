@@ -41,7 +41,8 @@ SELECT tt.put('c',(SELECT id::text FROM presence_checks WHERE punch_id=tt.fill('
 SELECT tt.chk('answer without a photo','ERR: %required%',tt.act('nobody',$q$SELECT presence_check_respond('{c}',18.6,73.9,10,NULL,NULL)$q$));
 SELECT tt.chk('answer at the site','passed',tt.act('nobody',$q$SELECT presence_check_respond('{c}',18.6,73.9,10,'{nobody}/2026-01-01/presence-1.jpg','x')->>'status'$q$));
 SELECT tt.chk('twice','ERR: %already done%',tt.act('nobody',$q$SELECT presence_check_respond('{c}',18.6,73.9,10,'{nobody}/2026-01-01/presence-1.jpg','x')$q$));
-SELECT tt.chk('photo waits for the officer','1',tt.act('fo',$q$SELECT jsonb_array_length(guard_photos_to_check())$q$));
+SELECT tt.chk('photo waits for the officer','1',tt.act('fo',$q$SELECT count(*) FROM jsonb_array_elements(guard_photos_to_check()) x WHERE x->>'id'='{c}'$q$));
+SELECT tt.chk('notice of an answered check is read','0',(SELECT count(*)::text FROM notifications WHERE type='presence_check' AND entity_id=tt.fill('{c}') AND read_at IS NULL));
 SELECT tt.chk('the guard cannot judge himself','ERR: You cannot%',tt.act('nobody',$q$SELECT guard_check_review('{c}',true,true,true)$q$));
 SELECT tt.chk('another guard cannot','ERR: You cannot%',tt.act('driver2',$q$SELECT guard_check_review('{c}',true,true,true)$q$));
 SELECT tt.chk('all three answers needed','ERR: Answer all three%',tt.act('fo',$q$SELECT guard_check_review('{c}',true,NULL,true)$q$));
