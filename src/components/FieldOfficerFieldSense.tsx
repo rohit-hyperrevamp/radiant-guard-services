@@ -7,19 +7,25 @@ import { toast } from "sonner";
 import {
   Camera,
   CheckCircle2,
-  ExternalLink,
   Flag,
   Loader2,
   MapPin,
   Navigation,
+  PauseCircle,
   Route as RouteIcon,
   Search,
   Star,
   X,
 } from "lucide-react";
 import { matchesSearch, serverSearchWords } from "@/lib/search-match";
-import { VisitRouteMap } from "@/components/radar/VisitRouteMap";
+import { openVisitRequests } from "@/components/radar/VisitAlert";
+import { CANCEL_REASONS, VisitReason } from "@/components/radar/VisitReason";
+import { VisitTravelScreen } from "@/components/radar/VisitTravelScreen";
+import { changeVisit, fetchHeldVisits, isCompletedVisit, isOpenVisit, navigationUrl, type HeldVisit } from "@/lib/visit-flow";
 import { clockIST, durationLabel } from "@/lib/radar-status";
+import { QuickWords, VisitPointsChecklist, VisitPointsView, visitPointsKey } from "@/components/radar/VisitPoints";
+import { byDueThenNear, dueWords, fetchClientMeetings } from "@/lib/client-meetings";
+import { bestPlace, fetchPlaces, fetchVisitPoints, type SitePlace } from "@/lib/site-places";
 
 
 import { supabase } from "@/integrations/supabase/client";
@@ -45,13 +51,14 @@ import {
   clearLocalPlan,
   completeVisit,
   createVisit,
-  directionsUrl,
   fetchActivePlan,
   planVisit,
   visitOutcomeLabel,
   visitPurposeLabel,
   VISIT_OUTCOMES,
   VISIT_PURPOSES,
+  VISIT_REASONS,
+  visitReasonText,
   type VisitOutcome,
   type VisitPlan,
   type VisitPurpose,
@@ -69,15 +76,14 @@ import {
 } from "@/lib/field-visits";
 import { FieldSenseRangeFilter } from "@/components/FieldSenseRangeFilter";
 import {
-  acknowledgeFieldVisitRequest,
   completeFieldVisitRequestForUnit,
   completeFieldVisitRequestByVisit,
   listOpenRequestsForCandidate,
-  type FieldVisitRequest,
 } from "@/lib/field-visit-requests";
 import { errorText } from "@/lib/form-copy";
 import { isNetworkError } from "@/lib/error-recovery";
 import { dutyText } from "@/lib/duty-words";
+import { useCurrentUserRole } from "@/lib/use-current-user-role";
 
 
 type FoUnit = {
@@ -91,6 +97,10 @@ type FoUnit = {
   longitude: number | null;
   /** This site's own allowed distance; empty = the field officer default. */
   radius_m?: number | null;
+  /** Several places on this site ("Gate 1"); empty = the one pin above. */
+  places?: SitePlace[];
+  /** No client meeting yet in this person's period (week, or 2 weeks for an operations manager). */
+  due?: boolean;
 };
 
 const TRACK_INTERVAL_MS = 30_000;
@@ -98,12 +108,12 @@ const TRACK_INTERVAL_MS = 30_000;
  * How close a field officer must be to a client site to check in / finish. The database decides
  * (field_visit_proof_rules); this copy of its rule only drives the hints. Set in Attendance Location Rules.
  */
-type VisitRule = { radiusM: number; photoRequired: boolean; finishAtSite: boolean };
-let visitRule: VisitRule = { radiusM: 300, photoRequired: true, finishAtSite: true };
+type VisitRule = { radiusM: number; photoRequired: boolean; signatureRequired: boolean; finishAtSite: boolean };
+let visitRule: VisitRule = { radiusM: 300, photoRequired: true, signatureRequired: true, finishAtSite: true };
 async function loadVisitRule(): Promise<void> {
   const { data } = await supabase.rpc("my_attendance_location_rule" as never);
-  const r = data as { radius_m?: number; visit_photo_required?: boolean; visit_checkout_at_site?: boolean } | null;
-  if (r) visitRule = { radiusM: r.radius_m ?? 300, photoRequired: r.visit_photo_required !== false, finishAtSite: r.visit_checkout_at_site !== false };
+  const r = data as { radius_m?: number; visit_photo_required?: boolean; visit_signature_required?: boolean; visit_checkout_at_site?: boolean } | null;
+  if (r) visitRule = { radiusM: r.radius_m ?? 300, photoRequired: r.visit_photo_required !== false, signatureRequired: r.visit_signature_required !== false, finishAtSite: r.visit_checkout_at_site !== false };
 }
 const siteRadius = (unit: FoUnit | null) => unit?.radius_m ?? visitRule.radiusM;
 /** GPS drift allowance added on top of the geofence, capped so it can't be abused. */
@@ -111,9 +121,9 @@ const MAX_ACCURACY_ALLOWANCE_M = 150;
 /** Above this GPS uncertainty we do not trust the reading enough to save it on the site. */
 const MAX_CAPTURE_ACCURACY_M = 100;
 
-function geofenceAllowanceMeters(unit: FoUnit | null, accuracy: number | null | undefined): number {
+function geofenceAllowanceMeters(radius: number, accuracy: number | null | undefined): number {
   const acc = typeof accuracy === "number" && Number.isFinite(accuracy) ? Math.max(0, accuracy) : 0;
-  return siteRadius(unit) + Math.min(acc, MAX_ACCURACY_ALLOWANCE_M);
+  return radius + Math.min(acc, MAX_ACCURACY_ALLOWANCE_M);
 }
 
 type RouteCoord = {
@@ -227,16 +237,29 @@ async function loadFoUnits(candidateId: string): Promise<FoUnit[]> {
       rows = ((fresh.data ?? []) as unknown) as ScopeRow[];
     }
   }
+  // Client meetings that are due. An operations manager has no scope rows of their own: their sites come from here.
+  const meetings = await fetchClientMeetings(candidateId).catch(() => []);
+  const due = new Set(meetings.filter((m) => m.due).map((m) => m.unit_id));
+  const known = new Set(rows.map((r) => r.unit_id));
+  rows = [...rows, ...meetings.filter((m) => !known.has(m.unit_id))];
   const { fetchActiveClientIds } = await import("@/lib/active-clients");
   const activeIds = await fetchActiveClientIds();
-  const [radii] = await Promise.all([
-    supabase.from("units" as never).select("id, geofence_radius_m").not("geofence_radius_m", "is", null).limit(1000),
+  // The scope list is a saved copy; the place, address and distance come from the site itself, so a location saved today shows today.
+  const ids = rows.map((r) => r.unit_id);
+  const chunks = Array.from({ length: Math.ceil(ids.length / 150) }, (_, i) => ids.slice(i * 150, i * 150 + 150));
+  const [sites, , places] = await Promise.all([
+    Promise.all(chunks.map((c) => supabase.from("units" as never).select("id, latitude, longitude, client_address, geofence_radius_m").in("id", c))),
     loadVisitRule(),
+    fetchPlaces(ids),
   ]);
-  const own = new Map(((radii.data ?? []) as unknown as { id: string; geofence_radius_m: number }[]).map((r) => [r.id, r.geofence_radius_m]));
+  const own = new Map(sites.flatMap((r) => (r.data ?? []) as unknown as UnitRow[]).map((r) => [r.id, r]));
   const units = toFoUnits(rows)
     .filter((unit) => activeIds.has(unit.unit_id))
-    .map((unit) => ({ ...unit, radius_m: own.get(unit.unit_id) ?? null }));
+    .map((unit) => {
+      const site = own.get(unit.unit_id);
+      return site ? { ...unit, latitude: site.latitude, longitude: site.longitude, address: site.client_address ?? unit.address, radius_m: site.geofence_radius_m ?? null } : unit;
+    })
+    .map((unit) => ({ ...unit, places: places.get(unit.unit_id) ?? [], due: due.has(unit.unit_id) }));
   writeUnitsSnapshot(candidateId, units);
   return units;
 }
@@ -250,8 +273,8 @@ const toFoUnit = (r: UnitRow): FoUnit => ({ unit_id: r.id, unit_name: r.name, un
 
 /** A site outside the officer's mapped list (requested visit, or picked from "Other client sites"). */
 async function loadUnitById(unitId: string): Promise<FoUnit | null> {
-  const { data } = await supabase.from("units" as never).select(UNIT_COLUMNS).eq("id", unitId).maybeSingle();
-  return data ? toFoUnit(data as unknown as UnitRow) : null;
+  const [{ data }, places] = await Promise.all([supabase.from("units" as never).select(UNIT_COLUMNS).eq("id", unitId).maybeSingle(), fetchPlaces([unitId])]);
+  return data ? { ...toFoUnit(data as unknown as UnitRow), places: places.get(unitId) ?? [] } : null;
 }
 
 /** Other active client sites by name / CLI code — whatever the officer's row security lets them read. */
@@ -262,7 +285,9 @@ async function searchOtherUnits(query: string, exclude: Set<string>): Promise<Fo
   for (const w of words) q = q.or(`name.ilike.%${w}%,code.ilike.%${w}%`);
   const { data, error } = await q.order("name").limit(25);
   if (error) throw error;
-  return ((data ?? []) as unknown as UnitRow[]).map(toFoUnit).filter((u) => !exclude.has(u.unit_id)).slice(0, 15);
+  const found = ((data ?? []) as unknown as UnitRow[]).map(toFoUnit).filter((u) => !exclude.has(u.unit_id)).slice(0, 15);
+  const places = await fetchPlaces(found.map((u) => u.unit_id));
+  return found.map((u) => ({ ...u, places: places.get(u.unit_id) ?? [] }));
 }
 
 
@@ -271,6 +296,7 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
   const effectiveDate = viewDate ?? todayPunchDate();
   const isHistorical = !!viewDate && viewDate !== todayPunchDate();
   const qc = useQueryClient();
+  const isOperationsManager = useCurrentUserRole().roleKey === "operations_manager";
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as {
     range?: string;
@@ -370,8 +396,8 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
 
   const units = unitsQ.data ?? [];
   const visits = visitsQ.data ?? [];
-  const openVisit = visits.find((v) => !v.check_out_at) ?? null;
-  const completedCount = visits.filter((v) => v.check_out_at).length;
+  const openVisit = visits.find(isOpenVisit) ?? null;
+  const completedCount = visits.filter(isCompletedVisit).length;
   const isOnDuty = !!punchQ.data?.check_in_at && !punchQ.data?.check_out_at;
   // "I want to meet" plan: where the officer is heading (none while a visit is open).
   const planQ = useQuery({
@@ -383,6 +409,20 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
   const activePlan = openVisit ? null : planQ.data ?? null;
   const focusUnitId = openVisit?.unit_id ?? activePlan?.unit_id ?? null;
   const inScopeFocusUnit = focusUnitId ? units.find((u) => u.unit_id === focusUnitId) ?? null : null;
+  const heldQ = useQuery({
+    queryKey: ["fo-fs-held", candidateId],
+    enabled: !isHistorical,
+    queryFn: () => fetchHeldVisits(candidateId),
+    refetchInterval: 60_000,
+  });
+  const held = heldQ.data ?? [];
+  const heldOutside = held.map((h) => h.unit_id).filter((id) => !units.some((u) => u.unit_id === id)).sort();
+  const heldUnitsQ = useQuery({
+    queryKey: ["fo-fs-held-units", heldOutside.join()],
+    enabled: heldOutside.length > 0 && !unitsQ.isLoading,
+    staleTime: 5 * 60_000,
+    queryFn: async () => (await Promise.all(heldOutside.map(loadUnitById))).filter((u): u is FoUnit => !!u),
+  });
   // Fallback: the meeting site may be outside the officer's mapped scope.
   const visitUnitQ = useQuery({
     queryKey: ["fo-fs-visit-unit", focusUnitId],
@@ -458,6 +498,27 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
       if (timer) window.clearInterval(timer);
     };
   }, [candidateId, isOnDuty, isSelf, punchQ.data?.id, openVisit?.id, qc]);
+
+  // On the way to a client the place is read often, and at once when the officer comes back from Google Maps,
+  // so "I have reached the client" opens on arrival.
+  const travelling = isSelf && !isHistorical && !openVisit && !!activePlan;
+  useEffect(() => {
+    if (!travelling) return;
+    let stopped = false;
+    let reading = false;
+    const read = async () => {
+      if (reading || document.visibilityState !== "visible") return;
+      reading = true;
+      try {
+        const geo = await getCurrentPosition();
+        if (!stopped) { setPos(geo); setPosError(null); }
+      } catch { /* the slower reading above shows the problem */ } finally { reading = false; }
+    };
+    const timer = window.setInterval(() => void read(), 10_000);
+    const back = () => void read();
+    document.addEventListener("visibilitychange", back);
+    return () => { stopped = true; window.clearInterval(timer); document.removeEventListener("visibilitychange", back); };
+  }, [travelling]);
 
   const track = trackQ.data ?? [];
   const routeCoords = useMemo(() => {
@@ -574,6 +635,8 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
   // Visit flow: choose a client → "I want to meet" (plan + route) → check in → feedback.
   const [planChoice, setPlanChoice] = useState<FoUnit | null>(null);
   const [checkOutOpen, setCheckOutOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const chooserRef = useRef<HTMLDivElement | null>(null);
   const handledActionRef = useRef<string | null>(null);
 
@@ -582,6 +645,7 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
     if (!canRecord) return;
     if (search.action === "start-visit" && !openVisit) chooserRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     if (search.action === "complete-visit" && openVisit) setCheckOutOpen(true);
+    if (search.action.startsWith("go")) setMapOpen(true); // just accepted, or opened from the dashboard
     handledActionRef.current = search.action;
   }, [search.action, openVisit, canRecord]);
 
@@ -606,9 +670,13 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
       ["fo-fs-track", candidateId, day],
       ["fo-fs-requests", candidateId],
       ["fo-fs-plan", candidateId],
+      ["fo-fs-held", candidateId],
       ["fo-dashboard-visits-v2", candidateId],
       ["fo-fs-month-counts", candidateId, day.slice(0, 7)],
       ["fo-fs-last-visit", candidateId],
+      ["fo-fs-units-active", candidateId],
+      ["my-client-meetings", candidateId],
+      ["client-meetings-due"],
     ]) void qc.invalidateQueries({ queryKey: key });
   }, [qc, candidateId]);
 
@@ -620,8 +688,9 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
       return checkInAtSite({ candidateId, unit, pos, nextSeq, prevPoint, purpose });
     },
     onSuccess: (res) => {
-      toast.success(res.capturedSiteLocation ? "Checked in — site location saved for future visits" : "Checked in");
+      toast.success(res.capturedSiteLocation ? "You have reached. The site location is saved for next time." : "You have reached the client");
       setPlanChoice(null);
+      setMapOpen(false);
       qc.setQueryData(planKey, null);
       refreshVisitData();
     },
@@ -638,32 +707,39 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
       qc.setQueryData(["fo-fs-visit-unit", vars.unit.unit_id], vars.unit);
       qc.setQueryData(planKey, plan);
       setPlanChoice(null);
-      toast.success("Route ready — head to the site");
-      if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+      setMapOpen(true);
     },
     onError: (err) => toast.error(visitErrorText(err, "Could not plan the visit")),
   });
   const cancelMut = useMutation({
     networkMode: "always",
-    mutationFn: (plan: VisitPlan) => cancelPlan(plan),
-    onSuccess: () => {
+    mutationFn: (a: { plan: VisitPlan; reason: string; another: boolean }) =>
+      a.plan.local ? cancelPlan(a.plan) : changeVisit("plan", a.plan.id, "cancel", a.reason),
+    onSuccess: (_v, a) => {
       qc.setQueryData(planKey, null);
-      toast.success("Plan cancelled");
+      setMapOpen(false);
+      refreshVisitData();
+      toast.success(a.another ? "Now choose the new client" : "Visit cancelled");
+      if (a.another) setTimeout(() => chooserRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 250);
     },
-    onError: (err) => toast.error(visitErrorText(err, "Could not cancel the plan")),
+    onError: (err) => toast.error(visitErrorText(err, "Could not cancel the visit")),
+  });
+  const changeMut = useMutation({
+    networkMode: "always",
+    mutationFn: (a: { kind: "plan" | "visit"; id: string; action: "resume" | "cancel"; reason?: string }) => changeVisit(a.kind, a.id, a.action, a.reason),
+    onSuccess: (_v, a) => {
+      setLeaving(false);
+      refreshVisitData();
+      toast.success(a.action === "resume" ? "Visit continued" : "Visit cancelled. Your manager has been told.");
+      if (a.action === "resume" && a.kind === "plan") setMapOpen(true);
+    },
+    onError: (err) => toast.error(visitErrorText(err, "Could not save. Try again.")),
   });
 
-  const openRequestedSite = (unitId: string) => {
-    if (!canRecord) {
-      toast.error("Only this field officer can mark their own visit.");
-      return;
-    }
-    const mine = units.find((u) => u.unit_id === unitId);
-    if (mine) {
-      setPlanChoice(mine);
-      return;
-    }
-    void loadUnitById(unitId).then((u) => (u ? setPlanChoice(u) : toast.error("This site could not be opened.")));
+  const travel = siteReach(planUnit, pos);
+  const siteName = (id: string) => {
+    const u = [...units, ...(heldUnitsQ.data ?? [])].find((x) => x.unit_id === id);
+    return u ? [u.customer_name, u.unit_name].filter(Boolean).join(" — ") : "Client site";
   };
 
   const step = openVisit ? 3 : activePlan ? 1 : 0;
@@ -684,36 +760,38 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
       {canRecord && <VisitSteps step={step} />}
 
       {/* Emergency / admin-requested visits */}
-      <RequestedVisitsPanel
-        requests={requestsQ.data ?? []}
-        units={units}
-        onAcknowledge={async (id: string) => {
-          try {
-            await acknowledgeFieldVisitRequest(id);
-            toast.success("Acknowledged");
-            void qc.invalidateQueries({ queryKey: ["fo-fs-requests", candidateId] });
-          } catch (e) {
-            toast.error((e as Error).message ?? "Failed");
-          }
-        }}
-        onStartVisit={openRequestedSite}
-      />
+      {canRecord && <RequestedVisitsPanel count={(requestsQ.data ?? []).filter((r) => r.status === "pending" && Date.now() - Date.parse(r.created_at) < 86_400_000).length} />}
 
       {canRecord && openVisit && (
-        <AtSiteCard visit={openVisit} unit={openVisitUnit} onFinish={() => setCheckOutOpen(true)} />
+        <AtSiteCard visit={openVisit} unit={openVisitUnit} leaving={leaving} busy={changeMut.isPending} onFinish={() => setCheckOutOpen(true)} onLeave={setLeaving}
+          onCancel={(reason) => changeMut.mutate({ kind: "visit", id: openVisit.id, action: "cancel", reason })} />
       )}
-      {canRecord && !openVisit && activePlan && (
-        <TravelCard
-          plan={activePlan}
-          unit={planUnit}
+      {canRecord && !openVisit && activePlan && <TravelCard plan={activePlan} unit={planUnit} onOpen={() => setMapOpen(true)} />}
+      {canRecord && !openVisit && activePlan && planUnit && mapOpen && (
+        <VisitTravelScreen
+          siteName={planUnit.unit_name}
+          detail={[planUnit.customer_name, planUnit.address].filter(Boolean).join(" · ") || "Client site"}
+          note={activePlan.note}
+          start={activePlan.start_lat != null && activePlan.start_lng != null ? { lat: Number(activePlan.start_lat), lng: Number(activePlan.start_lng) } : null}
           pos={pos}
-          posError={pos ? null : posError}
-          isOnDuty={isOnDuty}
-          checkingIn={checkInMut.isPending}
-          cancelling={cancelMut.isPending}
-          onCheckIn={() => planUnit && checkInMut.mutate({ unit: planUnit, purpose: activePlan.purpose })}
-          onCancel={() => cancelMut.mutate(activePlan)}
+          to={travel.geo}
+          atSite={travel.atSite}
+          distance={travel.distance}
+          mapsUrl={navigationUrl(travel.geo ? { ...planUnit, latitude: travel.geo.lat, longitude: travel.geo.lng } : planUnit)}
+          urgent={!!activePlan.request_id}
+          canArrive={!!pos && !travel.blocked && isOnDuty}
+          arriving={checkInMut.isPending}
+          changing={cancelMut.isPending}
+          hint={!isOnDuty ? "Start duty on your dashboard first." : !pos ? posError ?? "Finding your location…" : !travel.geo ? "This site has no saved location. Tap when you are inside the site; it is saved for next time." : travel.blocked ? `Opens within ${travel.radius} m of the client.` : null}
+          onArrive={() => checkInMut.mutate({ unit: planUnit, purpose: activePlan.purpose })}
+          onChange={(reason, another) => cancelMut.mutate({ plan: activePlan, reason, another })}
+          onClose={() => setMapOpen(false)}
         />
+      )}
+      {canRecord && (
+        <HeldVisitsCard held={held} unitName={siteName} busy={changeMut.isPending} blocked={!!openVisit || !!activePlan}
+          onResume={(h) => changeMut.mutate({ kind: h.kind, id: h.id, action: "resume" })}
+          onCancel={(h, reason) => changeMut.mutate({ kind: h.kind, id: h.id, action: "cancel", reason })} />
       )}
       {canRecord && !openVisit && !activePlan && (
         <div ref={chooserRef} className="scroll-mt-20">
@@ -724,6 +802,7 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
             posError={pos ? null : posError}
             lastVisit={lastVisitQ.data}
             monthCounts={monthCountsQ.data}
+            isManager={isOperationsManager}
             onPick={setPlanChoice}
           />
         </div>
@@ -794,7 +873,7 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
 }
 
 /* ------------------------------ Visit flow pieces ------------------------------ */
-const FLOW_STEPS = ["Choose client", "Go to site", "Check in", "Feedback"];
+const FLOW_STEPS = ["Choose client", "Go there", "Reached", "Complete"];
 
 function VisitSteps({ step }: { step: number }) {
   return (
@@ -821,10 +900,13 @@ function VisitSteps({ step }: { step: number }) {
 }
 
 function siteReach(unit: FoUnit | null, pos: Geo | null) {
-  const geo = unitGeo(unit);
+  // Several places on the site: the one the person is at, or nearest to (same choice as the database).
+  const best = bestPlace(unit?.places, pos, siteRadius(unit));
+  const geo = best ? { lat: Number(best.place.latitude), lng: Number(best.place.longitude) } : unitGeo(unit);
+  const radius = best?.radius ?? siteRadius(unit);
   const distance = pos && geo ? distanceMeters(pos, geo) : null;
-  const atSite = distance != null && distance <= geofenceAllowanceMeters(unit, pos?.accuracy);
-  return { geo, distance, atSite, blocked: !!geo && distance != null && !atSite };
+  const atSite = distance != null && distance <= geofenceAllowanceMeters(radius, pos?.accuracy);
+  return { geo, distance, atSite, radius, blocked: !!geo && distance != null && !atSite };
 }
 
 /** Same rules as before: geofence against saved site coordinates, else save this reading as the site. */
@@ -837,10 +919,9 @@ async function checkInAtSite(params: {
   purpose: VisitPurpose | null;
 }): Promise<{ capturedSiteLocation: boolean }> {
   const { candidateId, unit, pos } = params;
-  const geo = unitGeo(unit);
+  const { geo, distance: d, atSite } = siteReach(unit, pos);
   if (geo) {
-    const d = distanceMeters(pos, geo);
-    if (d == null || d > geofenceAllowanceMeters(unit, pos.accuracy)) {
+    if (!atSite) {
       throw new Error(
         `You are ${d == null ? "away from" : formatDistance(d) + " away from"} ${unit.unit_name}. Check in only after you reach the site.`,
       );
@@ -891,8 +972,10 @@ function SiteChooser({
   posError,
   lastVisit,
   monthCounts,
+  isManager,
   onPick,
 }: {
+  isManager: boolean;
   units: FoUnit[];
   loading: boolean;
   pos: Geo | null;
@@ -909,10 +992,10 @@ function SiteChooser({
     const rows = units
       .filter((u) => matchesSearch(deferred, [u.unit_name, u.unit_code, u.customer_name, u.branch_name, u.address]))
       .map((u) => {
-        const geo = unitGeo(u);
-        return { u, d: pos && geo ? distanceMeters(pos, geo) : null };
+        const { distance } = siteReach(u, pos);
+        return { u, d: distance, due: !!u.due, distance, name: u.unit_name };
       });
-    rows.sort((a, b) => (a.d ?? Infinity) - (b.d ?? Infinity) || a.u.unit_name.localeCompare(b.u.unit_name));
+    rows.sort(byDueThenNear);
     return rows;
   }, [units, deferred, pos]);
   const mineIds = useMemo(() => new Set(units.map((u) => u.unit_id)), [units]);
@@ -923,6 +1006,7 @@ function SiteChooser({
     queryFn: () => searchOtherUnits(term, mineIds),
   });
 
+  const dueCount = units.filter((u) => u.due).length;
   const row = (u: FoUnit, d: number | null, other = false) => {
     const last = lastVisit?.get(u.unit_id) ?? null;
     const count = monthCounts?.get(u.unit_id) ?? 0;
@@ -945,6 +1029,7 @@ function SiteChooser({
             <span className="block truncate text-[12px] text-muted-foreground">
               {[u.customer_name, u.address].filter(Boolean).join(" · ")}
             </span>
+            {u.due && <span className="block text-[12px] font-semibold text-destructive">{dueWords(isManager)}</span>}
             {!other && (
               <span className="block truncate text-[11px] text-muted-foreground">
                 {last ? `Last visit ${whenAgo(last)}` : "Not visited yet"} · {count} this month
@@ -952,7 +1037,7 @@ function SiteChooser({
             )}
           </span>
           <span className="shrink-0 text-right text-[12px] font-semibold tabular-nums text-accent">
-            {d != null ? formatDistance(d) : unitGeo(u) ? "" : "No pin"}
+            {d != null ? formatDistance(d) : unitGeo(u) || u.places?.length ? "" : "No pin"}
           </span>
         </button>
       </li>
@@ -964,7 +1049,8 @@ function SiteChooser({
       <div>
         <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Step 1 · Choose a client</div>
         <h2 className="mt-1 text-lg font-medium leading-tight text-foreground">Where are you going?</h2>
-        <p className="mt-0.5 text-[13px] text-muted-foreground">Tap a client site. Your own sites come first, nearest on top.</p>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">Tap a client site. Clients who need a meeting come first, then the nearest.</p>
+        {dueCount > 0 && <p className="mt-2 rounded-xl bg-destructive/10 px-3 py-2 text-[13px] font-semibold text-destructive">{dueCount} of {units.length} {units.length === 1 ? "client" : "clients"} still {dueCount === 1 ? "needs" : "need"} a meeting {isManager ? "(once in 2 weeks)" : "this week"}</p>}
       </div>
       <div className="relative">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -993,7 +1079,7 @@ function SiteChooser({
           </ul>
         )}
         {mine.length > LIMIT && (
-          <p className="px-3 pt-2 text-[12px] text-muted-foreground">Showing the {LIMIT} nearest of {mine.length} — search to narrow down.</p>
+          <p className="px-3 pt-2 text-[12px] text-muted-foreground">Showing the first {LIMIT} of {mine.length} — search to narrow down.</p>
         )}
       </div>
       {term.length >= 2 && (
@@ -1007,10 +1093,7 @@ function SiteChooser({
             <p className="px-3 py-3 text-[13px] text-muted-foreground">No other sites match “{term}”.</p>
           ) : (
             <ul className="divide-y divide-border/60">
-              {(otherQ.data ?? []).map((u) => {
-                const geo = unitGeo(u);
-                return row(u, pos && geo ? distanceMeters(pos, geo) : null, true);
-              })}
+              {(otherQ.data ?? []).map((u) => row(u, siteReach(u, pos).distance, true))}
             </ul>
           )}
         </div>
@@ -1042,7 +1125,7 @@ function PlanVisitDialog({
   onPlan: (purpose: VisitPurpose, note: string) => void;
   onCheckInNow: (purpose: VisitPurpose) => void;
 }) {
-  const [purpose, setPurpose] = useState<VisitPurpose>("site_visit");
+  const [purpose, setPurpose] = useState<VisitPurpose>(unit.due ? "client_meeting" : "site_visit");
   const [note, setNote] = useState("");
   const { geo, distance, atSite } = siteReach(unit, pos);
   const busy = planning || checkingIn;
@@ -1069,8 +1152,8 @@ function PlanVisitDialog({
           </div>
 
           <div>
-            <div className="mb-2 text-[12px] font-semibold text-foreground">Why are you going?</div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="mb-2 text-[13px] font-semibold text-foreground">What kind of visit is it?</div>
+            <div className="grid grid-cols-2 gap-2">
               {VISIT_PURPOSES.map((p) => (
                 <button
                   key={p.value}
@@ -1111,20 +1194,20 @@ function PlanVisitDialog({
           )}
           {canAct && atSite && (
             <div className="rounded-xl border border-emerald-300/60 bg-emerald-50 p-3 text-xs font-semibold text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-200">
-              You are already at this site. You can check in now.
+              You are already at this site.
             </div>
           )}
         </div>
         <DialogFooter className="gap-2 sm:gap-2">
           {canCheckInHere && (
-            <Button disabled={busy} onClick={() => onCheckInNow(purpose)}>
+            <Button variant={atSite ? "default" : "outline"} disabled={busy} onClick={() => onCheckInNow(purpose)}>
               {checkingIn && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-              {geo ? "I'm here, check in" : "Check in here"}
+              I am already there
             </Button>
           )}
-          <Button variant={canCheckInHere ? "outline" : "default"} disabled={busy || !canAct} onClick={() => onPlan(purpose, note)}>
+          <Button variant={atSite ? "outline" : "default"} disabled={busy || !canAct} onClick={() => onPlan(purpose, note)}>
             {planning ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Navigation className="mr-1.5 h-4 w-4" />}
-            {canCheckInHere ? "Show route" : "I want to meet — show route"}
+            Start visit
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1132,95 +1215,48 @@ function PlanVisitDialog({
   );
 }
 
-function TravelCard({
-  plan,
-  unit,
-  pos,
-  posError,
-  isOnDuty,
-  checkingIn,
-  cancelling,
-  onCheckIn,
-  onCancel,
-}: {
-  plan: VisitPlan;
-  unit: FoUnit | null;
-  pos: Geo | null;
-  posError: string | null;
-  isOnDuty: boolean;
-  checkingIn: boolean;
-  cancelling: boolean;
-  onCheckIn: () => void;
-  onCancel: () => void;
-}) {
-  const [roadMeters, setRoadMeters] = useState<number | null>(null);
-  const onRoute = useCallback((m: number | null) => setRoadMeters(m), []);
-  const { geo, distance, atSite, blocked } = siteReach(unit, pos);
-  const name = unit?.unit_name ?? "the site";
+/** Small card under the map: opens the full-screen map again. */
+function TravelCard({ plan, unit, onOpen }: { plan: VisitPlan; unit: FoUnit | null; onOpen: () => void }) {
   return (
-    <section className="space-y-3 rounded-[var(--r-card)] bg-card p-4 shadow-sm sm:p-5" aria-label={`Going to ${name}`}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Step 2 · Go to the site</div>
-          <h2 className="mt-1 text-lg font-medium leading-tight text-foreground">Going to {name}</h2>
-          <p className="mt-0.5 text-[13px] text-muted-foreground">
-            {[unit?.customer_name, visitPurposeLabel(plan.purpose), `planned ${clockIST(plan.created_at)}`].filter(Boolean).join(" · ")}
-          </p>
-          {plan.note && <p className="mt-1 text-[13px] text-foreground">“{plan.note}”</p>}
-        </div>
-        <Button variant="ghost" size="sm" disabled={cancelling || checkingIn} onClick={onCancel}>
-          {cancelling ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <X className="mr-1 h-3.5 w-3.5" />}
-          Cancel plan
-        </Button>
+    <section className="space-y-3 rounded-[var(--r-card)] bg-card p-4 shadow-sm sm:p-5" aria-label={`Going to ${unit?.unit_name ?? "the site"}`}>
+      <div>
+        <div className="text-[13px] font-semibold text-accent">{plan.request_id ? "Sent by your manager" : "On the way"}</div>
+        <h2 className="mt-1 text-lg font-medium leading-tight text-foreground">Going to {unit?.unit_name ?? "the site"}</h2>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">{[unit?.customer_name, visitPurposeLabel(plan.purpose), `since ${clockIST(plan.created_at)}`].filter(Boolean).join(" · ")}</p>
       </div>
-
-      {geo ? (
-        <VisitRouteMap from={pos} to={geo} siteName={name} onRoute={onRoute} />
-      ) : (
-        <div className="rounded-2xl border border-sky-300/60 bg-sky-50 p-3 text-xs text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/10 dark:text-sky-200">
-          This site has no saved location yet. When you reach it, check in from inside the site — your location will be saved as the site's location.
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-2 text-[13px]">
-        {atSite ? (
-          <span className="rounded-full bg-emerald-500/15 px-3 py-1 font-semibold text-emerald-700 dark:text-emerald-300">You have reached the site</span>
-        ) : distance != null ? (
-          <span className="rounded-full bg-secondary px-3 py-1 font-semibold tabular-nums">
-            {roadMeters != null ? `${formatDistance(roadMeters)} by road` : `${formatDistance(distance)} away`}
-          </span>
-        ) : geo ? (
-          <span className="rounded-full bg-secondary px-3 py-1 text-muted-foreground">Finding your location…</span>
-        ) : null}
-        {posError && <span className="text-[12px] font-semibold text-rose-600">{posError}</span>}
-      </div>
-
-      <div className="flex flex-col gap-2 sm:flex-row">
-        {geo && (
-          <a
-            href={directionsUrl(geo, pos)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-border px-5 text-sm font-medium text-foreground hover:bg-secondary"
-          >
-            <ExternalLink className="h-4 w-4" /> Open in Maps
-          </a>
-        )}
-        <Button size="lg" className="h-11 flex-1 rounded-full" disabled={!pos || !unit || blocked || checkingIn || !isOnDuty} onClick={onCheckIn}>
-          {checkingIn ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <MapPin className="mr-1.5 h-4 w-4" />}
-          I've arrived. Check in
-        </Button>
-      </div>
-      {blocked && distance != null && (
-        <p className="text-[12px] text-muted-foreground">
-          Check-in opens when you are within {siteRadius(unit)} m of the site (now {formatDistance(distance)}).
-        </p>
-      )}
+      <Button size="lg" className="h-12 w-full rounded-full" onClick={onOpen}><Navigation className="mr-1.5 h-4 w-4" /> Open map and directions</Button>
     </section>
   );
 }
 
-function AtSiteCard({ visit, unit, onFinish }: { visit: FieldVisit; unit: FoUnit | null; onFinish: () => void }) {
+/** Visits waiting while a more urgent one is done. */
+function HeldVisitsCard({ held, unitName, busy, blocked, onResume, onCancel }: {
+  held: HeldVisit[]; unitName: (id: string) => string; busy: boolean; blocked: boolean; onResume: (h: HeldVisit) => void; onCancel: (h: HeldVisit, reason: string) => void;
+}) {
+  const [cancelling, setCancelling] = useState<string | null>(null);
+  if (!held.length) return null;
+  return (
+    <section className="space-y-3 rounded-[var(--r-card)] border border-amber-500/40 bg-amber-500/10 p-4 sm:p-5" aria-label="Visits on hold">
+      <h2 className="flex items-center gap-2 text-base font-semibold text-foreground"><PauseCircle className="h-5 w-5 text-amber-600" /> On hold</h2>
+      {held.map((h) => (
+        <div key={h.id} className="space-y-2">
+          <p className="break-words text-[15px] font-medium">{unitName(h.unit_id)}{h.kind === "visit" ? " · you had already reached" : ""}</p>
+          {cancelling === h.id ? (
+            <VisitReason choices={CANCEL_REASONS} required busy={busy} back="Back" submit="Cancel visit" onBack={() => setCancelling(null)} onSubmit={(r) => onCancel(h, r)} />
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <Button className="h-11 rounded-full" data-no-confirm="true" disabled={busy || blocked} onClick={() => onResume(h)}>Continue</Button>
+              <Button variant="outline" data-no-confirm="true" className="h-11 rounded-full" disabled={busy} onClick={() => setCancelling(h.id)}>Cancel</Button>
+            </div>
+          )}
+        </div>
+      ))}
+      {blocked && <p className="text-[13px] text-muted-foreground">Complete the visit you are on, then continue this one.</p>}
+    </section>
+  );
+}
+
+function AtSiteCard({ visit, unit, leaving, busy, onFinish, onLeave, onCancel }: { visit: FieldVisit; unit: FoUnit | null; leaving: boolean; busy: boolean; onFinish: () => void; onLeave: (open: boolean) => void; onCancel: (reason: string) => void }) {
   const [, setTick] = useState(0);
   useEffect(() => {
     const t = window.setInterval(() => setTick((n) => n + 1), 30_000);
@@ -1229,26 +1265,34 @@ function AtSiteCard({ visit, unit, onFinish }: { visit: FieldVisit; unit: FoUnit
   return (
     <section className="space-y-3 rounded-[var(--r-card)] border border-emerald-500/30 bg-emerald-500/10 p-4 sm:p-5" aria-label="Current visit">
       <div>
-        <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-300">Checked in · finish with feedback</div>
+        <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-300">You have reached</div>
         <h2 className="mt-1 text-lg font-medium leading-tight text-foreground">You are at {unit?.unit_name ?? "the site"}</h2>
         <p className="mt-0.5 text-[13px] text-muted-foreground">
           {[
             unit?.customer_name,
             visitPurposeLabel(visit.purpose),
-            `checked in ${clockIST(visit.check_in_at)}`,
+            `reached ${clockIST(visit.check_in_at)}`,
             `${durationLabel(visit.check_in_at, null)} so far`,
           ].filter(Boolean).join(" · ")}
         </p>
       </div>
-      <Button size="lg" className="h-11 w-full rounded-full sm:w-auto" onClick={onFinish}>
-        <CheckCircle2 className="mr-1.5 h-4 w-4" />
-        Finish visit, add feedback
-      </Button>
+      {leaving ? (
+        <VisitReason choices={CANCEL_REASONS} required busy={busy} back="Back" submit="Cancel visit" onBack={() => onLeave(false)} onSubmit={onCancel} />
+      ) : (
+        <div className="grid gap-2">
+          <Button size="lg" className="h-14 w-full rounded-full text-base" onClick={onFinish}>
+            <CheckCircle2 className="mr-1.5 h-5 w-5" />
+            Complete client visit
+          </Button>
+          <Button variant="ghost" data-no-confirm="true" className="h-11 rounded-full text-destructive" onClick={() => onLeave(true)}>Cancel visit</Button>
+        </div>
+      )}
     </section>
   );
 }
 
 /* ------------------------------ Finish visit (feedback) ------------------------------ */
+const VISIT_FEEDBACK = ["Everything is fine", "Guards on duty, uniform proper", "Guard shortage", "Client wants a change"] as const;
 function CheckOutDialog({
   candidateId,
   visit,
@@ -1270,11 +1314,21 @@ function CheckOutDialog({
   const [clientName, setClientName] = useState<string>(visit.client_name ?? "");
   const [nextStep, setNextStep] = useState<string>(visit.next_step ?? "");
   const [signature, setSignature] = useState<string>("");
-  const [showSignature, setShowSignature] = useState(false);
   const [clientPhoto, setClientPhoto] = useState<string>("");
   const [photoPlace, setPhotoPlace] = useState<string | null>(null);
   const [takingPhoto, setTakingPhoto] = useState(false);
-  const { distance, blocked } = siteReach(unit, pos);
+  // Site visit: place, reason, photo, feedback. Client meeting: also rating, name and signature (the database decides the same).
+  const meeting = visit.purpose === "client_meeting";
+  const { distance, blocked, geo: siteGeo, radius } = siteReach(unit, pos);
+  // Several places on this site: a photo and review at each one take the place of the single photo.
+  const places = unit?.places ?? [];
+  const several = places.length > 1;
+  const pointsQ = useQuery({ queryKey: visitPointsKey(visit.id), enabled: several, queryFn: () => fetchVisitPoints(visit.id) });
+  const doneIds = new Set((pointsQ.data ?? []).map((p) => p.place_id));
+  const left = several ? places.filter((p) => !doneIds.has(p.id)).length : 0;
+  const [why, setWhy] = useState<string | null>(null);
+  const [whyWords, setWhyWords] = useState("");
+  const reason = meeting ? null : visitReasonText(why, whyWords);
   const tooFar = blocked && visitRule.finishAtSite;
   const meQ = useQuery({
     queryKey: ["fo-visit-me", candidateId],
@@ -1305,10 +1359,13 @@ function CheckOutDialog({
   };
 
   const missing: string[] = [];
-  if (!rating) missing.push("how it went");
-  if (!outcome) missing.push("outcome");
-  if (!notes.trim()) missing.push("what happened");
-  if (!clientPhoto && visitRule.photoRequired) missing.push("a photo at the site");
+  if (meeting && !rating) missing.push("the rating");
+  if (meeting && !clientName.trim()) missing.push("who you met");
+  if (!meeting && !reason) missing.push(why === "Other work" ? "which other work" : "why you visited");
+  if (left) missing.push(`${left} ${left === 1 ? "location" : "locations"}`);
+  if (!several && !notes.trim()) missing.push("your feedback");
+  if (!several && !clientPhoto && visitRule.photoRequired) missing.push("a photo at the site");
+  if (meeting && !signature && visitRule.signatureRequired) missing.push("the signature");
 
   const mutation = useMutation({
     networkMode: "always",
@@ -1322,9 +1379,9 @@ function CheckOutDialog({
         ? await uploadVisitProof({ candidateId, visitId: visit.id, kind: "client", dataUrl: clientPhoto })
         : null;
       // Snap a checkout track point to the unit so the polyline closes on-site.
-      if (unit && unit.latitude != null && unit.longitude != null) {
+      if (siteGeo) {
         try {
-          await insertTrackPoint({ candidateId, lat: Number(unit.latitude), lng: Number(unit.longitude), accuracy: null, visitId: visit.id });
+          await insertTrackPoint({ candidateId, lat: siteGeo.lat, lng: siteGeo.lng, accuracy: null, visitId: visit.id });
         } catch { /* noop */ }
       }
       await completeVisit({
@@ -1335,19 +1392,20 @@ function CheckOutDialog({
         accuracy: pos.accuracy,
         place: photoPlace,
         visitNotes: notes.trim(),
-        customerRating: rating,
+        customerRating: meeting ? rating : null,
         clientSignatureUrl: sigPath,
         clientPhotoUrl: clientPath,
         clientName: clientName.trim() || null,
         outcome,
         nextStep,
+        reason,
       });
       try {
         await completeFieldVisitRequestByVisit(visit.id);
       } catch { /* noop */ }
     },
     onSuccess: () => {
-      toast.success(`Meeting complete${unit?.unit_name ? ` — ${unit.unit_name}` : ""}`, { description: "Choose your next client when you are ready." });
+      toast.success(`Visit completed${unit?.unit_name ? `: ${unit.unit_name}` : ""}`, { description: "Your manager has been told." });
       onDone();
     },
     onError: (err) => {
@@ -1360,12 +1418,13 @@ function CheckOutDialog({
     <Dialog open onOpenChange={(o) => !o && !mutation.isPending && onClose()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="pr-6">How did it go at {unit?.unit_name ?? "the site"}?</DialogTitle>
+          <DialogTitle className="pr-6">{meeting ? "Complete meeting" : "Complete visit"}: {unit?.unit_name ?? "client site"}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 py-1">
+          {meeting && <>
           <div>
-            <span className={label}>How did it go? *</span>
+            <span className={label}>Rating *</span>
             <div className="flex items-center gap-1">
               {Array.from({ length: 5 }).map((_, i) => {
                 const n = i + 1;
@@ -1380,7 +1439,7 @@ function CheckOutDialog({
           </div>
 
           <div>
-            <span className={label}>Outcome *</span>
+            <span className={label}>Outcome <span className="font-normal text-muted-foreground">(optional)</span></span>
             <div className="flex flex-wrap gap-2">
               {VISIT_OUTCOMES.map((o) => (
                 <button
@@ -1400,12 +1459,22 @@ function CheckOutDialog({
           </div>
 
           <div>
-            <label htmlFor="radar-met" className={label}>Who did you meet?</label>
+            <label htmlFor="radar-met" className={label}>Who did you meet? *</label>
             <Input id="radar-met" value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="e.g. Mr. Sharma, Branch Manager" />
           </div>
 
+          </>}
+          {!meeting && (
+            <div className="space-y-2">
+              <span className={label}>Why did you visit? *</span>
+              <QuickWords words={VISIT_REASONS} value={why ?? ""} onPick={(w) => setWhy(why === w ? null : w)} />
+              <Input aria-label="More about the reason" value={whyWords} onChange={(e) => setWhyWords(e.target.value)} placeholder={why === "Other work" ? "Which work? *" : "Add more, or type your own reason"} className="h-11 text-base" />
+            </div>
+          )}
+          {several && <VisitPointsChecklist visitId={visit.id} candidateId={candidateId} person={meQ.data ?? "Field officer"} site={unit?.unit_name ?? "Client site"} places={places} radius={siteRadius(unit)} pos={pos} />}
           <div>
-            <label htmlFor="radar-notes" className={label}>What happened? *</label>
+            <label htmlFor="radar-notes" className={label}>Feedback {several ? <span className="font-normal text-muted-foreground">(optional)</span> : "*"}</label>
+            <div className="mb-2"><QuickWords words={VISIT_FEEDBACK} value={notes} onPick={setNotes} /></div>
             <Textarea
               id="radar-notes"
               value={notes}
@@ -1421,7 +1490,7 @@ function CheckOutDialog({
             <Input id="radar-next" value={nextStep} onChange={(e) => setNextStep(e.target.value)} placeholder="e.g. Send revised quote by Monday" />
           </div>
 
-          <div>
+          {!several && <div>
             <span className={label}>Photo at the site {visitRule.photoRequired ? "*" : <span className="font-normal text-muted-foreground">(optional)</span>}</span>
             {clientPhoto ? (
               <div className="relative">
@@ -1445,24 +1514,18 @@ function CheckOutDialog({
                 {takingPhoto ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />} Take photo — name, place and time are added
               </button>
             )}
-          </div>
+          </div>}
 
+          {meeting && (
           <div>
-            {showSignature ? (
-              <>
-                <span className={label}>Client signature <span className="font-normal text-muted-foreground">(optional)</span></span>
-                <SignaturePad value={signature} onChange={(v) => setSignature(v)} height={140} />
-              </>
-            ) : (
-              <button type="button" onClick={() => setShowSignature(true)} className="text-[13px] font-semibold text-accent hover:underline">
-                + Add client signature (optional)
-              </button>
-            )}
+            <span className={label}>Signature of the person you met {visitRule.signatureRequired ? "*" : <span className="font-normal text-muted-foreground">(optional)</span>}</span>
+            <SignaturePad value={signature} onChange={(v) => setSignature(v)} height={150} />
           </div>
+          )}
 
           {tooFar && distance != null && (
             <div className="rounded-lg border border-rose-300/60 bg-rose-50 p-2 text-[12px] font-semibold text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200">
-              You are {formatDistance(distance)} from the site. Finish the visit within {siteRadius(unit)} m of it.
+              You are {formatDistance(distance)} from the site. Finish the visit within {radius} m of it.
             </div>
           )}
           {missing.length > 0 && (
@@ -1478,7 +1541,7 @@ function CheckOutDialog({
           </Button>
           <Button onClick={() => mutation.mutate()} disabled={mutation.isPending || missing.length > 0 || !pos || tooFar}>
             {mutation.isPending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-            Save & finish visit
+            {meeting ? "Complete meeting" : "Complete visit"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1528,7 +1591,7 @@ function FieldSenseTimeline(props: {
 
   const unitFor = (id: string) => units.find((u) => u.unit_id === id) ?? null;
   const [selected, setSelected] = useState<FieldVisit | null>(null);
-  const completedVisits = visits.filter((v) => v.check_out_at);
+  const completedVisits = visits.filter(isCompletedVisit);
 
   return (
     <div className="flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
@@ -1604,9 +1667,10 @@ function VisitDetailDialog({ visit, unit, onClose }: { visit: FieldVisit | null;
     enabled: !!visit,
     staleTime: 5 * 60_000,
     queryFn: async () => {
-      const [photo, sign] = await Promise.all([signedProofUrl(visit?.client_photo_url ?? null), signedProofUrl(visit?.client_signature_url ?? null)]);
+      const [photo, sign, points, placeMap] = await Promise.all([signedProofUrl(visit?.client_photo_url ?? null), signedProofUrl(visit?.client_signature_url ?? null), fetchVisitPoints(visit!.id).catch(() => []), fetchPlaces([visit!.unit_id]).catch(() => new Map<string, SitePlace[]>())]);
+      const names = new Map((placeMap.get(visit!.unit_id) ?? []).map((p) => [p.id, p.name]));
       const nameQ = unit ? null : await supabase.from("units").select("unit_name, address").eq("id", visit!.unit_id).maybeSingle();
-      return { photo, sign, fallbackName: (nameQ?.data as { unit_name?: string } | null)?.unit_name ?? null };
+      return { photo, sign, points: points.map((p) => ({ place: names.get(p.place_id) ?? "Location", photo: p.photo_path, review: p.review })), fallbackName: (nameQ?.data as { unit_name?: string } | null)?.unit_name ?? null };
     },
   });
   return (
@@ -1629,6 +1693,8 @@ function VisitDetailDialog({ visit, unit, onClose }: { visit: FieldVisit | null;
             <div><div className="text-[10px] uppercase text-muted-foreground">Client met</div><div className="font-semibold">{visit.client_name || "—"}</div></div>
             <div><div className="text-[10px] uppercase text-muted-foreground">Rating</div><div className="font-semibold">{visit.customer_rating != null ? `★ ${visit.customer_rating} / 5` : "—"}</div></div>
             <div><div className="text-[10px] uppercase text-muted-foreground">Feedback / notes</div><div className="whitespace-pre-wrap">{visit.visit_notes || "—"}</div></div>
+            {visit.visit_reason && <div><div className="text-[10px] uppercase text-muted-foreground">Reason</div><div className="font-semibold">{visit.visit_reason}</div></div>}
+            <VisitPointsView points={q.data?.points} />
             {visit.next_step && <div><div className="text-[10px] uppercase text-muted-foreground">Next step</div><div className="whitespace-pre-wrap">{visit.next_step}</div></div>}
             {q.isLoading ? <div className="text-[12px] italic text-muted-foreground">Loading photo…</div> : (
               <div className="grid grid-cols-2 gap-2">
@@ -1723,7 +1789,7 @@ function RangeInsightsPanel({
   onChangeCustom,
   onClearHighlight,
 }: RangeInsightsProps) {
-  const completed = visits.filter((v) => v.check_out_at);
+  const completed = visits.filter(isCompletedVisit);
   const totalVisits = completed.length;
   const rated = completed.filter((v) => v.customer_rating != null);
   const avgRating = rated.length
@@ -1895,108 +1961,12 @@ function RangeInsightsPanel({
 }
 
 /* ------------------------------ Requested visits panel ------------------------------ */
-function RequestedVisitsPanel({
-  requests,
-  units,
-  onAcknowledge,
-  onStartVisit,
-}: {
-  requests: FieldVisitRequest[];
-  units: FoUnit[];
-  onAcknowledge: (id: string) => void | Promise<void>;
-  onStartVisit: (unitId: string) => void;
-}) {
-  if (!requests.length) return null;
-  const unitById = new Map(units.map((u) => [u.unit_id, u] as const));
-  const emergency = requests.filter((r) => r.priority === "emergency").length;
-
+function RequestedVisitsPanel({ count }: { count: number }) {
+  if (!count) return null;
   return (
-    <section
-      className={
-        emergency > 0
-          ? "rounded-2xl border-2 border-rose-400 bg-rose-50 p-3 shadow-lg dark:border-rose-500/60 dark:bg-rose-500/10"
-          : "rounded-2xl border border-amber-300/60 bg-amber-50 p-3 shadow-sm dark:border-amber-500/40 dark:bg-amber-500/10"
-      }
-    >
-      <div className="mb-2 flex items-center gap-2">
-        <span className="relative flex h-2.5 w-2.5">
-          <span
-            className={
-              "absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 " +
-              (emergency > 0 ? "bg-rose-500" : "bg-amber-500")
-            }
-          />
-          <span
-            className={
-              "relative inline-flex h-2.5 w-2.5 rounded-full " +
-              (emergency > 0 ? "bg-rose-600" : "bg-amber-600")
-            }
-          />
-        </span>
-        <div
-          className={
-            "text-[11px] font-bold uppercase tracking-[0.22em] " +
-            (emergency > 0 ? "text-rose-800 dark:text-rose-200" : "text-amber-800 dark:text-amber-200")
-          }
-        >
-          {emergency > 0 ? "Emergency site visits requested" : "Site visits requested"}
-        </div>
-        <span className="ml-auto rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-bold text-foreground shadow-sm">
-          {requests.length}
-        </span>
-      </div>
-      <ul className="space-y-2">
-        {requests.map((r) => {
-          const u = unitById.get(r.unit_id);
-          const priorityCls =
-            r.priority === "emergency"
-              ? "bg-rose-600 text-white"
-              : r.priority === "high"
-              ? "bg-amber-500 text-white"
-              : "bg-slate-500 text-white";
-          const priorityLabel = r.priority === "emergency" ? "EMERGENCY" : r.priority === "high" ? "HIGH" : "NORMAL";
-          return (
-            <li
-              key={r.id}
-              className="flex flex-col gap-2 rounded-xl bg-white/85 p-2.5 ring-1 ring-black/5 sm:flex-row sm:items-center sm:justify-between dark:bg-slate-900/70"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className={"rounded-full px-1.5 py-0.5 text-[10px] font-black tracking-wider " + priorityCls}>
-                    {priorityLabel}
-                  </span>
-                  {r.status === "acknowledged" && (
-                    <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-500/30 dark:text-emerald-300">
-                      Acknowledged
-                    </span>
-                  )}
-                  <span className="truncate text-[13px] font-semibold text-foreground">
-                    {u ? `${u.customer_name ? `${u.customer_name} — ` : ""}${u.unit_name}` : "Client"}
-                  </span>
-                </div>
-                {r.reason && (
-                  <div className="mt-1 text-[12px] leading-snug text-foreground/80">{r.reason}</div>
-                )}
-                <div className="mt-0.5 text-[10.5px] text-muted-foreground">
-                  {whenAgo(r.created_at)} · {u?.address ?? u?.branch_name ?? ""}
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {r.status === "pending" && (
-                  <Button size="sm" variant="outline" className="h-8" onClick={() => void onAcknowledge(r.id)}>
-                    Acknowledge
-                  </Button>
-                )}
-                <Button size="sm" className="h-8" onClick={() => onStartVisit(r.unit_id)}>
-                  <MapPin className="mr-1 h-3.5 w-3.5" /> Start visit
-                </Button>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+    <section className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--r-card)] border border-rose-500/40 bg-rose-500/10 p-4" aria-label="Visits to answer">
+      <p className="text-[15px] font-semibold text-foreground">{count === 1 ? "Your manager sent you to a client" : `Your manager sent you ${count} client visits`}</p>
+      <Button className="h-11 rounded-full" onClick={openVisitRequests}>Answer</Button>
     </section>
   );
 }
-
-

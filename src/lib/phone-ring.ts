@@ -8,10 +8,10 @@ import { startPresenceAlarm } from "@/lib/presence-checks";
  * `_transport_ring`); inside the open app the same moment rings here, next to its full screen.
  */
 export const PHONE_RING_EVENT = "radiant:phone-ring";
-export type RingKind = "soon" | "start" | "end" | "trip" | "duty" | "task";
+export type RingKind = "soon" | "start" | "end" | "trip" | "duty" | "task" | "visit" | "night";
 
 export function ringKindOf(link: string | null | undefined): RingKind | null {
-  const m = /[?&](?:ring=(soon|start|end)\b|(trip|duty|task)=[0-9a-f-]{36}\b)/i.exec(link ?? "");
+  const m = /[?&](?:ring=(soon|start|end)\b|(trip|duty|task|visit|night)=[0-9a-f-]{36}\b)/i.exec(link ?? "");
   return ((m?.[1] ?? m?.[2])?.toLowerCase() as RingKind | undefined) ?? null;
 }
 /** A push that rang or was tapped: the matching screen reads its data again and opens. */

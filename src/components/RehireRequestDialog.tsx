@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, ExternalLink, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -26,6 +26,13 @@ import { useFieldOfficerUnitScope } from "@/lib/use-fo-unit-scope";
 import { isNomansUnit } from "@/lib/business-constants";
 import { createRehireRequest, fetchRehireBlockReason, uploadRehireDocument } from "@/lib/workflows";
 import { errorText } from "@/lib/form-copy";
+import { ReasonChoice } from "@/components/ReasonChoice";
+import { BankVerify } from "@/components/BankVerify";
+import { SensitiveInput } from "@/components/SensitiveValue";
+import { Input } from "@/components/ui/input";
+import { useEmployeeVerificationEnabled } from "@/lib/platform-settings";
+import { fetchOldDetails, NO_BANK_REASONS, rehireBankIssue, type RehireBank } from "@/lib/onboarding-followups";
+import { cn } from "@/lib/utils";
 
 export type ExistingCandidateMatch = {
   id: string;
@@ -67,6 +74,13 @@ export function RehireRequestDialog({
   const [unitId, setUnitId] = useState("");
   const [roleKey, setRoleKey] = useState("");
   const [designationId, setDesignationId] = useState("");
+  const [siteChoice, setSiteChoice] = useState<"old" | "new" | null>(null);
+  const [bank, setBank] = useState<RehireBank | null>(null);
+  const [oldActive, setOldActive] = useState<boolean | null>(null);
+  const [proof, setProof] = useState<File | null>(null);
+  const [bankVerified, setBankVerified] = useState(false);
+  const { enabled: verificationEnabled } = useEmployeeVerificationEnabled();
+  const oldQ = useQuery({ queryKey: ["rehire", "old", match?.id], enabled: open && !!match?.id, queryFn: () => fetchOldDetails(match!.id) });
 
   const { isFieldOfficer, unitIds } = useFieldOfficerUnitScope();
 
@@ -182,6 +196,11 @@ export function RehireRequestDialog({
     setUnitId("");
     setRoleKey("");
     setDesignationId("");
+    setSiteChoice(null);
+    setBank(null);
+    setOldActive(null);
+    setProof(null);
+    setBankVerified(false);
   };
 
   useEffect(() => {
@@ -189,13 +208,15 @@ export function RehireRequestDialog({
     else if (confirmed) setStage("docs");
   }, [open, confirmed]);
 
-  // Pre-select the unit the person previously worked at when it's in reach.
+  // The old site is offered first when it is still open and in reach; otherwise a new one is chosen.
+  const oldUnitId = match?.unit_id ?? oldQ.data?.unit_id ?? "";
+  const oldReachable = !!oldUnitId && unitOptions.some((u) => u.id === oldUnitId);
+  const oldSite = oldQ.data?.site ?? "";
+  const chooseSite = (c: "old" | "new") => { setSiteChoice(c); setDesignationId(""); setUnitId(c === "old" ? oldUnitId : unitOptions.length === 1 ? unitOptions[0].id : ""); };
   useEffect(() => {
-    if (!open || unitId) return;
-    const prev = match?.unit_id ?? "";
-    if (prev && unitOptions.some((u) => u.id === prev)) setUnitId(prev);
-    else if (unitOptions.length === 1) setUnitId(unitOptions[0].id);
-  }, [open, unitId, match?.unit_id, unitOptions]);
+    if (open && !siteChoice && unitsQ.isSuccess && oldQ.isSuccess && !oldReachable) chooseSite("new");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, siteChoice, unitsQ.isSuccess, oldQ.isSuccess, oldReachable]);
 
   // Only one possible answer: it is filled in.
   useEffect(() => {
@@ -218,14 +239,18 @@ export function RehireRequestDialog({
   const mut = useMutation({
     mutationFn: async () => {
       if (!match) throw new Error("No matching employee");
+      if (!siteChoice) throw new Error("Choose the old site or a new site");
       if (!unitId) throw new Error("Select the unit for this rehire");
       if (!roleKey) throw new Error("Select the role for this rehire");
       if (!designationId && designationOptions.length > 0)
         throw new Error("Select the designation from this unit's contract");
       if (!existingResignation && !resignation) throw new Error("Resignation copy is required");
       if (!existingIdCard && !idCard) throw new Error("ID card copy is required");
+      const bankIssue = rehireBankIssue(bank, !!proof);
+      if (bankIssue) throw new Error(bankIssue);
       const aadhaar = (match.aadhaar_number ?? "").replace(/\D/g, "");
-      const [resignationUrl, idCardUrl] = await Promise.all([
+      const [proofUrl, resignationUrl, idCardUrl] = await Promise.all([
+        bank?.choice === "new" && proof ? uploadRehireDocument(proof, "bank", aadhaar) : Promise.resolve(""),
         resignation ? uploadRehireDocument(resignation, "resignation", aadhaar) : Promise.resolve(existingResignation),
         idCard ? uploadRehireDocument(idCard, "id-card", aadhaar) : Promise.resolve(existingIdCard),
       ]);
@@ -240,6 +265,8 @@ export function RehireRequestDialog({
         resignationUrl,
         idCardUrl,
         notes,
+        bank: bank!,
+        bankProofUrl: proofUrl,
       });
     },
     onSuccess: (r) => {
@@ -290,8 +317,18 @@ export function RehireRequestDialog({
               {docSummary}
             </p>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
+            <div className="grid gap-2">
+              <p className="text-sm font-medium">Old site: <span className="font-semibold">{oldQ.isLoading ? "Loading…" : oldSite || "not recorded"}</span></p>
+              {oldReachable ? (
+                <div className="grid grid-cols-2 gap-2" role="group" aria-label="Site">
+                  <Choice on={siteChoice === "old"} onClick={() => chooseSite("old")}>Same old site</Choice>
+                  <Choice on={siteChoice === "new"} onClick={() => chooseSite("new")}>New site</Choice>
+                </div>
+              ) : !oldQ.isLoading && <p className="text-xs text-muted-foreground">{oldSite ? "The old site is closed or not one of your sites. Choose a new one." : "Choose the site."}</p>}
+            </div>
+
+            {siteChoice && <div className="grid gap-3 sm:grid-cols-2">
+              <div className={siteChoice === "old" ? "hidden" : ""}>
                 <Label>
                   Client<span className="text-rose-500"> *</span>
                 </Label>
@@ -354,8 +391,44 @@ export function RehireRequestDialog({
                 )}
               </div>
 
-            </div>
+            </div>}
 
+            <div className="grid gap-3 rounded-2xl border border-border p-3">
+              <p className="text-sm font-medium">
+                {oldQ.data?.bank_last4 ? <>Is the old bank account still active? <span className="tabular-nums text-muted-foreground">{[oldQ.data.bank_name, `•••• ${oldQ.data.bank_last4}`].filter(Boolean).join(" ")}</span></> : "No bank account is saved. Is there one now?"}
+              </p>
+              {oldQ.data?.bank_last4 && (
+                <div className="grid grid-cols-2 gap-2" role="group" aria-label="Old bank account">
+                  <Choice on={oldActive === true} onClick={() => { setOldActive(true); setBank({ choice: "same" }); }}>Yes, use it</Choice>
+                  <Choice on={oldActive === false} onClick={() => { setOldActive(false); setBank(null); }}>No</Choice>
+                </div>
+              )}
+              {(oldActive === false || (oldQ.isSuccess && !oldQ.data.bank_last4)) && (
+                <div className="grid grid-cols-2 gap-2" role="group" aria-label="New bank account">
+                  <Choice on={bank?.choice === "new"} onClick={() => setBank({ choice: "new", account: "", ifsc: "", holder: match?.full_name ?? "", bankName: "" })}>Add new account</Choice>
+                  <Choice on={bank?.choice === "later"} onClick={() => setBank({ choice: "later", reason: "" })}>Not available now</Choice>
+                </div>
+              )}
+              {bank?.choice === "new" && (
+                <div className="grid gap-3">
+                  <div><Label>New account number<span className="text-rose-500"> *</span></Label>
+                    <SensitiveInput field="bank_account_number" value={bank.account} inputProps={{ className: "mt-1 h-11", "aria-label": "New account number" }} onChange={(v) => { setBankVerified(false); setBank({ ...bank, account: v.replace(/\D/g, "") }); }} /></div>
+                  <div><Label htmlFor="rehire-ifsc">IFSC<span className="text-rose-500"> *</span></Label>
+                    <Input id="rehire-ifsc" className="mt-1 h-11 uppercase" maxLength={11} autoComplete="off" value={bank.ifsc} onChange={(e) => { setBankVerified(false); setBank({ ...bank, ifsc: e.target.value.toUpperCase() }); }} /></div>
+                  <div><Label htmlFor="rehire-holder">Account holder<span className="text-rose-500"> *</span></Label>
+                    <Input id="rehire-holder" className="mt-1 h-11" autoComplete="off" value={bank.holder} onChange={(e) => setBank({ ...bank, holder: e.target.value })} /></div>
+                  {verificationEnabled && <BankVerify accountNumber={bank.account} ifsc={bank.ifsc} name={bank.holder} verified={bankVerified}
+                    onVerified={(r) => { setBankVerified(true); setBank({ ...bank, bankName: r.bank_name || "" }); }} />}
+                  <FilePick label="Passbook or cheque photo" file={proof} onPick={setProof} required />
+                </div>
+              )}
+              {bank?.choice === "later" && (
+                <>
+                  <ReasonChoice label="Why is there no new account?" choices={NO_BANK_REASONS} value={bank.reason} onChange={(reason) => setBank({ choice: "later", reason })} />
+                  <p className="text-xs text-muted-foreground">It goes to pending documents with a last date.</p>
+                </>
+              )}
+            </div>
 
             {existingResignation ? (
               <OnFile label="Resignation copy" url={existingResignation} />
@@ -398,6 +471,10 @@ export function RehireRequestDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+function Choice({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return <button type="button" data-no-confirm="true" aria-pressed={on} onClick={onClick} className={cn("min-h-11 rounded-xl border px-3 text-sm font-medium", on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card")}>{children}</button>;
 }
 
 function OnFile({ label, url }: { label: string; url: string }) {

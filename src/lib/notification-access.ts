@@ -40,13 +40,16 @@ const EXPLICIT: Record<string, string> = {
   unit_manager: "organizations",
   customer_manager: "organizations",
   field_visit: "field_sense",
+  night_route: "field_sense",
   field_visits: "field_sense",
+  client_meeting: "field_sense",
   // Transport: manager-side notices are vehicles_* (trip replies, expenses to
   // review, FASTag recharge requests, insurance/PUC expiry). Driver-side notices
   // (driver_trip*, driver_expense_*, driver_fastag_*) are about the person's own
   // work and stay role-agnostic so drivers without Transport access see them.
   vehicles: "vehicles",
   vehicles_trip: "vehicles",
+  vehicles_assignment: "vehicles",
   vehicles_expense: "vehicles",
   vehicles_fastag: "vehicles",
   vehicles_expiry: "vehicles",

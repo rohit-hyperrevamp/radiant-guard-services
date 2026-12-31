@@ -12,7 +12,7 @@ import {
 import { useMineFilter } from "@/lib/use-manager-scope";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTrackOnlinePresence } from "@/lib/online-presence";
-import { Activity, Map as MapIcon, CircleHelp, Building2, CalendarCheck, Package, ListTodo, Scale, GraduationCap, CalendarClock, Route as RouteIcon, UserRound, IdCard } from "lucide-react";
+import { MoonStar, Activity, Map as MapIcon, CircleHelp, Building2, CalendarCheck, Package, ListTodo, Scale, GraduationCap, CalendarClock, Route as RouteIcon, UserRound, IdCard } from "lucide-react";
 import {
   Banknote,
   Bell,
@@ -62,10 +62,10 @@ import {
 import { BrandMark } from "@/components/BrandMark";
 import { SmartListLayout } from "@/components/SmartListLayout";
 import brandLogo from "@/assets/radiant-logo-192.png.asset.json";
-import type { BottomNavItem, BottomNavMoreItem } from "@/components/MobileBottomNav";
+import type { BottomNavMoreItem } from "@/components/MobileBottomNav";
 import { useMobileApp, useMobileAppRootFlag } from "@/components/mobile/mobile-app";
 import { MobileTopBar } from "@/components/mobile/MobileTopBar";
-import { MobileNavBar } from "@/components/mobile/MobileNavBar";
+import { MobileNavBar, type NavBarItem } from "@/components/mobile/MobileNavBar";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
 import { SettleGate } from "@/components/SettleGate";
 import { FrameSkeleton, MenuSkeleton, PageSkeleton } from "@/components/Skeletons";
@@ -79,6 +79,10 @@ import { AttendanceUploadTray } from "@/components/attendance/AttendanceUploadTr
 import { QuickSearch, QuickSearchButton } from "@/components/QuickSearch";
 import { TravelRecorder } from "@/components/field/TravelRecorder";
 import { DutyAlert } from "@/components/duty/DutyAlert";
+import { NightNavBadge } from "@/components/night/VisitRouteSwitch";
+import { NightRouteAlert } from "@/components/night/NightRouteAlert";
+import { VisitAlert } from "@/components/radar/VisitAlert";
+import { DriverVehicleAlert } from "@/components/transport/DriverVehicleAlert";
 import { TaskAlert } from "@/components/tasks/TaskAlert";
 import { FirstLoginCode } from "@/components/FirstLoginCode";
 import { ImpersonationBanner, ViewAsUserButton } from "@/components/ImpersonationControls";
@@ -226,6 +230,7 @@ const inventoryChildren: LeafItem[] = [
 
 const fieldSenseToolChildren: LeafItem[] = [
   { to: "/admin/field-sense/team", label: "Day Patrol", icon: Users, sub: "day_patrol" },
+  { to: "/admin/field-sense/night-route", label: "Night Route", icon: MoonStar, sub: "day_patrol" },
   { to: "/admin/field-sense/expenses", label: "Field Expenses", icon: Wallet, sub: "expense_manager" },
   { to: "/admin/field-sense/reports", label: "Reports", icon: FileText, sub: "reports" },
   { to: "/admin/field-sense/attendance-rules", label: "Attendance Rules", icon: MapPin, sub: "day_patrol" },
@@ -1135,7 +1140,8 @@ function AdminLayout() {
 
       {isReady && user && !permsLoading ? <NotificationSlideIn /> : null}
       {isReady && user && !permsLoading ? <DutyAlert /> : null}
-      {mobileApp && isReady && user && !permsLoading ? <TaskAlert /> : null}
+      {isFieldOfficer && isReady && user && !permsLoading ? <><VisitAlert /><NightRouteAlert /></> : null}
+      {mobileApp && isReady && user && !permsLoading ? <><TaskAlert /><DriverVehicleAlert /></> : null}
       {isReady && user && isFieldOfficer ? <TravelRecorder /> : null}
       {isReady && user && !permsLoading ? <FirstLoginCode /> : null}
       {isReady && user && !permsLoading ? <HelpFinder mobile={mobileApp} sidebarWidth={collapsed ? 84 : 260} /> : null}
@@ -1144,7 +1150,7 @@ function AdminLayout() {
 
       {/* Phone / native: Material navigation bar + "More" sheet + FAB */}
       {mobileApp && (() => {
-        const bottomItems: BottomNavItem[] = (() => {
+        const bottomItems: NavBarItem[] = (() => {
           if (isGuard) {
             const guardBottomKeys = isTemporaryGuard ? ["dashboard"] : ["dashboard", "my-inventory", "my-attendance", "training"];
             const word: Record<string, DutyKey> = { dashboard: "home", "my-inventory": "uniform", "my-attendance": "attendance", training: "training" };
@@ -1188,6 +1194,7 @@ function AdminLayout() {
             key: g.key,
             // Officers do client visits there; "Radar" is the managers' word.
             label: isFieldOfficer && g.key === "field-sense" ? "Visits" : g.label,
+            badge: isFieldOfficer && g.key === "field-sense" ? <NightNavBadge /> : undefined,
             icon: g.icon,
             to: g.to ?? g.children?.[0]?.to,
             active: isGroupActive(g),
@@ -1199,7 +1206,8 @@ function AdminLayout() {
               { key: "fo-joiners", to: "/admin/hr/joiners", label: "New joiners", icon: UserPlus, active: isActive("/admin/hr/joiners") },
               { key: "fo-employees", to: "/admin/employees", label: "Employees", icon: Users, active: isActive("/admin/employees") },
               { key: "fo-attendance", to: "/admin/attendance", label: "Attendance", icon: ClipboardList, active: isActive("/admin/attendance") },
-               { key: "fo-radar", to: "/admin/field-sense", label: "Site Visits", icon: MapPin, active: isActive("/admin/field-sense") },
+               { key: "fo-radar", to: "/admin/field-sense", label: "Site Visits", icon: MapPin, active: isActive("/admin/field-sense") && !isActive("/admin/field-sense/night-route") },
+              { key: "fo-night", to: "/admin/field-sense/night-route", label: "Night Route", icon: MoonStar, active: isActive("/admin/field-sense/night-route") },
               { key: "fo-uniform", to: "/admin/inventory", label: "Uniform", icon: Boxes, active: isActive("/admin/inventory") },
               { key: "fo-my-attendance", to: "/admin/my-attendance", label: "My Attendance", icon: CalendarClock, active: isActive("/admin/my-attendance") },
               { key: "fo-training", to: "/admin/my-training", label: "Training", icon: GraduationCap, active: isActive("/admin/my-training") },

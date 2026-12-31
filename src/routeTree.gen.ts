@@ -111,6 +111,7 @@ import { Route as AdminCustomersUnitManagerRouteImport } from './routes/admin.cu
 import { Route as AdminFieldSenseIndexRouteImport } from './routes/admin.field-sense.index'
 import { Route as AdminFieldSenseAttendanceRulesRouteImport } from './routes/admin.field-sense.attendance-rules'
 import { Route as AdminFieldSenseExpensesRouteImport } from './routes/admin.field-sense.expenses'
+import { Route as AdminFieldSenseNightRouteRouteImport } from './routes/admin.field-sense.night-route'
 import { Route as AdminFieldSensePresenceChecksRouteImport } from './routes/admin.field-sense.presence-checks'
 import { Route as AdminFieldSenseReportsRouteImport } from './routes/admin.field-sense.reports'
 import { Route as AdminFieldSenseTeamRouteImport } from './routes/admin.field-sense.team'
@@ -711,6 +712,12 @@ const AdminFieldSenseExpensesRoute = AdminFieldSenseExpensesRouteImport.update({
   path: '/field-sense/expenses',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminFieldSenseNightRouteRoute =
+  AdminFieldSenseNightRouteRouteImport.update({
+    id: '/field-sense/night-route',
+    path: '/field-sense/night-route',
+    getParentRoute: () => AdminRoute,
+  } as any)
 const AdminFieldSensePresenceChecksRoute =
   AdminFieldSensePresenceChecksRouteImport.update({
     id: '/field-sense/presence-checks',
@@ -1184,6 +1191,7 @@ export interface FileRoutesByFullPath {
   '/admin/customers/unit-manager': typeof AdminCustomersUnitManagerRoute
   '/admin/field-sense/attendance-rules': typeof AdminFieldSenseAttendanceRulesRoute
   '/admin/field-sense/expenses': typeof AdminFieldSenseExpensesRoute
+  '/admin/field-sense/night-route': typeof AdminFieldSenseNightRouteRoute
   '/admin/field-sense/presence-checks': typeof AdminFieldSensePresenceChecksRoute
   '/admin/field-sense/reports': typeof AdminFieldSenseReportsRoute
   '/admin/field-sense/team': typeof AdminFieldSenseTeamRoute
@@ -1351,6 +1359,7 @@ export interface FileRoutesByTo {
   '/admin/customers/unit-manager': typeof AdminCustomersUnitManagerRoute
   '/admin/field-sense/attendance-rules': typeof AdminFieldSenseAttendanceRulesRoute
   '/admin/field-sense/expenses': typeof AdminFieldSenseExpensesRoute
+  '/admin/field-sense/night-route': typeof AdminFieldSenseNightRouteRoute
   '/admin/field-sense/presence-checks': typeof AdminFieldSensePresenceChecksRoute
   '/admin/field-sense/reports': typeof AdminFieldSenseReportsRoute
   '/admin/field-sense/team': typeof AdminFieldSenseTeamRoute
@@ -1524,6 +1533,7 @@ export interface FileRoutesById {
   '/admin/customers/unit-manager': typeof AdminCustomersUnitManagerRoute
   '/admin/field-sense/attendance-rules': typeof AdminFieldSenseAttendanceRulesRoute
   '/admin/field-sense/expenses': typeof AdminFieldSenseExpensesRoute
+  '/admin/field-sense/night-route': typeof AdminFieldSenseNightRouteRoute
   '/admin/field-sense/presence-checks': typeof AdminFieldSensePresenceChecksRoute
   '/admin/field-sense/reports': typeof AdminFieldSenseReportsRoute
   '/admin/field-sense/team': typeof AdminFieldSenseTeamRoute
@@ -1699,6 +1709,7 @@ export interface FileRouteTypes {
     | '/admin/customers/unit-manager'
     | '/admin/field-sense/attendance-rules'
     | '/admin/field-sense/expenses'
+    | '/admin/field-sense/night-route'
     | '/admin/field-sense/presence-checks'
     | '/admin/field-sense/reports'
     | '/admin/field-sense/team'
@@ -1866,6 +1877,7 @@ export interface FileRouteTypes {
     | '/admin/customers/unit-manager'
     | '/admin/field-sense/attendance-rules'
     | '/admin/field-sense/expenses'
+    | '/admin/field-sense/night-route'
     | '/admin/field-sense/presence-checks'
     | '/admin/field-sense/reports'
     | '/admin/field-sense/team'
@@ -2038,6 +2050,7 @@ export interface FileRouteTypes {
     | '/admin/customers/unit-manager'
     | '/admin/field-sense/attendance-rules'
     | '/admin/field-sense/expenses'
+    | '/admin/field-sense/night-route'
     | '/admin/field-sense/presence-checks'
     | '/admin/field-sense/reports'
     | '/admin/field-sense/team'
@@ -2851,6 +2864,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminFieldSenseExpensesRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/field-sense/night-route': {
+      id: '/admin/field-sense/night-route'
+      path: '/field-sense/night-route'
+      fullPath: '/admin/field-sense/night-route'
+      preLoaderRoute: typeof AdminFieldSenseNightRouteRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/field-sense/presence-checks': {
       id: '/admin/field-sense/presence-checks'
       path: '/field-sense/presence-checks'
@@ -3632,6 +3652,7 @@ interface AdminRouteChildren {
   AdminContractsClientContractsRoute: typeof AdminContractsClientContractsRoute
   AdminFieldSenseAttendanceRulesRoute: typeof AdminFieldSenseAttendanceRulesRoute
   AdminFieldSenseExpensesRoute: typeof AdminFieldSenseExpensesRoute
+  AdminFieldSenseNightRouteRoute: typeof AdminFieldSenseNightRouteRoute
   AdminFieldSensePresenceChecksRoute: typeof AdminFieldSensePresenceChecksRoute
   AdminFieldSenseReportsRoute: typeof AdminFieldSenseReportsRoute
   AdminFieldSenseTeamRoute: typeof AdminFieldSenseTeamRoute
@@ -3725,6 +3746,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminContractsClientContractsRoute: AdminContractsClientContractsRoute,
   AdminFieldSenseAttendanceRulesRoute: AdminFieldSenseAttendanceRulesRoute,
   AdminFieldSenseExpensesRoute: AdminFieldSenseExpensesRoute,
+  AdminFieldSenseNightRouteRoute: AdminFieldSenseNightRouteRoute,
   AdminFieldSensePresenceChecksRoute: AdminFieldSensePresenceChecksRoute,
   AdminFieldSenseReportsRoute: AdminFieldSenseReportsRoute,
   AdminFieldSenseTeamRoute: AdminFieldSenseTeamRoute,

@@ -1,3 +1,4 @@
+import { isCompletedVisit } from "@/lib/visit-flow";
 import { useDeferredValue, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -143,31 +144,20 @@ export function RadarManagerOverview({ moreTools }: { moreTools: React.ReactNode
     staleTime: 30_000,
     refetchInterval: () => (isToday ? pollMs(30_000) : false),
     queryFn: async () => {
-      const [visitsRes, plans, reqRes] = await Promise.all([
+      const [visitsRes, plans] = await Promise.all([
         supabase
           .from("field_visits" as never)
           .select("*")
           .eq("visit_date", date)
           .order("check_in_at"),
         fetchPlansForDate(null, date),
-        isToday
-          ? supabase
-              .from("field_visit_requests" as never)
-              .select("candidate_id, unit_id")
-              .eq("status", "acknowledged")
-          : Promise.resolve({ data: [], error: null }),
       ]);
       if (visitsRes.error) throw visitsRes.error;
       const visits = (visitsRes.data ?? []) as unknown as FieldVisit[];
-      const requests = (reqRes.data ?? []) as unknown as Array<{
-        candidate_id: string;
-        unit_id: string;
-      }>;
       const unitIds = [
         ...new Set([
           ...visits.map((v) => v.unit_id),
           ...plans.map((p) => p.unit_id),
-          ...requests.map((r) => r.unit_id),
         ]),
       ];
       const units = new Map<string, UnitInfo>();
@@ -178,7 +168,7 @@ export function RadarManagerOverview({ moreTools }: { moreTools: React.ReactNode
           .in("id", unitIds.slice(i, i + 150));
         for (const u of (data ?? []) as unknown as UnitInfo[]) units.set(u.id, u);
       }
-      return { visits, plans, requests, units };
+      return { visits, plans, units };
     },
   });
 
@@ -189,20 +179,18 @@ export function RadarManagerOverview({ moreTools }: { moreTools: React.ReactNode
       visitsBy.set(v.candidate_id, [...(visitsBy.get(v.candidate_id) ?? []), v]);
     const planBy = new Map<string, VisitPlan>();
     for (const p of d?.plans ?? []) if (p.status === "planned") planBy.set(p.candidate_id, p);
-    const reqBy = new Map<string, string>();
-    for (const r of d?.requests ?? []) reqBy.set(r.candidate_id, r.unit_id);
     return officers
       .map((o) => {
         const visits = visitsBy.get(o.id) ?? [];
         const plan = planBy.get(o.id);
-        const travelUnit = plan?.unit_id ?? reqBy.get(o.id) ?? null;
+        const travelUnit = plan?.unit_id ?? null;
         const named = visits.map((v) => ({ ...v, siteName: siteLabel(d?.units.get(v.unit_id)) }));
         const status = deriveRadarStatus({
           isToday,
           checkInAt: o.check_in_at,
           checkOutAt: o.check_out_at,
           lastSeenAt: o.located_at,
-          visits: named,
+          visits: named.filter((v) => !v.hold_at),
           travellingTo: travelUnit ? siteLabel(d?.units.get(travelUnit)) : null,
         });
         return {
@@ -217,7 +205,7 @@ export function RadarManagerOverview({ moreTools }: { moreTools: React.ReactNode
             lastSeenAt: o.located_at,
             visits,
           }),
-          done: visits.filter((v) => v.check_out_at).length,
+          done: visits.filter(isCompletedVisit).length,
           open: visits.filter((v) => !v.check_out_at).length,
           meetings: visits.filter((v) => v.purpose === "client_meeting").length,
           planned: (d?.plans ?? []).filter((p) => p.candidate_id === o.id).length,

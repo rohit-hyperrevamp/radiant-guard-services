@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { LayerGroup, Map as LeafletMap } from "leaflet";
 import { attachModernBasemap } from "@/lib/modern-map";
 import { roadRoute } from "@/lib/road-route";
+import { cn } from "@/lib/utils";
 
 type Pt = { lat: number; lng: number };
 
@@ -19,11 +20,16 @@ export function VisitRouteMap({
   to,
   siteName,
   onRoute,
+  start,
+  className,
 }: {
   from: Pt | null;
   to: Pt | null;
   siteName: string;
   onRoute?: (meters: number | null) => void;
+  /** Where the officer set off. */
+  start?: Pt | null;
+  className?: string;
 }) {
   const el = useRef<HTMLDivElement | null>(null);
   const map = useRef<LeafletMap | null>(null);
@@ -32,12 +38,13 @@ export function VisitRouteMap({
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  const key =
-    from && to ? [from.lat, from.lng, to.lat, to.lng].map((n) => n.toFixed(3)).join(",") : null;
+  // A new road line about every kilometre on the way, not at every location reading; the last line stays meanwhile.
+  const key = from && to ? [from.lat.toFixed(2), from.lng.toFixed(2), to.lat.toFixed(3), to.lng.toFixed(3)].join(",") : null;
   const routeQ = useQuery({
     queryKey: ["radar-visit-route", key],
     enabled: !!key,
     staleTime: 10 * 60_000,
+    placeholderData: (last) => last,
     queryFn: async () =>
       from && to
         ? await roadRoute([
@@ -106,6 +113,14 @@ export function VisitRouteMap({
         .addTo(g);
       pts.push(...line);
     }
+    if (start && (!from || Math.abs(start.lat - from.lat) + Math.abs(start.lng - from.lng) > 0.002)) {
+      leaflet
+        .marker([start.lat, start.lng], {
+          icon: leaflet.divIcon({ className: "", html: pin("#475569", "Start"), iconSize: [44, 28], iconAnchor: [22, 14] }),
+        })
+        .addTo(g);
+      pts.push([start.lat, start.lng]);
+    }
     if (from) {
       leaflet
         .marker([from.lat, from.lng], {
@@ -135,11 +150,13 @@ export function VisitRouteMap({
         .addTo(g);
       pts.push([to.lat, to.lng]);
     }
-    if (pts.length === 1) m.setView(pts[0], 15);
+    if (pts.length === 1) m.setView(pts[0], 15, { animate: false });
     else if (pts.length > 1)
-      m.fitBounds(leaflet.latLngBounds(pts), { padding: [36, 36], maxZoom: 16 });
-    setTimeout(() => m.invalidateSize(), 50);
-  }, [ready, from?.lat, from?.lng, to?.lat, to?.lng, routeQ.data, siteName]); // eslint-disable-line react-hooks/exhaustive-deps
+      m.fitBounds(leaflet.latLngBounds(pts), { paddingTopLeft: [36, 72], paddingBottomRight: [36, 36], maxZoom: 16, animate: false });
+    // The map can close at any moment (reached, cancelled): never touch it after that.
+    const resize = setTimeout(() => m.invalidateSize({ animate: false }), 50);
+    return () => clearTimeout(resize);
+  }, [ready, from?.lat, from?.lng, to?.lat, to?.lng, routeQ.data, siteName, start?.lat, start?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (failed)
     return (
@@ -150,7 +167,7 @@ export function VisitRouteMap({
   return (
     <div
       ref={el}
-      className="relative isolate z-0 h-[260px] w-full overflow-hidden rounded-2xl sm:h-[340px]"
+      className={cn("relative isolate z-0 h-[260px] w-full overflow-hidden rounded-2xl sm:h-[340px]", className)}
       aria-label={`Route to ${siteName}`}
     />
   );

@@ -8,22 +8,25 @@ import { ControlRoomRadar } from '@/components/control-room/ControlRoomRadar';
 import { PageHeader } from '@/components/PageHeader';
 import { useCurrentUserRole } from '@/lib/use-current-user-role';
 import { FieldOfficerFieldSense } from '@/components/FieldOfficerFieldSense';
+import { VisitRouteSwitch } from '@/components/night/VisitRouteSwitch';
 import { WorkTeamMap } from '@/components/WorkTeamMap';
 import { RadarVisitHistory } from '@/components/RadarVisitHistory';
 import { AdminFieldOfficerUnitsCard } from '@/components/AdminFieldOfficerUnitsCard';
 import { AdminEscalationRequestsCard } from '@/components/AdminEscalationRequestsCard';
 import { FieldSenseLeaderboards } from '@/components/FieldSenseLeaderboards';
 import { RadarManagerOverview } from '@/components/radar/RadarOfficerBoard';
+import { ClientMeetingsDueCard, MyClientMeetingsCard } from '@/components/radar/ClientMeetingsDue';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 export const Route = createFileRoute('/admin/field-sense/')({
   component: FieldSensePage,
-  validateSearch: (search: Record<string, unknown>): {range?:string;start?:string;end?:string;highlight?:string;action?:string;view?:'map';person?:string} => ({
+  validateSearch: (search: Record<string, unknown>): {range?:string;start?:string;end?:string;highlight?:string;action?:string;view?:'map';person?:string;my?:'1'} => ({
     range: typeof search['range']==='string'?search['range']:undefined,
     start: typeof search['start']==='string'?search['start']:undefined,
     end: typeof search['end']==='string'?search['end']:undefined,
     highlight: typeof search['highlight']==='string'?search['highlight']:undefined,
     action: typeof search['action']==='string'?search['action']:undefined,
     view: search['view']==='map'?'map':undefined,
+    my: String(search['my'] ?? '')==='1'?'1':undefined,
     person: typeof search['person']==='string'?search['person']:undefined,
   }),
   head:()=>({meta:[
@@ -35,17 +38,19 @@ export const Route = createFileRoute('/admin/field-sense/')({
   ]}),
 });
 function FieldSensePage(){
-  const {isFieldOfficer,candidateId,isLoading}=useCurrentUserRole();
+  const {isFieldOfficer,roleKey,candidateId,isLoading}=useCurrentUserRole();
+  const isOperationsManager=roleKey==='operations_manager';
   const perms=useCurrentPermissions();
-  const {view,person}=Route.useSearch();
+  const {view,person,my}=Route.useSearch();
   const navigate=Route.useNavigate();
   const onPerson=useCallback((id:string|null)=>void navigate({search:(s)=>({...s,person:id??undefined}),replace:true}),[navigate]);
   const controlRoom=isControlRoomHome({isSuperAdmin:perms.isSuperAdmin,isFieldOfficer,isGuard:!perms.isAdminConsole,can:perms.can,canExplicit:perms.canExplicit});
   if(isLoading||perms.isLoading)return <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
-  if(isFieldOfficer&&candidateId)return <div className="space-y-4"><PageHeader title="My visits" description="Pick a client, go, check in and tell us how it went." crumbs={[{label:'Admin',to:'/admin/field-dashboard'},{label:'My visits'}]} /><FieldOfficerFieldSense candidateId={candidateId}/></div>;
+  if(isFieldOfficer&&candidateId)return <div className="space-y-4"><PageHeader title="My visits" description="Choose a client, follow the map, complete the visit." crumbs={[{label:'Admin',to:'/admin/field-dashboard'},{label:'My visits'}]} /><VisitRouteSwitch now="day" /><FieldOfficerFieldSense candidateId={candidateId}/></div>;
+  if(isOperationsManager&&candidateId&&my)return <div className="space-y-4"><PageHeader title="My visits" description="Choose a client, follow the map, complete the visit." crumbs={[{label:'Radar',to:'/admin/field-sense'},{label:'My visits'}]} /><FieldOfficerFieldSense candidateId={candidateId}/></div>;
   // The control room lives here; other Radar managers open the same map with the button on their page.
   if(controlRoom||view==='map')return <ControlRoomRadar personId={person} onPerson={onPerson} />;
-  return <RadarManagerOverview moreTools={<RadarMoreTools />} />;
+  return <RadarManagerOverview moreTools={<><div className="space-y-4">{isOperationsManager&&candidateId&&<MyClientMeetingsCard candidateId={candidateId} />}<ClientMeetingsDueCard /></div><RadarMoreTools /></>} />;
 }
 
 /** The detailed tools that used to fill the page, kept one tap away below the officer list. */

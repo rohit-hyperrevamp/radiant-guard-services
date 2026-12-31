@@ -45,7 +45,7 @@ const MODES: { value: Mode; label: string; hint: string }[] = [
 ];
 const MODULE = "Attendance Location Rules";
 
-type Policy = { role_key: string; mode: Mode; radius_m: number; capture_missing_coords: boolean; require_selfie: boolean; radar_track?: boolean; late_after?: string | null; visit_photo_required?: boolean; visit_checkout_at_site?: boolean };
+type Policy = { role_key: string; mode: Mode; radius_m: number; capture_missing_coords: boolean; require_selfie: boolean; radar_track?: boolean; late_after?: string | null; visit_photo_required?: boolean; visit_checkout_at_site?: boolean; visit_signature_required?: boolean };
 type Role = { key: string; name: string };
 type Override = { candidate_id: string; mode: Mode; require_selfie: boolean | null; radar_track?: boolean | null; notes: string | null; updated_at: string };
 type Cand = { id: string; full_name: string | null; employee_code: string | null; role_key: string | null };
@@ -266,6 +266,7 @@ function AttendanceRulesPage() {
           {(
             [
               ["visit_photo_required", "Photo at the client to finish a visit", "Camera only; name, place and time are written on it"],
+              ["visit_signature_required", "Signature after a client meeting", "The person met signs on the phone; site visits need no signature"],
               ["visit_checkout_at_site", "Finish the visit only at the client", "The same distance is checked again at the end"],
             ] as const
           ).map(([key, label, hint]) => (

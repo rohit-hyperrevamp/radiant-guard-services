@@ -26,7 +26,9 @@ const config: CapacitorConfig = {
   android: {
     backgroundColor: "#ffffff",
     allowMixedContent: false,
-    captureInput: true,
+    // Never true: it swaps Android's typing connection for a cut-down one, and keyboards that send text as it is
+    // being written then type nothing (Samsung S22 Ultra, realme C35: the mobile number box stayed empty).
+    captureInput: false,
     webContentsDebuggingEnabled: false,
   },
   plugins: {

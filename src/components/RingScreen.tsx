@@ -5,9 +5,9 @@ import { useTopAlert } from "@/hooks/use-top-alert";
 import { useRing } from "@/lib/phone-ring";
 
 /** Full screen for something new that must be answered (a trip, a task). It rings on phones until answered, at most a minute. */
-export function RingScreen({ id, title, note, icon: Icon = BellRing, children, actions }: { id: string; title: string; note?: string; icon?: LucideIcon; children?: ReactNode; actions: ReactNode }) {
+export function RingScreen({ id, title, note, icon: Icon = BellRing, silent = false, children, actions }: { id: string; silent?: boolean; title: string; note?: string; icon?: LucideIcon; children?: ReactNode; actions: ReactNode }) {
   const top = useTopAlert();
-  useRing(true, id);
+  useRing(!silent, id);
   if (typeof document === "undefined") return null;
   return createPortal(
     <div {...top} role="alertdialog" aria-modal="true" aria-label={title} data-ring-screen

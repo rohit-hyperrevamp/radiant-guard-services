@@ -107,6 +107,8 @@ import { useCurrentPermissions } from "@/lib/rbac";
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
 import { findCandidateByAadhaar } from "@/lib/workflows";
 import { RehireRequestDialog, type ExistingCandidateMatch } from "@/components/RehireRequestDialog";
+import { ReasonChoice } from "@/components/ReasonChoice";
+import { AADHAAR_SKIP_REASONS } from "@/lib/onboarding-followups";
 import { DigilockerVerify } from "@/components/DigilockerVerify";
 import { PanVerify } from "@/components/PanVerify";
 import { BankVerify } from "@/components/BankVerify";
@@ -5448,7 +5450,9 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       <AddPersonDialog
         open={!!addingKind}
         onOpenChange={(o) => !o && closeAdding()}
-        temporaryReady={addingKind === "billable" && !!temporaryPeople}
+        /* Asked unless the database has no temporary hiring at all. While the list is still loading (slow phone) or did
+           not load, the question must still come: skipping it opened the full form without asking. */
+        temporaryReady={addingKind === "billable" && !(temporaryQ.isSuccess && temporaryQ.data === null)}
         units={scopedUnitsForWizard}
         onRegular={(prefill) => openNewForm(addingKind === "nonbillable" ? "employee" : "candidate", prefill)}
         onOpenRecord={(person, how) => { if (how === "continue" && canEditEmployees && person.status !== "pending") void openEditor(person.id); else setViewingId(person.id); }}
@@ -7428,6 +7432,7 @@ function CandidateWizard({
             ? "Verify the Aadhaar via DigiLocker, or upload an Aadhaar copy"
             : "Upload an Aadhaar copy",
         );
+      if (aadhaarUnanswered) return failValidation("Verify the Aadhaar, or choose why it is not verified now", "aadhaar_number");
       if (!form.signature_url) return failValidation("Signature is required");
       if (!form.pan_image_url) return failValidation("PAN card upload is required");
       if (!form.full_name.trim())
@@ -7624,9 +7629,13 @@ function CandidateWizard({
       wizardBodyRef.current?.scrollTo({ top: 0, behavior: "smooth" });
     }, 10);
   };
+  // Verification is on but not done: the reason goes to the pending documents (`employee_recheck_aadhaar`).
+  const aadhaarUnanswered = verificationEnabled && !digilockerVerified && !editing?.employee_code
+    && !String((form.other_info?.aadhaar_unverified as { reason?: string } | undefined)?.reason ?? "").trim();
   const validateStep = (key: string): string | null => {
     if (key === "aadhaar" && (form.aadhaar_number ?? "").replace(/\D/g, "").length !== 12)
       return "Enter the 12-digit Aadhaar number to continue";
+    if (key === "aadhaar" && aadhaarUnanswered) return "Verify the Aadhaar, or choose why it is not verified now";
     if (key === "pan") {
       const pan = (form.pan_number ?? "").trim().toUpperCase();
       if (!pan) return "Enter the PAN number to continue";
@@ -8246,6 +8255,7 @@ function CandidateWizard({
                                     permanent_country: keep(profile.country, f.permanent_country),
                                     other_info: {
                                       ...(f.other_info ?? {}),
+                                      aadhaar_unverified: undefined,
                                       digilocker_verified: true,
                                       digilocker_verified_aadhaar: /^\d{12}$/.test(
                                         profile.aadhaar_number ?? "",
@@ -8258,6 +8268,14 @@ function CandidateWizard({
                                   setDigilockerVerified(true);
                                 }}
                               />
+                            )}
+                            {verificationEnabled && !digilockerVerified && form.aadhaar_number.replace(/\D/g, "").length === 12 && (
+                              <div className="mt-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3">
+                                <ReasonChoice label="Cannot verify now? Choose why and continue" choices={AADHAAR_SKIP_REASONS}
+                                  value={String((form.other_info?.aadhaar_unverified as { reason?: string } | undefined)?.reason ?? "")}
+                                  onChange={(reason) => set("other_info", { ...(form.other_info ?? {}), aadhaar_unverified: reason ? { reason } : undefined })} />
+                                <p className="mt-2 text-xs text-muted-foreground">It stays in pending documents until the Aadhaar is verified.</p>
+                              </div>
                             )}
 
                             <RehireRequestDialog

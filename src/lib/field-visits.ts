@@ -25,6 +25,11 @@ export type FieldVisit = {
   purpose?: VisitPurpose | null;
   outcome?: VisitOutcome | null;
   next_step?: string | null;
+  /** On hold for a more urgent visit / left before finishing (20261231240000). */
+  hold_at?: string | null;
+  visit_reason?: string | null;
+  cancelled_at?: string | null;
+  cancel_reason?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -33,10 +38,17 @@ export type VisitPurpose = "site_visit" | "client_meeting" | "other";
 export type VisitOutcome = "positive" | "neutral" | "follow_up" | "issue";
 
 export const VISIT_PURPOSES: { value: VisitPurpose; label: string; hint: string }[] = [
-  { value: "site_visit", label: "Site visit", hint: "Check the guards and the site" },
-  { value: "client_meeting", label: "Client meeting", hint: "Meet the client or manager" },
-  { value: "other", label: "Other", hint: "Anything else" },
+  { value: "site_visit", label: "Site visit", hint: "Routine check: photo and feedback" },
+  { value: "client_meeting", label: "Client meeting", hint: "Photo, rating, feedback, name and signature" },
 ];
+
+/** Why a site visit is made: one of these, plus free words (owner 31-Dec). */
+export const VISIT_REASONS = ["Regular check", "Met the guards", "Met the client", "Other work"] as const;
+export function visitReasonText(choice: string | null, words: string): string | null {
+  const w = words.trim();
+  if (choice === "Other work" && !w) return null; // say which work
+  return choice ? (w ? `${choice}: ${w}` : choice) : w || null;
+}
 
 export const VISIT_OUTCOMES: { value: VisitOutcome; label: string }[] = [
   { value: "positive", label: "Went well" },
@@ -46,7 +58,7 @@ export const VISIT_OUTCOMES: { value: VisitOutcome; label: string }[] = [
 ];
 
 export function visitPurposeLabel(p: string | null | undefined): string | null {
-  return VISIT_PURPOSES.find((x) => x.value === p)?.label ?? null;
+  return p === "other" ? "Other" : VISIT_PURPOSES.find((x) => x.value === p)?.label ?? null; // "other" = older visits
 }
 export function visitOutcomeLabel(o: string | null | undefined): string | null {
   return VISIT_OUTCOMES.find((x) => x.value === o)?.label ?? null;
@@ -296,12 +308,13 @@ export async function completeVisit(params: {
   accuracy: number;
   place?: string | null;
   visitNotes: string;
-  customerRating: number;
+  customerRating: number | null;
   clientSignatureUrl?: string | null;
   clientPhotoUrl?: string | null;
   clientName?: string | null;
   outcome?: VisitOutcome | null;
   nextStep?: string | null;
+  reason?: string | null;
 }): Promise<FieldVisit> {
   const base: Record<string, unknown> = {
     check_out_at: new Date().toISOString(),
@@ -315,7 +328,7 @@ export async function completeVisit(params: {
     client_photo_url: params.clientPhotoUrl ?? null,
     client_name: params.clientName ?? null,
   };
-  const extra = { outcome: params.outcome ?? null, next_step: params.nextStep?.trim() || null };
+  const extra = { outcome: params.outcome ?? null, next_step: params.nextStep?.trim() || null, ...(params.reason ? { visit_reason: params.reason } : {}) };
   let res = await supabase.from("field_visits" as never).update({ ...base, ...extra } as never).eq("id", params.id).select("*").single();
   if (res.error && isMissingSchemaError(res.error)) {
     // Outcome / next-step columns not deployed yet: keep them in the saved notes so nothing is lost.
@@ -331,7 +344,7 @@ export async function completeVisit(params: {
 }
 
 // ----------------- "I want to meet" visit plans -----------------
-export type VisitPlanStatus = "planned" | "checked_in" | "cancelled";
+export type VisitPlanStatus = "planned" | "on_hold" | "checked_in" | "cancelled";
 export type VisitPlan = {
   id: string;
   candidate_id: string;
@@ -343,6 +356,8 @@ export type VisitPlan = {
   start_lat: number | null;
   start_lng: number | null;
   visit_id: string | null;
+  /** Set when a manager asked for this visit. */
+  request_id?: string | null;
   created_at: string;
   /** Kept on this device only because the plans table is not deployed yet. */
   local?: boolean;

@@ -15,6 +15,7 @@ import { boardCounts, boardView, CONTROL_KIND_LABEL, fetchBoard, fetchMissing, i
 import { ControlRoomMap } from "@/components/control-room/ControlRoomMap";
 import { PersonDay, usePersonDay, type OpenPerson } from "@/components/control-room/PersonDay";
 import { PersonPhoto } from "@/components/control-room/PersonPhoto";
+import { ClientMeetingsDueTile } from "@/components/radar/ClientMeetingsDue";
 import { EmployeeRecordView } from "@/components/EmployeeRecordView";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -210,6 +211,7 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
             </button>
           );
         })}
+        <ClientMeetingsDueTile className={mobile ? "w-[112px] shrink-0 px-3 py-2" : "flex-1 px-3.5 py-2.5 xl:px-4"} />
       </div>}
 
       {(late || failed) && (

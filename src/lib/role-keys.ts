@@ -93,6 +93,9 @@ export function isGuardRole(role: string | null | undefined) {
   return !!role && GUARD_ROLES.has(role);
 }
 
+/** Who plans and follows night routes; the same list as `night_route_can_manage` in the database. */
+export const NIGHT_ROLES = new Set(["leadership", "admin", "super_admin", "operations_manager", "vp_operations", "control_center_head"]);
+
 /** Roles only an admin may give (the database refuses everyone else). */
 const ADMIN_GIVEN_ROLES = new Set(["super_admin", "admin", "leadership"]);
 

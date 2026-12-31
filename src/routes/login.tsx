@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Fingerprint, Loader2, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { NumberPad } from "@/components/NumberPad";
 import { useAuth } from "@/lib/auth";
 import { useServerFn } from "@tanstack/react-start";
 import { thisDevice } from "@/lib/login-codes";
@@ -241,6 +242,13 @@ function LoginPage() {
     } finally {
       setSending(false);
     }
+  }
+
+  function typeCode(typed: string) {
+    const v = typed.replace(/\D/g, "").slice(0, digits);
+    setOtp(v);
+    setError(null);
+    if (v.length === digits) handleVerify(v);
   }
 
   async function handleVerify(value?: string) {
@@ -520,6 +528,9 @@ function LoginPage() {
                         />
                       </div>
                     </label>
+                    <div className="!mt-0">
+                      <NumberPad value={phone} max={10} onChange={setPhone} disabled={sending} />
+                    </div>
 
                     {error && (
                       <p
@@ -582,12 +593,7 @@ function LoginPage() {
                         maxLength={digits}
                         value={otp}
                         placeholder={"•".repeat(digits)}
-                        onChange={(e) => {
-                          const v = e.target.value.replace(/\D/g, "").slice(0, digits);
-                          setOtp(v);
-                          setError(null);
-                          if (v.length === digits) handleVerify(v);
-                        }}
+                        onChange={(e) => typeCode(e.target.value)}
                         className="h-14 w-full rounded-2xl border border-transparent bg-muted px-4 text-center text-2xl font-semibold tracking-[0.4em] tabular-nums text-foreground outline-none focus:border-brand focus:bg-card focus:ring-4 focus:ring-brand/15"
                       />
 
@@ -602,6 +608,7 @@ function LoginPage() {
                             : `Enter the ${digits}-digit code sent to your phone`}
                         </p>
                       )}
+                      <NumberPad value={otp} max={digits} onChange={typeCode} disabled={verifying} />
                     </div>
 
                     <Button

@@ -4,6 +4,9 @@ import { filterNotificationsByAccess, isPersonalNoticeLink, notificationModuleKe
 
 /** Every notice type the database sends → the module that must be open to see it (null = always seen). */
 const TYPES: Record<string, string | null> = {
+  own_night_route: null, "night_route:approve": "field_sense", "night_route:accepted": "field_sense", "night_route:declined": "field_sense", "night_route:noanswer": "field_sense", "night_route:site": "field_sense", "night_route:urgent": "field_sense", "night_route:closed": "field_sense",
+  own_visit_request: null, "field_visit:accepted": "field_sense", "field_visit:declined": "field_sense", "field_visit:cancelled": "field_sense", "field_visit:completed": "field_sense",
+  "client_meeting:due": "field_sense",
   temporary_days: null, temporary_ending: null, document_followup: null,
   login_new_device: null, // the person's own account
   // the person's own item, or sent to one named person
@@ -14,6 +17,7 @@ const TYPES: Record<string, string | null> = {
   "approval:": null, "approval:no_approver": null, own_request_waiting: null, "revised_rates:allowed": null, "revised_rates:approved": null, "revised_rates:sent": null,
   duty_assigned: null, duty_accepted: null, duty_declined: null, duty_cancelled: null, duty_last_day: null, duty_finished: null,
   reliever_wait: null, shift_absence: null, shift_absence_reply: null, presence_check: null, presence_check_: null, presence_check_not_proper: null, presence_check_moved_away: null, presence_check_nudge: null,
+  own_duty_closed: null, own_vehicle: null, vehicles_assignment: "vehicles",
   driver_trip: null, driver_trip_cancelled: null, driver_expense_: null,
   driver_fastag_acknowledged: null, driver_fastag_cancelled: null, driver_fastag_recharged: null,
   held_asset_issued: null, held_asset_returned: null, new_team_member: null, document_submitted: null,

@@ -1,3 +1,4 @@
+import { flexOvertimeMs, flexWorkedMs } from "@/lib/flex-duty";
 import { useExplicitFab } from "@/components/mobile/MobileActions";
 import { useMobileApp } from "@/components/mobile/mobile-app";
 import { useEffect, useRef, useState } from "react";
@@ -212,9 +213,9 @@ export function MarkAttendanceCard({
   const oneRadius = radii.size === 1 ? [...radii][0] : null;
   // Ticks every second while on duty; elapsed time always comes from the saved punch.
   const now = useNow(state === "in", sp.workday?.skewMs ?? 0);
-  const worked = workedMs(punch?.check_in_at, punch?.check_out_at, now);
+  const worked = sp.flex ? flexWorkedMs(sp.flex, now) : workedMs(punch?.check_in_at, punch?.check_out_at, now);
   // Office staff: overtime is the time after the office end, the same figure the top bar shows.
-  const overtime = sp.officeEnd
+  const overtime = sp.flex ? flexOvertimeMs(sp.flex, now) : sp.officeEnd
     ? officeOvertimeMs(punch?.check_in_at, punch?.check_out_at, now, sp.officeEnd)
     : sp.isGuard ? 0 : overtimeMs(worked, sp.shiftHours);
   const duration = punch?.check_in_at ? (state === "in" ? formatClock(worked) : formatHoursMinutes(worked, lang)) : "";
@@ -236,7 +237,9 @@ export function MarkAttendanceCard({
         ? { label: t("startDuty"), icon: LogIn, run: () => sp.logIn(), busy: sp.loggingIn }
         : state === "in"
           ? { label: t("endDuty"), icon: LogOut, run: () => sp.logOut(), busy: sp.loggingOut }
-          : null;
+          : sp.canStartAgain
+            ? { label: t("startAgain"), icon: LogIn, run: () => sp.logIn(), busy: sp.loggingIn }
+            : null;
   const [button, setButton] = useState<HTMLButtonElement | null>(null);
   const [inView, setInView] = useState(true);
   useEffect(() => {
@@ -362,6 +365,12 @@ export function MarkAttendanceCard({
           </div>
         )}
       </div>
+
+      {(sp.flex?.parts.length ?? 0) > 1 && (
+        <ul className="mt-2 flex flex-wrap gap-1.5 text-xs font-medium tabular-nums" aria-label={t("dutyParts")}>
+          {sp.flex!.parts.map((p) => <li key={p.start} className="rounded-full bg-secondary px-2.5 py-1">{timeStr(p.start)} – {p.end ? timeStr(p.end) : t("onDuty")}</li>)}
+        </ul>
+      )}
 
       {!simple && (() => {
         const dist = distanceMeters(
