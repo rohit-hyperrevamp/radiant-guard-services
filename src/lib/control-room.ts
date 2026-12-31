@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import { matchesSearch } from "@/lib/search-match";
+import { rankBySearch } from "@/lib/search-match";
 import { validWorkCoordinates } from "@/lib/work-location";
 
 /**
@@ -124,16 +124,17 @@ export function boardCounts(rows: BoardPerson[], missing: MissingPerson[]) {
  */
 export function boardView(rows: BoardPerson[], missing: MissingPerson[], filter: ControlFilter, query: string) {
   const q = query.trim();
-  const hit = (p: { name: string; code?: string; role?: string; site?: string; mobile?: string }) =>
-    !q || matchesSearch(q, [p.name, p.code, p.role, p.site, p.mobile]);
-  const people = rows.filter(
+  const fields = (p: { name: string; code?: string; role?: string; site?: string; mobile?: string }) => [p.code, p.name, p.mobile, p.site, p.role];
+  const shown = rows.filter(
     (r) =>
       (r.on || (!!q && filter === "all")) &&
-      (filter === "missing" ? r.late : filter === "checks" ? (r.missed ?? 0) > 0 : inKind(filter, r.kind)) &&
-      hit(r),
+      (filter === "missing" ? r.late : filter === "checks" ? (r.missed ?? 0) > 0 : inKind(filter, r.kind)),
   );
-  people.sort((a, b) => Number(b.on) - Number(a.on) || (filter === "checks" ? (b.missed ?? 0) - (a.missed ?? 0) : 0));
-  return { people, missing: filter === "missing" || (filter === "all" && q) ? missing.filter(hit) : [] };
+  const gone = filter === "missing" || (filter === "all" && q) ? missing : [];
+  // Searching: the best match first, people on duty before those who ended.
+  if (q) return { people: rankBySearch(shown, q, fields, (r) => (r.on ? 0 : 1)), missing: rankBySearch(gone, q, fields) };
+  const people = shown.sort((a, b) => Number(b.on) - Number(a.on) || (filter === "checks" ? (b.missed ?? 0) - (a.missed ?? 0) : 0));
+  return { people, missing: gone };
 }
 
 export type Cluster<T> = { key: string; lat: number; lng: number; members: T[] };

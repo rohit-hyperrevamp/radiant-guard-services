@@ -129,7 +129,7 @@ export function PersonDay({
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-[17px] font-medium leading-tight text-foreground" title={p.name}>{p.name}</h2>
             <p className="truncate text-[13px] text-muted-foreground">{[p.code && `ID ${p.code}`, p.role ?? CONTROL_KIND_LABEL[p.kind]].filter(Boolean).join(" · ")}</p>
-            {p.site && <p className="truncate text-[13px] text-muted-foreground" title={p.site}>{p.site}</p>}
+            {p.site && <p className="truncate text-[13px] text-muted-foreground">{p.site}</p>}
           </div>
         </div>
         <p className={cn("mt-3 rounded-xl px-3 py-2 text-[13px]", !now || (b && !b.on) ? "bg-secondary" : b ? (quiet ? "bg-amber-500/15" : "bg-emerald-500/15") : "bg-rose-500/15")}>
@@ -186,7 +186,7 @@ export function PersonDay({
                       </span>
                       {x.kind === "visit" && <span className="block truncate text-[12px] text-muted-foreground">{[visitPurposeLabel(x.visit?.purpose), x.visit?.out ? `left ${clockIST(x.visit.out)}` : "there now", x.visit?.rating ? `${x.visit.rating} of 5` : null].filter(Boolean).join(" · ")}</span>}
                       <span className={cn("block text-[12px]", bad ? "text-destructive" : "text-muted-foreground")}>{verdict.text}</span>
-                      {x.place && <span className="block truncate text-[12px] text-muted-foreground" title={x.place}>{x.place}</span>}
+                      {x.place && <span className="block truncate text-[12px] text-muted-foreground">{x.place}</span>}
                     </span>
                     {url && <img src={url} alt={`Photo, ${proofTitle(x)}`} loading="lazy" className="h-16 w-12 shrink-0 rounded-xl bg-secondary object-cover" />}
                   </button>
