@@ -290,7 +290,7 @@ function CompanionInner({ mobile, eligible, candidateId }: { mobile: boolean; el
             ) : (
               <LogIn className="h-4 w-4" />
             )}
-            <span data-topbar-login-text>{t("startDuty")}</span>
+            <span data-topbar-login-text className={mobile ? "max-[22.4em]:sr-only" : undefined}>{t("startDuty")}</span>
           </button>
   ) : (
     // A new key closes the small window once duty has started or ended, so it never lies over the full screen.

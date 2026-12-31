@@ -158,5 +158,7 @@ export function errorText(e: unknown, fallback = "Something went wrong"): string
   const raw = e instanceof Error ? e.message
     : e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message ?? "")
     : typeof e === "string" ? e : "";
+  // A dropped connection says so in plain words, never the browser's own "Failed to fetch".
+  if (/^(TypeError: )?(failed to fetch|load failed|networkerror\b.*|network request failed)\.?$/i.test(raw.trim())) return "No internet connection. Check it and try again.";
   return raw.trim() || fallback;
 }
