@@ -224,13 +224,13 @@ export function MobileDayView(props: {
     <div className="space-y-3" data-mobile-day-view>
       <div className="sticky top-1 z-30 rounded-2xl border border-border/70 bg-card p-2 shadow-sm">
         <div className="flex items-center gap-1">
-          <Button size="icon" variant="ghost" className="h-11 w-11 shrink-0 rounded-full" aria-label="Previous day" disabled={!prev || selectOn} onClick={() => prev && onDate(prev)}>
+          <button type="button" data-no-pill className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-secondary disabled:opacity-35" aria-label="Previous day" disabled={!prev || selectOn} onClick={() => prev && onDate(prev)}>
             <ChevronLeft className="h-6 w-6" />
-          </Button>
+          </button>
           <div className="min-w-0 flex-1 truncate text-center text-lg font-semibold" aria-live="polite">{date === todayStr ? `${t("today")}, ` : ""}{dayName}</div>
-          <Button size="icon" variant="ghost" className="h-11 w-11 shrink-0 rounded-full" aria-label="Next day" disabled={!next || selectOn} onClick={() => next && onDate(next)}>
+          <button type="button" data-no-pill className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-secondary disabled:opacity-35" aria-label="Next day" disabled={!next || selectOn} onClick={() => next && onDate(next)}>
             <ChevronRight className="h-6 w-6" />
-          </Button>
+          </button>
         </div>
         <div ref={stripRef} className="scrollbar-hide mt-1 flex min-w-0 snap-x gap-1 overflow-x-auto py-0.5">
           {dates.map((d) => {
@@ -279,7 +279,7 @@ export function MobileDayView(props: {
             </div>
             <div className="scrollbar-hide flex gap-1.5 overflow-x-auto">
               {[...quick, ...codes.filter((c) => !quick.includes(c))].map((c) => (
-                <button key={c.code} type="button" data-no-pill disabled={!codeCells.length || applying} onClick={() => void apply(c.code)} aria-label={`Mark selected: ${c.label}`} className="h-12 min-w-12 shrink-0 rounded-xl px-2 text-base font-semibold disabled:opacity-40" style={{ background: `color-mix(in oklab, ${c.color} 10%, var(--card))`, color: c.color }}>
+                <button key={c.code} type="button" data-no-pill disabled={!codeCells.length || applying} onClick={() => void apply(c.code)} aria-label={`Mark selected: ${c.label}`} className="h-12 shrink-0 rounded-xl px-2 text-base font-semibold disabled:opacity-40" style={{ minWidth: 48, background: `color-mix(in oklab, ${c.color} 10%, var(--card))`, color: c.color }}>
                   {c.code}
                 </button>
               ))}
@@ -323,7 +323,7 @@ export function MobileDayView(props: {
       ) : rows.length === 0 ? (
         <div className="rounded-2xl border border-border/70 bg-card p-6 text-center text-sm text-muted-foreground">{t("attNobody")}</div>
       ) : (
-        <ul ref={listRef} className="space-y-2">
+        <ul ref={listRef} className="grid grid-cols-1 gap-2 md:grid-cols-2">
           {rows.map((r) =>
             r.vacant ? (
               <li key={r.key}>
@@ -439,7 +439,7 @@ function DayCard(p: {
       {row.otOnly ? null : p.beforeJoin ? (
         <div className="mt-2.5 rounded-xl bg-muted/50 px-3 py-2 text-sm text-muted-foreground">{t("attNotJoined", { date: row.doj.split("-").reverse().join("/") })}</div>
       ) : (
-        <div className="mt-2.5 grid grid-cols-[repeat(4,minmax(0,1fr))_2.75rem] gap-1.5">
+        <div className="mt-2.5 grid grid-cols-[repeat(4,minmax(0,1fr))_2.5rem] gap-1.5">
           {p.quick.map((q) => {
             const on = code === q.code;
             return (
@@ -451,11 +451,11 @@ function DayCard(p: {
                 onClick={() => { if (!on) p.onSet(q.code); }}
                 aria-pressed={on}
                 aria-label={`${row.name}: ${q.label}`}
-                className={cn("flex h-14 min-w-0 flex-col items-center justify-center rounded-xl px-0.5 transition-transform active:scale-95", !p.enabled && !on && "opacity-40")}
+                className={cn("flex h-14 min-w-0 flex-col items-center justify-center rounded-xl px-0 transition-transform active:scale-95", !p.enabled && !on && "opacity-40")}
                 style={on ? { background: q.color, color: "#fff" } : { background: `color-mix(in oklab, ${q.color} 9%, var(--card))`, color: `color-mix(in oklab, ${q.color} 80%, var(--foreground))` }}
               >
                 <span className="text-lg font-bold leading-none">{q.code}</span>
-                <span className="mt-1 max-w-full truncate text-[11px] font-medium leading-none">{p.word(q)}</span>
+                <span className="mt-1 max-w-full truncate text-[11px] font-medium leading-none max-[359px]:text-[10px]">{p.word(q)}</span>
               </button>
             );
           })}

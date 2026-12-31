@@ -270,6 +270,8 @@ function AttendanceUnitsPage() {
             </span>
           </div>
         </div>
+        {/* Phones: straight to your own sites (hidden for people without any). */}
+        <div className="w-full empty:hidden md:hidden"><SiteAttendanceShortcuts /></div>
         <div data-period-controls className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
           {showOffices ? null : (
             <PayrollWindowPeriodPicker
@@ -290,8 +292,6 @@ function AttendanceUnitsPage() {
           />
         </div>
       </div>
-      {/* Phones: straight to your own sites (hidden for people without any). */}
-      <div className="empty:hidden md:hidden"><SiteAttendanceShortcuts /></div>
       {showOffices ? <OurStaffTabs active="sheets" /> : <AttendanceViewSwitch active="client" month={`${year}-${String(monthIdx + 1).padStart(2, "0")}`} />}
 
       <div>

@@ -41,8 +41,8 @@ export function useMobileApp(): boolean {
   return useSyncExternalStore(subscribeViewport, isMobileAppNow, () => false);
 }
 
-/** True on a phone-wide screen (under 768px), right from the first drawing; an upright phone, not a tablet. */
-const PHONE_QUERY = "(max-width: 767px)";
+/** Phones however they are held, foldables and touch tablets under 1024px; right from the first drawing. */
+const PHONE_QUERY = "(max-width: 767px), (max-width: 1023px) and (pointer: coarse)";
 const isPhoneWidth = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY).matches;
 function subscribePhone(cb: () => void) {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
