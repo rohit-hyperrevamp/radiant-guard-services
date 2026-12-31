@@ -68,6 +68,25 @@ export const DUTY_WORDS = {
   visitWhyBusy: { en: "Busy with another client", hi: "दूसरे क्लाइंट के साथ व्यस्त" },
   visitWhyEmergency: { en: "Personal emergency", hi: "निजी इमरजेंसी" },
 
+  // ---- Control room: temporary deployment ----
+  deployTitle: { en: "Control Room Alert", hi: "कंट्रोल रूम अलर्ट" },
+  deployNote: { en: "Temporary deployment needed. Please answer now.", hi: "कुछ दिनों के लिए गार्ड चाहिए। कृपया अभी जवाब दें।" },
+  deployNeed: { en: "{n} needed", hi: "{n} चाहिए" },
+  deployFrom: { en: "Sent by", hi: "भेजने वाले" },
+  deployAccept: { en: "Accept", hi: "मंज़ूर है" },
+  deployRefuse: { en: "I cannot do it", hi: "मैं नहीं कर सकता/सकती" },
+  deployRefused: { en: "The control room has your reply", hi: "आपका जवाब कंट्रोल रूम को मिल गया" },
+  deployWhyNoGuard: { en: "No guard available", hi: "कोई गार्ड खाली नहीं है" },
+  deployAddTemp: { en: "Add a temporary guard", hi: "नया अस्थायी गार्ड जोड़ें" },
+  deployOwnGuard: { en: "Send a guard we already have", hi: "हमारे किसी गार्ड को भेजें" },
+  deployDone: { en: "Deployment done", hi: "गार्ड लगा दिए" },
+  deployDoneNote: { en: "The control room sees this at once.", hi: "कंट्रोल रूम को यह तुरंत दिखेगा।" },
+  deployPlaced: { en: "Guards placed", hi: "कितने गार्ड लगाए" },
+  deployWhyFewer: { en: "Why fewer than asked?", hi: "कम क्यों लगाए?" },
+  deployNoteLabel: { en: "Note", hi: "नोट" },
+  deploySend: { en: "Tell the control room", hi: "कंट्रोल रूम को बताएँ" },
+  deploySaved: { en: "Saved. The control room can see it.", hi: "सेव हो गया। कंट्रोल रूम को दिख रहा है।" },
+
   // ---- Duty card ----
   today: { en: "Today", hi: "आज" },
   myAttendance: { en: "My attendance", hi: "मेरी हाज़िरी" },

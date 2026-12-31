@@ -20,7 +20,7 @@ import { TileNumber } from "@/components/TileNumber";
 import { AdminFieldOfficerUnitsCard } from "@/components/AdminFieldOfficerUnitsCard";
 import { AdminEscalationRequestsCard } from "@/components/AdminEscalationRequestsCard";
 import { FieldSenseLeaderboards } from "@/components/FieldSenseLeaderboards";
-import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import * as React from "react";
 import { useMemo, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -56,6 +56,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { DriverHome } from "@/components/DriverHome";
 import { OfficeExpensesCard } from "@/components/office-expenses/OfficeExpensesCard";
 import { ExpensesCard } from "@/components/ExpensesCard";
+import { DeploymentsCard } from "@/components/control-room/DeploymentsRegister";
 import { TransportSummaryCard } from "@/components/transport/TransportSummaryCard";
 import { useMe } from "@/lib/use-me";
 import { useAuth } from "@/lib/auth";
@@ -447,6 +448,7 @@ function DashboardPage() {
     roleKey === ROLE_KEYS.INVENTORY_MANAGER || roleKey === ROLE_KEYS.INVENTORY;
   // Transport owns fleet and assets only — no payroll window, no leadership
   // snapshot, no client money. Their homepage is vehicles + assets combined.
+  const navigate = useNavigate();
   const showTransportDashboard = roleKey === ROLE_KEYS.TRANSPORT;
   // Drivers (transport role + Driver designation) get a mobile-first home:
   // check-in/out, trips to acknowledge, fuel/expense entry — not the fleet console.
@@ -1524,6 +1526,7 @@ function DashboardPage() {
           {!opsFocus && <MyPendingAndInterviews />}
           {/* Leadership sees all spending high on the page (owner 31-Dec), not at the end of a long phone page. */}
           {seesAllExpenses && <LazyMount minHeight={240}><ExpensesCard /></LazyMount>}
+          {roleKey === ROLE_KEYS.LEADERSHIP || isSuperAdmin ? <LazyMount minHeight={200}><DeploymentsCard onOpen={(id) => void navigate({ to: "/admin/field-sense/deployments", search: { id } as never })} /></LazyMount> : null}
           <MorningBriefCard />
           {!opsFocus && can("invoice") && (canSeeCommercial || canAction("invoice", "finalise", "edit")) && canWidget("invoice_payments") && <LazyMount minHeight={260}><InvoicePaymentBoard /></LazyMount>}
           {canWidget("pending_approvals") && (

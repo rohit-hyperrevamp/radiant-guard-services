@@ -19,6 +19,7 @@ const ALWAYS_ALLOW_PREFIXES: readonly string[] = [
   "/admin/field-dashboard",
   "/admin/field-sense/night-route", // officers and operations; the page and the database check the role
   "/admin/dashboard",
+  "/admin/deployment", // whoever the control room sends to a client; shows only their own alerts
   "/admin/my-attendance",
   "/admin/my-inventory",
   "/admin/my-reportees",

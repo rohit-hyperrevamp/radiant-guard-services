@@ -798,6 +798,20 @@ export const PAGE_HELP: Record<string, CardHelp> = {
     covers: "The dates you choose, for the officers you can see.",
     fix: "A visit in progress has no check-out. Ask the officer to end it.",
   },
+  "/admin/field-sense/control-dashboard": {
+    title: "Control room dashboard",
+    shows: "Guards, field officers and drivers: total, on duty, present and absent today. Below: temporary deployments and client visits.",
+    from: "Start and end of duty in the app, today's attendance sheets, and finished visits.",
+    covers: "Today for people. The week you choose for client visits, Monday to Sunday.",
+    fix: "\"Not marked yet\" means nobody marked the guard today. Ask the field officer to mark the sheet.",
+  },
+  "/admin/field-sense/deployments": {
+    title: "Temporary deployments",
+    shows: "Alerts the control room sent to people, their answer, and the guards placed.",
+    from: "The person's answer on the phone and the guards they added at that client.",
+    covers: "All alerts, newest first.",
+    fix: "Refused or no answer: press \"Send to someone else\". The client and the message stay filled.",
+  },
   "/admin/field-sense/night-route": {
     title: "Night route",
     shows: "The sites each field officer checks tonight, who accepted, and what is done.",

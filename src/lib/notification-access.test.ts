@@ -7,6 +7,7 @@ const TYPES: Record<string, string | null> = {
   own_night_route: null, "night_route:approve": "field_sense", "night_route:accepted": "field_sense", "night_route:declined": "field_sense", "night_route:noanswer": "field_sense", "night_route:site": "field_sense", "night_route:urgent": "field_sense", "night_route:closed": "field_sense",
   own_visit_request: null, "field_visit:accepted": "field_sense", "field_visit:declined": "field_sense", "field_visit:cancelled": "field_sense", "field_visit:completed": "field_sense",
   "client_meeting:due": "field_sense",
+  own_deployment: null, own_deployment_cancelled: null, "deployment:accepted": "field_sense", "deployment:declined": "field_sense", "deployment:done": "field_sense", "deployment:noanswer": "field_sense",
   temporary_days: null, temporary_ending: null, document_followup: null,
   login_new_device: null, // the person's own account
   // the person's own item, or sent to one named person

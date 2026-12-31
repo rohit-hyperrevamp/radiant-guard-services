@@ -46,6 +46,7 @@ import { Route as AdminDashboardRouteImport } from './routes/admin.dashboard'
 import { Route as AdminDeductionTypeManagerRouteImport } from './routes/admin.deduction-type-manager'
 import { Route as AdminDeductionsRouteImport } from './routes/admin.deductions'
 import { Route as AdminDepartmentManagerRouteImport } from './routes/admin.department-manager'
+import { Route as AdminDeploymentRouteImport } from './routes/admin.deployment'
 import { Route as AdminDesignSystemRouteImport } from './routes/admin.design-system'
 import { Route as AdminDesignationManagerRouteImport } from './routes/admin.designation-manager'
 import { Route as AdminDutyManagerRouteImport } from './routes/admin.duty-manager'
@@ -110,6 +111,8 @@ import { Route as AdminCustomersStateManagerRouteImport } from './routes/admin.c
 import { Route as AdminCustomersUnitManagerRouteImport } from './routes/admin.customers.unit-manager'
 import { Route as AdminFieldSenseIndexRouteImport } from './routes/admin.field-sense.index'
 import { Route as AdminFieldSenseAttendanceRulesRouteImport } from './routes/admin.field-sense.attendance-rules'
+import { Route as AdminFieldSenseControlDashboardRouteImport } from './routes/admin.field-sense.control-dashboard'
+import { Route as AdminFieldSenseDeploymentsRouteImport } from './routes/admin.field-sense.deployments'
 import { Route as AdminFieldSenseExpensesRouteImport } from './routes/admin.field-sense.expenses'
 import { Route as AdminFieldSenseNightRouteRouteImport } from './routes/admin.field-sense.night-route'
 import { Route as AdminFieldSensePresenceChecksRouteImport } from './routes/admin.field-sense.presence-checks'
@@ -372,6 +375,11 @@ const AdminDeductionsRoute = AdminDeductionsRouteImport.update({
 const AdminDepartmentManagerRoute = AdminDepartmentManagerRouteImport.update({
   id: '/department-manager',
   path: '/department-manager',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminDeploymentRoute = AdminDeploymentRouteImport.update({
+  id: '/deployment',
+  path: '/deployment',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminDesignSystemRoute = AdminDesignSystemRouteImport.update({
@@ -705,6 +713,18 @@ const AdminFieldSenseAttendanceRulesRoute =
   AdminFieldSenseAttendanceRulesRouteImport.update({
     id: '/field-sense/attendance-rules',
     path: '/field-sense/attendance-rules',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminFieldSenseControlDashboardRoute =
+  AdminFieldSenseControlDashboardRouteImport.update({
+    id: '/field-sense/control-dashboard',
+    path: '/field-sense/control-dashboard',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminFieldSenseDeploymentsRoute =
+  AdminFieldSenseDeploymentsRouteImport.update({
+    id: '/field-sense/deployments',
+    path: '/field-sense/deployments',
     getParentRoute: () => AdminRoute,
   } as any)
 const AdminFieldSenseExpensesRoute = AdminFieldSenseExpensesRouteImport.update({
@@ -1128,6 +1148,7 @@ export interface FileRoutesByFullPath {
   '/admin/deduction-type-manager': typeof AdminDeductionTypeManagerRoute
   '/admin/deductions': typeof AdminDeductionsRoute
   '/admin/department-manager': typeof AdminDepartmentManagerRoute
+  '/admin/deployment': typeof AdminDeploymentRoute
   '/admin/design-system': typeof AdminDesignSystemRoute
   '/admin/designation-manager': typeof AdminDesignationManagerRoute
   '/admin/duty-manager': typeof AdminDutyManagerRoute
@@ -1190,6 +1211,8 @@ export interface FileRoutesByFullPath {
   '/admin/customers/state-manager': typeof AdminCustomersStateManagerRoute
   '/admin/customers/unit-manager': typeof AdminCustomersUnitManagerRoute
   '/admin/field-sense/attendance-rules': typeof AdminFieldSenseAttendanceRulesRoute
+  '/admin/field-sense/control-dashboard': typeof AdminFieldSenseControlDashboardRoute
+  '/admin/field-sense/deployments': typeof AdminFieldSenseDeploymentsRoute
   '/admin/field-sense/expenses': typeof AdminFieldSenseExpensesRoute
   '/admin/field-sense/night-route': typeof AdminFieldSenseNightRouteRoute
   '/admin/field-sense/presence-checks': typeof AdminFieldSensePresenceChecksRoute
@@ -1299,6 +1322,7 @@ export interface FileRoutesByTo {
   '/admin/deduction-type-manager': typeof AdminDeductionTypeManagerRoute
   '/admin/deductions': typeof AdminDeductionsRoute
   '/admin/department-manager': typeof AdminDepartmentManagerRoute
+  '/admin/deployment': typeof AdminDeploymentRoute
   '/admin/design-system': typeof AdminDesignSystemRoute
   '/admin/designation-manager': typeof AdminDesignationManagerRoute
   '/admin/duty-manager': typeof AdminDutyManagerRoute
@@ -1358,6 +1382,8 @@ export interface FileRoutesByTo {
   '/admin/customers/state-manager': typeof AdminCustomersStateManagerRoute
   '/admin/customers/unit-manager': typeof AdminCustomersUnitManagerRoute
   '/admin/field-sense/attendance-rules': typeof AdminFieldSenseAttendanceRulesRoute
+  '/admin/field-sense/control-dashboard': typeof AdminFieldSenseControlDashboardRoute
+  '/admin/field-sense/deployments': typeof AdminFieldSenseDeploymentsRoute
   '/admin/field-sense/expenses': typeof AdminFieldSenseExpensesRoute
   '/admin/field-sense/night-route': typeof AdminFieldSenseNightRouteRoute
   '/admin/field-sense/presence-checks': typeof AdminFieldSensePresenceChecksRoute
@@ -1470,6 +1496,7 @@ export interface FileRoutesById {
   '/admin/deduction-type-manager': typeof AdminDeductionTypeManagerRoute
   '/admin/deductions': typeof AdminDeductionsRoute
   '/admin/department-manager': typeof AdminDepartmentManagerRoute
+  '/admin/deployment': typeof AdminDeploymentRoute
   '/admin/design-system': typeof AdminDesignSystemRoute
   '/admin/designation-manager': typeof AdminDesignationManagerRoute
   '/admin/duty-manager': typeof AdminDutyManagerRoute
@@ -1532,6 +1559,8 @@ export interface FileRoutesById {
   '/admin/customers/state-manager': typeof AdminCustomersStateManagerRoute
   '/admin/customers/unit-manager': typeof AdminCustomersUnitManagerRoute
   '/admin/field-sense/attendance-rules': typeof AdminFieldSenseAttendanceRulesRoute
+  '/admin/field-sense/control-dashboard': typeof AdminFieldSenseControlDashboardRoute
+  '/admin/field-sense/deployments': typeof AdminFieldSenseDeploymentsRoute
   '/admin/field-sense/expenses': typeof AdminFieldSenseExpensesRoute
   '/admin/field-sense/night-route': typeof AdminFieldSenseNightRouteRoute
   '/admin/field-sense/presence-checks': typeof AdminFieldSensePresenceChecksRoute
@@ -1646,6 +1675,7 @@ export interface FileRouteTypes {
     | '/admin/deduction-type-manager'
     | '/admin/deductions'
     | '/admin/department-manager'
+    | '/admin/deployment'
     | '/admin/design-system'
     | '/admin/designation-manager'
     | '/admin/duty-manager'
@@ -1708,6 +1738,8 @@ export interface FileRouteTypes {
     | '/admin/customers/state-manager'
     | '/admin/customers/unit-manager'
     | '/admin/field-sense/attendance-rules'
+    | '/admin/field-sense/control-dashboard'
+    | '/admin/field-sense/deployments'
     | '/admin/field-sense/expenses'
     | '/admin/field-sense/night-route'
     | '/admin/field-sense/presence-checks'
@@ -1817,6 +1849,7 @@ export interface FileRouteTypes {
     | '/admin/deduction-type-manager'
     | '/admin/deductions'
     | '/admin/department-manager'
+    | '/admin/deployment'
     | '/admin/design-system'
     | '/admin/designation-manager'
     | '/admin/duty-manager'
@@ -1876,6 +1909,8 @@ export interface FileRouteTypes {
     | '/admin/customers/state-manager'
     | '/admin/customers/unit-manager'
     | '/admin/field-sense/attendance-rules'
+    | '/admin/field-sense/control-dashboard'
+    | '/admin/field-sense/deployments'
     | '/admin/field-sense/expenses'
     | '/admin/field-sense/night-route'
     | '/admin/field-sense/presence-checks'
@@ -1987,6 +2022,7 @@ export interface FileRouteTypes {
     | '/admin/deduction-type-manager'
     | '/admin/deductions'
     | '/admin/department-manager'
+    | '/admin/deployment'
     | '/admin/design-system'
     | '/admin/designation-manager'
     | '/admin/duty-manager'
@@ -2049,6 +2085,8 @@ export interface FileRouteTypes {
     | '/admin/customers/state-manager'
     | '/admin/customers/unit-manager'
     | '/admin/field-sense/attendance-rules'
+    | '/admin/field-sense/control-dashboard'
+    | '/admin/field-sense/deployments'
     | '/admin/field-sense/expenses'
     | '/admin/field-sense/night-route'
     | '/admin/field-sense/presence-checks'
@@ -2407,6 +2445,13 @@ declare module '@tanstack/react-router' {
       path: '/department-manager'
       fullPath: '/admin/department-manager'
       preLoaderRoute: typeof AdminDepartmentManagerRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/deployment': {
+      id: '/admin/deployment'
+      path: '/deployment'
+      fullPath: '/admin/deployment'
+      preLoaderRoute: typeof AdminDeploymentRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/design-system': {
@@ -2855,6 +2900,20 @@ declare module '@tanstack/react-router' {
       path: '/field-sense/attendance-rules'
       fullPath: '/admin/field-sense/attendance-rules'
       preLoaderRoute: typeof AdminFieldSenseAttendanceRulesRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/field-sense/control-dashboard': {
+      id: '/admin/field-sense/control-dashboard'
+      path: '/field-sense/control-dashboard'
+      fullPath: '/admin/field-sense/control-dashboard'
+      preLoaderRoute: typeof AdminFieldSenseControlDashboardRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/field-sense/deployments': {
+      id: '/admin/field-sense/deployments'
+      path: '/field-sense/deployments'
+      fullPath: '/admin/field-sense/deployments'
+      preLoaderRoute: typeof AdminFieldSenseDeploymentsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/field-sense/expenses': {
@@ -3599,6 +3658,7 @@ interface AdminRouteChildren {
   AdminDeductionTypeManagerRoute: typeof AdminDeductionTypeManagerRoute
   AdminDeductionsRoute: typeof AdminDeductionsRoute
   AdminDepartmentManagerRoute: typeof AdminDepartmentManagerRoute
+  AdminDeploymentRoute: typeof AdminDeploymentRoute
   AdminDesignSystemRoute: typeof AdminDesignSystemRoute
   AdminDesignationManagerRoute: typeof AdminDesignationManagerRoute
   AdminDutyManagerRoute: typeof AdminDutyManagerRoute
@@ -3651,6 +3711,8 @@ interface AdminRouteChildren {
   AdminContractsBulkRateRevisionRoute: typeof AdminContractsBulkRateRevisionRoute
   AdminContractsClientContractsRoute: typeof AdminContractsClientContractsRoute
   AdminFieldSenseAttendanceRulesRoute: typeof AdminFieldSenseAttendanceRulesRoute
+  AdminFieldSenseControlDashboardRoute: typeof AdminFieldSenseControlDashboardRoute
+  AdminFieldSenseDeploymentsRoute: typeof AdminFieldSenseDeploymentsRoute
   AdminFieldSenseExpensesRoute: typeof AdminFieldSenseExpensesRoute
   AdminFieldSenseNightRouteRoute: typeof AdminFieldSenseNightRouteRoute
   AdminFieldSensePresenceChecksRoute: typeof AdminFieldSensePresenceChecksRoute
@@ -3693,6 +3755,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminDeductionTypeManagerRoute: AdminDeductionTypeManagerRoute,
   AdminDeductionsRoute: AdminDeductionsRoute,
   AdminDepartmentManagerRoute: AdminDepartmentManagerRoute,
+  AdminDeploymentRoute: AdminDeploymentRoute,
   AdminDesignSystemRoute: AdminDesignSystemRoute,
   AdminDesignationManagerRoute: AdminDesignationManagerRoute,
   AdminDutyManagerRoute: AdminDutyManagerRoute,
@@ -3745,6 +3808,8 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminContractsBulkRateRevisionRoute: AdminContractsBulkRateRevisionRoute,
   AdminContractsClientContractsRoute: AdminContractsClientContractsRoute,
   AdminFieldSenseAttendanceRulesRoute: AdminFieldSenseAttendanceRulesRoute,
+  AdminFieldSenseControlDashboardRoute: AdminFieldSenseControlDashboardRoute,
+  AdminFieldSenseDeploymentsRoute: AdminFieldSenseDeploymentsRoute,
   AdminFieldSenseExpensesRoute: AdminFieldSenseExpensesRoute,
   AdminFieldSenseNightRouteRoute: AdminFieldSenseNightRouteRoute,
   AdminFieldSensePresenceChecksRoute: AdminFieldSensePresenceChecksRoute,

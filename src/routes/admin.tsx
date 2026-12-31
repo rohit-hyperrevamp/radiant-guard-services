@@ -12,7 +12,7 @@ import {
 import { useMineFilter } from "@/lib/use-manager-scope";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTrackOnlinePresence } from "@/lib/online-presence";
-import { MoonStar, Activity, Map as MapIcon, CircleHelp, Building2, CalendarCheck, Package, ListTodo, Scale, GraduationCap, CalendarClock, Route as RouteIcon, UserRound, IdCard } from "lucide-react";
+import { MoonStar, Siren, Activity, Map as MapIcon, CircleHelp, Building2, CalendarCheck, Package, ListTodo, Scale, GraduationCap, CalendarClock, Route as RouteIcon, UserRound, IdCard } from "lucide-react";
 import {
   Banknote,
   Bell,
@@ -82,6 +82,8 @@ import { DutyAlert } from "@/components/duty/DutyAlert";
 import { NightNavBadge } from "@/components/night/VisitRouteSwitch";
 import { NightRouteAlert } from "@/components/night/NightRouteAlert";
 import { VisitAlert } from "@/components/radar/VisitAlert";
+import { DeploymentAlert } from "@/components/control-room/DeploymentAlert";
+import { MyDeploymentCard } from "@/components/control-room/MyDeployments";
 import { DriverVehicleAlert } from "@/components/transport/DriverVehicleAlert";
 import { TaskAlert } from "@/components/tasks/TaskAlert";
 import { FirstLoginCode } from "@/components/FirstLoginCode";
@@ -229,6 +231,8 @@ const inventoryChildren: LeafItem[] = [
 
 
 const fieldSenseToolChildren: LeafItem[] = [
+  { to: "/admin/field-sense/control-dashboard", label: "Dashboard", icon: LayoutDashboard, sub: "deployments" },
+  { to: "/admin/field-sense/deployments", label: "Deployments", icon: Siren, sub: "deployments" },
   { to: "/admin/field-sense/team", label: "Day Patrol", icon: Users, sub: "day_patrol" },
   { to: "/admin/field-sense/night-route", label: "Night Route", icon: MoonStar, sub: "day_patrol" },
   { to: "/admin/field-sense/expenses", label: "Field Expenses", icon: Wallet, sub: "expense_manager" },
@@ -1129,6 +1133,7 @@ function AdminLayout() {
                 <SaveConfirmGuard />
                 <MyClientsBanner />
                 <SmartListLayout key={pathname} />
+                {pathname === "/admin/dashboard" || pathname === "/admin/field-dashboard" ? <MyDeploymentCard /> : null}
                 <SettleGate><Outlet /></SettleGate>
               </RoutePermissionGuard>
             ) : (
@@ -1139,7 +1144,7 @@ function AdminLayout() {
       </main>
 
       {isReady && user && !permsLoading ? <NotificationSlideIn /> : null}
-      {isReady && user && !permsLoading ? <DutyAlert /> : null}
+      {isReady && user && !permsLoading ? <><DeploymentAlert /><DutyAlert /></> : null}
       {isFieldOfficer && isReady && user && !permsLoading ? <><VisitAlert /><NightRouteAlert /></> : null}
       {mobileApp && isReady && user && !permsLoading ? <><TaskAlert /><DriverVehicleAlert /></> : null}
       {isReady && user && isFieldOfficer ? <TravelRecorder /> : null}
