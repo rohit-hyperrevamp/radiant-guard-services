@@ -104,6 +104,8 @@ const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en
 export function deploymentWhen(d: Pick<Deployment, "start_date" | "end_date" | "start_time">): string {
   return `${day(d.start_date)}${d.end_date > d.start_date ? ` to ${day(d.end_date)}` : ""}${d.start_time ? `, ${startLabel(d.start_time)}` : ""}`;
 }
+/** "1 visit", "2 visits". */
+export const countWord = (n: number, word: string) => `${n.toLocaleString("en-IN")} ${word}${n === 1 ? "" : "s"}`;
 export const guardsWord = (n: number) => `${n} ${n === 1 ? "guard" : "guards"}`;
 
 /** What the control room reads on a row, and how loud it is. */

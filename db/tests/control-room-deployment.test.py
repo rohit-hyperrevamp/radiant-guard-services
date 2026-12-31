@@ -31,7 +31,7 @@ SELECT tt.chk('table is closed','ERR: permission denied%',tt.act('manager2',$q$S
 SELECT tt.chk('inner function is closed','ERR: permission denied%',tt.act('manager2',$q$SELECT count(*) FROM _control_room_today()$q$));
 
 -- Dashboard counts.
-SELECT tt.chk('officer not started = absent','absent',tt.act('manager2',$q$SELECT control_room_today_list('field_officer','all','TT6')->'rows'->0->>'state'$q$));
+SELECT tt.chk('officer not started = absent after 10 am',CASE WHEN (now() AT TIME ZONE 'Asia/Kolkata')::time>=time '10:00' THEN 'absent' ELSE 'unmarked' END,tt.act('manager2',$q$SELECT control_room_today_list('field_officer','all','TT6')->'rows'->0->>'state'$q$));
 SELECT tt.chk('counts add up','true',tt.act('manager2',$q$SELECT bool_and((v->>'total')::int=(v->>'present')::int+(v->>'absent')::int+(v->>'leave')::int+(v->>'unmarked')::int) FROM jsonb_each(control_room_overview()->'kinds') x(k,v)$q$));
 SELECT tt.chk('drivers are counted','true',tt.act('manager2',$q$SELECT (control_room_overview()->'kinds'->'driver'->>'total')::int>=2$q$));
 SET LOCAL session_replication_role = replica;

@@ -40,12 +40,12 @@ export function ControlDashboard() {
   if (q.error && !q.data) return <p role="alert" className="rounded-2xl bg-card p-4 text-sm text-destructive">{errorText(q.error, "The numbers could not load.")}</p>;
   return (
     <div className="space-y-4">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <div className={cn("grid grid-cols-1 gap-3 md:grid-cols-2", cards.length === 3 ? "xl:grid-cols-3" : "xl:grid-cols-4")}>
           {(q.isLoading ? [] : cards).map((c) => {
             const Icon = ICON[c.kind]!;
             const cells: Array<[DayState | "all", string, number, string]> = [
               ["live", "On duty now", c.n.live, "text-emerald-700 dark:text-emerald-400"], ["present", "Present today", c.n.present, "text-blue-700 dark:text-blue-400"], ["absent", "Absent", c.n.absent, "text-destructive"],
-              c.kind === "guard" || c.kind === "others" ? ["unmarked", "Not marked", c.n.unmarked, "text-muted-foreground"] : ["leave", "Leave or off", c.n.leave, "text-muted-foreground"]];
+              c.kind === "guard" || c.kind === "others" || c.n.unmarked > 0 ? ["unmarked", "Not marked", c.n.unmarked, "text-muted-foreground"] : ["leave", "Leave or off", c.n.leave, "text-muted-foreground"]];
             const canOpen = c.kind !== "others";
             const open = (state: string, title: string) => canOpen && setPick({ kind: c.kind, state, title: `${c.label}: ${title}` });
             return (
@@ -62,7 +62,7 @@ export function ControlDashboard() {
           })}
           {q.isLoading && [0, 1, 2, 3].map((i) => <div key={i} className="h-52 animate-pulse rounded-[var(--r-card)] bg-card" />)}
         </div>
-      <p className="px-1 text-[13px] text-muted-foreground">Absent = marked absent, cannot come, or duty not started. "Not marked" = no duty started in the app and nothing on today's attendance sheet.</p>
+      <p className="px-1 text-[13px] text-muted-foreground">On duty now includes last night's duty that is still running. Absent = marked absent, cannot come, or an officer or driver who has not started by 10 am. "Not marked" = no duty started in the app and nothing on today's attendance sheet.</p>
       {canExplicit("dashboard", "w_attendance_today") && <AttendanceTodayCard title="My staff attendance" />}
       <ControlCharts />
       <DeploymentsCard onOpen={(id) => void navigate({ to: "/admin/field-sense/deployments", search: { id } as never })} />

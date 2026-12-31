@@ -7,7 +7,7 @@ import { ClientVisitsDialog } from "@/components/control-room/ClientVisitsDialog
 import { SearchSelect } from "@/components/SearchSelect";
 import { useMobileApp } from "@/components/mobile/mobile-app";
 import { Button } from "@/components/ui/button";
-import { fetchClientVisits, moveWeek, weekLabel, type ClientVisitRow, type VisitShow } from "@/lib/deployments";
+import { countWord, fetchClientVisits, moveWeek, weekLabel, type ClientVisitRow, type VisitShow } from "@/lib/deployments";
 import { pollMs } from "@/lib/device-perf";
 import { errorText } from "@/lib/form-copy";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
@@ -33,7 +33,7 @@ export function ClientVisitsRegister() {
   const d = q.data;
   const change = (fn: () => void) => { fn(); setPage(1); };
   const phone = useMobileApp();
-  const summary = d ? `${weekLabel(d.week)}: ${d.visits} site visits, ${d.meetings} client meetings` : "Loading…";
+  const summary = d ? `${weekLabel(d.week)}: ${countWord(d.visits, "site visit")}, ${countWord(d.meetings, "client meeting")}` : "Loading…";
   const weeks = (
     <div className="flex items-center gap-1">
       <Button size="icon" variant="outline" className="h-11 w-11 rounded-full sm:h-10 sm:w-10" aria-label="Week before" disabled={!d} onClick={() => change(() => setWeek(moveWeek(d!.week, -1)))}><ChevronLeft className="h-4 w-4" /></Button>

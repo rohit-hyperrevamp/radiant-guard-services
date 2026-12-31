@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { fetchCharts, fetchClientVisits } from "@/lib/deployments";
+import { countWord, fetchCharts, fetchClientVisits } from "@/lib/deployments";
 import { pollMs } from "@/lib/device-perf";
 import { errorText } from "@/lib/form-copy";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
@@ -70,7 +70,7 @@ export function ControlCharts() {
           parts: [{ label: "People", value: d.guard + d.field_officer + d.driver + d.others, tone: VISIT_COLOR }] }))} />
       </ChartCard>
       <ChartCard title="Visits every week" text="Last 8 weeks, Monday to Sunday" legend={both}>
-        <Columns unit="visits" data={weeks.map((w, i) => ({ key: w.w, label: short(w.w), title: i === weeks.length - 1 ? "this week" : `week of ${short(w.w)}`, note: `${w.visits} site visits, ${w.meetings} client meetings`,
+        <Columns unit="visits" data={weeks.map((w, i) => ({ key: w.w, label: short(w.w), title: i === weeks.length - 1 ? "this week" : `week of ${short(w.w)}`, note: `${countWord(w.visits, "site visit")}, ${countWord(w.meetings, "client meeting")}`,
           parts: [{ label: "Client meetings", value: w.meetings, tone: MEET_COLOR }, { label: "Site visits", value: w.visits, tone: VISIT_COLOR }] }))} />
       </ChartCard>
       <ChartCard title="Clients reached this week" text="Active clients with a site visit or a client meeting">
@@ -81,7 +81,7 @@ export function ControlCharts() {
       </ChartCard>
       <ChartCard title="Most visits this week" text="Finished site visits and client meetings" legend={top.length ? both : undefined}>
         {top.length ? <ul className="space-y-3">{top.map((x) => (
-          <li key={x.code ?? x.name}><p className="flex justify-between gap-3 text-[13px]"><span className="min-w-0 truncate font-medium">{x.name} <span className="font-normal text-muted-foreground">{x.code}</span></span><span className="shrink-0 tabular-nums text-muted-foreground">{x.visits} visits, {x.meetings} meetings</span></p>
+          <li key={x.code ?? x.name}><p className="flex justify-between gap-3 text-[13px]"><span className="min-w-0 truncate font-medium">{x.name} <span className="font-normal text-muted-foreground">{x.code}</span></span><span className="shrink-0 tabular-nums text-muted-foreground">{countWord(x.visits, "visit")}, {countWord(x.meetings, "meeting")}</span></p>
             <div className="mt-1 flex h-2.5 gap-[2px] overflow-hidden rounded-r-[4px]" style={{ width: `${(100 * (x.visits + x.meetings)) / best}%` }} aria-hidden>{x.visits > 0 && <span className={VISIT_COLOR} style={{ flex: x.visits }} />}{x.meetings > 0 && <span className={MEET_COLOR} style={{ flex: x.meetings }} />}</div></li>))}</ul>
           : <p className="py-10 text-center text-sm text-muted-foreground">No finished visit this week yet.</p>}
       </ChartCard>
