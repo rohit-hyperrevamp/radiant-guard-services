@@ -1,6 +1,6 @@
 import { MY_OT_DUTY_KEY } from "@/lib/ot-duty";
 import { isGuardRole } from "@/lib/role-keys";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { confirmAction, notifySaved } from "@/components/ConfirmProvider";
@@ -158,6 +158,13 @@ function useOnDutyTelemetry(
   }, [active, punchId, candidateId, threshold, qc]);
 }
 
+export type PunchPlace = { allowedUnits: AllowedUnit[] | undefined; gated: boolean; proximityThresholdM: number; selfieRequired: boolean };
+/** Where a person may start and end duty: the server's rule, else the page's own list. No rule = photo needed (safe side). */
+export function punchPlace(rule: AttendanceLocationRule | null, units: AllowedUnit[] | undefined, distance: number): PunchPlace {
+  const allowedUnits = rule ? (rule.mode === "anywhere" ? undefined : rule.units) : units;
+  return { allowedUnits, gated: Array.isArray(allowedUnits), proximityThresholdM: rule?.radius_m ?? distance, selfieRequired: rule?.require_selfie !== false };
+}
+
 export function useSelfPunch({
   candidateId,
   allowedUnits: allowedUnitsProp,
@@ -170,26 +177,33 @@ export function useSelfPunch({
 }) {
   const qc = useQueryClient();
   const { lang, t } = useDutyLanguage();
-  const ruleQ = useQuery({
+  const ruleOptions = {
     queryKey: ["my-attendance-location-rule", candidateId],
-    enabled: !!candidateId,
     staleTime: 60_000,
     queryFn: async () => {
       const { data, error } = await supabase.rpc("my_attendance_location_rule" as never);
       if (error) throw error;
       return (data as AttendanceLocationRule | null) ?? null;
     },
-  });
+  };
+  const ruleQ = useQuery({ ...ruleOptions, enabled: !!candidateId });
   const rule = ruleQ.data ?? null;
-  const allowedUnits: AllowedUnit[] | undefined = rule
-    ? rule.mode === "anywhere"
-      ? undefined
-      : rule.units
-    : allowedUnitsProp;
-  const proximityThresholdM = rule?.radius_m ?? proximityProp;
-  // Default to requiring the photo when no rule is loaded yet (safe side).
-  const selfieRequired = rule?.require_selfie !== false;
-  const gated = Array.isArray(allowedUnits);
+  const place = punchPlace(rule, allowedUnitsProp, proximityProp);
+  const { allowedUnits, proximityThresholdM, selfieRequired, gated } = place;
+  /** What the running Start / End duty works with: the loaded rule, also when it arrived after the tap. */
+  const placeRef = useRef(place);
+  if (ruleQ.data !== undefined) placeRef.current = place;
+  /** A quick tap can come before the rule is loaded: wait for it, never judge by the empty fallback list. */
+  const readyPlace = async (): Promise<PunchPlace> => {
+    if (ruleQ.data === undefined) {
+      const late = await qc.fetchQuery(ruleOptions).catch(() => undefined);
+      // Not readable just now: the server decides about the place.
+      placeRef.current = late === undefined
+        ? punchPlace(null, allowedUnitsProp?.length ? allowedUnitsProp : undefined, proximityProp)
+        : punchPlace(late, allowedUnitsProp, proximityProp);
+    }
+    return placeRef.current;
+  };
 
   const meNameQ = useQuery({
     queryKey: ["attendance-me-name", candidateId],
@@ -344,7 +358,7 @@ export function useSelfPunch({
   // registered office internet the punch needs no location fix. Asked fresh at punch time — the server
   // (enforce_attendance_location_rule / …_checkout_…) checks the same network again and decides.
   const officeNetworkUnits = async (): Promise<AllowedUnit[]> => {
-    if (!gated) return [];
+    if (!placeRef.current.gated) return [];
     const { data } = await supabase.rpc("my_attendance_location_rule" as never);
     const fresh = (data as AttendanceLocationRule | null)?.units ?? [];
     return fresh.filter((u) => u.onOfficeNetwork);
@@ -352,7 +366,7 @@ export function useSelfPunch({
 
   const checkOfficeDistance = (distance: number, geo: Geo, unit: AllowedUnit) => {
     const unitName = unit.name;
-    const limit = unit.radiusM ?? proximityThresholdM;
+    const limit = unit.radiusM ?? placeRef.current.proximityThresholdM;
     if (distance < 0) return;
     const status = attendancePositionStatus(distance, geo.accuracy, limit);
     if (status === "uncertain") {
@@ -403,7 +417,7 @@ export function useSelfPunch({
   ) => {
     if (!candidateId) throw new Error("Profile not ready.");
     if (!geo && !viaNetwork) throw new Error("Location is required.");
-    const photo = selfieRequired ? await takeSelfie("in", geo) : null;
+    const photo = placeRef.current.selfieRequired ? await takeSelfie("in", geo) : null;
     const [row, battery, network] = await Promise.allSettled([
       checkIn(candidateId, geo, face, unitId, photo),
       readBattery(),
@@ -460,6 +474,7 @@ export function useSelfPunch({
     mutationFn: async (opts?: { skipConfirm?: boolean }) => {
       needInternet();
       if (!candidateId) throw new Error("Profile not ready.");
+      const { allowedUnits, gated, selfieRequired } = await readyPlace();
       const skipConfirm = opts?.skipConfirm === true;
       let face = false;
       if (selfieRequired && isNativePlatform()) {
@@ -556,6 +571,7 @@ export function useSelfPunch({
     mutationFn: async () => {
       needInternet();
       if (!punch?.id) throw new Error("You have not started duty yet.");
+      const { allowedUnits, gated, selfieRequired } = await readyPlace();
       if (openVisitQ.data?.id)
         throw new Error(t("closeVisitFirst"));
       // Drivers: the ride is completed before the duty ends.
