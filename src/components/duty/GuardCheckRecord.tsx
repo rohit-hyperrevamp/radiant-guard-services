@@ -56,7 +56,8 @@ export function GuardRecordDialog({ candidateId, name, onClose }: { candidateId:
       <DialogContent className="sm:max-w-md">
         <div className="pr-8">
           <DialogTitle className="text-lg font-semibold">{name}</DialogTitle>
-          <DialogDescription>{t("checksThisMonth")}{q.data ? `: ${t("checksGood", { good: q.data.good, all: q.data.checks })}` : ""}</DialogDescription>
+          <DialogDescription className="sr-only">{t("checksThisMonth")}</DialogDescription>
+          <p className="text-sm text-muted-foreground">{t("checksThisMonth")}{q.data ? `: ${t("checksGood", { good: q.data.good, all: q.data.checks })}` : ""}</p>
         </div>
         {q.data ? <><ScorePill score={q.data.score} className="w-fit text-sm" /><Facts s={q.data} /></> : <p className="py-4 text-sm text-muted-foreground">{q.isLoading ? "…" : t("noChecksYet")}</p>}
       </DialogContent>

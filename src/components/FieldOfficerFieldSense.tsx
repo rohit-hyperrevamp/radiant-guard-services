@@ -1111,7 +1111,7 @@ function PlanVisitDialog({
           )}
           {canAct && atSite && (
             <div className="rounded-xl border border-emerald-300/60 bg-emerald-50 p-3 text-xs font-semibold text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-200">
-              You are already at this site — you can check in now.
+              You are already at this site. You can check in now.
             </div>
           )}
         </div>
@@ -1119,7 +1119,7 @@ function PlanVisitDialog({
           {canCheckInHere && (
             <Button disabled={busy} onClick={() => onCheckInNow(purpose)}>
               {checkingIn && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-              {geo ? "I'm here — check in" : "Check in here"}
+              {geo ? "I'm here, check in" : "Check in here"}
             </Button>
           )}
           <Button variant={canCheckInHere ? "outline" : "default"} disabled={busy || !canAct} onClick={() => onPlan(purpose, note)}>
@@ -1208,7 +1208,7 @@ function TravelCard({
         )}
         <Button size="lg" className="h-11 flex-1 rounded-full" disabled={!pos || !unit || blocked || checkingIn || !isOnDuty} onClick={onCheckIn}>
           {checkingIn ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <MapPin className="mr-1.5 h-4 w-4" />}
-          I've arrived — Check in
+          I've arrived. Check in
         </Button>
       </div>
       {blocked && distance != null && (
@@ -1242,7 +1242,7 @@ function AtSiteCard({ visit, unit, onFinish }: { visit: FieldVisit; unit: FoUnit
       </div>
       <Button size="lg" className="h-11 w-full rounded-full sm:w-auto" onClick={onFinish}>
         <CheckCircle2 className="mr-1.5 h-4 w-4" />
-        Finish visit — add feedback
+        Finish visit, add feedback
       </Button>
     </section>
   );

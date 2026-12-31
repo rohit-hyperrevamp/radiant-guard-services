@@ -64,7 +64,7 @@ export function GuardsToTalkCard({ whenAsked = false }: { whenAsked?: boolean })
           : `${x.detail} (${when(x.happened_at)})`;
 
   return (
-    <section ref={ref} className="scroll-mt-20 rounded-[var(--r-card)] bg-card p-4 shadow-sm ring-1 ring-border/50 sm:p-5" data-testid="guards-to-talk">
+    <section ref={ref} className="scroll-mt-32 rounded-[var(--r-card)] bg-card p-4 shadow-sm ring-1 ring-border/50 sm:p-5" data-testid="guards-to-talk">
       <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
         <UserRoundCheck className="h-4 w-4 shrink-0 text-amber-600" /> {t("guardsToTalk")}
         {people.length > 0 && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-semibold tabular-nums text-amber-800 dark:text-amber-300">{people.length}</span>}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRef, useCallback, useEffect, useMemo, useState } from "react";
 import { RelieverNotCome, useMyRelieverWait } from "@/components/duty/RelieverWait";
 import { Link } from "@tanstack/react-router";
 import {
@@ -146,6 +146,15 @@ function CompanionInner({ mobile, eligible, candidateId }: { mobile: boolean; el
       /* ignore */
     }
   }, [dismissKey]);
+  // Just ended a duty (a night duty ends on the next date): no "time to start your day" straight after it.
+  const wasIn = useRef(false);
+  useEffect(() => {
+    if (state === "in") wasIn.current = true;
+    else if (wasIn.current && !sp.isLoading) {
+      wasIn.current = false;
+      dismissGreeting();
+    }
+  }, [state, sp.isLoading, dismissGreeting]);
   const greetingOpen = shouldGreet({
     eligible,
     workday: wd?.workday !== false,

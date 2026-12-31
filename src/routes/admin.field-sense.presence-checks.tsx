@@ -269,7 +269,7 @@ function PresenceChecksPage() {
               <th className="px-5 py-3.5 font-medium">Answered</th>
               <th className="px-5 py-3.5 text-right font-medium">Distance</th>
               <th className="px-5 py-3.5 font-medium">Status</th>
-              <th className="px-5 py-3.5 font-medium">Uniform</th>
+              <th className="px-5 py-3.5 font-medium">Uniform status</th>
               <th className="px-5 py-3.5 font-medium" data-col="actions" />
             </tr>
           </thead>
@@ -324,7 +324,7 @@ function PresenceChecksPage() {
                     {STATUS_LABEL[r.status]}
                   </span>
                 </td>
-                <td className="whitespace-nowrap px-5 py-3 text-xs" data-label="Uniform">
+                <td className="whitespace-nowrap px-5 py-3 text-xs" data-label="Uniform status">
                   {lookResult(r)}
                 </td>
                 <td className="px-5 py-3" data-label="" data-col="actions">

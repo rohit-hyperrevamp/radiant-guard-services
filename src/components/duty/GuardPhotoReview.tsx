@@ -19,7 +19,7 @@ export function DutyPhoto({ path, name, className }: { path: string | null; name
     return <span className={cn("grid place-items-center rounded-xl bg-secondary text-muted-foreground", className)}><ImageOff className="h-5 w-5" aria-label="No photo" /></span>;
   if (!q.data) return <span className={cn("block animate-pulse rounded-xl bg-secondary", className)} />;
   return (
-    <button type="button" data-no-pill data-panel="true" aria-label={`Open the photo of ${name}`} className={cn("block overflow-hidden rounded-xl bg-secondary", className)}
+    <button type="button" data-no-pill data-panel="true" aria-label={`Open the photo of ${name}`} style={{ borderRadius: 12 }} className={cn("block overflow-hidden bg-secondary", className)}
       onClick={() => { if (!openFileInViewer({ url: q.data!, name: `${name}.jpg` })) window.open(q.data!, "_blank", "noopener"); }}>
       <img src={q.data} alt={name} className="h-full w-full object-contain" />
     </button>
@@ -47,9 +47,9 @@ export function PhotoQuestions({ checkId, initial, note: savedNote = "", onSaved
   });
   const untouched = a.uniform === null && a.shaven === null && a.neat === null;
   const ready = a.uniform !== null && a.shaven !== null && a.neat !== null;
-  const line = (k: keyof PhotoAnswers, text: string) => (
+  const line = (k: keyof PhotoAnswers, text: string, hint?: string) => (
     <div className="flex items-center justify-between gap-3" role="radiogroup" aria-label={text}>
-      <span className="min-w-0 text-[15px] font-medium text-foreground">{text}</span>
+      <span className="min-w-0 text-[15px] font-medium text-foreground">{text}{hint && <span className="block text-xs font-normal text-muted-foreground">{hint}</span>}</span>
       <span className="flex shrink-0 gap-2">
         {[true, false].map((v) => (
           <button key={String(v)} type="button" role="radio" aria-checked={a[k] === v} data-no-pill onClick={() => setA((p) => ({ ...p, [k]: v }))}
@@ -64,12 +64,12 @@ export function PhotoQuestions({ checkId, initial, note: savedNote = "", onSaved
   return (
     <div className="space-y-2.5">
       {line("uniform", t("qUniform"))}
-      {line("shaven", t("qShaven"))}
+      {line("shaven", t("qShaven"), t("qShavenHint"))}
       {line("neat", t("qNeat"))}
       {ready && !(a.uniform && a.shaven && a.neat) && (
         <Input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder={t("photoNote")} aria-label={t("photoNote")} className="h-11" />
       )}
-      <Button className="h-12 w-full rounded-full text-base" disabled={save.isPending || (!untouched && !ready)}
+      <Button data-no-confirm="true" className="h-12 w-full rounded-full text-base" disabled={save.isPending || (!untouched && !ready)}
         onClick={() => save.mutate(untouched ? { uniform: true, shaven: true, neat: true } : a)}>
         {save.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
         {t(untouched ? "allGood" : "save")}
@@ -91,7 +91,8 @@ export function GuardPhotoReview({ photos, onClose }: { photos: PhotoToCheck[]; 
       <DialogContent className="max-h-[94dvh] overflow-y-auto sm:max-w-md">
         <div className="pr-8">
           <DialogTitle className="text-lg font-semibold">{p.full_name ?? "Guard"}{p.employee_code ? ` · ${p.employee_code}` : ""}</DialogTitle>
-          <DialogDescription>{[p.unit_code, p.unit_name].filter(Boolean).join(" ")} · {istTimeLabel(p.responded_at)}{p.status === "outside" ? ` · ${t("checksAway")}` : ""}</DialogDescription>
+          <DialogDescription className="sr-only">{t("photosToCheck", { count: list.length })}</DialogDescription>
+          <p className="truncate text-sm text-muted-foreground">{[p.unit_code, p.unit_name].filter(Boolean).join(" ")} · {istTimeLabel(p.responded_at)}{p.status === "outside" ? ` · ${t("checksAway")}` : ""}</p>
         </div>
         <DutyPhoto path={p.selfie_path} name={p.full_name ?? "Guard"} className="h-[38dvh] w-full" />
         <PhotoQuestions checkId={p.id} onSaved={next} />
