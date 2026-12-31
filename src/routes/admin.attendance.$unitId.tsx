@@ -1478,7 +1478,7 @@ function MusterRollPage() {
         vars.status === "submitted"
           ? "Submitted for approval"
           : vars.status === "approved"
-            ? "Attendance approved — payroll unlocked"
+            ? unitIsNonBillable ? "Attendance approved. Sent to payroll." : "Attendance approved. Sent to payroll and invoice."
             : vars.status === "rejected"
               ? "Attendance rejected"
               : "Reopened for editing",
@@ -1580,7 +1580,6 @@ function MusterRollPage() {
     },
     onSuccess: (_d, { quiet }) => {
       queryClient.invalidateQueries({ queryKey: payrollRunQK });
-      if (!quiet) toast.success(unitIsNonBillable ? "Sent for Payroll" : "Sent for Payroll & Invoice");
     },
     onError: (e: unknown, { quiet }) => {
       if (!quiet) toast.error(errorText(e, "Failed to send"));

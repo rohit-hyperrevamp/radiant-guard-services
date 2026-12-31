@@ -1,6 +1,5 @@
 import { FormField } from "@/components/FormField";
 import { StateSelect } from "@/components/StateSelect";
-import { OwnerSelect } from "@/components/sales/sales-ui";
 import { fetchBranches, fetchOpts, OptSelect } from "@/components/sales/deal-options";
 // Deal-page dialogs. Each one is a single step of the deal with one obvious button; every save is
 // one crm_* database call so nothing is left half done.
@@ -18,8 +17,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Picker } from "@/components/OrgUnitChain";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import {
-  crmRpc, inr, LEAD_SOURCES, type CrmLead, type CrmQuote, type CrmQuoteLine, type DealDraft,
+  crmRpc, inr, type CrmLead, type CrmQuote, type CrmQuoteLine, type DealDraft,
 } from "@/lib/crm";
+import { similarOrgs, type OrgOpt, type UnitOpt } from "@/lib/crm-orgs";
 import type { ProposalDoc } from "@/lib/crm-proposal";
 import { cn } from "@/lib/utils";
 import { errorMessage, errorText } from "@/lib/form-copy";
@@ -68,10 +68,10 @@ export function ClientAnswerDialog({ quote, lead, clientMade, onClose, onOwnSetu
     },
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["crm"] });
-      if (!accepted) toast.success("Saved — change the proposal and send it again");
+      if (!accepted) toast.success("Saved. Change the proposal and send it again");
       else if (r?.submitted) toast.success("Sent to leadership for approval.");
       else if (r?.unit_id) { toast.success("Saved. Now fill the client details."); onClose(); onFill(r.unit_id); return; }
-      else toast.warning(`Saved. Rate card still missing for ${r?.rates_missing ?? "a role"} — then send it to leadership.`);
+      else toast.warning(`Saved. Rate card still missing for ${r?.rates_missing ?? "a role"}. Then send it to leadership.`);
       onClose();
     },
     onError: (e) => toast.error(errorText(e, "Could not save the answer")),
@@ -150,25 +150,18 @@ export function ClientAnswerDialog({ quote, lead, clientMade, onClose, onOwnSetu
 }
 
 type SiteChoice = { site_name: string; mode: "new" | "existing"; unit_id: string | null; name: string; address: string; city: string; state: string; pincode: string; branch_id: string };
-type OrgOpt = { id: string; code: string; name: string };
-type UnitOpt = { id: string; code: string; name: string; status: string; has_active_contract: boolean };
 
 /** Organisation + client site(s) + contract basics → one pending contract per site, made before the proposal is sent. */
 export function ContractDraftDialog({
-  lead: given, quote, lines, previous, viewAll, meId, onClose, onSaved,
+  lead, quote, lines, previous, onClose, onSaved,
 }: {
-  /** Null = a new prospect: the contact is asked here too, and everything is saved together. */
-  lead: CrmLead | null; quote: CrmQuote | null; viewAll?: boolean; meId?: string | null;
+  lead: CrmLead; quote: CrmQuote | null;
   /** Roles of the proposal; before there is one, what the prospect said they need. */
   lines: Pick<CrmQuoteLine, "site_name" | "quantity" | "designation_label" | "billing_rate">[];
   previous: Pick<DealDraft, "unit_id" | "site_name" | "customer_id" | "start_date" | "end_date" | "payroll_window_id" | "gst_option" | "billing_type_id" | "service_type_id">[];
   onClose: () => void; onSaved: (leadId: string) => void;
 }) {
   const qc = useQueryClient();
-  const [contact, setContact] = useState({ contact_name: "", contact_title: "", contact_phone: "", contact_email: "", source: "", notes: "" });
-  const [ownerPick, setOwner] = useState<string | null>(null);
-  const owner = ownerPick ?? meId ?? null;
-  const lead = given ?? { id: "", company_name: "", customer_id: null, address: "", city: "", state: "", pincode: "", gstin: "" };
   // A proposal already with the client needs its dates here; otherwise they are chosen with the rates.
   const askTerms = !!quote && quote.status !== "draft";
   const session = useHasSupabaseSession();
@@ -178,7 +171,7 @@ export function ContractDraftDialog({
   const branches = useQuery({ queryKey: ["crm", "branches"], queryFn: fetchBranches, enabled: session });
   const orgs = useQuery({ queryKey: ["crm", "org-options"], queryFn: () => crmRpc<OrgOpt[]>("crm_org_options"), enabled: session });
   const prevCustomer = lead.customer_id ?? previous.find((p) => p.customer_id)?.customer_id ?? null;
-  const [orgMode, setOrgMode] = useState<"new" | "existing" | "">(prevCustomer ? "existing" : given ? "new" : "");
+  const [orgMode, setOrgMode] = useState<"new" | "existing">(prevCustomer ? "existing" : "new");
   const [customerId, setCustomerId] = useState<string | null>(prevCustomer);
   const [org, setOrg] = useState({ name: lead.company_name, address: lead.address, city: lead.city, state: lead.state, pincode: lead.pincode, gstin: lead.gstin, pan: "" });
   const units = useQuery({ queryKey: ["crm", "unit-options", customerId], queryFn: () => crmRpc<UnitOpt[]>("crm_unit_options", { _customer: customerId }), enabled: session && orgMode === "existing" && !!customerId });
@@ -223,28 +216,20 @@ export function ContractDraftDialog({
       const _sites = sites.map((s) => s.mode === "existing" && orgMode === "existing"
         ? { site_name: s.site_name, unit_id: s.unit_id }
         : { site_name: s.site_name, new: { name: s.name.trim(), address: s.address, city: s.city, state: s.state, pincode: s.pincode, branch_id: s.branch_id || null } });
-      if (!given) {
-        const s = sites[0]!;
-        const name = s.mode === "existing" ? unitOpts.find((u) => u.id === s.unit_id)?.name ?? "" : s.name.trim();
-        return crmRpc<string>("crm_create_prospect", { _lead: { ...contact, company_name: name, address: s.address, city: s.city, state: s.state, pincode: s.pincode, gstin: orgMode === "new" ? org.gstin : "", owner_id: owner ?? "" }, _org, _sites });
-      }
       await crmRpc(quote ? "crm_build_contract_draft" : "crm_start_client", {
-        _lead: given.id, ...(quote ? { _quote: quote.id } : {}), _org, _sites,
+        _lead: lead.id, ...(quote ? { _quote: quote.id } : {}), _org, _sites,
         _contract: { start_date: c.start || null, end_date: c.end || null, payroll_window_id: c.window || null, billing_type_id: c.billing || null, service_type_id: c.service || null, gst_option: c.gst },
       });
-      return given.id;
+      return lead.id;
     },
-    onSuccess: async (id) => { await qc.invalidateQueries({ queryKey: ["crm"] }); toast.success(given ? "Organisation and client saved" : "Prospect added"); onSaved(String(id)); },
+    onSuccess: async (id) => { await qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Organisation and client saved"); onSaved(String(id)); },
     onError: (e) => toast.error(errorText(e, "Could not save the client")),
   });
-  const badEmail = contact.contact_email.trim() !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.contact_email.trim());
-  const contactMissing = !contact.contact_name.trim() ? "contact person" : !contact.contact_phone.trim() && !contact.contact_email.trim() ? "phone or email" : badEmail ? "a correct email" : "";
   const missing = [
-    !orgMode ? "organisation" : orgMode === "existing" ? (!customerId ? "organisation" : "") : org.name.trim().length > 1 ? "" : "client name",
+    orgMode === "existing" ? (!customerId ? "organisation" : "") : org.name.trim().length > 1 ? "" : "client name",
     sites.every((s) => (s.mode === "existing" && orgMode === "existing" ? !!s.unit_id : s.name.trim().length > 1)) ? "" : orgMode === "existing" ? "site" : "site name",
     askTerms && !c.start ? "start date" : "",
     askTerms && !c.window ? "payroll window" : "",
-    !given && contactMissing,
   ].filter(Boolean);
   const ready = missing.length === 0;
 
@@ -267,23 +252,17 @@ export function ContractDraftDialog({
     org: orgMode === "existing" ? !!customerId : orgMode === "new" && org.name.trim().length > 1,
     sites: sites.every((s) => (s.mode === "existing" && orgMode === "existing" ? !!s.unit_id : s.name.trim().length > 1)),
     contract: !!c.start && !!c.window,
-    contact: !contactMissing,
   };
   const steps: GuidedFormStep[] = [
     { key: "org", label: "Organisation", caption: "Pick the company, or create it" },
     { key: "sites", label: sites.length > 1 ? "Client sites" : "Client site", caption: "Its branch / location we will guard" },
     ...(askTerms ? [{ key: "contract", label: "Contract", caption: "Start, end, payroll and GST" }] : []),
-    ...(given ? [] : [{ key: "contact", label: "Contact", caption: "Who we talk to there" }]),
   ];
   // Next opens only when this page is complete; a new client starts with the organisation's address.
   const go = (key: string) => {
     const at = steps.findIndex((s) => s.key === stepKey), to = steps.findIndex((s) => s.key === key);
     const stop = steps.slice(at, Math.max(at, to)).find((s) => !stepDone[s.key]);
-    if (stop) { setStepKey(stop.key); toast.warning(stop.key === "org" ? (orgMode ? "Choose or write the organisation" : "First choose: existing or new organisation") : stop.key === "sites" ? "Choose or write the client site" : "Fill the needed boxes first"); return; }
-    if (stepKey === "org" && !given) {
-      const o = orgMode === "new" ? org : { name: pickedOrg?.name ?? "", address: "", city: "", state: "", pincode: "" };
-      setSites((all) => all.map((x) => (x.name || x.unit_id ? x : { ...x, name: orgMode === "new" ? o.name.trim() : "", address: x.address || o.address, city: x.city || o.city, state: x.state || o.state, pincode: x.pincode || o.pincode })));
-    }
+    if (stop) { setStepKey(stop.key); toast.warning(stop.key === "org" ? "Choose or write the organisation" : stop.key === "sites" ? "Choose or write the client site" : "Fill the needed boxes first"); return; }
     setStepKey(key);
   };
   // Choice cards are plain (unbordered) buttons so the card-normalising CSS can't flatten them; the picked one
@@ -300,20 +279,20 @@ export function ContractDraftDialog({
     <Dialog open onOpenChange={closeGuard.onOpenChange}>
       <DialogContent className="p-0">
         <DialogHeader className="sr-only">
-          <DialogTitle>{given ? "Client of this deal" : "New prospect"}</DialogTitle>
+          <DialogTitle>Client of this deal</DialogTitle>
           <DialogDescription>The new organisation, client and contract stay switched off until leadership approves.</DialogDescription>
         </DialogHeader>
-        <GuidedForm closeGuardRef={closeGuard.ref} title={!given ? "New prospect" : previous.length ? "Change the client" : "Add the client"} steps={steps} stepKey={stepKey}
-          onStepChange={go} isStepComplete={(k) => !!stepDone[k]} onCancel={onClose} entityLabel={given ? "client" : "prospect"}
+        <GuidedForm closeGuardRef={closeGuard.ref} title={previous.length ? "Change the client" : "Add the client"} steps={steps} stepKey={stepKey}
+          onStepChange={go} isStepComplete={(k) => !!stepDone[k]} onCancel={onClose} entityLabel="client"
           onSubmit={() => { if (!ready) { const at = steps.find((x) => !stepDone[x.key]); if (at) setStepKey(at.key); toast.warning(`Still needed: ${missing.join(", ")}`); return; } build.mutate(); }}
-          saving={build.isPending} submitLabel={given ? "Save and continue" : "Add prospect"} submitConfirms>
+          saving={build.isPending} submitLabel="Save and continue" submitConfirms>
           {stepKey === "org" ? (
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <button type="button" className={choice(orgMode === "existing")} style={choiceStyle(orgMode === "existing")} aria-pressed={orgMode === "existing"} onClick={() => setOrgMode("existing")}>{tick(orgMode === "existing")}
                   <Building2 className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
                   <span><span className="block text-sm font-semibold">Existing organisation</span>
-                    <span className="block text-xs text-muted-foreground">The company already works with us (e.g. SBI) — this is a new site of it.</span></span>
+                    <span className="block text-xs text-muted-foreground">The company already works with us (for example SBI). This is a new site of it.</span></span>
                 </button>
                 <button type="button" className={choice(orgMode === "new")} style={choiceStyle(orgMode === "new")} aria-pressed={orgMode === "new"} onClick={() => setOrgMode("new")}>{tick(orgMode === "new")}
                   <Plus className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
@@ -323,7 +302,7 @@ export function ContractDraftDialog({
               </div>
               {similar.length && !(orgMode === "existing" && customerId) ? (
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
-                  <div className="text-xs font-semibold text-amber-800 dark:text-amber-200">Already with us? These organisations have a similar name — pick one instead of making a duplicate:</div>
+                  <div className="text-xs font-semibold text-amber-800 dark:text-amber-200">Already with us? These organisations have a similar name. Pick one instead of making a duplicate:</div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {similar.map((o) => (
                       <button key={o.id} type="button" onClick={() => { setOrgMode("existing"); pickOrg(o.id); }}
@@ -429,35 +408,10 @@ export function ContractDraftDialog({
               <p className="text-xs text-muted-foreground sm:col-span-2">The rates come next, after the client details.</p>
             </div>
           ) : null}
-
-          {stepKey === "contact" ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <FormField label="Contact person" required><Input value={contact.contact_name} onChange={(e) => setContact({ ...contact, contact_name: e.target.value })} /></FormField>
-              <FormField label="Their designation" optional><Input value={contact.contact_title} onChange={(e) => setContact({ ...contact, contact_title: e.target.value })} /></FormField>
-              <FormField label="Phone" hint="Phone or email is needed."><Input inputMode="tel" value={contact.contact_phone} onChange={(e) => setContact({ ...contact, contact_phone: e.target.value })} /></FormField>
-              <FormField label="Email" hint="The proposal goes here." error={badEmail && "Check the email"}><Input type="email" value={contact.contact_email} onChange={(e) => setContact({ ...contact, contact_email: e.target.value })} /></FormField>
-              <FormField label="Where did it come from?" optional><OptSelect value={contact.source} onChange={(source) => setContact({ ...contact, source })} opts={LEAD_SOURCES.map((x) => ({ id: x, label: x }))} placeholder="Choose" /></FormField>
-              <FormField label="Sales person"><OwnerSelect value={owner} onChange={setOwner} disabled={!viewAll} /></FormField>
-              <FormField label="Notes" optional className="sm:col-span-2"><Textarea rows={3} value={contact.notes} onChange={(e) => setContact({ ...contact, notes: e.target.value })} /></FormField>
-            </div>
-          ) : null}
         </GuidedForm>
       </DialogContent>
     </Dialog>
   );
-}
-
-const ORG_STOP = new Set(["pvt", "private", "ltd", "limited", "llp", "india", "the", "and", "co", "company", "corporation", "services", "service", "group", "inc"]);
-/** Existing organisations whose name shares a meaningful word with the typed one (e.g. "SBI Pune" → "State Bank of India" won't, "SBI" will). */
-function similarOrgs(name: string, orgs: OrgOpt[]): OrgOpt[] {
-  const words = (name ?? "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length >= 3 && !ORG_STOP.has(w));
-  if (!words.length) return [];
-  return orgs
-    .map((o) => ({ o, n: words.filter((w) => o.name.toLowerCase().includes(w)).length }))
-    .filter((x) => x.n > 0)
-    .sort((a, b) => b.n - a.n || a.o.name.localeCompare(b.o.name))
-    .slice(0, 5)
-    .map((x) => x.o);
 }
 
 function CodeBadge({ label, code }: { label: string; code: string }) {
@@ -517,7 +471,7 @@ export function DecideDialog({ requestId, company, onClose }: { requestId: strin
     onSuccess: (res) => {
       // The deal page first (stage, contract card, next step), then everything else the approval switched on.
       void qc.invalidateQueries({ queryKey: ["crm"] }).then(() => qc.invalidateQueries());
-      toast.success(res === "approved" ? "Approved — the contract is live and recruitment has the openings" : res === "next_step" ? "Approved — sent to the next approver" : "Sent back to the rep");
+      toast.success(res === "approved" ? "Approved. The contract is live." : res === "next_step" ? "Approved. Sent to the next approver." : "Sent back to the rep");
       onClose();
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -551,13 +505,13 @@ export function DecideDialog({ requestId, company, onClose }: { requestId: strin
         {r?.reason ? <p className="rounded-[var(--r-inner)] border border-border px-4 py-2 text-sm"><span className="text-muted-foreground">Message: </span>{r.reason}</p> : null}
         {toFill.length ? <p className="rounded-[var(--r-inner)] bg-secondary/60 px-4 py-2 text-xs text-muted-foreground">Client details still missing: {toFill.join(", ")}</p> : null}
         {overview ? <ContractOverview ids={overview.ids} /> : <div className="h-40 animate-pulse rounded-[var(--r-card)] bg-muted/40" />}
-        <div className="sticky -bottom-6 z-20 -mx-6 -mb-6 mt-2 flex flex-wrap items-center gap-3 border-t border-border px-6 py-3 shadow-[0_-12px_30px_-18px_rgb(0_0_0_/_0.35)]" style={{ background: "var(--card)" }}>
-          <div className="min-w-[16rem] flex-1">
-            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Message — needed to send back (what should the rep change?)" aria-label="Message" className="h-10 rounded-full" />
+        <DialogFooter className="flex-wrap sm:items-center">
+          <div className="max-sm:!flex-[1_0_100%] sm:min-w-[16rem] sm:!flex-1">
+            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="What should they change? (needed to send back)" aria-label="Message" className="h-10 rounded-full" />
           </div>
           <Button variant="outline" data-no-confirm="true" onClick={() => decide.mutate("reject")} disabled={!note.trim() || decide.isPending}><X className="mr-1 h-4 w-4" /> Send back</Button>
           <Button onClick={() => decide.mutate("approve")} disabled={decide.isPending || !r}><CheckCircle2 className="mr-1 h-4 w-4" /> Approve deal</Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
