@@ -800,10 +800,10 @@ export const PAGE_HELP: Record<string, CardHelp> = {
   },
   "/admin/field-sense/control-dashboard": {
     title: "Control room dashboard",
-    shows: "Guards, field officers and drivers: total, on duty, present and absent today. Below: temporary deployments and client visits.",
+    shows: "Guards, field officers and drivers: total, on duty, present and absent today. Then graphs, temporary deployments and client visits.",
     from: "Start and end of duty in the app, today's attendance sheets, and finished visits.",
     covers: "Today for people. The week you choose for client visits, Monday to Sunday.",
-    fix: "\"Not marked yet\" means nobody marked the guard today. Ask the field officer to mark the sheet.",
+    fix: "\"Not marked\" means nobody marked the guard today. Ask the field officer to mark the sheet.",
   },
   "/admin/field-sense/deployments": {
     title: "Temporary deployments",

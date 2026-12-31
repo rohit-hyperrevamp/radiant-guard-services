@@ -4,11 +4,15 @@ import { useNavigate } from "@tanstack/react-router";
 import { Briefcase, Car, Phone, Radio, Shield, type LucideIcon } from "lucide-react";
 import { CharterPagination } from "@/components/CharterPagination";
 import { RegisterSearch } from "@/components/RegisterCard";
+import { AttendanceTodayCard } from "@/components/AttendanceTodayCard";
+import { ControlCharts } from "@/components/control-room/ControlCharts";
+import { NEGATIVE, SlitRing } from "@/components/viz/Viz";
+import { useCurrentPermissions } from "@/lib/rbac";
 import { ClientVisitsRegister } from "@/components/control-room/ClientVisitsRegister";
 import { DeploymentsCard } from "@/components/control-room/DeploymentsRegister";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CONTROL_KIND_LABEL } from "@/lib/control-room";
-import { DAY_STATE_LABEL, fetchOverview, fetchToday, overviewCards, type DayState } from "@/lib/deployments";
+import { DAY_STATE_LABEL, fetchOverview, fetchToday, overviewCards, type DayState, type KindCount } from "@/lib/deployments";
 import { pollMs } from "@/lib/device-perf";
 import { errorText } from "@/lib/form-copy";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
@@ -16,6 +20,11 @@ import { cn } from "@/lib/utils";
 import { istTimeLabel } from "@/lib/workday";
 
 const ICON: Record<string, LucideIcon> = { guard: Shield, field_officer: Radio, driver: Car, others: Briefcase };
+const DOT: Record<string, string> = { live: "var(--success)", present: "var(--accent)", absent: NEGATIVE, leave: "color-mix(in oklab, var(--foreground) 35%, transparent)", unmarked: "color-mix(in oklab, var(--foreground) 14%, transparent)" };
+/** The ring splits everyone once: on duty, came and finished, absent, leave, not marked. */
+const ring = (n: KindCount) => [
+  { label: "On duty now", value: n.live, color: DOT.live }, { label: "Came today", value: Math.max(0, n.present - n.live), color: DOT.present }, { label: "Absent", value: n.absent, color: DOT.absent },
+  { label: "Leave or off", value: n.leave, color: DOT.leave }, { label: "Not marked", value: n.unmarked, color: DOT.unmarked }];
 type Pick = { kind: string; state: string; title: string };
 
 /** The control room's numbers for today: people, temporary deployments, client visits. */
@@ -25,6 +34,8 @@ export function ControlDashboard() {
   const [pick, setPick] = useState<Pick | null>(null);
   const q = useQuery({ queryKey: ["control-overview"], enabled: ready, staleTime: 30_000, refetchInterval: () => pollMs(60_000), queryFn: fetchOverview });
   const cards = overviewCards(q.data);
+  // Only whoever Access Control names sees their own team here (the control room manager).
+  const { canExplicit } = useCurrentPermissions();
   return (
     <div className="space-y-4">
       {q.error && !q.data ? <p role="alert" className="rounded-2xl bg-card p-4 text-sm text-destructive">{errorText(q.error, "The numbers could not load.")}</p> : (
@@ -33,16 +44,17 @@ export function ControlDashboard() {
             const Icon = ICON[c.kind]!;
             const cells: Array<[DayState | "all", string, number, string]> = [
               ["live", "On duty now", c.n.live, "text-emerald-700 dark:text-emerald-400"], ["present", "Present today", c.n.present, "text-blue-700 dark:text-blue-400"], ["absent", "Absent", c.n.absent, "text-destructive"],
-              c.kind === "guard" || c.kind === "others" ? ["unmarked", "Not marked yet", c.n.unmarked, "text-muted-foreground"] : ["leave", "Leave or off", c.n.leave, "text-muted-foreground"]];
+              c.kind === "guard" || c.kind === "others" ? ["unmarked", "Not marked", c.n.unmarked, "text-muted-foreground"] : ["leave", "Leave or off", c.n.leave, "text-muted-foreground"]];
             const canOpen = c.kind !== "others";
             const open = (state: string, title: string) => canOpen && setPick({ kind: c.kind, state, title: `${c.label}: ${title}` });
             return (
               <section key={c.kind} className="rounded-[var(--r-card)] bg-card p-4 shadow-sm" aria-label={c.label}>
                 <button type="button" data-panel="true" disabled={!canOpen} onClick={() => open("all", "everyone")} className="flex w-full items-center justify-between gap-3 text-left">
-                  <span><span className="block text-[13px] text-muted-foreground">Total {c.label.toLowerCase()}</span><span className="block text-3xl font-semibold tabular-nums">{c.n.total.toLocaleString("en-IN")}</span></span><Icon className="h-6 w-6 shrink-0 text-accent" /></button>
+                  <span><span className="block text-[13px] text-muted-foreground">Total {c.label.toLowerCase()}</span><span className="block text-3xl font-semibold tabular-nums">{c.n.total.toLocaleString("en-IN")}</span></span>
+                  <SlitRing size={76} segments={32} series={ring(c.n)}><Icon className="h-5 w-5 text-foreground" /></SlitRing></button>
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   {cells.map(([key, label, n, tone]) => <button key={key} type="button" data-panel="true" disabled={!canOpen} onClick={() => open(key, label.toLowerCase())} className="min-h-14 rounded-2xl bg-muted px-3 py-2 text-left enabled:hover:bg-secondary">
-                    <span className={cn("block text-xl font-semibold tabular-nums", tone)}>{n.toLocaleString("en-IN")}</span><span className="block text-[12px] text-muted-foreground">{label}</span></button>)}
+                    <span className={cn("block text-xl font-semibold tabular-nums", tone)}>{n.toLocaleString("en-IN")}</span><span className="flex items-center gap-1.5 text-[12px] text-muted-foreground"><span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: DOT[key] }} />{label}</span></button>)}
                 </div>
               </section>
             );
@@ -50,7 +62,9 @@ export function ControlDashboard() {
           {q.isLoading && [0, 1, 2, 3].map((i) => <div key={i} className="h-52 animate-pulse rounded-[var(--r-card)] bg-card" />)}
         </div>
       )}
-      <p className="px-1 text-[13px] text-muted-foreground">Absent = marked absent, cannot come, or duty not started. "Not marked yet" = no duty started in the app and nothing on today's attendance sheet.</p>
+      <p className="px-1 text-[13px] text-muted-foreground">Absent = marked absent, cannot come, or duty not started. "Not marked" = no duty started in the app and nothing on today's attendance sheet.</p>
+      {canExplicit("dashboard", "w_attendance_today") && <AttendanceTodayCard title="My staff attendance" />}
+      <ControlCharts />
       <DeploymentsCard onOpen={(id) => void navigate({ to: "/admin/field-sense/deployments", search: { id } as never })} />
       <ClientVisitsRegister />
       <PeopleDialog pick={pick} onClose={() => setPick(null)} />

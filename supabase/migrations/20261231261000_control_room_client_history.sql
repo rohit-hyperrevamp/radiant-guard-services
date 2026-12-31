@@ -68,3 +68,24 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.control_room_client_history(uuid, text, int) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.control_room_client_history(uuid, text, int) TO authenticated, service_role;
+
+-- Graphs of the control room dashboard: who started duty each day, visits and meetings each week, busiest visitors.
+CREATE OR REPLACE FUNCTION public.control_room_charts() RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
+DECLARE t date := (now() AT TIME ZONE 'Asia/Kolkata')::date; w date := date_trunc('week', (now() AT TIME ZONE 'Asia/Kolkata'))::date;
+BEGIN
+  IF NOT public._control_dashboard_can() THEN RAISE EXCEPTION 'You cannot see the control room dashboard.' USING ERRCODE = '42501'; END IF;
+  RETURN (WITH p AS (SELECT x.punch_date d, s.kind FROM public._control_room_scope() s JOIN public.self_attendance_punches x ON x.candidate_id = s.id AND x.punch_date BETWEEN t - 13 AND t AND x.check_in_at IS NOT NULL),
+    pd AS (SELECT p.d, count(*) FILTER (WHERE kind = 'guard') g, count(*) FILTER (WHERE kind = 'field_officer') f, count(*) FILTER (WHERE kind = 'driver') r, count(*) FILTER (WHERE kind IN ('ops', 'staff')) o FROM p GROUP BY p.d),
+    v AS MATERIALIZED (SELECT f.candidate_id, coalesce(f.purpose = 'client_meeting', false) met, (f.check_out_at AT TIME ZONE 'Asia/Kolkata')::date d
+      FROM public.field_visits f JOIN public.units u ON u.id = f.unit_id AND public.is_active_client_site(u.id) WHERE f.cancelled_at IS NULL AND f.check_out_at >= (w - 50)::timestamptz)
+    SELECT jsonb_build_object(
+      'days', (SELECT jsonb_agg(jsonb_build_object('d', x.d::date, 'guard', coalesce(pd.g, 0), 'field_officer', coalesce(pd.f, 0), 'driver', coalesce(pd.r, 0), 'others', coalesce(pd.o, 0)) ORDER BY x.d)
+        FROM generate_series(t - 13, t, interval '1 day') x(d) LEFT JOIN pd ON pd.d = x.d::date),
+      'weeks', (SELECT jsonb_agg(jsonb_build_object('w', x.w::date, 'visits', (SELECT count(*) FROM v WHERE v.d BETWEEN x.w::date AND x.w::date + 6 AND NOT v.met),
+          'meetings', (SELECT count(*) FROM v WHERE v.d BETWEEN x.w::date AND x.w::date + 6 AND v.met)) ORDER BY x.w) FROM generate_series(w - 49, w, interval '7 days') x(w)),
+      'top', coalesce((SELECT jsonb_agg(jsonb_build_object('name', c.full_name, 'code', c.employee_code, 'visits', z.a, 'meetings', z.b) ORDER BY z.a + z.b DESC, c.full_name)
+        FROM (SELECT v.candidate_id, count(*) FILTER (WHERE NOT v.met) a, count(*) FILTER (WHERE v.met) b FROM v WHERE v.d >= w GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 5) z JOIN public.candidates c ON c.id = z.candidate_id), '[]'::jsonb)));
+END $$;
+REVOKE ALL ON FUNCTION public.control_room_charts() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.control_room_charts() TO authenticated, service_role;

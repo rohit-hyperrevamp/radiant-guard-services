@@ -59,6 +59,12 @@ export const fetchToday = (kind: string, state: string, search: string, page: nu
   call<{ total: number; rows: TodayRow[] }>("control_room_today_list", { _kind: kind, _state: state, _search: search, _page: page });
 export const fetchClientVisits = (p: { week: string | null; show: VisitShow; state: string; district: string; search: string; page: number }) =>
   call<ClientVisits>("control_room_client_visits", { _week: p.week, _show: p.show, _state: p.state, _district: p.district, _search: p.search, _page: p.page });
+export type ControlChartData = {
+  days: Array<{ d: string; guard: number; field_officer: number; driver: number; others: number }>;
+  weeks: Array<{ w: string; visits: number; meetings: number }>;
+  top: Array<{ name: string; code: string | null; visits: number; meetings: number }>;
+};
+export const fetchCharts = () => call<ControlChartData>("control_room_charts");
 export const fetchClientHistory = (unit: string, show: "all" | "met" | "visited", page: number) => call<ClientHistory>("control_room_client_history", { _unit: unit, _show: show, _page: page });
 export const fetchDeployments = (show: DeploymentShow, search: string, page: number, id?: string | null) =>
   call<DeploymentPage>("deployment_list", { _show: show, _search: search, _page: page, _id: id ?? null });

@@ -230,8 +230,10 @@ const inventoryChildren: LeafItem[] = [
 
 
 
+const CONTROL_DASHBOARD = "/admin/field-sense/control-dashboard";
+
 const fieldSenseToolChildren: LeafItem[] = [
-  { to: "/admin/field-sense/control-dashboard", label: "Dashboard", icon: LayoutDashboard, sub: "deployments" },
+  { to: CONTROL_DASHBOARD, label: "Control Room", icon: LayoutDashboard, sub: "deployments" },
   { to: "/admin/field-sense/deployments", label: "Deployments", icon: Siren, sub: "deployments" },
   { to: "/admin/field-sense/team", label: "Day Patrol", icon: Users, sub: "day_patrol" },
   { to: "/admin/field-sense/night-route", label: "Night Route", icon: MoonStar, sub: "day_patrol" },
@@ -256,10 +258,11 @@ const controlCenterRadarChildren: LeafItem[] = [
 
 
 /** Personal pages: not in the control room's short menu, they stay one tap away under the person's name. */
-const PERSONAL_GROUPS = new Set(["dashboard", "morning-brief", "tasks", "approvals", "my-attendance", "training", "live-staff", "compliance"]);
+const PERSONAL_GROUPS = new Set(["dashboard", "morning-brief", "tasks", "approvals", "training", "live-staff", "compliance"]);
 
-/** The control room's short menu: one heading, the map first. */
-const CONTROL_ROOM_SECTIONS: typeof NAV_SECTIONS = [{ label: "Menu", keys: ["field-sense", "live-staff", "employees"] }];
+/** The control room's short menu: one heading, their dashboard first, then the map. */
+const CONTROL_ROOM_SECTIONS: typeof NAV_SECTIONS = [{ label: "Menu", keys: ["control-dashboard", "field-sense", "live-staff", "my-attendance", "employees"] }];
+const controlRoomOrder = (key: string) => { const i = CONTROL_ROOM_SECTIONS[0]!.keys.indexOf(key); return i < 0 ? 99 : i; };
 
 /** Sidebar categories — shared by the desktop sidebar and the phone "More" sheet. */
 const NAV_SECTIONS: Array<{ label: string; keys: string[] }> = [
@@ -610,7 +613,8 @@ function AdminLayout() {
   const seesTransportCosts = isSuperAdmin || canSub("vehicles", "expense_manager");
   const jointExpenses = seesTransportCosts && (isSuperAdmin || can("office_expenses"));
   const onExpenses = ["/admin/expenses", "/admin/vehicles/expense-manager", ...TRANSPORT_RECORD_PAGES].some(under);
-  const isActive = (path: string) => under(path) || (path === "/admin/vehicles/expense-manager" && (jointExpenses ? onExpenses : TRANSPORT_RECORD_PAGES.some(under)));
+  // The control room's dashboard sits under the map's address but is a menu entry of its own.
+  const isActive = (path: string) => (under(path) && !(controlRoom && path === "/admin/field-sense" && under(CONTROL_DASHBOARD))) || (path === "/admin/vehicles/expense-manager" && (jointExpenses ? onExpenses : TRANSPORT_RECORD_PAGES.some(under)));
   const isFieldOfficer = !isSuperAdmin && roleKey === "field_officer";
   const secondaryDutyLabel = hasSecondary ? `My ${secondaryPostings[0].designation_name} Duty` : "";
   // The older short menu of the control_center role, until its people get the switch.
@@ -630,6 +634,7 @@ function AdminLayout() {
       { key: "payroll", label: "Payroll", module: "payroll", icon: Wallet, to: "/admin/payroll", activePrefixes: ["/admin/payroll", "/admin/additions", "/admin/deductions"] },
       { key: "invoice", label: "Invoice", module: "invoice", icon: CreditCard, to: "/admin/invoice", activePrefixes: ["/admin/invoice"] },
       { key: "inventory", label: "Uniform Manager", module: "inventory", icon: Boxes, children: inventoryChildren, activePrefixes: ["/admin/inventory"] },
+      { key: "control-dashboard", label: "Dashboard", icon: LayoutDashboard, module: "field_sense", sub: "deployments", to: CONTROL_DASHBOARD, activePrefixes: [CONTROL_DASHBOARD] },
       { key: "field-sense", label: "Radar", icon: Radio, children: fieldSenseChildren, activePrefixes: ["/admin/field-sense"], module: "field_sense" },
       { key: "vehicles", label: "Transport", module: "vehicles", icon: Car, to: "/admin/vehicles", children: vehiclesChildren, activePrefixes: ["/admin/vehicles"] },
       { key: "office-expenses", label: "Expenses", module: "office_expenses", icon: ReceiptText, to: "/admin/expenses", activePrefixes: ["/admin/expenses"] },
@@ -744,11 +749,13 @@ function AdminLayout() {
       })));
     }
     // Control room: Radar first, then only the modules Access Control gives.
-    const base = (controlRoom ? [...groups].sort((a, b) => Number(b.key === "field-sense") - Number(a.key === "field-sense")) : groups)
+    const base = (controlRoom ? [...groups].sort((a, b) => controlRoomOrder(a.key) - controlRoomOrder(b.key)) : groups)
       .filter((g) => {
         // Staff Attendance only for whoever Access Control names (the control room manager: people reporting to them).
         const teamAttendance = g.key === "live-staff" && canExplicit("dashboard", "w_attendance_today");
         if (controlRoom && PERSONAL_GROUPS.has(g.key) && !teamAttendance) return false;
+        // The control room's own dashboard is a menu entry of its own there; everyone else opens it inside Radar.
+        if (g.key === "control-dashboard" && !controlRoom) return false;
         if (g.key === "field-sense") {
           // Field officers use the site visit workflow without the Radar map.
           // Other roles need RBAC access to the field_sense module and map.
@@ -789,9 +796,10 @@ function AdminLayout() {
       .map((g) => {
         if (g.key === "morning-brief" && !canWidgetGranted("morning_brief")) return { ...g, label: "My Brief" };
         if (g.key === "inventory") return { ...g, children: filteredInventoryChildren };
+        if (g.key === "live-staff" && controlRoom) return { ...g, label: "My Staff Attendance" };
         if (g.key === "field-sense" && controlRoom) {
           // Every Radar page the person may open (owner 31-Dec); a single page needs no list.
-          const kids = (g.children ?? []).filter((c) => c.sub && canSub("field_sense", c.sub));
+          const kids = (g.children ?? []).filter((c) => c.sub && c.to !== CONTROL_DASHBOARD && canSub("field_sense", c.sub));
           return kids.length > 1
             ? { ...g, children: kids.map((c) => (c.sub === "dashboard" ? { ...c, label: "Live map" } : c)) }
             : { ...g, to: "/admin/field-sense", children: undefined };
@@ -846,7 +854,7 @@ function AdminLayout() {
 
 
   const isGroupActive = (g: GroupItem) =>
-    !(g.key === "vehicles" && jointExpenses && onExpenses) && (g.activePrefixes ?? []).some((p) => {
+    !(g.key === "vehicles" && jointExpenses && onExpenses) && !(controlRoom && g.key === "field-sense" && isActive(CONTROL_DASHBOARD)) && (g.activePrefixes ?? []).some((p) => {
       if (g.exact) return pathname === p;
       return pathname === p || pathname.startsWith(p + "/");
     });
@@ -1176,7 +1184,7 @@ function AdminLayout() {
             ? ["dashboard", "attendance", "field-sense", "employees"]
             // Finance works on invoices every day: it was two taps and a scroll away under "More".
             : controlRoom
-            ? ["field-sense", "live-staff", "employees"]
+            ? ["control-dashboard", "field-sense", "live-staff", "my-attendance", "employees"]
             : roleKey === "finance" || roleKey === "accounts"
             ? ["dashboard", "invoice", "payroll", "attendance", "employees"]
             : ["dashboard", "employees", "attendance", "payroll", "invoice", "inventory", "unit-manager", "tasks"];

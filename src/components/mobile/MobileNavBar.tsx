@@ -107,6 +107,8 @@ export function MobileNavBar({
             <Link
               key={it.key}
               to={it.to}
+              // A page inside another entry's address must not light both.
+              activeOptions={{ exact: true }}
               aria-current={active ? "page" : undefined}
               aria-label={t(it.label)}
               data-m3-dest

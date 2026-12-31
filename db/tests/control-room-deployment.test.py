@@ -60,6 +60,10 @@ SELECT tt.chk('photo, note and person','a/b.jpg|Old visit note|TT6',tt.act('view
 SELECT tt.chk('only meetings','true',tt.act('manager2',$q$SELECT bool_and(r->'proof'->'visit'->>'purpose'='client_meeting') FROM jsonb_array_elements(control_room_client_history('{u1}','met')->'rows') r$q$));
 SELECT tt.chk('officer cannot read it','ERR: You cannot see%',tt.act('fo',$q$SELECT control_room_client_history('{u1}')$q$));
 
+SELECT tt.chk('charts: 14 days, 8 weeks','14|8|2',tt.act('manager2',$q$SELECT jsonb_array_length(c->'days')||'|'||jsonb_array_length(c->'weeks')||'|'||(SELECT count(*) FROM jsonb_object_keys(c->'weeks'->0) k WHERE k IN ('visits','meetings')) FROM (SELECT control_room_charts() c) x$q$));
+SELECT tt.chk('graph equals the client list, this week and last week','true',tt.act('manager2',$q$SELECT bool_and((c->'weeks'->(7-k)->>'visits')=(v->>'visits') AND (c->'weeks'->(7-k)->>'meetings')=(v->>'meetings')) FROM (SELECT control_room_charts() c) x, generate_series(0,1) k, LATERAL (SELECT control_room_client_visits('{today}'::date-7*k) v) y$q$));
+SELECT tt.chk('officer cannot read the charts','ERR: You cannot see%',tt.act('fo',$q$SELECT control_room_charts()$q$));
+
 -- Whom to send.
 SELECT tt.chk('officer found by area','TT6',tt.act('manager2',$q$SELECT r->>'code' FROM jsonb_array_elements(deployment_people('field_officer','Maharashtra','Pune','Test fo')->'rows') r$q$));
 SELECT tt.chk('not in another state','0',tt.act('manager2',$q$SELECT deployment_people('field_officer','Gujarat','','Test fo')->>'total'$q$));

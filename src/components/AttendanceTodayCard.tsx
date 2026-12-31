@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
  * an equal share of the people you can see) and the three follow-up counts beside it as slit
  * bars (each opens Live staff filtered to that status).
  */
-export function AttendanceTodayCard({ className }: { className?: string } = {}) {
+export function AttendanceTodayCard({ className, title = "Today's attendance" }: { className?: string; title?: string } = {}) {
   const canOpen = useCanOpenLiveStaff();
   const { canWidget } = useCurrentPermissions();
   const q = useAttendancePeople();
@@ -35,7 +35,7 @@ export function AttendanceTodayCard({ className }: { className?: string } = {}) 
   const presentN = Number(present ?? 0);
   return (
     <section
-      aria-label="Today's attendance"
+      aria-label={title}
       className={cn("@container relative min-w-0 overflow-hidden rounded-[var(--r-card)] bg-card p-4 sm:p-6", className)}
     >
       <CardGeometry />
@@ -46,7 +46,7 @@ export function AttendanceTodayCard({ className }: { className?: string } = {}) 
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-60 motion-reduce:hidden" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
             </span>
-            <span>Today&apos;s attendance<CardInfo k="attendance_today" /></span>
+            <span>{title}<CardInfo k="attendance_today" /></span>
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">Live across the people you can see</p>
         </div>
