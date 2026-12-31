@@ -1,4 +1,5 @@
 import { CardInfo } from "@/components/WhyHint";
+import { RingWhenLocked } from "@/components/duty/RingWhenLocked";
 import { GuardCheckRecord } from "@/components/duty/GuardCheckRecord";
 import { TileNumber } from "@/components/TileNumber";
 import { getReference, useReference } from "@/lib/reference-data";
@@ -737,6 +738,7 @@ function EmployeeDashboard() {
             </div>
           </header>
 
+          {isGuard && <RingWhenLocked />}
           <OtDutyCard candidateId={me.id} name={me.full_name} />
           <div className="flex flex-col gap-3 sm:gap-4 lg:flex-row">
           <div className="min-w-0 lg:flex-[3] [&>*]:h-full">
