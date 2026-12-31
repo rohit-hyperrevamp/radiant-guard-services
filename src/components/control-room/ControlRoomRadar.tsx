@@ -34,7 +34,8 @@ const STEP = 60;
 export function ControlRoomRadar({ personId, onPerson }: { personId?: string; onPerson: (id: string | null) => void }) {
   const ready = useHasSupabaseSession();
   const { user } = useAuth();
-  const { can } = useCurrentPermissions();
+  const { can, isSuperAdmin, canExplicit } = useCurrentPermissions();
+  const controlRoom = !isSuperAdmin && canExplicit("field_sense", "control_room");
   const mobile = useMobileApp();
   const root = useRef<HTMLDivElement>(null);
   // Phones: the map starts under the top bar, whatever its height is.
@@ -126,7 +127,7 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
     if (mobile && !group) setSheet(false);
   };
 
-  const pad = useMemo(() => (mobile ? { left: 0, top: 110, bottom: personId ? 420 : 150 } : { left: 352, top: 100, bottom: 0 }), [mobile, personId]);
+  const pad = useMemo(() => (mobile ? personId ? { left: 0, top: 0, bottom: 470, edge: 24 } : { left: 0, top: 110, bottom: 150, edge: 40 } : { left: 352, top: 100, bottom: 0, edge: 60 }), [mobile, personId]);
   const mapPeople = useMemo(() => (board && !view.people.includes(board) ? [...view.people, board] : view.people), [view.people, board]);
   const total = view.people.length + view.missing.length;
   const title = group ? `${group.length} people here` : search.trim() ? `${total} found` : filter === "all" ? `${counts.all} on duty now` : filter === "missing" ? `${view.missing.length} not started, ${view.people.length} came late`
@@ -158,8 +159,8 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
           <Input value={query} onChange={(e) => { setQuery(e.target.value); setGroup(null); setLimit(STEP); }} onFocus={() => mobile && setSheet(true)} placeholder="Search name, ID or site" aria-label="Search name, ID or site" className="h-11 rounded-full !pl-10 !pr-10" />
           {query && <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full hover:bg-secondary"><X className="h-4 w-4" /></button>}
         </div>
-        <div className="mt-2 flex min-h-8 items-center justify-between gap-2 px-1">
-          <span className="truncate text-[13px] font-medium" role="status">{boardQ.isLoading ? "Loading…" : title}</span>
+        <div className={cn("mt-2 flex min-h-8 items-center justify-between gap-2 px-1", mobile && !group && filter === "all" && "sr-only")}>
+          <span className={cn("truncate text-[13px] font-medium", mobile && "invisible")} role="status">{boardQ.isLoading ? "Loading…" : title}</span>
           {(group || filter !== "all") && <button type="button" className="shrink-0 rounded-full px-2 py-1 text-[13px] font-medium text-accent hover:bg-secondary" onClick={() => { setGroup(null); setFilter("all"); }}>Show everyone</button>}
         </div>
       </div>
@@ -192,7 +193,7 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
       <ControlRoomMap people={mapPeople} openId={personId ?? null} route={person ? day.drawn : null} fitKey={`${filter}:${group ? group.join() : ""}:${search}`} recentre={centre} pad={pad} onHover={onHover} onOpen={open} onGroup={onGroup} />
 
       {/* Tiles: how many, one tap filters map and list. */}
-      <div className={cn("absolute z-[600] flex gap-2", mobile ? "scrollbar-hide inset-x-0 top-0 overflow-x-auto px-3 pb-2 pt-2" : "left-[352px] right-3 top-3")} role="group" aria-label="Show on the map">
+      {!(mobile && personId) && <div className={cn("absolute z-[600] flex gap-2", mobile ? "scrollbar-hide inset-x-0 top-0 overflow-x-auto px-3 pb-2 pt-2" : "left-[352px] right-3 top-3")} role="group" aria-label="Show on the map">
         {TILES.map((t) => {
           const on = filter === t.key && !group;
           const busy = t.key === "missing" ? missingQ.isLoading : boardQ.isLoading;
@@ -209,7 +210,7 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
             </button>
           );
         })}
-      </div>
+      </div>}
 
       {(late || failed) && (
         <div role="alert" className={cn("absolute z-[650] flex items-center gap-2 rounded-full bg-amber-500 px-4 py-2 text-[13px] font-medium text-black shadow-lg", mobile ? "inset-x-3 top-[84px] justify-center" : "left-[364px] top-[104px]")}>
@@ -221,7 +222,7 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
       {/* List or the open person's day: one column, so nothing covers the tiles. */}
       <section aria-label="People" data-cr-panel="" className={cn("absolute z-[600] flex flex-col overflow-hidden bg-card/95 shadow-[0_10px_34px_-12px_rgb(0_0_0/.4)] backdrop-blur",
         mobile ? "inset-x-2 rounded-3xl" : "bottom-3 left-3 top-3 w-[328px] rounded-3xl")}
-        style={mobile ? { bottom: "calc(var(--dock-h) + var(--dock-gap) + var(--safe-bottom) + 8px)", height: sheet || personId ? "min(58dvh, 460px)" : 56 } : undefined}>
+        style={mobile ? { bottom: "calc(var(--dock-h) + var(--dock-gap) + var(--safe-bottom) + 8px)", height: sheet || personId ? "min(52dvh, 400px)" : 56 } : undefined}>
         {mobile && !personId && (
           <button type="button" data-panel="true" onClick={() => setSheet(!sheet)} aria-expanded={sheet} className="flex h-14 shrink-0 items-center gap-3 px-4 text-left">
             <Users className="h-5 w-5 text-accent" /><span className="min-w-0 flex-1 truncate text-[15px] font-medium">{boardQ.isLoading ? "Loading…" : title}</span>
@@ -232,7 +233,7 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
       </section>
 
       {hover && !mobile && hover.person.id !== personId && <HoverCard h={hover} width={root.current?.clientWidth ?? 1000} onEnter={keep} onLeave={() => onHover(null)} onOpen={open} />}
-      <EmployeeRecordView candidateId={profile} onClose={() => setProfile(null)} />
+      <EmployeeRecordView contactOnly={controlRoom} candidateId={profile} onClose={() => setProfile(null)} />
     </div>
   );
 }

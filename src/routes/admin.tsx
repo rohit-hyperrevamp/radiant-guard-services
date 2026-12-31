@@ -468,6 +468,8 @@ function AdminLayout() {
     if (!isGuardRole && !isFieldOfficerRole(roleKey) && !hasSecondary && pathname === "/admin/employee-dashboard") {
       return dashboardHref;
     }
+    // The control room looks people up on its own list: the full record (scans, bank, wages) is not for it.
+    if (controlRoom && pathname.startsWith("/admin/candidates/")) return "/admin/employees";
     if (controlRoom && pathname.replace(/\/$/, "") === "/admin/dashboard") return dashboardHref;
     // Guards have no module-based permissions; restrict them to their personal pages.
     if (isGuardRole && isTemporaryGuard) {

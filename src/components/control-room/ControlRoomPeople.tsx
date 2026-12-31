@@ -77,15 +77,15 @@ export function ControlRoomPeople() {
       >
         <div className="ios-table-wrap overflow-x-auto">
           <table data-stable-directory="" className="ios-table w-full text-sm">
-            <thead><tr><th>Name</th><th>Role</th><th>Site</th><th>Status</th><th>Duty time</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th>Name</th><th>Role</th><th>Site</th><th>Status</th><th className="hidden min-[1440px]:table-cell">Duty time</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody className={cn(q.isPlaceholderData && "opacity-60")}>
               {rows.map((r) => (
                 <tr key={r.id} className="cursor-pointer" onClick={(e) => { if (!(e.target as HTMLElement).closest("a,button")) setView(r.id); }}>
                   <td data-label="Name"><RegisterNameCell name={r.name} secondary={r.code ? `ID ${r.code}` : undefined} avatar={<PersonPhoto id={r.id} name={r.name} src={r.photo} />} /></td>
                   <td data-label="Role">{r.role ?? "Not set"}</td>
                   <td data-label="Site"><span className="truncate" title={r.site}>{r.site ?? "No site"}</span></td>
-                  <td data-label="Status"><span className={cn("inline-flex rounded-full px-2.5 py-1 text-[12px] font-medium", STATE[r.state].cls)}>{STATE[r.state].label}</span></td>
-                  <td data-label="Duty time" className="tabular-nums text-muted-foreground">{times(r) || "No duty today"}</td>
+                  <td data-label="Status"><span title={times(r) || undefined} className={cn("inline-flex rounded-full px-2.5 py-1 text-[12px] font-medium", STATE[r.state].cls)}>{STATE[r.state].label}</span></td>
+                  <td data-label="Duty time" className="hidden min-[1440px]:table-cell tabular-nums text-muted-foreground">{times(r) || "No duty today"}</td>
                   <td data-label="Actions">
                     <div className="flex items-center justify-end gap-1.5">
                       {r.on_map && <Button size="sm" variant="outline" className="rounded-full" onClick={() => void navigate({ to: "/admin/field-sense", search: { person: r.id, view: "map" } as never })}><MapPin className="mr-1.5 h-4 w-4" />Live location</Button>}
@@ -111,7 +111,7 @@ export function ControlRoomPeople() {
           </div>
         )}
       </RegisterCard>
-      <EmployeeRecordView candidateId={view} onClose={() => setView(null)} />
+      <EmployeeRecordView contactOnly candidateId={view} onClose={() => setView(null)} />
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { photoOf, usePhotoVersion, wantPhotos } from "@/components/control-room/
 
 export type RouteStop = { lat: number; lng: number; mark: string; color: string; label: string };
 export type DayRoute = { line: [number, number][]; stops: RouteStop[] };
-type Pad = { left: number; top: number; bottom: number };
+type Pad = { left: number; top: number; bottom: number; edge: number };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -135,7 +135,7 @@ export function ControlRoomMap({
         mk.on("click", () => {
           if (isOneSpot(g.members) || m.getZoom() >= 17) return cb.current.onGroup(g.members.map((p) => p.id));
           const p = cb.current.pad;
-          m.fitBounds(lib.latLngBounds(g.members.map((x) => [x.lat!, x.lng!] as [number, number])), { paddingTopLeft: [p.left + 40, p.top + 40], paddingBottomRight: [60, p.bottom + 40], maxZoom: 18 });
+          m.fitBounds(lib.latLngBounds(g.members.map((x) => [x.lat!, x.lng!] as [number, number])), { paddingTopLeft: [p.left + p.edge, p.top + p.edge], paddingBottomRight: [p.edge, p.bottom + p.edge], maxZoom: 18 });
         });
       }
     }
@@ -155,7 +155,7 @@ export function ControlRoomMap({
     if (!ready || !m || !lib || openId || fitted.current === fitKey) return;
     const pts = people.filter((p) => validWorkCoordinates(p.lat ?? null, p.lng ?? null)).map((p) => [p.lat!, p.lng!] as [number, number]);
     if (!pts.length) return;
-    m.fitBounds(lib.latLngBounds(pts), { paddingTopLeft: [pad.left + 50, pad.top + 50], paddingBottomRight: [70, pad.bottom + 50], maxZoom: 15, animate: !!fitted.current });
+    m.fitBounds(lib.latLngBounds(pts), { paddingTopLeft: [pad.left + pad.edge, pad.top + pad.edge], paddingBottomRight: [pad.edge, pad.bottom + pad.edge], maxZoom: 15, animate: !!fitted.current });
     fitted.current = fitKey;
   }, [ready, people, fitKey, openId, pad]);
 
@@ -191,7 +191,7 @@ export function ControlRoomMap({
     if (!pts.length || went.current === stage) return;
     went.current = stage;
     const p = cb.current.pad;
-    m.fitBounds(lib.latLngBounds(pts), { paddingTopLeft: [p.left + 60, p.top + 60], paddingBottomRight: [80, p.bottom + 60], maxZoom: 16 });
+    m.fitBounds(lib.latLngBounds(pts), { paddingTopLeft: [p.left + p.edge, p.top + p.edge], paddingBottomRight: [p.edge, p.bottom + p.edge], maxZoom: 16 });
   }, [ready, openId, route, openPerson]);
 
   const lastCentre = useRef(recentre);

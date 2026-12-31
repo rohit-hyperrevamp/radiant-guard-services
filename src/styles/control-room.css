@@ -53,3 +53,5 @@ html[data-mobile-app] .cr-root .rmap-switch-btn { padding: 6px 9px; }
 .cr-dot { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 9999px; border: 2px solid #fff; color: #fff; font: 700 11px/1 var(--font-sans); box-shadow: 0 2px 8px -2px rgb(0 0 0 / .5); }
 @media (prefers-reduced-motion: reduce) { .cr-pin.is-on::before, .cr-group::before { animation: none; transform: scale(1.35); opacity: .25; } }
 html[data-perf="lite"] .cr-pin.is-on::before, html[data-perf="lite"] .cr-group::before { animation: none; transform: scale(1.35); opacity: .25; }
+/* Phone with a list or a day open: only the map above it, no map buttons under the sheet. */
+html[data-mobile-app][data-full-map="open"] .cr-root .leaflet-control-container { display: none; }
