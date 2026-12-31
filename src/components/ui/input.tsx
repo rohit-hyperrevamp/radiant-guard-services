@@ -78,7 +78,7 @@ const DateInput = React.forwardRef<HTMLInputElement, React.ComponentProps<"input
           </button>
         </PopoverTrigger>
         <PopoverContent
-          className="w-auto overflow-hidden border-0 bg-transparent p-0 pointer-events-auto shadow-none"
+          className="max-h-(--radix-popover-content-available-height) w-auto overflow-x-hidden overflow-y-auto border-0 bg-transparent p-0 pointer-events-auto shadow-none"
           align="start"
           collisionPadding={16}
         >

@@ -25,7 +25,7 @@ export function DriverOwnVehicle({ driver, canEdit, nameOf }: { driver: { id: st
               {STATUS[row.status]}{row.reason ? `: ${row.reason}` : ""}
             </span>
           </span>
-        ) : <span className="text-muted-foreground">None</span>}
+        ) : <span className={canEdit ? "text-muted-foreground max-md:hidden" : "text-muted-foreground"}>None</span>}{" "}
         {canEdit && <Button size="sm" variant="outline" data-no-confirm="true" className="rounded-full" onClick={() => setOpen(true)}>{row ? "Change" : "Give vehicle"}</Button>}
       </div>
       {open && <GiveVehicleDialog driver={driver} current={row && row.status !== "declined" ? row.vehicle_id : ""} nameOf={nameOf} onClose={() => setOpen(false)} />}
