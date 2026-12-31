@@ -1,5 +1,5 @@
 import { PageFlag } from "@/components/PageFlag";
-import { useEffect, useState, type ComponentType } from "react";
+import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
 import { LayoutGrid } from "lucide-react";
@@ -12,6 +12,8 @@ export type NavBarItem = {
   icon: ComponentType<{ className?: string; strokeWidth?: number }>;
   to?: string;
   active?: boolean;
+  /** Small mark beside the icon, e.g. a night route waiting. */
+  badge?: ReactNode;
 };
 
 /**
@@ -112,6 +114,7 @@ export function MobileNavBar({
               className="relative z-[1] min-w-0 outline-none"
             >
               {cell(label, it.icon, active)}
+              {it.badge}
             </Link>
           ) : null;
         })}

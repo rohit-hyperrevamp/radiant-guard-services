@@ -8,6 +8,7 @@ import { ControlRoomRadar } from '@/components/control-room/ControlRoomRadar';
 import { PageHeader } from '@/components/PageHeader';
 import { useCurrentUserRole } from '@/lib/use-current-user-role';
 import { FieldOfficerFieldSense } from '@/components/FieldOfficerFieldSense';
+import { VisitRouteSwitch } from '@/components/night/VisitRouteSwitch';
 import { WorkTeamMap } from '@/components/WorkTeamMap';
 import { RadarVisitHistory } from '@/components/RadarVisitHistory';
 import { AdminFieldOfficerUnitsCard } from '@/components/AdminFieldOfficerUnitsCard';
@@ -45,7 +46,7 @@ function FieldSensePage(){
   const onPerson=useCallback((id:string|null)=>void navigate({search:(s)=>({...s,person:id??undefined}),replace:true}),[navigate]);
   const controlRoom=isControlRoomHome({isSuperAdmin:perms.isSuperAdmin,isFieldOfficer,isGuard:!perms.isAdminConsole,can:perms.can,canExplicit:perms.canExplicit});
   if(isLoading||perms.isLoading)return <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
-  if(isFieldOfficer&&candidateId)return <div className="space-y-4"><PageHeader title="My visits" description="Choose a client, follow the map, complete the visit." crumbs={[{label:'Admin',to:'/admin/field-dashboard'},{label:'My visits'}]} /><FieldOfficerFieldSense candidateId={candidateId}/></div>;
+  if(isFieldOfficer&&candidateId)return <div className="space-y-4"><PageHeader title="My visits" description="Choose a client, follow the map, complete the visit." crumbs={[{label:'Admin',to:'/admin/field-dashboard'},{label:'My visits'}]} /><VisitRouteSwitch now="day" /><FieldOfficerFieldSense candidateId={candidateId}/></div>;
   if(isOperationsManager&&candidateId&&my)return <div className="space-y-4"><PageHeader title="My visits" description="Choose a client, follow the map, complete the visit." crumbs={[{label:'Radar',to:'/admin/field-sense'},{label:'My visits'}]} /><FieldOfficerFieldSense candidateId={candidateId}/></div>;
   // The control room lives here; other Radar managers open the same map with the button on their page.
   if(controlRoom||view==='map')return <ControlRoomRadar personId={person} onPerson={onPerson} />;

@@ -67,7 +67,7 @@ export function NightRouteOfficer({ candidateId, name }: { candidateId: string; 
   return (
     <div className="mx-auto w-full max-w-2xl space-y-4">
       {q.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : !r ? (
-        <section className="rounded-[var(--r-card)] bg-card p-5"><h2 className="text-lg font-semibold">No night route now</h2><p className="mt-1 text-sm text-muted-foreground">Your phone rings when a night route is assigned to you.</p></section>
+        <section className="rounded-[var(--r-card)] bg-card p-5"><h2 className="text-lg font-semibold">No night route now</h2><p className="mt-1 text-sm text-muted-foreground">When your manager assigns one, your phone rings and the sites show here. The night route is from 11 PM to 6 AM.</p></section>
       ) : r.reason_needed ? (
         <section className="space-y-3 rounded-[var(--r-card)] border border-destructive/40 bg-card p-5">
           <h2 className="text-lg font-semibold">Why were some sites not checked?</h2>
