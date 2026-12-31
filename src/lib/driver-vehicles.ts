@@ -6,7 +6,7 @@ import { useMe } from "@/lib/use-me";
 /** The vehicle a driver keeps for good (owner 31-Dec). Current rows only; `declined` stays until the manager gives another one. */
 export type DriverVehicleAssignment = {
   id: string; driver_id: string; vehicle_id: string; status: "pending" | "accepted" | "declined"; reason: string | null; assigned_at: string;
-  vehicle: { vehicle_number: string; name: string | null } | null;
+  vehicle_number: string; vehicle_name: string | null;
 };
 export const DRIVER_VEHICLES_KEY = ["transport", "driver-vehicles-own"] as const;
 
@@ -15,7 +15,7 @@ export function useDriverVehicles(enabled = true) {
     queryKey: DRIVER_VEHICLES_KEY, enabled, staleTime: 30_000,
     queryFn: async (): Promise<DriverVehicleAssignment[]> => {
       const { data, error } = await supabase.from("driver_vehicle_assignments" as never)
-        .select("id,driver_id,vehicle_id,status,reason,assigned_at,vehicle:vehicles!vehicle_id(vehicle_number,name)").is("ended_at" as never, null).limit(1000);
+        .select("id,driver_id,vehicle_id,status,reason,assigned_at,vehicle_number,vehicle_name").is("ended_at" as never, null).limit(1000);
       if (error) throw error;
       return (data ?? []) as unknown as DriverVehicleAssignment[];
     },

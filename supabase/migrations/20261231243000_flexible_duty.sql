@@ -306,6 +306,7 @@ CREATE TABLE IF NOT EXISTS public.driver_vehicle_assignments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   driver_id uuid NOT NULL REFERENCES public.candidates(id) ON DELETE CASCADE,
   vehicle_id uuid NOT NULL REFERENCES public.vehicles(id) ON DELETE CASCADE,
+  vehicle_number text NOT NULL, vehicle_name text, -- as given: a driver cannot read the vehicle list before accepting
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined')),
   reason text, assigned_by uuid REFERENCES public.candidates(id) ON DELETE SET NULL,
   assigned_at timestamptz NOT NULL DEFAULT now(), answered_at timestamptz, ended_at timestamptz
@@ -322,7 +323,7 @@ CREATE POLICY driver_vehicle_read ON public.driver_vehicle_assignments FOR SELEC
 CREATE OR REPLACE FUNCTION public.driver_vehicle_assign(_driver uuid, _vehicle uuid DEFAULT NULL)
  RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public'
 AS $function$
-DECLARE cur driver_vehicle_assignments; other text; plate text; id_ uuid; who uuid;
+DECLARE cur driver_vehicle_assignments; other text; plate text; name_ text; id_ uuid; who uuid;
 BEGIN
   IF auth.uid() IS NULL OR NOT (is_admin_user() OR current_user_has_permission('vehicles', 'trips', 'edit')) THEN
     RAISE EXCEPTION 'You cannot assign vehicles.' USING ERRCODE = '42501'; END IF;
@@ -331,7 +332,7 @@ BEGIN
   SELECT * INTO cur FROM driver_vehicle_assignments WHERE driver_id = _driver AND ended_at IS NULL FOR UPDATE;
   IF cur.vehicle_id = _vehicle AND cur.status <> 'declined' THEN RETURN cur.id; END IF;
   IF _vehicle IS NOT NULL THEN
-    SELECT vehicle_number INTO plate FROM vehicles WHERE id = _vehicle AND enabled IS NOT FALSE;
+    SELECT vehicle_number, name INTO plate, name_ FROM vehicles WHERE id = _vehicle AND enabled IS NOT FALSE;
     IF plate IS NULL THEN RAISE EXCEPTION 'This vehicle is not in use.' USING ERRCODE = 'P0001'; END IF;
     SELECT c.full_name INTO other FROM driver_vehicle_assignments a JOIN candidates c ON c.id = a.driver_id
      WHERE a.vehicle_id = _vehicle AND a.ended_at IS NULL AND a.status <> 'declined' AND a.driver_id <> _driver;
@@ -344,7 +345,7 @@ BEGIN
     END IF;
     RETURN NULL;
   END IF;
-  INSERT INTO driver_vehicle_assignments (driver_id, vehicle_id, assigned_by) VALUES (_driver, _vehicle, current_user_candidate_id()) RETURNING id INTO id_;
+  INSERT INTO driver_vehicle_assignments (driver_id, vehicle_id, vehicle_number, vehicle_name, assigned_by) VALUES (_driver, _vehicle, plate, name_, current_user_candidate_id()) RETURNING id INTO id_;
   PERFORM transport_notify(who, 'own_vehicle', 'New vehicle for you: ' || plate, 'Please accept or reject / कृपया स्वीकार या मना करें', '/admin/dashboard', 'driver_vehicle_assignments', id_::text);
   PERFORM _transport_ring(who, 'New vehicle for you: ' || plate, 'Please accept or reject / कृपया स्वीकार या मना करें', '/admin/dashboard?duty=' || id_);
   RETURN id_;

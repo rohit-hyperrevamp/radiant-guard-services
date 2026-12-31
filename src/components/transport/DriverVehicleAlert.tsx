@@ -54,8 +54,8 @@ export function DriverVehicleAlert() {
           <DutyLanguageSwitch className="mx-auto" />
         </>
       )}>
-      <p className="text-center text-2xl font-bold tracking-wide">{row.vehicle?.vehicle_number}</p>
-      {row.vehicle?.name && <p className="text-center text-sm text-muted-foreground">{row.vehicle.name}</p>}
+      <p className="text-center text-2xl font-bold tracking-wide">{row.vehicle_number}</p>
+      {row.vehicle_name && <p className="text-center text-sm text-muted-foreground">{row.vehicle_name}</p>}
     </RingScreen>
   );
 }

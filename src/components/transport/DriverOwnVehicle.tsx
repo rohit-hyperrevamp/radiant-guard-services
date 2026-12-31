@@ -20,7 +20,7 @@ export function DriverOwnVehicle({ driver, canEdit, nameOf }: { driver: { id: st
     <>
       <div className="flex flex-wrap items-center gap-2">
         {row ? (
-          <span>{row.vehicle?.vehicle_number ?? "Vehicle"}
+          <span>{row.vehicle_number}
             <span className={row.status === "accepted" ? "block text-[12px] text-muted-foreground" : row.status === "declined" ? "block text-[12px] text-destructive" : "block text-[12px] text-warning"}>
               {STATUS[row.status]}{row.reason ? `: ${row.reason}` : ""}
             </span>
