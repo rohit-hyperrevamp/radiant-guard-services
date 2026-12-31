@@ -190,15 +190,16 @@ function ExpensesPage() {
   const vehMap = useMemo(() => new Map([...(vehNamesQ.data ?? []), ...vehicles].map((v) => [v.id, v.vehicle_number])), [vehNamesQ.data, vehicles]);
   const navigate = useNavigate();
 
-  const [tab, setTab] = useSessionState<Tab>(`${SS}:tab`, "all");
+  const [tab, setTab] = useState<Tab>("all");
   const [period, setPeriod] = useSessionState<Period>(`${SS}:period`, "month");
   const [month, setMonth] = useSessionState<string>(`${SS}:month`, () => indiaToday().slice(0, 7));
   const [rangeFrom, setRangeFrom] = useSessionState<string>(`${SS}:rangeFrom`, () => `${indiaToday().slice(0, 7)}-01`);
   const [rangeTo, setRangeTo] = useSessionState<string>(`${SS}:rangeTo`, () => indiaToday());
-  const [driver, setDriver] = useSessionState<string>(`${SS}:driver`, "all");
-  const [vehicle, setVehicle] = useSessionState<string>(`${SS}:vehicle`, "all");
-  const [category, setCategory] = useSessionState<string>(`${SS}:category`, "all");
-  const [q, setQ] = useSessionState<string>(`${SS}:q`, "");
+  // Not remembered: a filter from an earlier visit made "All expenses" look empty. The page always opens with everything.
+  const [driver, setDriver] = useState("all");
+  const [vehicle, setVehicle] = useState("all");
+  const [category, setCategory] = useState(search.category ?? "all");
+  const [q, setQ] = useState("");
   const deferredQ = useDeferredValue(q);
   const [highlight, setHighlight] = useState<string | null>(null);
 
@@ -217,6 +218,9 @@ function ExpensesPage() {
   useEffect(() => { if (search.category) setCategory(search.category); }, // eslint-disable-next-line react-hooks/exhaustive-deps
     [search.category]);
   const chooseCategory = (k: string) => { setCategory(k); if (search.category) void navigate({ to: "/admin/vehicles/expense-manager", search: { category: k } as never, replace: true }); };
+
+  const filtered = driver !== "all" || vehicle !== "all" || category !== "all" || !!q || tab !== "all";
+  const clearFilters = () => { setDriver("all"); setVehicle("all"); chooseCategory("all"); setQ(""); setTab("all"); };
 
   const range = periodRange(period, month, rangeFrom, rangeTo);
 
@@ -363,7 +367,7 @@ function ExpensesPage() {
     return m;
   }, [all]);
   const personOf = (id: string): HistoryPerson => {
-    if (id === "office") return { id, name: "Office entries", code: null, kind: "Office" };
+    if (id === "office") return { id, name: "No person (company entry)", code: null, kind: "Office" };
     const r = all.find((x) => x.submitted_by === id);
     return { id, name: r?.submitter?.full_name ?? driverName(id), code: r?.submitter?.employee_code ?? null, kind: kindOf.get(id) ?? "Driver" };
   };
@@ -498,7 +502,7 @@ function ExpensesPage() {
         }
       />
 
-      <TransportCostTabs active={category === "all" ? "all" : category === "fuel" ? "fuel" : null} />
+      <TransportCostTabs active={category === "fuel" ? "fuel" : "all"} />
 
       <TotalsPanel
         summary={tab === "submitted" || tab === "owed" ? waiting : periodSummary}
@@ -554,7 +558,7 @@ function ExpensesPage() {
               <SelectTrigger className="h-10 w-full rounded-full sm:w-48" aria-label="Person"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All people</SelectItem>
-                <SelectItem value="office">Office entries</SelectItem>
+                <SelectItem value="office">No person (company entry)</SelectItem>
                 {drivers.map(([id, name]) => <SelectItem key={id} value={id}>{name}</SelectItem>)}
               </SelectContent>
             </Select>
@@ -572,6 +576,7 @@ function ExpensesPage() {
                 {(Object.keys(EXPENSE_CATEGORY_LABEL) as ExpenseCategory[]).filter((c) => mayOffice || !OFFICE_CATEGORIES.includes(c)).map((c) => <SelectItem key={c} value={c}>{EXPENSE_CATEGORY_LABEL[c]}</SelectItem>)}
               </SelectContent>
             </Select>
+            {filtered && <Button type="button" variant="ghost" data-no-confirm="true" className="h-10 rounded-full" onClick={clearFilters}>Clear filters</Button>}
           </div>
         }
         search={<RegisterSearch value={q} onChange={setQ} placeholder={mayOffice ? "Search vehicle, item, person or note" : "Search vehicle, driver or note"} />}
