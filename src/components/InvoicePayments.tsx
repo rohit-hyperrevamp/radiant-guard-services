@@ -15,7 +15,6 @@ import { INVOICE_PAYMENTS_QK, overpaidBy, paymentStatus, useInvoicePayments, typ
 import { logActivity } from "@/lib/activity-log";
 import { ReopenRequest } from "@/components/ReopenRequest";
 import { notifyApprovers } from "@/lib/notifications";
-import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { cn } from "@/lib/utils";
 
 const BUCKET = "invoice-payments";
@@ -137,7 +136,6 @@ function RecordPaymentDialog({ finalInvoiceId, arrearsInvoiceId, invoiceNo, due,
     if (error) { void supabase.storage.from(BUCKET).remove([path]); return toast.error(error.message); }
     void logActivity({ module: "Invoice", action: "create", entityType: "invoice_payments", entityId: String(data ?? ""), entityLabel: `Payment received · ${invoiceNo}`, details: { amount: Number(amount), tds: Number(tds) || 0, on } });
     if (covers || closeShort) {
-      celebrateApproval("payment");
       // Finance and leadership (Invoice approvers) hear that the invoice is closed.
       void notifyApprovers({
         moduleKey: "invoice", type: "invoice_paid", title: `Paid — complete · ${invoiceNo}`,

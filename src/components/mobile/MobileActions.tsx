@@ -186,7 +186,7 @@ export function useMobileActions(
 
 /** Registers an explicit PageHeader `primaryAction` as the phone FAB. */
 export function useExplicitFab(
-  action: { label: string; icon?: FabIcon; onClick: () => void; disabled?: boolean } | undefined,
+  action: { label: string; icon?: FabIcon; onClick: () => void; disabled?: boolean; round?: boolean } | undefined,
   enabled: boolean,
 ) {
   const id = useId();
@@ -196,6 +196,7 @@ export function useExplicitFab(
   const label = action?.label;
   const icon = action?.icon;
   const disabled = action?.disabled;
+  const round = action?.round;
   useEffect(() => {
     const fabId = `explicit-${id}`;
     if (!enabled || !label) {
@@ -208,8 +209,9 @@ export function useExplicitFab(
       icon,
       onClick: click,
       disabled,
+      round,
       priority: 3,
     });
     return () => chrome.removeFab(fabId);
-  }, [enabled, label, icon, disabled, click, id]);
+  }, [enabled, label, icon, disabled, round, click, id]);
 }

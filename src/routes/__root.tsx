@@ -525,7 +525,7 @@ function StaffRoot() {
           <NativeAppLock />
           <LateParts />
           <ExportProgressHost />
-          <Toaster richColors position="top-center" offset={{ top: "calc(var(--safe-top) + 24px)" }} mobileOffset={{ top: "calc(var(--safe-top) + 12px)" }} />
+          <Toaster richColors expand visibleToasts={2} position="top-center" offset={{ top: "calc(var(--safe-top) + 24px)" }} mobileOffset={{ top: "calc(var(--safe-top) + 12px)" }} />
           <HapticsHost />
         </ConfirmProvider>
       </LanguageProvider>

@@ -557,8 +557,8 @@ html[data-fab-open] [data-m3-fab] { translate: 0 0 !important; }
 
 /* ---------------------------------------------------------------- */
 /* Floating "?" (owner 26-Dec): bottom right, or the side it was      */
-/* dragged to (html[data-help-side]). On phones it sits above the     */
-/* dock, and above the floating button when both are on the right.    */
+/* dragged to (html[data-help-side]). Computers only: phones have Help  */
+/* in the bottom bar or its "More" menu.                              */
 /* ---------------------------------------------------------------- */
 [data-help-button] {
   right: 24px;
@@ -572,20 +572,9 @@ html[data-fab-open] [data-m3-fab] { translate: 0 0 !important; }
 [data-help-button]:active { scale: 0.94; }
 html[data-mobile-app] {
   --help-row: calc(var(--dock-h) + var(--dock-gap) + var(--safe-bottom) + 14px);
-  --page-bottom: calc(var(--help-row) + 48px + 16px);
+  --page-bottom: calc(var(--help-row) + 8px);
 }
 html[data-mobile-app][data-has-fab] { --page-bottom: calc(var(--help-row) + var(--m3-fab-h, 56px) + 16px); }
-html[data-mobile-app][data-has-fab][data-help-side="right"] { --page-bottom: calc(var(--help-row) + var(--m3-fab-h, 56px) + 12px + 48px + 16px); }
-html[data-mobile-app] [data-help-button] { right: max(16px, var(--safe-right)); bottom: var(--help-row); }
-html[data-mobile-app] [data-help-button][data-side="left"] { right: auto; left: max(16px, var(--safe-left)); }
-html[data-mobile-app][data-has-fab] [data-help-button][data-side="right"] {
-  right: max(20px, calc(var(--safe-right) + 4px));
-  bottom: calc(var(--help-row) + var(--m3-fab-h, 56px) + 12px);
-}
-/* A bar along the bottom of a phone page (Bank file) lifts it. */
-html[data-mobile-app][data-has-bottom-bar] [data-help-button] { bottom: calc(var(--help-row) + 128px); }
-/* Phones: reading down a page moves it out of the way (it covered row amounts and buttons); any scroll up brings it back. */
-html[data-mobile-app] [data-help-button][data-away]:not(:focus-visible) { opacity: 0; scale: 0.6; pointer-events: none; }
 /* Never over an open pop-up, sheet or the "+" menu. */
 body[data-scroll-locked] [data-help-button],
 html[data-m3-sheet-open] [data-help-button],
@@ -612,15 +601,14 @@ html[data-mobile-app] body::before {
 
 /* ---------------------------------------------------------------- */
 /* Attendance uploads tray: beside the "?" on computers; on phones     */
-/* one row above the "?" and the floating button, whichever is higher.  */
+/* above the bottom bar and the floating button.                        */
 /* ---------------------------------------------------------------- */
 [data-upload-tray] { right: 88px; bottom: 24px; }
 html[data-help-side="left"] [data-upload-tray]:not([data-mobile]) { right: 24px; }
 [data-upload-tray][data-mobile] {
   left: max(16px, var(--safe-left));
   right: auto;
-  bottom: calc(var(--help-row) + 48px + 12px);
+  bottom: var(--help-row);
 }
 html[data-mobile-app][data-has-fab] [data-upload-tray][data-mobile] { bottom: calc(var(--help-row) + var(--m3-fab-h, 56px) + 12px); }
-html[data-mobile-app][data-has-fab][data-help-side="right"] [data-upload-tray][data-mobile] { bottom: calc(var(--help-row) + var(--m3-fab-h, 56px) + 12px + 48px + 12px); }
 html[data-m3-sheet-open] [data-upload-tray] { visibility: hidden; }

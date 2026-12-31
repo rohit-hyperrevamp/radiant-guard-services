@@ -2,7 +2,12 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { dutyText, type DutyKey } from "@/lib/duty-words";
 import { MobileDayView, selectionCells, type DayViewRow } from "./MobileDayView";
+
+vi.mock("@/lib/duty-language", () => ({
+  useDutyLanguage: () => ({ lang: "en", available: false, t: (k: DutyKey, v?: Record<string, string | number>) => dutyText("en", k, v), choice: (e: string) => e }),
+}));
 
 const row = (key: string, over: Partial<DayViewRow> = {}): DayViewRow =>
   ({ key, name: `TEST ${key}`, employeeCode: key, designation: "Security Guard", doj: "", otOnly: false, vacant: false, ...over }) as DayViewRow;
@@ -58,7 +63,7 @@ it("Select → tick people → add a day → one code and Extra Duty go to every
   const onApplyCode = vi.fn();
   const onApplyEd = vi.fn();
   await act(async () => root.render(<Harness onApplyCode={onApplyCode} onApplyEd={onApplyEd} />));
-  await tap(byText("Select"));
+  await tap(byText("Select many"));
   expect(byLabel("Mark selected: Present").disabled).toBe(true);
   await tap(byLabel("TEST a"));
   await tap(byLabel("TEST b"));
@@ -76,5 +81,35 @@ it("Select → tick people → add a day → one code and Extra Duty go to every
 
 it("a read-only sheet has no Select", async () => {
   await act(async () => root.render(<Harness editable={false} onApplyCode={vi.fn()} onApplyEd={vi.fn()} />));
-  expect(byText("Select")).toBeUndefined();
+  expect(byText("Select many")).toBeUndefined();
+});
+
+it("shows a tap at once, gives 'Everyone present' to unmarked people only, and offers Undo beside Saved", async () => {
+  let finish: () => void = () => {};
+  const onSet = vi.fn(() => new Promise<void>((r) => { finish = r; }));
+  const onMarkRest = vi.fn();
+  const undo = vi.fn();
+  const draw = (saved: Record<string, string>, save: React.ComponentProps<typeof MobileDayView>["save"] = null) =>
+    act(async () => root.render(
+      <MobileDayView
+        dates={dates} date="2026-12-11" onDate={vi.fn()} todayStr="2026-12-11" editable rows={rows} codes={codes} save={save}
+        codeAt={(k) => saved[k] ?? ""} edHoursAt={() => 0} onSet={onSet} onMarkRest={onMarkRest} onMore={vi.fn()} onEd={vi.fn()} onVacant={vi.fn()}
+        onApplyCode={vi.fn()} onApplyEd={vi.fn()}
+      />,
+    ));
+  await draw({ b: "A" });
+  await tap(byLabel("TEST a: Present"));
+  expect(onSet).toHaveBeenCalledWith("a", "P");
+  expect(byLabel("TEST a: Present").getAttribute("aria-pressed")).toBe("true");
+  // Already on: a second tap saves nothing.
+  await tap(byLabel("TEST a: Present"));
+  expect(onSet).toHaveBeenCalledTimes(1);
+  await draw({ b: "A", a: "P" });
+  await act(async () => finish());
+  expect(byLabel("TEST a: Present").getAttribute("aria-pressed")).toBe("true");
+  await tap(button((x) => /present/i.test(x.textContent ?? "") && !x.getAttribute("aria-label")));
+  expect(onMarkRest).toHaveBeenCalledWith(["d"]);
+  await draw({ b: "A", a: "P" }, { state: "saved", text: "TEST a · P", undo });
+  await tap(byText("Undo"));
+  expect(undo).toHaveBeenCalled();
 });

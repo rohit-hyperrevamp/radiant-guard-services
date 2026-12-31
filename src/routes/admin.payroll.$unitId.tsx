@@ -10,7 +10,6 @@ import { ReopenRequest } from "@/components/ReopenRequest";
 import { computePayrollUnitRows, prefetchPayrollUnit, takePayrollPrefetch, type PayrollPrefetchSlot } from "@/lib/payroll-engine";
 import { runExport, type ExportProgress } from "@/lib/export-progress";
 import { saveWorkbook } from "@/lib/save-file";
-import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { isBillingAddOn, isPlacedAsOrdinaryLine } from "@/lib/contract-billing-addons";
 import { useCorrectionState } from "@/lib/attendance-correction-api";
 import { keepPaidPayslips } from "@/lib/attendance-correction";
@@ -480,7 +479,6 @@ function PayrollUnitPage() {
     onSuccess: (_d, vars) => {
       queryClient.invalidateQueries({ queryKey: runQK });
       void queryClient.invalidateQueries({ queryKey: [PERIOD_STATUS_QK] });
-      if (vars.status === "approved") celebrateApproval("payroll");
       toast.success(
         vars.status === "submitted" ? "Payroll submitted for approval" :
         vars.status === "approved" ? (canProcess ? "Payroll approved. Next: press Process payroll." : "Payroll approved. Next: the payroll processor pays it out; it is on their pending list.") :

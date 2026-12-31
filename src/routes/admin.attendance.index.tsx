@@ -1,3 +1,4 @@
+import { SiteAttendanceShortcuts } from "@/components/attendance/SiteAttendanceShortcuts";
 import { useJumpToRegister } from "@/components/mobile/use-jump";
 import { RadiantOfficesToggle } from "@/components/RadiantOfficesToggle";
 import { OurStaffTabs } from "@/components/attendance/OurStaffTabs";
@@ -289,6 +290,8 @@ function AttendanceUnitsPage() {
           />
         </div>
       </div>
+      {/* Phones: straight to your own sites (hidden for people without any). */}
+      <div className="empty:hidden md:hidden"><SiteAttendanceShortcuts /></div>
       {showOffices ? <OurStaffTabs active="sheets" /> : <AttendanceViewSwitch active="client" month={`${year}-${String(monthIdx + 1).padStart(2, "0")}`} />}
 
       <div>

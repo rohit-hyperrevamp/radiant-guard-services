@@ -1,5 +1,4 @@
 import { FormField } from "@/components/FormField";
-import { celebrateApproval } from "@/components/celebration/ApprovalCelebration";
 import { StateSelect } from "@/components/StateSelect";
 import { OwnerSelect } from "@/components/sales/sales-ui";
 import { fetchBranches, fetchOpts, OptSelect } from "@/components/sales/deal-options";
@@ -518,7 +517,6 @@ export function DecideDialog({ requestId, company, onClose }: { requestId: strin
     onSuccess: (res) => {
       // The deal page first (stage, contract card, next step), then everything else the approval switched on.
       void qc.invalidateQueries({ queryKey: ["crm"] }).then(() => qc.invalidateQueries());
-      if (res === "approved" || res === "next_step") celebrateApproval("request");
       toast.success(res === "approved" ? "Approved — the contract is live and recruitment has the openings" : res === "next_step" ? "Approved — sent to the next approver" : "Sent back to the rep");
       onClose();
     },

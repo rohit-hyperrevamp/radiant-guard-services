@@ -65,12 +65,12 @@ export function SiteAttendanceShortcuts() {
     const scan = mode === "scan";
     setMode(null);
     setQ("");
-    void navigate({ to: "/admin/attendance/$unitId", params: { unitId: siteId }, search: scan ? { scan: 1 } : { today: 1 } });
+    void navigate({ to: "/admin/attendance/$unitId", params: { unitId: siteId }, search: scan ? { scan: 1, today: 1 } : { today: 1 } });
   };
   const start = (m: "mark" | "scan") => {
     const only = sitesQ.data?.length === 1 ? sitesQ.data[0] : null;
     if (only) {
-      void navigate({ to: "/admin/attendance/$unitId", params: { unitId: only.id }, search: m === "scan" ? { scan: 1 } : { today: 1 } });
+      void navigate({ to: "/admin/attendance/$unitId", params: { unitId: only.id }, search: m === "scan" ? { scan: 1, today: 1 } : { today: 1 } });
       return;
     }
     setMode(m);
