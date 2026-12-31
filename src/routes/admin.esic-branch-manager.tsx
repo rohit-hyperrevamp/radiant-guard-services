@@ -1,3 +1,4 @@
+import { EditButton, EditSwitch } from "@/components/EditControls";
 import { rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -13,7 +14,6 @@ import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -174,10 +174,10 @@ function EsicBranchManagerPage() {
               <Download className="mr-1.5 h-4 w-4" />
               Export
             </Button>
-            <Button className="rounded-full" onClick={() => setAddOpen(true)}>
+            <EditButton className="rounded-full" onClick={() => setAddOpen(true)}>
               <Plus className="mr-1.5 h-4 w-4" />
               Add New
-            </Button>
+            </EditButton>
           </>
         }
         kpis={
@@ -223,7 +223,7 @@ function EsicBranchManagerPage() {
                     <RegisterNameCell name={i.location} secondary={`ESIC code ${i.esic_code}`} />
                   </td>
                   <td data-label="Enabled" className="px-5 py-3">
-                    <Switch
+                    <EditSwitch
                       checked={i.enabled}
                       aria-label={`${i.location} enabled`}
                       onCheckedChange={(v) =>

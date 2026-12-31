@@ -1,3 +1,4 @@
+import { EditButton, EditSwitch } from "@/components/EditControls";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { DataPagination, usePagination } from "@/components/DataPagination";
@@ -14,7 +15,6 @@ import { FormField } from "@/components/FormField";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -146,10 +146,10 @@ function DepartmentManagerPage() {
           />
         </div>
         <div className="flex gap-2">
-          <Button onClick={() => setAddOpen(true)} className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90">
+          <EditButton onClick={() => setAddOpen(true)} className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90">
             <Plus className="mr-1.5 h-4 w-4" />
             Add New
-          </Button>
+          </EditButton>
           <Button
             variant="outline"
             disabled={filtered.length === 0}
@@ -194,7 +194,7 @@ function DepartmentManagerPage() {
                     </span>
                   </td>
                   <td className="px-5 py-3">
-                    <Switch
+                    <EditSwitch
                       checked={i.enabled}
                       aria-label={`${i.name} enabled`}
                       onCheckedChange={(v) =>

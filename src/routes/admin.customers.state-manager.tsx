@@ -1,3 +1,4 @@
+import { EditButton } from "@/components/EditControls";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
@@ -118,10 +119,10 @@ function StateManagerPage() {
               <Download className="mr-1.5 h-4 w-4" />
               Export
             </Button>
-            <Button className="rounded-full" onClick={() => setAddOpen(true)}>
+            <EditButton className="rounded-full" onClick={() => setAddOpen(true)}>
               <Plus className="mr-1.5 h-4 w-4" />
               Add state
-            </Button>
+            </EditButton>
           </>
         }
         kpis={

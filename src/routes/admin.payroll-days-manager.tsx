@@ -1,3 +1,4 @@
+import { EditButton, EditSwitch } from "@/components/EditControls";
 import { FormField, FormToggle } from "@/components/FormField";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
@@ -26,7 +27,6 @@ import { confirmAction } from "@/components/ConfirmProvider";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -424,12 +424,12 @@ function PayrollDaysManagerPage() {
           />
         </div>
         <div className="flex gap-2">
-          <Button
+          <EditButton
             onClick={() => setAddOpen(true)}
             className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="mr-1.5 h-4 w-4" /> Add New
-          </Button>
+          </EditButton>
           <Button
             variant="outline"
             disabled={filtered.length === 0}
@@ -529,7 +529,7 @@ function PayrollDaysManagerPage() {
                       )}
                     </td>
                     <td className="px-5 py-3">
-                      <Switch
+                      <EditSwitch
                         checked={i.enabled}
                         aria-label={`${i.name} enabled`}
                         onCheckedChange={(v) =>
@@ -552,7 +552,7 @@ function PayrollDaysManagerPage() {
                           title="Payroll Day details"
                           onEdit={() => setEditing(i)}
                         />
-                        <Button
+                        <EditButton
                           size="sm"
                           variant="ghost"
                           className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
@@ -560,8 +560,8 @@ function PayrollDaysManagerPage() {
                           aria-label={`Edit ${i.name}`}
                         >
                           <Edit2 className="h-4 w-4" />
-                        </Button>
-                        <Button
+                        </EditButton>
+                        <EditButton need="delete"
                           size="sm"
                           variant="ghost"
                           className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
@@ -571,7 +571,7 @@ function PayrollDaysManagerPage() {
                           title={i.isDefault ? "Cannot delete the default entry" : "Delete"}
                         >
                           <Trash2 className="h-4 w-4" />
-                        </Button>
+                        </EditButton>
                       </div>
                     </td>
                   </tr>

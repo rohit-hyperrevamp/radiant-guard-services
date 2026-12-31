@@ -1,3 +1,4 @@
+import { EditButton } from "@/components/EditControls";
 import { useState, type ReactNode } from "react";
 import { Edit2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -177,12 +178,12 @@ export function MasterRowActions({
   return (
     <div className="inline-flex gap-1">
       <RecordViewButton record={record} name={name} title={viewTitle} onEdit={onEdit} />
-      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" onClick={onEdit} aria-label={`Edit ${name}`} title="Edit">
+      <EditButton size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" onClick={onEdit} aria-label={`Edit ${name}`} title="Edit">
         <Edit2 className="h-4 w-4" />
-      </Button>
-      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive" onClick={onDelete} aria-label={`Delete ${name}`} title="Delete">
+      </EditButton>
+      <EditButton need="delete" size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive" onClick={onDelete} aria-label={`Delete ${name}`} title="Delete">
         <Trash2 className="h-4 w-4" />
-      </Button>
+      </EditButton>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { EditButton, EditSwitch } from "@/components/EditControls";
 import { FormField } from "@/components/FormField";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
@@ -23,7 +24,6 @@ import { confirmAction } from "@/components/ConfirmProvider";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
   DialogContent,
@@ -309,13 +309,13 @@ function LwfManagerPage() {
             <Download className="mr-1.5 h-4 w-4" />
             Export
           </Button>
-          <Button
+          <EditButton
             onClick={() => setAddOpen(true)}
             className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="mr-1.5 h-4 w-4" />
             New LWF entry
-          </Button>
+          </EditButton>
         </div>
       </div>
 
@@ -359,7 +359,7 @@ function LwfManagerPage() {
                       {total > 0 ? `₹${total.toLocaleString("en-IN")}` : "—"}
                     </td>
                     <td className="px-5 py-3">
-                      <Switch
+                      <EditSwitch
                         checked={i.enabled}
                         aria-label={`LWF ${i.state} enabled`}
                         onCheckedChange={(v) =>
@@ -382,7 +382,7 @@ function LwfManagerPage() {
                           title="Lwf details"
                           onEdit={() => setEditing(i)}
                         />
-                        <Button
+                        <EditButton
                           size="sm"
                           variant="ghost"
                           className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
@@ -390,8 +390,8 @@ function LwfManagerPage() {
                           aria-label={`Edit LWF ${i.state}`}
                         >
                           <Edit2 className="h-4 w-4" />
-                        </Button>
-                        <Button
+                        </EditButton>
+                        <EditButton need="delete"
                           size="sm"
                           variant="ghost"
                           className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
@@ -399,7 +399,7 @@ function LwfManagerPage() {
                           aria-label={`Delete LWF ${i.state}`}
                         >
                           <Trash2 className="h-4 w-4" />
-                        </Button>
+                        </EditButton>
                       </div>
                     </td>
                   </tr>
@@ -720,7 +720,7 @@ function LwfFormDialog({
                 Disable to exclude this state from LWF computation without deleting the row.
               </div>
             </div>
-            <Switch
+            <EditSwitch
               aria-label="Enabled"
               checked={form.enabled}
               onCheckedChange={(v) => set("enabled", v)}

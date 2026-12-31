@@ -1,3 +1,4 @@
+import { useCanHere } from "@/components/EditControls";
 import { useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { Edit2, Eye } from "lucide-react";
@@ -35,16 +36,6 @@ const HIDDEN_KEYS = new Set([
 // Document photo links are never listed as text in a viewer.
 const HIDDEN_PATTERN = /(aadhaar|pan)(_back)?_image_url$/i;
 const PERSON_KEYS = ["employee_code", "candidate_code", "aadhaar_number", "date_of_birth", "bank_account_holder"];
-
-/** Edit permission for the Access Control row that owns the current page. */
-export function useCanEditHere(): boolean {
-  const pathname = useRouterState({ select: (st) => st.location.pathname });
-  const { can, canSub, isSuperAdmin } = useCurrentPermissions();
-  if (isSuperAdmin) return true;
-  const target = permissionTargetForPath(pathname);
-  if (!target) return true;
-  return target.sub ? canSub(target.module, target.sub, "edit") : can(target.module, "edit");
-}
 
 function humanize(key: string) {
   const spaced = key
@@ -120,7 +111,7 @@ export function RecordViewDialog({
   /** Whose record this is, so masked details can be revealed / requested. */
   sensitiveSubject?: SensitiveSubject;
 }) {
-  const canEditHere = useCanEditHere();
+  const canEditHere = useCanHere("edit");
   if (!record) return null;
   const showEdit = !!onEdit && (canEdit ?? canEditHere);
   // A person's record (employee / joiner): mask hidden details and let the eye reveal them.

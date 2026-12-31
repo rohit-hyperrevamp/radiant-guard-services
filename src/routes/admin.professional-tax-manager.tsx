@@ -1,3 +1,4 @@
+import { EditButton } from "@/components/EditControls";
 import { FormField } from "@/components/FormField";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
@@ -312,13 +313,13 @@ function ProfessionalTaxManagerPage() {
             <Download className="mr-1.5 h-4 w-4" />
             Export
           </Button>
-          <Button
+          <EditButton
             onClick={() => setAddOpen(true)}
             className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="mr-1.5 h-4 w-4" />
             New tax slab
-          </Button>
+          </EditButton>
         </div>
       </div>
 
@@ -377,7 +378,7 @@ function ProfessionalTaxManagerPage() {
                         title="Professional Tax details"
                         onEdit={() => setEditing(s)}
                       />
-                      <Button
+                      <EditButton
                         size="sm"
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
@@ -385,8 +386,8 @@ function ProfessionalTaxManagerPage() {
                         aria-label={`Edit ${s.state} slab from ₹${s.salaryMin}`}
                       >
                         <Edit2 className="h-4 w-4" />
-                      </Button>
-                      <Button
+                      </EditButton>
+                      <EditButton need="delete"
                         size="sm"
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
@@ -394,7 +395,7 @@ function ProfessionalTaxManagerPage() {
                         aria-label={`Delete ${s.state} slab from ₹${s.salaryMin}`}
                       >
                         <Trash2 className="h-4 w-4" />
-                      </Button>
+                      </EditButton>
                     </div>
                   </td>
                 </tr>

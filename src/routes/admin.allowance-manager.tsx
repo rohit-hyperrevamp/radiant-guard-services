@@ -1,3 +1,4 @@
+import { EditButton, EditSwitch } from "@/components/EditControls";
 import { FormFooter } from "@/components/FormFooter";
 import { FormField, FormToggle, useFormErrors } from "@/components/FormField";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
@@ -15,7 +16,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { SimpleFormulaEditor } from "@/components/formula/SimpleFormulaEditor";
 import { ApplyToContractsDialog, FormulaScopeDialog, type ScopeChoice } from "@/components/formula/MasterChangeDialogs";
 import { formulaInWords, useMasterUsage, type MasterFormula } from "@/components/formula/master-change";
@@ -278,13 +278,13 @@ function AllowanceManagerPage() {
           />
         </div>
         <div className="flex gap-2">
-          <Button
+          <EditButton
             onClick={() => setAddOpen(true)}
             className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="mr-1.5 h-4 w-4" />
             Add New Allowance Type
-          </Button>
+          </EditButton>
           <Button
             variant="outline"
             disabled={filtered.length === 0}
@@ -387,7 +387,7 @@ function AllowanceManagerPage() {
                     </span>
                   </td>
                   <td className="px-5 py-3">
-                    <Switch
+                    <EditSwitch
                       checked={i.enabled}
                       aria-label={`${i.display_name || i.name} enabled`}
                       onCheckedChange={(v) =>
@@ -420,7 +420,7 @@ function AllowanceManagerPage() {
                       >
                         <Users className="h-4 w-4" />
                       </Button>
-                      <Button
+                      <EditButton
                         size="sm"
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
@@ -428,8 +428,8 @@ function AllowanceManagerPage() {
                         aria-label={`Edit ${i.display_name || i.name}`}
                       >
                         <Edit2 className="h-4 w-4" />
-                      </Button>
-                      <Button
+                      </EditButton>
+                      <EditButton need="delete"
                         size="sm"
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
@@ -437,7 +437,7 @@ function AllowanceManagerPage() {
                         aria-label={`Delete ${i.display_name || i.name}`}
                       >
                         <Trash2 className="h-4 w-4" />
-                      </Button>
+                      </EditButton>
                     </div>
                   </td>
                 </tr>

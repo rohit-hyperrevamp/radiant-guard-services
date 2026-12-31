@@ -1,3 +1,4 @@
+import { EditButton, EditSwitch } from "@/components/EditControls";
 import { LongText } from "@/components/LongText";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
@@ -16,7 +17,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -231,13 +231,13 @@ function AttendanceCodeManagerPage() {
             <Download className="mr-1.5 h-4 w-4" />
             Export
           </Button>
-          <Button
+          <EditButton
             onClick={() => setAddOpen(true)}
             className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="mr-1.5 h-4 w-4" />
             <span className="sm:hidden">Add Code</span><span className="hidden sm:inline">Add Attendance Code</span>
-          </Button>
+          </EditButton>
         </div>
       </div>
 
@@ -281,7 +281,7 @@ function AttendanceCodeManagerPage() {
                   <td data-label="Leave" className="px-5 py-3 text-center">{i.is_leave ? "✓" : "—"}</td>
                   <td data-label="Sort" className="px-5 py-3 text-right font-mono text-foreground/80">{i.sort_order}</td>
                   <td data-label="Status" className="px-5 py-3">
-                    <Switch
+                    <EditSwitch
                       checked={i.enabled}
                       aria-label={`${i.code} ${i.label} enabled`}
                       onCheckedChange={(v) =>
@@ -303,12 +303,12 @@ function AttendanceCodeManagerPage() {
                         title="Attendance Code details"
                         onEdit={() => setEditing(i)}
                       />
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" onClick={() => setEditing(i)} aria-label={`Edit ${i.code} ${i.label}`}>
+                      <EditButton size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" onClick={() => setEditing(i)} aria-label={`Edit ${i.code} ${i.label}`}>
                         <Edit2 className="h-4 w-4" />
-                      </Button>
-                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive" onClick={() => setDeleting(i)} aria-label={`Delete ${i.code} ${i.label}`}>
+                      </EditButton>
+                      <EditButton need="delete" size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive" onClick={() => setDeleting(i)} aria-label={`Delete ${i.code} ${i.label}`}>
                         <Trash2 className="h-4 w-4" />
-                      </Button>
+                      </EditButton>
                     </div>
                   </td>
                 </tr>

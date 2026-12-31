@@ -1,3 +1,4 @@
+import { EditButton, EditSwitch } from "@/components/EditControls";
 import { isDutyHours } from "@/lib/shift-resources";
 import { DUTY_TYPES_KEY } from "@/lib/duty-hours";
 import { LongText } from "@/components/LongText";
@@ -16,7 +17,6 @@ import { FormField } from "@/components/FormField";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -182,13 +182,13 @@ function DutyManagerPage() {
             <Download className="mr-1.5 h-4 w-4" />
             Export
           </Button>
-          <Button
+          <EditButton
             onClick={() => setAddOpen(true)}
             className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="mr-1.5 h-4 w-4" />
             Add New Duty
-          </Button>
+          </EditButton>
         </div>
       </div>
 
@@ -219,7 +219,7 @@ function DutyManagerPage() {
                   <td className="px-5 py-3 text-foreground/90"><LongText text={i.description} title="Description" /></td>
                   <td className="px-5 py-3 text-right font-mono text-foreground/90">{i.hours}</td>
                   <td className="px-5 py-3">
-                    <Switch
+                    <EditSwitch
                       checked={i.enabled}
                       aria-label={`${i.name} enabled`}
                       onCheckedChange={(v) =>

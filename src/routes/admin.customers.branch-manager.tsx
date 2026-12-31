@@ -1,3 +1,4 @@
+import { EditButton } from "@/components/EditControls";
 import { FormFooter } from "@/components/FormFooter";
 import { FormField, useFormErrors } from "@/components/FormField";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
@@ -148,7 +149,7 @@ function BranchManagerPage() {
               <Download className="mr-1.5 h-4 w-4" />
               Export
             </Button>
-            <Button
+            <EditButton
               className="rounded-full"
               onClick={openAdd}
               disabled={availableStates.length === 0}
@@ -156,7 +157,7 @@ function BranchManagerPage() {
             >
               <Plus className="mr-1.5 h-4 w-4" />
               Add branch
-            </Button>
+            </EditButton>
           </>
         }
         kpis={

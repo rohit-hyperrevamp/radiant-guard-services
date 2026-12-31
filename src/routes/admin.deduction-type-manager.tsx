@@ -1,3 +1,4 @@
+import { EditButton, EditSwitch } from "@/components/EditControls";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
 import { DataPagination, usePagination } from "@/components/DataPagination";
@@ -9,9 +10,7 @@ import { logActivity } from "@/lib/activity-log";
 import { toast } from "sonner";
 import { MasterFormDialog, MasterRowActions } from "@/components/MasterFormDialog";
 import { PageHeader } from "@/components/PageHeader";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -113,9 +112,9 @@ function DeductionTypeManagerPage() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" className="h-10 rounded-xl border-transparent bg-card/80 pl-9 shadow-sm focus-visible:border-accent/30" />
         </div>
-        <Button onClick={() => setAddOpen(true)} className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90">
+        <EditButton onClick={() => setAddOpen(true)} className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90">
           <Plus className="mr-1.5 h-4 w-4" /> Add Deduction Type
-        </Button>
+        </EditButton>
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-border bg-card">
@@ -143,7 +142,7 @@ function DeductionTypeManagerPage() {
                   {usageQ.data ? (usesOf(i.id) ? `${usesOf(i.id).toLocaleString("en-IN")} deductions` : "Not used") : "…"}
                 </td>
                 <td className="px-5 py-3">
-                  <Switch aria-label={`${i.name} active`} checked={i.is_active} onCheckedChange={(v) => updateMut.mutate({ id: i.id, p: { is_active: v } }, { onSuccess: () => toast.success(v ? "Active" : "Inactive") })} />
+                  <EditSwitch aria-label={`${i.name} active`} checked={i.is_active} onCheckedChange={(v) => updateMut.mutate({ id: i.id, p: { is_active: v } }, { onSuccess: () => toast.success(v ? "Active" : "Inactive") })} />
                 </td>
                 <td className="px-5 py-3 text-right">
                   <MasterRowActions name={i.name} record={i} viewTitle="Deduction Type details" onEdit={() => setEditing(i)} onDelete={() => setDeleting(i)} />

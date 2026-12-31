@@ -1,3 +1,4 @@
+import { EditButton, EditSwitch } from "@/components/EditControls";
 import { FormField, FormToggle } from "@/components/FormField";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute } from "@tanstack/react-router";
@@ -12,7 +13,6 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -256,13 +256,13 @@ function PolicyManagerPage() {
             <Download className="mr-1.5 h-4 w-4" />
             Export
           </Button>
-          <Button
+          <EditButton
             onClick={() => setAddOpen(true)}
             className="h-10 rounded-lg bg-primary font-semibold text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="mr-1.5 h-4 w-4" />
             Add Policy
-          </Button>
+          </EditButton>
         </div>
       </div>
 
@@ -334,7 +334,7 @@ function PolicyManagerPage() {
                     )}
                   </td>
                   <td className="px-5 py-3">
-                    <Switch
+                    <EditSwitch
                       checked={i.enabled}
                       aria-label={`${i.name} enabled`}
                       onCheckedChange={(v) =>
@@ -356,7 +356,7 @@ function PolicyManagerPage() {
                         title="Policy details"
                         onEdit={() => setEditing(i)}
                       />
-                      <Button
+                      <EditButton
                         size="sm"
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
@@ -364,8 +364,8 @@ function PolicyManagerPage() {
                         aria-label={`Edit ${i.name}`}
                       >
                         <Edit2 className="h-4 w-4" />
-                      </Button>
-                      <Button
+                      </EditButton>
+                      <EditButton need="delete"
                         size="sm"
                         variant="ghost"
                         className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
@@ -373,7 +373,7 @@ function PolicyManagerPage() {
                         aria-label={`Delete ${i.name}`}
                       >
                         <Trash2 className="h-4 w-4" />
-                      </Button>
+                      </EditButton>
                     </div>
                   </td>
                 </tr>

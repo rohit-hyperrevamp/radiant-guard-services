@@ -3,11 +3,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
+import { EditButton, EditSwitch } from "@/components/EditControls";
 import { LongText } from "@/components/LongText";
 import { MasterFormDialog, MasterRowActions } from "@/components/MasterFormDialog";
 import { PageHeader } from "@/components/PageHeader";
-import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { errorText } from "@/lib/form-copy";
@@ -90,7 +89,7 @@ function CaseTypes() {
     <div className="space-y-4">
       <PageHeader title="Case Types" description="Categories shown when logging a case." crumbs={[{ label: "Control Center", to: "/admin/control-center" }, { label: "Case Types" }]} />
       <div className="flex justify-end">
-        <Button onClick={() => setAddOpen(true)}><Plus className="mr-1.5 h-4 w-4" /> Add case type</Button>
+        <EditButton onClick={() => setAddOpen(true)}><Plus className="mr-1.5 h-4 w-4" /> Add case type</EditButton>
       </div>
       <div className="overflow-hidden rounded-2xl border border-border bg-card">
         <table className="ios-table w-full text-sm">
@@ -108,7 +107,7 @@ function CaseTypes() {
                 <td data-label="Name" className="px-5 py-3 font-medium text-foreground">{t.name}</td>
                 <td data-label="Description" className="px-5 py-3 text-foreground/90"><LongText text={t.description} title="Description" /></td>
                 <td data-label="Status" className="px-5 py-3">
-                  <Switch aria-label={`${t.name} enabled`} checked={t.is_active} onCheckedChange={(on) => void toggle(t, on)} />
+                  <EditSwitch aria-label={`${t.name} enabled`} checked={t.is_active} onCheckedChange={(on) => void toggle(t, on)} />
                 </td>
                 <td data-label="Actions" data-col="actions" className="px-5 py-3 text-right">
                   <MasterRowActions name={t.name} record={t} viewTitle="Case type details" onEdit={() => setEditing(t)} onDelete={() => void remove(t)} />
