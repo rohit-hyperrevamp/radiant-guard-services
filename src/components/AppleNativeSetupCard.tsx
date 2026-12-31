@@ -93,9 +93,7 @@ export function AppleNativeSetupCard({
       .then((result) => {
         setPushStatus(result.message);
         void refreshPushStatus();
-        if (result.tokenSaved) {
-          toast.success("This iPhone is registered for push notifications");
-        }
+        // Runs on every app start: stays quiet. Only the person's own tap shows a message.
       })
       .catch((err) => {
         const message = errorText(err, "Could not register this iPhone for push notifications");
