@@ -119,13 +119,7 @@ function CandidatePage() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <span className={cn("inline-flex h-9 items-center rounded-xl px-3 text-sm font-semibold", stageTone(c.stage))}>{stageLabel(c.stage)}</span>
-            {current && (
-              <>
-                <Button onClick={() => setResult({ i: current, d: "approved" })}><Check />Approve round {current.round_no}</Button>
-                <Button variant="destructive" onClick={() => setResult({ i: current, d: "rejected" })}><X />Reject</Button>
-                <Button variant="outline" onClick={() => setResched(current)}><CalendarClock />Reschedule</Button>
-              </>
-            )}
+            {current && <Button variant="outline" onClick={() => setResched(current)}><CalendarClock />Reschedule</Button>}
             {pendingForOthers && pendingForOthers.response === "declined" && (
               <Button variant="destructive" onClick={() => setReassign(pendingForOthers)}><UserCog />Interviewer declined · reassign round {pendingForOthers.round_no}</Button>
             )}
@@ -154,6 +148,9 @@ function CandidatePage() {
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
           <p className="text-sm"><span className="text-muted-foreground">Next step: </span><span className="font-semibold">{nextHiringStep(c, interviews.some((i) => i.status === "scheduled"))}</span></p>
           <div className="flex flex-wrap items-center gap-2">
+            {/* The result belongs beside the step: phones fold the header's buttons away. */}
+            {current && <Button size="sm" onClick={() => setResult({ i: current, d: "approved" })}><Check className="mr-1 h-4 w-4" />Approve round {current.round_no}</Button>}
+            {current && <Button size="sm" variant="destructive" onClick={() => setResult({ i: current, d: "rejected" })}><X className="mr-1 h-4 w-4" />Reject</Button>}
             {isRecruiter && canSchedule && <Button size="sm" onClick={() => setSchedule(true)}><CalendarPlus className="mr-1 h-4 w-4" />Schedule round {nextRound}</Button>}
             {canEditCandidate && c.stage === "hr_approved" && missing.length > 0 && <Button size="sm" onClick={() => setDetailsOpen(true)}><FileText className="mr-1 h-4 w-4" />Fill employee details</Button>}
             {isRecruiter && c.stage === "hr_approved" && missing.length === 0 && <Button size="sm" onClick={() => setOfferOpen(true)}><Send className="mr-1 h-4 w-4" />Send for approval</Button>}

@@ -112,6 +112,24 @@ SELECT tt.chk('told about a guard: field recruiter','1',tt.see($q$SELECT count(*
 SELECT tt.chk('told about a guard: not the staff recruiter','0',tt.see($q$SELECT count(*) FROM document_reviewer_user_ids_for('{dg}') x WHERE x='{driver_uid}'$q$));
 SELECT tt.chk('told about staff: staff recruiter','1',tt.see($q$SELECT count(*) FROM document_reviewer_user_ids_for('{ds}') x WHERE x='{driver_uid}'$q$));
 SELECT tt.chk('field recruiter verifies the guard','verified',tt.act('driver2',$q$SELECT doc_review('detail','{dgi}',true)$q$));
+-- Interviews: two rounds, only the assigned interviewer answers and decides, passing the last round opens the offer.
+SET LOCAL session_replication_role = replica;
+UPDATE rec_candidates SET stage='round_1', total_rounds=2, rounds_cleared=0 WHERE id=tt.fill('{ap_non_billable}')::uuid;
+SET LOCAL session_replication_role = origin;
+SELECT tt.chk('recruiter books round 1','1 rows',tt.act('driver',$q$INSERT INTO rec_interviews(candidate_id,round_no,round_name,interviewer_id,scheduled_at) VALUES('{ap_non_billable}',1,'HR','{nobody}',now()+interval '1 day')$q$));
+SELECT tt.put('i1',tt.see($q$SELECT id FROM rec_interviews WHERE candidate_id='{ap_non_billable}' AND round_no=1$q$));
+SELECT tt.chk('someone else cannot confirm it','ERR: %assigned interviewer%',tt.act('driver2',$q$SELECT rec_respond_interview('{i1}',true)$q$));
+SELECT tt.chk('cannot decline without a reason','ERR: %Say why%',tt.act('nobody',$q$SELECT rec_respond_interview('{i1}',false)$q$));
+SELECT tt.chk('interviewer confirms','accepted',tt.act('nobody',$q$SELECT rec_respond_interview('{i1}',true)$q$));
+SELECT tt.chk('recruiter cannot fill the interviewer result','ERR: %assigned interviewer%',tt.act('driver',$q$SELECT rec_submit_interview_result('{i1}','approved','ok',4)$q$));
+SELECT tt.chk('result needs feedback','ERR: %Feedback%',tt.act('nobody',$q$SELECT rec_submit_interview_result('{i1}','approved',' ',4)$q$));
+SELECT tt.chk('round 1 passed goes to round 2','round_2',tt.act('nobody',$q$SELECT rec_submit_interview_result('{i1}','approved','Good',4)$q$));
+SELECT tt.chk('a result cannot be given twice','ERR: %already has a result%',tt.act('nobody',$q$SELECT rec_submit_interview_result('{i1}','rejected','No',1)$q$));
+SELECT tt.chk('offer waits for the last round','ERR: %clear all rounds%',tt.act('driver',$q$SELECT rec_send_to_hr_head('{ap_non_billable}','{}')$q$));
+SELECT tt.chk('recruiter books round 2','1 rows',tt.act('driver',$q$INSERT INTO rec_interviews(candidate_id,round_no,round_name,interviewer_id,scheduled_at) VALUES('{ap_non_billable}',2,'Manager','{nobody}',now()+interval '2 days')$q$));
+SELECT tt.put('i2',tt.see($q$SELECT id FROM rec_interviews WHERE candidate_id='{ap_non_billable}' AND round_no=2$q$));
+SELECT tt.chk('last round passed is ready for the offer','hr_approved',tt.act('nobody',$q$SELECT rec_submit_interview_result('{i2}','approved','Hire',5)$q$));
+SELECT tt.chk('both results are in the history','2',tt.see($q$SELECT count(*) FROM rec_events WHERE candidate_id='{ap_non_billable}' AND event='interview_approved'$q$));
 DO $$ DECLARE a uuid; f jsonb; BEGIN
   f := jsonb_build_object('monthly_ctc','18000','joining_date',current_date::text,'designation_id',(SELECT id FROM designations LIMIT 1),'department_id',(SELECT id FROM departments LIMIT 1));
   UPDATE rec_candidates SET stage='hr_approved', employee_details='{"date_of_birth":"1995-01-01","gender":"Male","aadhaar_number":"1","pan_number":"1","permanent_address1":"a","permanent_city":"a","permanent_state":"a","permanent_pincode":"411001","bank_account_number":"1","bank_ifsc":"1","emergency_contact_name":"a","emergency_contact_mobile":"1"}' WHERE full_name IN ('App billable','App non_billable');
