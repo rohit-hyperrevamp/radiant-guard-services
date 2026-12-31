@@ -24,7 +24,7 @@ import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { crmDb, crmRpc, fetchDesignations, fetchLeads, fetchQuotes, fmtDate, inr, latestQuoteByLead, LEAD_SOURCES, PROPOSAL_FILTERS, QK, QUOTE_LABEL, QUOTE_TONE, type CrmLead, type ProposalFilter } from "@/lib/crm";
 import { ALERT_TEXT, staleReasons } from "@/lib/crm-insights";
-import { ContractDraftDialog } from "@/components/sales/DealDialogs";
+import { NewProspectDialog } from "@/components/sales/NewProspectDialog";
 import { LogActivityDialog, OwnerSelect, StageBadge, useCrmMe, useStages } from "@/components/sales/sales-ui";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/form-copy";
@@ -51,7 +51,6 @@ export const Route = createFileRoute("/admin/sales/prospects/")({
   component: LeadsPage,
 });
 
-const NONE: never[] = [];
 
 function LeadsPage() {
   const search = Route.useSearch();
@@ -266,7 +265,7 @@ function LeadsPage() {
         <DataPagination {...pg} label="prospects" />
       </RegisterCard>
 
-      {createOpen && <ContractDraftDialog lead={null} quote={null} lines={NONE} previous={NONE} viewAll={viewAll} meId={me.data?.candidate_id ?? null} onClose={() => setCreateOpen(false)} onSaved={(id) => navigate({ to: "/admin/sales/prospects/$leadId", params: { leadId: id }, search: { next: 1 } })} />}
+      {createOpen && <NewProspectDialog viewAll={viewAll} meId={me.data?.candidate_id ?? null} onClose={() => setCreateOpen(false)} onSaved={(id) => navigate({ to: "/admin/sales/prospects/$leadId", params: { leadId: id }, search: {} })} />}
       {logFor && <LogActivityDialog lead={logFor} open onOpenChange={(o) => !o && setLogFor(null)} />}
     </div>
   );

@@ -208,7 +208,7 @@ function DealPage() {
         <div className="min-w-0 space-y-4 lg:col-span-2">
           {stage?.is_won && <SiteReadyChecklist leadId={leadId} />}
           <ProposalCard lead={lead} quotes={quotes} repName={repName} />
-          {drafts.length > 0 && <DraftCard drafts={drafts} cur={cur} curLines={curLinesQ.data ?? []} onFill={stage?.is_lost ? undefined : setSetupUnit} />}
+          {drafts.length > 0 && <DraftCard drafts={drafts} cur={cur} curLines={curLinesQ.data ?? []} onFill={stage?.is_lost ? undefined : accepted && !pending && cur?.status === "draft" && mine.length ? () => setOpen("proposal") : setSetupUnit} />}
           <DetailsCard lead={lead} canAssign={!!me.data?.view_all} locked={!!stage?.is_won} />
           {reqQ.data?.length ? <RequirementsCard leadId={leadId} locked={closed} /> : null}
         </div>
