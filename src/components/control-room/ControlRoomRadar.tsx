@@ -200,7 +200,7 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
           const bad = t.key === "missing" ? missingQ.error && !missingQ.data : failed;
           return (
             <button key={t.key} type="button" data-panel="true" aria-pressed={on} onClick={() => pick(t.key)}
-              className={cn("min-w-0 rounded-2xl bg-card/95 text-left shadow-[0_6px_20px_-8px_rgb(0_0_0/.35)] backdrop-blur transition hover:bg-card", mobile ? "w-[112px] shrink-0 px-3 py-2" : "flex-1 px-3.5 py-2.5 xl:px-4", on && "ring-2 ring-accent")}>
+              className={cn("cr-glass min-w-0 rounded-2xl text-left transition", mobile ? "w-[112px] shrink-0 px-3 py-2" : "flex-1 px-3.5 py-2.5 xl:px-4", on && "ring-2 ring-accent")}>
               <span className="flex items-center justify-between gap-1">
                 <span className="text-[22px] font-medium leading-none tabular-nums text-foreground">{bad ? "–" : busy ? "…" : counts[t.key].toLocaleString("en-IN")}</span>
                 <t.icon className={cn("h-4 w-4 shrink-0", t.tone)} />
@@ -220,7 +220,7 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
       )}
 
       {/* List or the open person's day: one column, so nothing covers the tiles. */}
-      <section aria-label="People" data-cr-panel="" className={cn("absolute z-[600] flex flex-col overflow-hidden bg-card/95 shadow-[0_10px_34px_-12px_rgb(0_0_0/.4)] backdrop-blur",
+      <section aria-label="People" data-cr-panel="" className={cn("absolute z-[600] flex flex-col overflow-hidden cr-glass",
         mobile ? "inset-x-2 rounded-3xl" : "bottom-3 left-3 top-3 w-[328px] rounded-3xl")}
         style={mobile ? { bottom: "calc(var(--dock-h) + var(--dock-gap) + var(--safe-bottom) + 8px)", height: sheet || personId ? "min(52dvh, 400px)" : 56 } : undefined}>
         {mobile && !personId && (
@@ -240,7 +240,7 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
 
 function Row({ id, name, selfie, line, right, warn, on, quiet, mobile, onOpen }: { id: string; name: string; selfie?: string; line: string; right: string; warn?: boolean; on?: boolean; quiet?: boolean; mobile?: string; onOpen: (id: string) => void }) {
   return (
-    <div className="flex items-center rounded-2xl hover:bg-secondary/70">
+    <div className="flex items-center rounded-2xl hover:bg-foreground/[.06]">
       <button type="button" data-panel="true" onClick={() => onOpen(id)} className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-2 py-2 text-left">
         <span className="relative shrink-0">
           <PersonPhoto id={id} name={name} selfie={selfie} />
@@ -263,7 +263,7 @@ function HoverCard({ h, width, onEnter, onLeave, onOpen }: { h: { person: BoardP
   const p = h.person;
   const below = h.y < 300;
   return (
-    <div onMouseEnter={onEnter} onMouseLeave={onLeave} data-cr-hover="" className="absolute z-[700] w-[270px] rounded-3xl bg-card p-4 shadow-[0_16px_44px_-14px_rgb(0_0_0/.5)]"
+    <div onMouseEnter={onEnter} onMouseLeave={onLeave} data-cr-hover="" className="absolute z-[700] cr-glass w-[270px] rounded-3xl p-4"
       style={{ left: Math.min(Math.max(h.x - 135, 8), width - 278), ...(below ? { top: h.y + 26 } : { top: h.y - 26, transform: "translateY(-100%)" }) }}>
       <div className="flex items-center gap-3">
         <PersonPhoto id={p.id} name={p.name} selfie={p.selfie} className="h-14 w-14 text-base" />

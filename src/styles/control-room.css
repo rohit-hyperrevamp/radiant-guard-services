@@ -55,3 +55,25 @@ html[data-mobile-app] .cr-root .rmap-switch-btn { padding: 6px 9px; }
 html[data-perf="lite"] .cr-pin.is-on::before, html[data-perf="lite"] .cr-group::before { animation: none; transform: scale(1.35); opacity: .25; }
 /* Phone with a list or a day open: only the map above it, no map buttons under the sheet. */
 html[data-mobile-app][data-full-map="open"] .cr-root .leaflet-control-container { display: none; }
+
+/* Glass over the map (owner 31-Dec): the map shows through, blurred, behind the tiles, the list, the hover card and the map switch. */
+.cr-root .cr-glass, .cr-root .rmap-switch {
+  background: linear-gradient(155deg, rgb(255 255 255 / .74), rgb(255 255 255 / .52)) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(185%);
+  backdrop-filter: blur(20px) saturate(185%);
+  border: 1px solid rgb(255 255 255 / .7) !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .85), 0 16px 36px -18px rgb(15 23 42 / .45) !important;
+}
+.cr-root button.cr-glass:hover { background: linear-gradient(155deg, rgb(255 255 255 / .86), rgb(255 255 255 / .66)) !important; }
+.dark .cr-root .cr-glass, .dark .cr-root .rmap-switch {
+  background: linear-gradient(155deg, rgb(34 38 48 / .8), rgb(16 18 24 / .68)) !important;
+  border-color: rgb(255 255 255 / .16) !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .16), 0 18px 40px -18px rgb(0 0 0 / .8) !important;
+}
+.dark .cr-root button.cr-glass:hover { background: linear-gradient(155deg, rgb(52 57 70 / .8), rgb(24 27 35 / .66)) !important; }
+.cr-root button.cr-glass[aria-pressed="true"] { border-color: var(--accent) !important; box-shadow: 0 0 0 2px var(--accent), 0 16px 36px -18px rgb(15 23 42 / .5) !important; }
+.cr-root .cr-glass :is(.text-muted-foreground, .text-muted-foreground\/80), .cr-root .rmap-switch-btn:not([aria-pressed="true"]) { color: color-mix(in oklab, var(--foreground) 76%, transparent); }
+.cr-root .cr-glass input { background: color-mix(in oklab, var(--card) 55%, transparent) !important; }
+@media (prefers-reduced-transparency: reduce) {
+  .cr-root .cr-glass, .cr-root .rmap-switch { background: var(--card) !important; backdrop-filter: none; -webkit-backdrop-filter: none; }
+}

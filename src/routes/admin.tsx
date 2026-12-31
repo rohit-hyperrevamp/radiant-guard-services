@@ -779,9 +779,9 @@ function AdminLayout() {
         if (g.key === "morning-brief" && !canWidgetGranted("morning_brief")) return { ...g, label: "My Brief" };
         if (g.key === "inventory") return { ...g, children: filteredInventoryChildren };
         if (g.key === "field-sense" && controlRoom) {
-          // One page: no list of sub pages unless the person was given Expenses or Reports.
+          // Every Radar page the person may open (owner 31-Dec); a single page needs no list.
           const kids = (g.children ?? []).filter((c) => c.sub && canSub("field_sense", c.sub));
-          return kids.some((c) => c.sub === "expense_manager" || c.sub === "reports")
+          return kids.length > 1
             ? { ...g, children: kids.map((c) => (c.sub === "dashboard" ? { ...c, label: "Live map" } : c)) }
             : { ...g, to: "/admin/field-sense", children: undefined };
         }
