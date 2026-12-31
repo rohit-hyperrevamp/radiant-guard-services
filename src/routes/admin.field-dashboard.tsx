@@ -1,3 +1,5 @@
+import { fetchActivePlan } from "@/lib/field-visits";
+import { isCompletedVisit, isOpenVisit } from "@/lib/visit-flow";
 import { CardInfo } from "@/components/WhyHint";
 import { useSecondaryPostings } from "@/lib/use-secondary-postings";
 import { istAddDays, istDate, pickSelfEmployee } from "@/lib/dashboard-base";
@@ -1072,7 +1074,7 @@ function FieldSenseSummary({ candidateId }: { candidateId: string }) {
           supabase
             .from("field_visits" as never)
             .select(
-              "id, unit_id, visit_date, visit_seq, customer_rating, check_in_at, check_out_at, visit_notes, client_name, client_signature_url, client_photo_url",
+              "id, unit_id, visit_date, visit_seq, customer_rating, check_in_at, check_out_at, visit_notes, client_name, client_signature_url, client_photo_url, hold_at, cancelled_at, purpose",
             )
             .eq("candidate_id", candidateId)
             .gte("visit_date", firstOfMonth),
@@ -1170,6 +1172,7 @@ function FieldSenseSummary({ candidateId }: { candidateId: string }) {
           client_name: string | null;
           client_signature_url: string | null;
           client_photo_url: string | null;
+          purpose: string | null;
         }>,
         punch:
           (punchRes.data as { check_in_at: string | null; check_out_at: string | null } | null) ??
@@ -1186,10 +1189,12 @@ function FieldSenseSummary({ candidateId }: { candidateId: string }) {
 
   const visits = q.data?.visits ?? [];
   const todayVisits = visits.filter((visit) => visit.visit_date === todayStr);
-  const openVisit = todayVisits.find((visit) => !visit.check_out_at) ?? null;
-  const completedToday = todayVisits.filter((visit) => visit.check_out_at).length;
+  const openVisit = todayVisits.find(isOpenVisit) ?? null;
+  const completedToday = todayVisits.filter(isCompletedVisit).length;
+  const planQ = useQuery({ queryKey: ["fo-fs-plan", candidateId, todayStr], queryFn: () => fetchActivePlan(candidateId, todayStr), refetchInterval: 60_000 });
+  const planned = openVisit ? null : planQ.data ?? null;
   const completedTodayVisits = todayVisits
-    .filter((visit) => visit.check_out_at)
+    .filter(isCompletedVisit)
     .sort(
       (a, b) =>
         new Date(b.check_out_at ?? b.check_in_at).getTime() -
@@ -1268,10 +1273,10 @@ function FieldSenseSummary({ candidateId }: { candidateId: string }) {
         >
           <div className="min-w-0">
             <div className="text-sm font-bold text-foreground">
-              Finish visit #{openVisit.visit_seq}
+              Complete client visit
             </div>
             <div className="mt-0.5 text-xs text-muted-foreground">
-              Tell us how it went — outcome, who you met and the next step.
+              {openVisit.purpose === "client_meeting" ? "Photo, rating, feedback and signature." : "Take the site photo and add your feedback."}
             </div>
           </div>
           <ArrowUpRight className="h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
@@ -1279,15 +1284,15 @@ function FieldSenseSummary({ candidateId }: { candidateId: string }) {
       ) : isOnDuty ? (
         <Link
           to="/admin/field-sense"
-          search={{ range: "today", action: "start-visit" } as never}
+          search={{ range: "today", action: planned ? "go" : "start-visit" } as never}
           className="mb-3 flex min-h-16 items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-primary/5 px-4 py-3 shadow-sm transition hover:border-primary/45 hover:bg-primary/10"
         >
           <div className="min-w-0">
             <div className="text-sm font-bold text-foreground">
-              Plan your {nextVisitNumber === 1 ? "first" : "next"} visit — I want to meet
+              {planned ? "You are on the way to a client" : `Start your ${nextVisitNumber === 1 ? "first" : "next"} client visit`}
             </div>
             <div className="mt-0.5 text-xs text-muted-foreground">
-              Pick a client, follow the route, check in and add feedback.
+              {planned ? "Open the map, complete, change or cancel." : "Choose a client and follow the map."}
             </div>
           </div>
           <RouteIcon className="h-5 w-5 shrink-0 text-primary" />

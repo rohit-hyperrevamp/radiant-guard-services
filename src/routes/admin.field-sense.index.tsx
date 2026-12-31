@@ -42,7 +42,7 @@ function FieldSensePage(){
   const onPerson=useCallback((id:string|null)=>void navigate({search:(s)=>({...s,person:id??undefined}),replace:true}),[navigate]);
   const controlRoom=isControlRoomHome({isSuperAdmin:perms.isSuperAdmin,isFieldOfficer,isGuard:!perms.isAdminConsole,can:perms.can,canExplicit:perms.canExplicit});
   if(isLoading||perms.isLoading)return <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
-  if(isFieldOfficer&&candidateId)return <div className="space-y-4"><PageHeader title="My visits" description="Pick a client, go, check in and tell us how it went." crumbs={[{label:'Admin',to:'/admin/field-dashboard'},{label:'My visits'}]} /><FieldOfficerFieldSense candidateId={candidateId}/></div>;
+  if(isFieldOfficer&&candidateId)return <div className="space-y-4"><PageHeader title="My visits" description="Choose a client, follow the map, complete the visit." crumbs={[{label:'Admin',to:'/admin/field-dashboard'},{label:'My visits'}]} /><FieldOfficerFieldSense candidateId={candidateId}/></div>;
   // The control room lives here; other Radar managers open the same map with the button on their page.
   if(controlRoom||view==='map')return <ControlRoomRadar personId={person} onPerson={onPerson} />;
   return <RadarManagerOverview moreTools={<RadarMoreTools />} />;

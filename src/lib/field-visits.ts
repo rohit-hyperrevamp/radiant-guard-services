@@ -25,6 +25,10 @@ export type FieldVisit = {
   purpose?: VisitPurpose | null;
   outcome?: VisitOutcome | null;
   next_step?: string | null;
+  /** On hold for a more urgent visit / left before finishing (20261231240000). */
+  hold_at?: string | null;
+  cancelled_at?: string | null;
+  cancel_reason?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -33,9 +37,8 @@ export type VisitPurpose = "site_visit" | "client_meeting" | "other";
 export type VisitOutcome = "positive" | "neutral" | "follow_up" | "issue";
 
 export const VISIT_PURPOSES: { value: VisitPurpose; label: string; hint: string }[] = [
-  { value: "site_visit", label: "Site visit", hint: "Check the guards and the site" },
-  { value: "client_meeting", label: "Client meeting", hint: "Meet the client or manager" },
-  { value: "other", label: "Other", hint: "Anything else" },
+  { value: "site_visit", label: "Regular visit", hint: "Site photo and feedback" },
+  { value: "client_meeting", label: "Client meeting", hint: "Photo, rating, feedback, name and signature" },
 ];
 
 export const VISIT_OUTCOMES: { value: VisitOutcome; label: string }[] = [
@@ -46,7 +49,7 @@ export const VISIT_OUTCOMES: { value: VisitOutcome; label: string }[] = [
 ];
 
 export function visitPurposeLabel(p: string | null | undefined): string | null {
-  return VISIT_PURPOSES.find((x) => x.value === p)?.label ?? null;
+  return p === "other" ? "Other" : VISIT_PURPOSES.find((x) => x.value === p)?.label ?? null; // "other" = older visits
 }
 export function visitOutcomeLabel(o: string | null | undefined): string | null {
   return VISIT_OUTCOMES.find((x) => x.value === o)?.label ?? null;
@@ -296,7 +299,7 @@ export async function completeVisit(params: {
   accuracy: number;
   place?: string | null;
   visitNotes: string;
-  customerRating: number;
+  customerRating: number | null;
   clientSignatureUrl?: string | null;
   clientPhotoUrl?: string | null;
   clientName?: string | null;
@@ -331,7 +334,7 @@ export async function completeVisit(params: {
 }
 
 // ----------------- "I want to meet" visit plans -----------------
-export type VisitPlanStatus = "planned" | "checked_in" | "cancelled";
+export type VisitPlanStatus = "planned" | "on_hold" | "checked_in" | "cancelled";
 export type VisitPlan = {
   id: string;
   candidate_id: string;
@@ -343,6 +346,8 @@ export type VisitPlan = {
   start_lat: number | null;
   start_lng: number | null;
   visit_id: string | null;
+  /** Set when a manager asked for this visit. */
+  request_id?: string | null;
   created_at: string;
   /** Kept on this device only because the plans table is not deployed yet. */
   local?: boolean;

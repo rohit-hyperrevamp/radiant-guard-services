@@ -31,6 +31,25 @@ export const DUTY_WORDS = {
   relieverTold: { en: "Told: {names}. You have waited {time}.", hi: "{names} को बता दिया। आप {time} से रुके हैं।" },
   relieverNobodyTold: { en: "Nobody could be told in the app. Please call your officer. You have waited {time}.", hi: "ऐप में किसी को खबर नहीं हो पाई। कृपया अपने ऑफिसर को फ़ोन करें। आप {time} से रुके हैं।" },
 
+  // ---- Client visit sent by a manager (field officers) ----
+  visitUrgentTitle: { en: "Urgent client visit", hi: "ज़रूरी क्लाइंट विज़िट" },
+  visitNewTitle: { en: "New client visit", hi: "नई क्लाइंट विज़िट" },
+  visitNewNote: { en: "Your manager asks you to go here.", hi: "आपके मैनेजर ने यहाँ जाने को कहा है।" },
+  visitAccept: { en: "Accept and go", hi: "मंज़ूर है, जा रहे हैं" },
+  visitDeclined: { en: "Declined. Your manager has been told.", hi: "मना किया। आपके मैनेजर को बता दिया।" },
+  visitWaits: { en: "Accepted. Go there after this visit.", hi: "मंज़ूर हुआ। इस विज़िट के बाद वहाँ जाएँ।" },
+  visitHeldTitle: { en: "Your other visit is on hold", hi: "आपकी दूसरी विज़िट रोक दी गई है" },
+  visitHeldNote: { en: "Continue it later, or cancel it.", hi: "उसे बाद में जारी रखें, या रद्द करें।" },
+  visitOnHold: { en: "On hold", hi: "रुकी हुई" },
+  visitGoingNow: { en: "Going now", hi: "अभी जा रहे हैं" },
+  visitKeepHold: { en: "Keep on hold and go", hi: "रोककर रखें और जाएँ" },
+  visitDropOld: { en: "Cancel it and go", hi: "उसे रद्द करें और जाएँ" },
+  visitKindRegular: { en: "Regular visit", hi: "नियमित विज़िट" },
+  visitKindMeeting: { en: "Client meeting", hi: "क्लाइंट मीटिंग" },
+  visitWhyFar: { en: "Too far away", hi: "बहुत दूर है" },
+  visitWhyBusy: { en: "Busy with another client", hi: "दूसरे क्लाइंट के साथ व्यस्त" },
+  visitWhyEmergency: { en: "Personal emergency", hi: "निजी इमरजेंसी" },
+
   // ---- Duty card ----
   today: { en: "Today", hi: "आज" },
   myAttendance: { en: "My attendance", hi: "मेरी हाज़िरी" },

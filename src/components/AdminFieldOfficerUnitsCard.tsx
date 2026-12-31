@@ -15,9 +15,11 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { matchesSearch } from "@/lib/search-match";
 import {
   createFieldVisitRequest,
   listRecentRequestsAdmin,
@@ -39,7 +41,7 @@ type UnitRow = {
 };
 type UnitForFo = UnitRow & { customer_name: string | null; branch_name: string | null };
 
-async function loadFoDirectory(): Promise<{ fos: FoRow[]; unitsByFo: Map<string, UnitForFo[]> }> {
+async function loadFoDirectory(): Promise<{ fos: FoRow[]; unitsByFo: Map<string, UnitForFo[]>; sites: UnitForFo[] }> {
   const [fosRes, esaRes, unitsRes, custRes, branchRes] = await Promise.all([
     supabase
       .from("candidates" as never)
@@ -76,6 +78,13 @@ async function loadFoDirectory(): Promise<{ fos: FoRow[]; unitsByFo: Map<string,
     ((branchRes.data ?? []) as unknown as Array<{ id: string; name: string }>).map((b) => [b.id, b.name]),
   );
 
+  const sites: UnitForFo[] = allUnits
+    .map((u) => ({
+      ...u,
+      customer_name: u.customer_id ? customerMap.get(u.customer_id) ?? null : null,
+      branch_name: u.branch_id ? branchMap.get(u.branch_id) ?? null : null,
+    }))
+    .sort((a, b) => (a.customer_name ?? "").localeCompare(b.customer_name ?? "") || a.name.localeCompare(b.name));
   const unitsByFo = new Map<string, UnitForFo[]>();
   for (const fo of fos) {
     const scoped = new Set<string>();
@@ -93,17 +102,9 @@ async function loadFoDirectory(): Promise<{ fos: FoRow[]; unitsByFo: Map<string,
       if (u.branch_id && branchIds.has(u.branch_id)) scoped.add(u.id);
       if (u.customer_id && custIds.has(u.customer_id)) scoped.add(u.id);
     }
-    const list: UnitForFo[] = allUnits
-      .filter((u) => scoped.has(u.id))
-      .map((u) => ({
-        ...u,
-        customer_name: u.customer_id ? customerMap.get(u.customer_id) ?? null : null,
-        branch_name: u.branch_id ? branchMap.get(u.branch_id) ?? null : null,
-      }))
-      .sort((a, b) => (a.customer_name ?? "").localeCompare(b.customer_name ?? "") || a.name.localeCompare(b.name));
-    unitsByFo.set(fo.id, list);
+    unitsByFo.set(fo.id, sites.filter((u) => scoped.has(u.id)));
   }
-  return { fos, unitsByFo };
+  return { fos, unitsByFo, sites };
 }
 
 function priorityBadge(p: FieldVisitRequestPriority) {
@@ -136,20 +137,20 @@ export function AdminFieldOfficerUnitsCard() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<{
     fo: FoRow;
-    unit: UnitForFo;
+    unit: UnitForFo | null;
   } | null>(null);
 
   const openRequestsByFoUnit = useMemo(() => {
     const m = new Map<string, FieldVisitRequest>();
     for (const r of reqQ.data ?? []) {
-      if (r.status === "completed" || r.status === "cancelled") continue;
-      m.set(`${r.candidate_id}:${r.unit_id}`, r);
+      if (r.status === "completed" || r.status === "cancelled" || (r.status === "declined" && Date.now() - Date.parse(r.created_at) > 86_400_000)) continue;
+      if (!m.has(`${r.candidate_id}:${r.unit_id}`)) m.set(`${r.candidate_id}:${r.unit_id}`, r);
     }
     return m;
   }, [reqQ.data]);
 
   const statusLabel = (s: FieldVisitRequest["status"]) =>
-    s === "in_progress" ? "In progress" : s === "acknowledged" ? "Acknowledged" : "Sent";
+    s === "in_progress" ? "At the client" : s === "acknowledged" ? "Accepted" : s === "declined" ? "Declined" : "Sent, not answered";
 
   const toggle = (id: string) =>
     setExpanded((prev) => {
@@ -160,6 +161,7 @@ export function AdminFieldOfficerUnitsCard() {
     });
 
   const fos = dir.data?.fos ?? [];
+  const sites = dir.data?.sites ?? [];
   const unitsByFo = dir.data?.unitsByFo ?? new Map<string, UnitForFo[]>();
 
   return (
@@ -188,7 +190,9 @@ export function AdminFieldOfficerUnitsCard() {
           </li>
         )}
         {fos.map((fo) => {
-          const units = unitsByFo.get(fo.id) ?? [];
+          const own = unitsByFo.get(fo.id) ?? [];
+          // A client outside the officer's list shows here while a visit to it is open.
+          const units = [...own, ...sites.filter((u) => openRequestsByFoUnit.has(`${fo.id}:${u.id}`) && !own.some((o) => o.id === u.id))];
           const isOpen = expanded.has(fo.id);
           const openCount = units.reduce(
             (n, u) => (openRequestsByFoUnit.has(`${fo.id}:${u.id}`) ? n + 1 : n),
@@ -252,7 +256,7 @@ export function AdminFieldOfficerUnitsCard() {
                               <span className="font-semibold text-foreground/80">
                                 {statusLabel(openReq.status)}
                               </span>
-                              {openReq.reason && <span className="truncate">· {openReq.reason}</span>}
+                              {(openReq.decline_reason || openReq.reason) && <span className="truncate">· {openReq.decline_reason || openReq.reason}</span>}
                             </div>
                           )}
                         </div>
@@ -268,6 +272,11 @@ export function AdminFieldOfficerUnitsCard() {
                       </li>
                     );
                   })}
+                  <li className="px-1 pt-1">
+                    <Button variant="outline" className="h-10 w-full rounded-full text-[13px]" onClick={() => setDialog({ fo, unit: null })}>
+                      <Send className="mr-1.5 h-3.5 w-3.5" /> Send to another client
+                    </Button>
+                  </li>
                 </ul>
               )}
             </li>
@@ -276,6 +285,8 @@ export function AdminFieldOfficerUnitsCard() {
       </ul>
 
       <RequestVisitDialog
+        key={dialog ? `${dialog.fo.id}:${dialog.unit?.id ?? "any"}` : "closed"}
+        sites={sites}
         open={!!dialog}
         onClose={() => setDialog(null)}
         target={dialog}
@@ -291,19 +302,30 @@ function RequestVisitDialog({
   open,
   onClose,
   target,
+  sites,
   onSubmitted,
 }: {
   open: boolean;
   onClose: () => void;
-  target: { fo: FoRow; unit: UnitForFo } | null;
+  target: { fo: FoRow; unit: UnitForFo | null } | null;
+  sites: UnitForFo[];
   onSubmitted: () => void;
 }) {
   const [priority, setPriority] = useState<FieldVisitRequestPriority>("emergency");
   const [reason, setReason] = useState("");
+  const [purpose, setPurpose] = useState<"site_visit" | "client_meeting">("site_visit");
   const [saving, setSaving] = useState(false);
+  const [picked, setPicked] = useState<UnitForFo | null>(null);
+  const [find, setFind] = useState("");
+  const unit = target?.unit ?? picked;
+  const found = find.trim().length < 2 ? [] : sites.filter((u) => matchesSearch(find, [u.customer_name, u.name, u.code, u.billing_city])).slice(0, 8);
 
   const submit = async () => {
     if (!target) return;
+    if (!unit) {
+      toast.error("Choose the client first.");
+      return;
+    }
     if (!reason.trim()) {
       toast.error("Please add a short reason for the visit.");
       return;
@@ -312,14 +334,16 @@ function RequestVisitDialog({
     try {
       await createFieldVisitRequest({
         candidateId: target.fo.id,
-        unitId: target.unit.id,
+        unitId: unit.id,
         priority,
         reason: reason.trim(),
-        unitLabel: `${target.unit.customer_name ? `${target.unit.customer_name} — ` : ""}${target.unit.name}`,
+        purpose,
+        unitLabel: `${unit.customer_name ? `${unit.customer_name} — ` : ""}${unit.name}`,
       });
       toast.success(`Sent to ${target.fo.full_name}`);
       setReason("");
       setPriority("emergency");
+      setPurpose("site_visit");
       onSubmitted();
       onClose();
     } catch (e) {
@@ -343,17 +367,50 @@ function RequestVisitDialog({
           <DialogDescription>
             {target ? (
               <>
-                Send to <span className="font-semibold text-foreground">{target.fo.full_name}</span> for{" "}
-                <span className="font-semibold text-foreground">
-                  {target.unit.customer_name ? `${target.unit.customer_name} — ` : ""}
-                  {target.unit.name}
-                </span>
+                Send to <span className="font-semibold text-foreground">{target.fo.full_name}</span>
+                {unit && <> for <span className="font-semibold text-foreground">{unit.customer_name ? `${unit.customer_name} — ` : ""}{unit.name}</span></>}
                 .
               </>
             ) : null}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
+          {target && !target.unit && (
+            <div>
+              <label htmlFor="visit-client" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                Client
+              </label>
+              <Input id="visit-client" value={find} onChange={(e) => { setFind(e.target.value); setPicked(null); }} placeholder="Search client, site, CLI code or city" autoComplete="off" />
+              {!picked && find.trim().length >= 2 && (
+                <ul className="mt-1 max-h-48 overflow-y-auto rounded-xl border border-border bg-card">
+                  {found.map((u) => (
+                    <li key={u.id}>
+                      <button type="button" className="min-h-11 w-full px-3 py-2 text-left text-[13px] hover:bg-muted/50"
+                        onClick={() => { setPicked(u); setFind(`${u.customer_name ? `${u.customer_name} — ` : ""}${u.name}`); }}>
+                        <span className="font-semibold">{u.customer_name ? `${u.customer_name} — ` : ""}{u.name}</span>
+                        <span className="block text-[11px] text-muted-foreground">{[u.code, u.billing_city].filter(Boolean).join(" · ")}</span>
+                      </button>
+                    </li>
+                  ))}
+                  {!found.length && <li className="px-3 py-3 text-[13px] text-muted-foreground">No client found</li>}
+                </ul>
+              )}
+            </div>
+          )}
+          <div>
+            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Kind of visit
+            </label>
+            <Select value={purpose} onValueChange={(v) => setPurpose(v as "site_visit" | "client_meeting")}>
+              <SelectTrigger aria-label="Kind of visit">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="site_visit">Regular visit: photo and feedback</SelectItem>
+                <SelectItem value="client_meeting">Client meeting: also rating, name and signature</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <div>
             <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
               Priority

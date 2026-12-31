@@ -1,8 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
-import { notifyUser } from "@/lib/notifications";
 import { logActivity } from "@/lib/activity-log";
 
-export type FieldVisitRequestStatus = "pending" | "acknowledged" | "in_progress" | "completed" | "cancelled";
+export type FieldVisitRequestStatus = "pending" | "acknowledged" | "in_progress" | "completed" | "cancelled" | "declined";
 export type FieldVisitRequestPriority = "emergency" | "high" | "normal";
 
 export type FieldVisitRequest = {
@@ -16,6 +15,8 @@ export type FieldVisitRequest = {
   acknowledged_at: string | null;
   completed_at: string | null;
   visit_id: string | null;
+  decline_reason?: string | null;
+  purpose?: "site_visit" | "client_meeting";
   created_at: string;
   updated_at: string;
 };
@@ -25,47 +26,15 @@ export async function createFieldVisitRequest(input: {
   unitId: string;
   priority: FieldVisitRequestPriority;
   reason: string;
+  purpose: "site_visit" | "client_meeting";
   unitLabel?: string;
 }): Promise<FieldVisitRequest> {
-  const { data: authRes } = await supabase.auth.getUser();
-  const requestedBy = authRes.user?.id ?? null;
-
-  const { data, error } = await supabase
-    .from("field_visit_requests" as never)
-    .insert({
-      candidate_id: input.candidateId,
-      unit_id: input.unitId,
-      priority: input.priority,
-      reason: input.reason,
-      requested_by: requestedBy,
-    } as never)
-    .select("*")
-    .single();
+  // The database checks who may send, tells the officer and rings the phone.
+  const { data, error } = await supabase.rpc("visit_request_send" as never, {
+    _candidate: input.candidateId, _unit: input.unitId, _priority: input.priority, _reason: input.reason, _purpose: input.purpose,
+  } as never);
   if (error) throw error;
   const row = data as unknown as FieldVisitRequest;
-
-  // Notify the field officer (best-effort)
-  try {
-    const { data: uidData } = await supabase.rpc(
-      "get_user_id_by_candidate_id" as never,
-      { _candidate_id: input.candidateId } as never,
-    );
-    const foUserId = (uidData as unknown as string | null) ?? null;
-    if (foUserId) {
-      const label = input.unitLabel ?? "a client";
-      const priorityLabel = input.priority === "emergency" ? "Emergency" : input.priority === "high" ? "High priority" : "New";
-      await notifyUser(foUserId, {
-        type: "field_visit:request",
-        title: `${priorityLabel} site visit requested`,
-        message: `${label}${input.reason ? ` — ${input.reason}` : ""}`,
-        link: "/admin/field-sense",
-        entityType: "field_visit_request",
-        entityId: row.id,
-      });
-    }
-  } catch (e) {
-    console.warn("field visit request notify failed", e);
-  }
 
   try {
     await logActivity({
@@ -79,14 +48,6 @@ export async function createFieldVisitRequest(input: {
   } catch { /* noop */ }
 
   return row;
-}
-
-export async function acknowledgeFieldVisitRequest(id: string): Promise<void> {
-  const { error } = await supabase
-    .from("field_visit_requests" as never)
-    .update({ status: "acknowledged", acknowledged_at: new Date().toISOString() } as never)
-    .eq("id", id);
-  if (error) throw error;
 }
 
 export async function cancelFieldVisitRequest(id: string): Promise<void> {
