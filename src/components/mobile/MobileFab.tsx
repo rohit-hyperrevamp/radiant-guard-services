@@ -62,7 +62,8 @@ export function MobileFab() {
         type="button"
         data-m3-fab
         data-no-pill
-        data-collapsed={fab.round || dir === "down" ? "true" : "false"}
+        data-round={fab.round ? "" : undefined}
+        data-collapsed={!fab.round && dir === "down" ? "true" : "false"}
         aria-label={fab.label}
         disabled={fab.disabled}
         onClick={() => fab.onClick()}

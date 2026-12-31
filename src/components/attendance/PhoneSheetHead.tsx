@@ -1,5 +1,4 @@
-import { ChevronDown, ChevronLeft, ScanLine, Send, Table2 } from "lucide-react";
-import { Link } from "@tanstack/react-router";
+import { ChevronDown, ScanLine, Send, Table2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useDutyLanguage } from "@/lib/duty-language";
 import { dateRangeLabel } from "@/lib/date-range-label";
@@ -14,7 +13,6 @@ export type SheetPeriod = { start: string; end: string; year: number; monthIdx: 
 export function PhoneSheetHead(p: {
   site: string;
   sub: string;
-  own: boolean;
   periods: SheetPeriod[];
   start: string;
   end: string;
@@ -31,11 +29,9 @@ export function PhoneSheetHead(p: {
   const tile = "flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-center text-sm font-medium leading-tight transition-transform active:scale-[0.98] disabled:opacity-50";
   return (
     <div className="rounded-2xl border border-border/60 bg-card p-3 shadow-sm print:hidden" data-phone-sheet-head>
-      <div className="flex items-start gap-1">
-        <Link to="/admin/attendance" search={(p.own ? { own: true } : {}) as never} aria-label={t("back")} className="-ml-1.5 grid h-10 w-9 shrink-0 place-items-center rounded-full text-muted-foreground">
-          <ChevronLeft className="h-5 w-5" />
-        </Link>
-        <div className="min-w-0 flex-1 pt-0.5">
+      {/* Back is the arrow in the top bar. */}
+      <div className="px-1">
+        <div className="min-w-0">
           <h1 className="line-clamp-2 text-lg font-semibold leading-snug">{p.site}</h1>
           {p.sub ? <div className="truncate text-xs text-muted-foreground">{p.sub}</div> : null}
         </div>

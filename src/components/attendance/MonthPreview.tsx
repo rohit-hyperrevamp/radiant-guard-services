@@ -76,7 +76,7 @@ export function MonthPreview(p: {
       role="dialog" aria-modal="true" aria-label={p.title} data-month-preview data-turned={turned || undefined}
       className={cn("fixed z-[95] flex flex-col bg-background", !turned && "inset-0")}
       style={turned
-        ? { top: 0, left: "100%", width: "100dvh", height: "100vw", transform: "rotate(90deg)", transformOrigin: "0 0", paddingLeft: "var(--safe-top)", paddingRight: "var(--safe-bottom)" }
+        ? { top: 0, left: "100%", width: "100dvh", maxWidth: "none", height: "100vw", transform: "rotate(90deg)", transformOrigin: "0 0", paddingLeft: "var(--safe-top)", paddingRight: "var(--safe-bottom)" }
         : { paddingTop: "var(--safe-top)", paddingBottom: "var(--safe-bottom)", paddingLeft: "var(--safe-left)", paddingRight: "var(--safe-right)" }}
     >
       <div className="flex items-center gap-2 px-3 py-2">
@@ -104,7 +104,7 @@ export function MonthPreview(p: {
           <tbody>
             {p.rows.map((r) => (
               <tr key={r.key}>
-                <th scope="row" className={cn(line, "sticky left-0 z-10 w-28 min-w-28 max-w-28 bg-card px-2 py-1 text-left font-normal")}>
+                <th scope="row" style={{ borderRadius: 0 }} className={cn(line, "sticky left-0 z-10 w-28 min-w-28 max-w-28 bg-card px-2 py-1 text-left font-normal")}>
                   <span className="line-clamp-2 break-words text-xs font-medium leading-tight">{r.name || "Unnamed"}</span>
                   <span className="block truncate text-[10px] text-muted-foreground">{r.empCode || r.designation}{r.reliever ? " · R" : ""}</span>
                 </th>
@@ -114,7 +114,7 @@ export function MonthPreview(p: {
                   const future = d.date > p.todayStr;
                   return (
                     <td key={d.date} className={cn(line, "p-0", future && "bg-muted/50", d.date === p.date && "bg-accent/10")}>
-                      <button type="button" data-no-pill disabled={future} onClick={() => p.onPick(d.date, r.key)} aria-label={`${r.name}, ${d.day}: ${code || "not marked"}${ot ? `, OT ${ot} h` : ""}`} className="flex h-11 w-9 flex-col items-center justify-center rounded-none leading-tight">
+                      <button type="button" data-no-pill disabled={future} onClick={() => p.onPick(d.date, r.key)} style={{ borderRadius: 0 }} aria-label={`${r.name}, ${d.day}: ${code || "not marked"}${ot ? `, OT ${ot} h` : ""}`} className="flex h-11 w-9 flex-col items-center justify-center rounded-none leading-tight">
                         {code ? <span className="text-sm font-semibold" style={{ color: p.colorOf(code) }}>{code}</span> : !ot && !future ? <span className="text-muted-foreground">–</span> : null}
                         {ot ? <span className="text-[10px] font-medium text-amber-700 dark:text-amber-300">+{ot}h</span> : null}
                       </button>

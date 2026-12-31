@@ -151,12 +151,15 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
       className={triggerClassName ?? "relative inline-flex h-10 w-10 shrink-0 aspect-square items-center justify-center rounded-full border border-border bg-card text-foreground outline-none transition-colors focus-visible:outline-none hover:border-accent hover:text-accent"}
       style={{ borderRadius: "9999px", flex: "0 0 40px" }}
     >
+      {/* The number sits on the bell itself, whatever the size of the button around it. */}
+      <span className="relative inline-grid place-items-center">
       <Bell className="h-4 w-4" />
       {unread > 0 && (
-        <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
+        <span className="absolute -right-2 -top-2 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
           {unread > 9 ? "9+" : unread}
         </span>
       )}
+      </span>
     </button>
   );
 

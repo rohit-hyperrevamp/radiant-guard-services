@@ -39,7 +39,8 @@ export function OtSheet(p: {
       <DialogContent className="max-w-sm" data-ot-sheet onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{t("attOtTitle")}</DialogTitle>
-          <DialogDescription>{p.who}{p.current > 0 ? ` · ${otHoursText(otHours(p.current, p.shift))}` : ""}</DialogDescription>
+          <DialogDescription className="sr-only">{t("attOtTitle")}</DialogDescription>
+          <p className="truncate text-left text-base text-muted-foreground">{p.who}{p.current > 0 ? ` · ${otHoursText(otHours(p.current, p.shift))}` : ""}</p>
         </DialogHeader>
         <div className="grid grid-cols-3 gap-2">
           {duties.map((x) => (
@@ -66,7 +67,6 @@ export function OtSheet(p: {
           <Input value={typed} onChange={(e) => setTyped(e.target.value)} inputMode="decimal" placeholder={t("attTypeHours")} aria-label={t("attTypeHours")} className="h-12 min-w-0 flex-1 text-base" />
           <Button type="submit" data-no-confirm="true" className="h-12 shrink-0 rounded-full px-5" disabled={!hours || p.busy}><Check className="h-4 w-4" /> {t("attSave")}</Button>
         </form>
-        {typed && hours ? <p className="-mt-1 text-xs text-muted-foreground">{otHoursText(hours)} = {otDuties(hours, "hours", p.shift)} {otDuties(hours, "hours", p.shift) === 1 ? "duty" : "duties"}</p> : null}
         {p.current > 0 ? (
           <Button type="button" variant="outline" data-no-confirm="true" className="h-12 w-full rounded-full text-destructive" disabled={p.busy} onClick={() => p.onApply(0, "hours")}>{t("attNoOt")}</Button>
         ) : null}

@@ -3491,8 +3491,8 @@ function MusterRollPage() {
       setSelectedCells(new Set());
       setSelAnchor(null);
       if (applied > 0) {
-        const one = marks.length === 1 ? findRow(marks[0].rowKey)?.emp.full_name : "";
-        announceSaved(`Applied ${code || "Clear"} to ${applied} cell${applied > 1 ? "s" : ""}`, `${one || applied} · ${code || "–"}`, steps);
+        const one = marks.length === 1 ? findRow(marks[0].rowKey)?.emp.full_name.split(" ")[0] : "";
+        announceSaved(`Applied ${code || "Clear"} to ${applied} cell${applied > 1 ? "s" : ""}`, `${code || "–"} · ${one || applied}`, steps);
       } else if (phone) setDaySave(null);
       return applied > 0;
     } catch (e) {
@@ -3605,11 +3605,11 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       setOtPickerOpen(false);
       setOtSelectedCells(new Set());
       setOtSelAnchor(null);
-      const one = count === 1 ? findRow([...grouped.keys()][0])?.emp.full_name : "";
+      const one = count === 1 ? findRow([...grouped.keys()][0])?.emp.full_name.split(" ")[0] : "";
       const what = hours <= 0 ? "no OT" : unit === "duties" ? `OT ${hours} ${hours === 1 ? "duty" : "duties"}` : `OT ${formatEdDuration(hours)}`;
       announceSaved(
         hours > 0 ? `Set ${formatEdDuration(hours)} ED on ${count} cell${count > 1 ? "s" : ""}` : `Cleared ED on ${count} cell${count > 1 ? "s" : ""}`,
-        `${one || count} · ${what}`,
+        `${what} · ${one || count}`,
         steps,
       );
       return true;
@@ -4861,7 +4861,6 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       <PhoneSheetHead
         site={unit?.name || unit?.code || "Attendance"}
         sub={[unit?.code, unit?.customer_name].filter(Boolean).join(" · ")}
-        own={unitIsNonBillable}
         periods={periods}
         start={periodStart}
         end={periodEnd}
@@ -4970,7 +4969,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             disabled={!canMark || phToggle.isPending}
             title={phEnabled ? "Public holiday credit is ON for this client — tap to turn off" : "Public holiday credit is OFF for this client — tap to turn on"}
             onClick={() => phToggle.mutate(!phEnabled)}
-            className={cn("col-span-3 h-10 min-w-0 rounded-full px-3 text-sm shadow-sm max-sm:order-3 sm:col-span-1", !toolsOpen && "max-md:hidden")}
+            className={cn("col-span-3 h-10 min-w-0 rounded-full px-3 text-sm shadow-sm max-sm:order-3 sm:col-span-1", phone && !toolsOpen && "hidden")}
           >
             <span className="truncate">PH: {phEnabled ? "On" : "Off"}</span>
           </Button>
@@ -4979,7 +4978,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             disabled={!canMark || !phEnabled}
             title="Turn public holiday credit off or on for individual employees"
             onClick={() => setPhEmpOpen(true)}
-            className={cn("col-span-3 h-10 min-w-0 rounded-full px-3 text-sm shadow-sm max-sm:order-3 sm:col-span-1", !toolsOpen && "max-md:hidden")}
+            className={cn("col-span-3 h-10 min-w-0 rounded-full px-3 text-sm shadow-sm max-sm:order-3 sm:col-span-1", phone && !toolsOpen && "hidden")}
           >
             <span className="truncate">PH by employee{phExcluded.size ? ` (${phExcluded.size} off)` : ""}</span>
           </Button>
@@ -5027,7 +5026,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             <span className="truncate">Add employee</span>
           </Button>
           {/* Phones: only what is used every day stays out; the rest opens here, delete with its name on it. */}
-          <Button variant="outline" aria-expanded={toolsOpen} onClick={() => setToolsOpen((o) => !o)} className="col-span-2 h-10 min-w-0 rounded-full max-sm:order-2 md:hidden">
+          <Button variant="outline" aria-expanded={toolsOpen} onClick={() => setToolsOpen((o) => !o)} className={cn("col-span-2 h-10 min-w-0 rounded-full max-sm:order-2", !phone && "hidden")}>
             {toolsOpen ? "Less" : "More"} <ChevronDown className={cn("ml-1 h-4 w-4 transition-transform", toolsOpen && "rotate-180")} />
           </Button>
           <Button
@@ -5035,7 +5034,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             onClick={handleExportAttendance}
             disabled={isLoading || musterRows.length === 0}
             title="Export or print — PDF with the proof sheet, PDF, Excel or Print"
-            className={cn("h-10 min-w-0 shrink-0 rounded-full max-sm:order-3 sm:col-span-1 sm:rounded-xl", editable ? "col-span-3" : "col-span-6", !toolsOpen && "max-md:hidden")}
+            className={cn("h-10 min-w-0 shrink-0 rounded-full max-sm:order-3 sm:col-span-1 sm:rounded-xl", editable ? "col-span-3" : "col-span-6", phone && !toolsOpen && "hidden")}
           >
             <Download className="mr-2 h-4 w-4 shrink-0" />
             <span className="truncate">Export</span>
@@ -5047,7 +5046,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             disabled={!editable || clearingAll}
             title={editable ? "Delete every attendance entry on this sheet" : "Sheet locked"}
             style={{ ["--row-action" as string]: "var(--destructive)" }}
-            className={cn("col-span-3 h-10 w-full shrink-0 rounded-full text-destructive hover:text-destructive max-sm:order-3 sm:col-span-1 sm:w-10 sm:rounded-xl sm:px-0", !toolsOpen && "max-md:hidden")}
+            className={cn("col-span-3 h-10 w-full shrink-0 rounded-full text-destructive hover:text-destructive max-sm:order-3 sm:col-span-1 sm:w-10 sm:rounded-xl sm:px-0", phone && !toolsOpen && "hidden")}
           >
             {clearingAll ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -5341,7 +5340,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       />
 
       {/* Approval workflow. A plain draft on a phone needs none of it: its Submit is at the top. */}
-      <div className={cn(phone && status === "draft" && currentVersion <= 1 && "hidden", "flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/60 bg-card p-2.5 sm:gap-3 sm:p-3 print:hidden")}>
+      <div className={cn("flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/60 bg-card p-2.5 sm:gap-3 sm:p-3 print:hidden", phone && status === "draft" && currentVersion <= 1 && "hidden")}>
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
           <span className="hidden text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground sm:inline">
             Status
@@ -5875,13 +5874,13 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             </span>
           )}
         </div>
-        <div className="hidden rounded-md border border-dashed border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground md:block">
+        <div className={cn("rounded-md border border-dashed border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground", phone && "hidden")}>
           {editable ? "Click or drag to mark attendance. Add another designation below when needed." : "This sheet is locked, so marks cannot be changed."}
         </div>
       </div>
 
       {/* Add line item panel: only while the sheet can be changed, so a locked sheet starts with the muster. */}
-      <div className={cn("hidden rounded-xl border border-border/70 bg-card p-3 print:hidden", editable && "md:block")}>
+      <div className={cn("rounded-xl border border-border/70 bg-card p-3 print:hidden", (phone || !editable) && "hidden")}>
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex w-full min-w-0 flex-col gap-1 sm:w-auto">
             <label className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
@@ -6015,7 +6014,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       {/* Muster Roll Sheet */}
       <div
         id="form-xvi-print"
-        className="paper-light hidden rounded-xl border border-border/60 bg-white p-3 text-[11px] text-slate-900 shadow-sm print:block print:rounded-none print:border-0 print:shadow-none md:block sm:p-6"
+        className={cn("paper-light rounded-xl border border-border/60 bg-white p-3 text-[11px] text-slate-900 shadow-sm print:block print:rounded-none print:border-0 print:shadow-none sm:p-6", phone && "hidden")}
       >
         <div className="text-center">
           <div className="text-base font-bold">Form XVI</div>
@@ -6086,7 +6085,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       </div>
       {/* Duties by role: floats over the muster on computers, plain chips on phones */}
       {!isLoading && <RoleScoreboard rows={compareSheet.rows} />}
-      {!isLoading && <RoleScoreChips rows={compareSheet.rows} className="order-3 md:hidden print:hidden" />}
+      {phone && !isLoading && <RoleScoreChips rows={compareSheet.rows} className="order-3 print:hidden" />}
 
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
         <DialogContent

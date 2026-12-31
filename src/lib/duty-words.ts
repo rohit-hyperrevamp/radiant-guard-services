@@ -505,7 +505,7 @@ export const DUTY_WORDS = {
   codeExpired: { en: "The code expired. Tap to get a new one.", hi: "कोड का समय खत्म हो गया। नया कोड लेने के लिए दबाएँ।" },
   // ---- Marking attendance on the phone ----
   attDraft: { en: "Not sent yet", hi: "अभी भेजा नहीं" },
-  attScan: { en: "Scan sheet", hi: "शीट स्कैन" },
+  attScan: { en: "Scan", hi: "शीट स्कैन" },
   attPreview: { en: "Preview", hi: "पूरी शीट" },
   attSubmit: { en: "Submit", hi: "जमा करें" },
   attEveryonePresent: { en: "Everyone present ({n})", hi: "सब हाज़िर ({n})" },
@@ -518,7 +518,7 @@ export const DUTY_WORDS = {
   attUndo: { en: "Undo", hi: "वापस लें" },
   attPresent: { en: "Present", hi: "हाज़िर" },
   attAbsent: { en: "Absent", hi: "गैरहाज़िर" },
-  attWeeklyOff: { en: "Weekly off", hi: "साप्ताहिक छुट्टी" },
+  attWeeklyOff: { en: "Week off", hi: "साप्ताहिक" },
   attHalfDay: { en: "Half day", hi: "आधा दिन" },
   attMoreCodes: { en: "More", hi: "और" },
   attOt: { en: "OT", hi: "ओटी" },

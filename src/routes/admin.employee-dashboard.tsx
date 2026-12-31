@@ -741,7 +741,7 @@ function EmployeeDashboard() {
           {isGuard && <RingWhenLocked />}
           <OtDutyCard candidateId={me.id} name={me.full_name} />
           <div className="flex flex-col gap-3 sm:gap-4 lg:flex-row">
-          <div className="min-w-0 lg:flex-[3] [&>*]:h-full">
+          <div className="flex min-w-0 shrink-0 flex-col lg:flex-[3] lg:shrink [&>*]:shrink-0 [&>*]:grow">
             {isGuard ? (
               <MarkAttendanceCard
                 candidateId={me.id}
@@ -749,7 +749,7 @@ function EmployeeDashboard() {
                 proximityThresholdM={300}
               />
             ) : (
-              <section className="flex h-full min-h-[180px] flex-col justify-between gap-5 rounded-[var(--r-card)] bg-card p-4 sm:p-5">
+              <section className="flex min-h-[180px] flex-col justify-between gap-5 rounded-[var(--r-card)] bg-card p-4 sm:p-5">
                 <div className="flex items-start justify-between gap-3">
                   <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
                     <Building2 className="h-5 w-5" />
