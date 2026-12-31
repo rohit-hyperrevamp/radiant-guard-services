@@ -250,7 +250,7 @@ const controlCenterRadarChildren: LeafItem[] = [
 const PERSONAL_GROUPS = new Set(["dashboard", "morning-brief", "tasks", "approvals", "my-attendance", "training", "live-staff", "compliance"]);
 
 /** The control room's short menu: one heading, the map first. */
-const CONTROL_ROOM_SECTIONS: typeof NAV_SECTIONS = [{ label: "Menu", keys: ["field-sense", "employees"] }];
+const CONTROL_ROOM_SECTIONS: typeof NAV_SECTIONS = [{ label: "Menu", keys: ["field-sense", "live-staff", "employees"] }];
 
 /** Sidebar categories — shared by the desktop sidebar and the phone "More" sheet. */
 const NAV_SECTIONS: Array<{ label: string; keys: string[] }> = [
@@ -737,7 +737,9 @@ function AdminLayout() {
     // Control room: Radar first, then only the modules Access Control gives.
     const base = (controlRoom ? [...groups].sort((a, b) => Number(b.key === "field-sense") - Number(a.key === "field-sense")) : groups)
       .filter((g) => {
-        if (controlRoom && PERSONAL_GROUPS.has(g.key)) return false;
+        // Staff Attendance only for whoever Access Control names (the control room manager: people reporting to them).
+        const teamAttendance = g.key === "live-staff" && canExplicit("dashboard", "w_attendance_today");
+        if (controlRoom && PERSONAL_GROUPS.has(g.key) && !teamAttendance) return false;
         if (g.key === "field-sense") {
           // Field officers use the site visit workflow without the Radar map.
           // Other roles need RBAC access to the field_sense module and map.
@@ -1163,7 +1165,7 @@ function AdminLayout() {
             ? ["dashboard", "attendance", "field-sense", "employees"]
             // Finance works on invoices every day: it was two taps and a scroll away under "More".
             : controlRoom
-            ? ["field-sense", "employees"]
+            ? ["field-sense", "live-staff", "employees"]
             : roleKey === "finance" || roleKey === "accounts"
             ? ["dashboard", "invoice", "payroll", "attendance", "employees"]
             : ["dashboard", "employees", "attendance", "payroll", "invoice", "inventory", "unit-manager", "tasks"];
