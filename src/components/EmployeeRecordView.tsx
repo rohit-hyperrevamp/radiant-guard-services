@@ -92,7 +92,10 @@ function useEmployeeRecord(candidateId: string | null) {
 type EmployeeRecordData = NonNullable<ReturnType<typeof useEmployeeRecord>["data"]>;
 
 /** The whole read-only record: facts, uploaded documents and what the person holds. */
-function EmployeeRecordFacts({ data }: { data: EmployeeRecordData }) {
+/** Who the person is, how to reach them and where they work: all the control room needs. */
+const CONTACT_SECTIONS = new Set(["Work", "Personal & contact", "Address", "Physical & health"]);
+
+function EmployeeRecordFacts({ data, contactOnly }: { data: EmployeeRecordData; contactOnly?: boolean }) {
   const r = data.record;
   const subject = { kind: "employee" as const, id: r.id, name: r.full_name };
   const compliance = (r.compliance ?? {}) as Record<string, unknown>;
@@ -114,7 +117,7 @@ function EmployeeRecordFacts({ data }: { data: EmployeeRecordData }) {
       text("Joining date", fmtDate(r.preferred_joining_date)), text("Type", r.non_billable ? "Internal staff (non-billable)" : "Client site (billable)"),
     ] },
     { title: "Personal & contact", icon: UserRound, rows: [
-      text("Mobile", r.mobile), text("Email", r.email), hidden("Date of birth", "date_of_birth", r.date_of_birth),
+      text("Mobile", r.mobile), text("Email", r.email), contactOnly ? text("Date of birth", "") : hidden("Date of birth", "date_of_birth", r.date_of_birth),
       text("Gender", capital(r.gender)), text("Marital status", capital(r.marital_status)),
       text("Second mobile", r.alt_mobile), text("Birthplace", r.birthplace), text("Religion", capital(r.religion)),
       text("Languages", list(r.languages).map((l) => (typeof l === "string" ? l : l?.name)).filter(Boolean).join(", ")),
@@ -153,7 +156,7 @@ function EmployeeRecordFacts({ data }: { data: EmployeeRecordData }) {
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
         {[["Work", "Bank", "Address", "Physical & health"], ["Personal & contact", "Identity & statutory", "Family & background"]].map((column) => (
           <div key={column[0]} className="min-w-0 space-y-3">
-            {sections.filter((s) => column.includes(s.title) && s.rows.some((x) => x.node)).map((s) => (
+            {sections.filter((s) => column.includes(s.title) && (!contactOnly || CONTACT_SECTIONS.has(s.title)) && s.rows.some((x) => x.node)).map((s) => (
               <RecordPanel key={s.title} title={s.title} icon={s.icon}>
                 <PanelFacts rows={s.rows.map((x) => ({ ...x, wide: s.title === "Address" }))} />
               </RecordPanel>
@@ -161,11 +164,15 @@ function EmployeeRecordFacts({ data }: { data: EmployeeRecordData }) {
           </div>
         ))}
       </div>
-      <EmployeeDocuments record={r} />
-      <AssetsHeld candidateId={r.id} className="rounded-xl border-border/60 p-3" />
       <GuardCheckRecord candidateId={r.id} title="Presence checks this month" className="rounded-xl p-3" />
-      <EmployeeHeldPay candidateId={r.id} className="border-border/60" />
-      <EmployeeOwedToUs candidateId={r.id} className="border-border/60" />
+      {contactOnly ? null : (
+        <>
+          <EmployeeDocuments record={r} />
+          <AssetsHeld candidateId={r.id} className="rounded-xl border-border/60 p-3" />
+          <EmployeeHeldPay candidateId={r.id} className="border-border/60" />
+          <EmployeeOwedToUs candidateId={r.id} className="border-border/60" />
+        </>
+      )}
     </div>
   );
 }
@@ -188,9 +195,12 @@ export function EmployeeRecordView({
   onClose,
   onEdit,
   review,
+  contactOnly,
 }: {
   candidateId: string | null;
   onClose: () => void;
+  /** Control room: no ID scans, bank, identity numbers or money, and no way on to the full profile. */
+  contactOnly?: boolean;
   /** Pass only when the user may edit this record. */
   onEdit?: (record: EmployeeViewRecord) => void;
   /** Joiner approval at the user's step. */
@@ -234,11 +244,13 @@ export function EmployeeRecordView({
             </div>
             {r ? (
               <div className="flex shrink-0 items-center gap-2 max-sm:w-full">
-                <Button variant="outline" size="sm" asChild className="gap-1">
-                  <Link to="/admin/candidates/$id/details" params={{ id: r.id }} search={{ section: "basic" }}>
-                    <ExternalLink className="h-4 w-4" /> Full profile
-                  </Link>
-                </Button>
+                {contactOnly ? null : (
+                  <Button variant="outline" size="sm" asChild className="gap-1">
+                    <Link to="/admin/candidates/$id/details" params={{ id: r.id }} search={{ section: "basic" }}>
+                      <ExternalLink className="h-4 w-4" /> Full profile
+                    </Link>
+                  </Button>
+                )}
                 {canAttendance ? (
                   <Button variant="outline" size="sm" asChild className="gap-1">
                     <Link to="/admin/attendance/employee" search={{ employee: r.id }} title="Duties at every site, in one sheet">
@@ -276,7 +288,7 @@ export function EmployeeRecordView({
               </div>
             ) : null}
             {isTempCode(String(r.employee_code ?? "")) && (r.status === "active" || r.status === "approved") ? <TemporaryAccessCard candidateId={r.id} mobile={String(r.mobile ?? "")} /> : null}
-            {q.data ? <EmployeeRecordFacts data={q.data} /> : null}
+            {q.data ? <EmployeeRecordFacts data={q.data} contactOnly={contactOnly} /> : null}
             {sendingBack && (
               <div className="space-y-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
                 <div className="text-sm font-medium">What needs to change?</div>
