@@ -107,6 +107,10 @@ function mergeMissing(list: MissingSheetPerson[]): MissingSheetPerson[] {
 }
 const notInRecords = (n: number) => `${n} ${n === 1 ? "person" : "people"} on the sheet ${n === 1 ? "is" : "are"} not in our records yet`;
 
+/** What the reader wrote for a person; its own day count ("visible_days=30") is not something to check. */
+export const readerNote = (notes: string | null | undefined): string =>
+  (notes ?? "").replace(/\bvisible_days\s*=\s*\d+\b/gi, "").split("|").map((x) => x.replace(/^[\s,;.]+|[\s,;]+$/g, "")).filter(Boolean).join(" | ");
+
 /** One page of the sheet to read. */
 export type SheetPage = { name: string; dataUrl: string; /** Untouched photo, read when the cleaned one gives nothing. */ fallback?: string };
 export type UploadSource =
@@ -863,7 +867,8 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
         if (auto.unmatched.length) issues.push({ title: `${auto.unmatched.length} row${auto.unmatched.length === 1 ? "" : "s"} not saved`, detail: `These rows matched no single employee and were left unchanged: ${nameList(auto.unmatched)}.` });
         if (auto.created) issues.push({ title: `${auto.created} new employee${auto.created === 1 ? "" : "s"} created`, detail: "People on the sheet who were not in the system were added. Confirm they really work at this site." });
         if (blockedDesigNames.size) issues.push({ title: "Designations not on contract", detail: `Rows skipped for ${Array.from(blockedDesigNames).join(", ")}.` });
-        if (result.notes?.trim()) issues.push({ title: "Reader note", detail: result.notes.trim() });
+        const note = readerNote(result.notes);
+        if (note) issues.push({ title: "Reader note", detail: note });
         io.report("photo", issues);
       }
       logActivity({

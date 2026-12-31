@@ -103,3 +103,13 @@ it("a date, a name, and everyone present each cover the right people", async () 
   await tap([...host.querySelectorAll("button")].find((b) => /present/i.test(b.textContent ?? ""))!);
   expect(calls.onPresent).toHaveBeenCalledWith(["a|2026-12-11", "d|2026-12-11"]);
 });
+
+it("a day worked as OT only is not an empty day: a tap asks, and everyone present leaves it out", async () => {
+  await draw({ otAt: (k) => (k === "a" ? 8 : 0) });
+  expect(cell(0, 2).textContent).toBe("");
+  await tap(cell(0, 2));
+  expect(calls.onPresent).not.toHaveBeenCalled();
+  expect(calls.onPickMark).toHaveBeenCalledWith(["a|2026-12-11"]);
+  await tap([...host.querySelectorAll("button")].find((b) => /present/i.test(b.textContent ?? ""))!);
+  expect(calls.onPresent).toHaveBeenCalledWith(["b|2026-12-11", "d|2026-12-11"]);
+});

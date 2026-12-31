@@ -89,7 +89,8 @@ export function PhoneSheet(p: {
     if (!editable || !row || !cellOpen(row, dates[d], line, todayStr)) return;
     const cell = `${row.key}|${dates[d]}`;
     if (sending.has(cell) && line === "mark") return;
-    if (line === "mark" && !p.codeAt(row.key, dates[d])) return void present([cell]);
+    // A day worked as OT only (above the monthly limit) is not an empty day: ask, never add a P on top.
+    if (line === "mark" && !p.codeAt(row.key, dates[d]) && !p.otAt(row.key, dates[d])) return void present([cell]);
     pickBox({ line, r1: r, r2: r, d1: d, d2: d });
   };
   useEffect(() => { if (!p.picking) setBox(null); }, [p.picking]);
@@ -228,7 +229,7 @@ export function PhoneSheet(p: {
   }, [focusDate, focusRow, p.loading, dates[0], rows.length === 0]);
 
   const people = rows.filter((r) => !r.vacant && !r.otOnly && (!r.doj || p.date >= r.doj));
-  const unmarked = editable && p.date <= todayStr ? people.filter((r) => !p.codeAt(r.key, p.date) && !sending.has(`${r.key}|${p.date}`)) : [];
+  const unmarked = editable && p.date <= todayStr ? people.filter((r) => !p.codeAt(r.key, p.date) && !p.otAt(r.key, p.date) && !sending.has(`${r.key}|${p.date}`)) : [];
   const dayName = new Intl.DateTimeFormat(lang === "hi" ? "hi-IN" : "en-IN", { day: "numeric", month: "short" }).format(new Date(`${p.date}T12:00:00`));
   const selected = box ? boxCells(rows, dates, box, todayStr).length : 0;
   const save = p.save;
@@ -340,7 +341,7 @@ const Line = memo(function Line(p: {
             <button type="button" data-no-pill data-cell={`${r},${d},mark`} aria-disabled={!markOpen || !p.editable} onClick={() => p.onCell("mark", r, d)}
               aria-label={`${label}: ${code || "not marked"}`} className={cn("flex h-11 w-[42px] items-center justify-center text-base font-bold leading-none", otOpen && !markOpen && "bg-muted/60", on && p.line === "mark" && markOpen && "ring-2 ring-inset ring-accent")}
               style={{ borderRadius: 0, color, background: color ? `color-mix(in oklab, ${color} 14%, var(--card))` : undefined }}>
-              {code || (markOpen ? <span className="text-sm font-normal text-muted-foreground/60">–</span> : null)}
+              {code || (markOpen && !ot ? <span className="text-sm font-normal text-muted-foreground/60">–</span> : null)}
             </button>
             <button type="button" data-no-pill data-cell={`${r},${d},ot`} aria-disabled={!otOpen || !p.editable} onClick={() => p.onCell("ot", r, d)}
               aria-label={`${label}: OT ${ot ? `${ot} h` : "none"}`} className={cn("flex h-9 w-[42px] items-center justify-center border-t border-dashed border-border text-xs font-semibold leading-none", ot ? "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100" : "text-muted-foreground/50", on && p.line === "ot" && otOpen && "ring-2 ring-inset ring-amber-500")}

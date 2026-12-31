@@ -6101,6 +6101,11 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               {pickerCells.length} cell{pickerCells.length > 1 ? "s" : ""} selected
               {pickerCells.length ? ` for ${selectionLabel(pickerCells)}` : ""}
             </DialogDescription>
+            {phone && pickerCells.length ? (
+              <p className="truncate text-left text-sm text-muted-foreground">
+                {groupCells(pickerCells).size === 1 ? findRow(splitCellKey(pickerCells[0]).rowKey)?.emp.full_name : selectionLabel(pickerCells)} · {pickerCells.length === 1 ? formatPretty(splitCellKey(pickerCells[0]).date) : `${pickerCells.length} days`}
+              </p>
+            ) : null}
           </DialogHeader>
           <div className="grid grid-cols-4 gap-2">
             {(phone ? everydayFirst(codes) : codes).map((c) => (
