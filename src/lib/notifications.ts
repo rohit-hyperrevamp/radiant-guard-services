@@ -39,6 +39,9 @@ function newNotificationId() {
 }
 
 export async function currentUserId(): Promise<string | null> {
+  // The saved sign-in answers without the network (the database checks it is really you); a lost lookup used to lose the notice.
+  const { data: saved } = await supabase.auth.getSession();
+  if (saved.session?.user?.id) return saved.session.user.id;
   const { data } = await supabase.auth.getUser();
   return data.user?.id ?? null;
 }
