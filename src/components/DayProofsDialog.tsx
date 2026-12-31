@@ -211,7 +211,7 @@ function Photo({
   );
 }
 
-function ProofCard({ item: it, person, title }: { item: DayProof; person: string; title: string }) {
+export function ProofCard({ item: it, person, title }: { item: DayProof; person: string; title: string }) {
   const verdict = proofVerdict(it);
   const map = mapsUrl(it.lat, it.lng);
   const v = it.visit;

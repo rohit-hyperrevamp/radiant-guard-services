@@ -50,6 +50,16 @@ SELECT tt.chk('this week: 1 meeting, 1 visit, left early not counted','1|1|[0, 0
 SELECT tt.chk('last week','1|0',tt.act('manager2',$q$SELECT (r->>'meetings')||'|'||(r->>'visits') FROM (SELECT control_room_client_visits('{today}'::date-7,'all','','','{code}')->'rows'->0 r) x$q$));
 SELECT tt.chk('state spelling is one state','Gujarat|Surat',tt.act('viewer',$q$SELECT (r->>'state')||'|'||(r->>'district') FROM (SELECT control_room_client_visits(NULL,'met','Gujarat','Surat','{code}')->'rows'->0 r) x$q$));
 
+-- One client's full history; an old visit without a kind counts as a site visit.
+SET LOCAL session_replication_role = replica;
+INSERT INTO field_visits(candidate_id,unit_id,visit_date,visit_seq,check_in_at,check_out_at,visit_notes,client_photo_url) VALUES (tt.fill('{fo}')::uuid,tt.fill('{u1}')::uuid,(now()-interval '7 days')::date,9,now()-interval '7 days',now()-interval '7 days','Old visit note','a/b.jpg');
+SET LOCAL session_replication_role = origin;
+SELECT tt.chk('old visit is counted in its week','1|1',tt.act('manager2',$q$SELECT (r->>'meetings')||'|'||(r->>'visits') FROM (SELECT control_room_client_visits('{today}'::date-7,'all','','','{code}')->'rows'->0 r) x$q$));
+SELECT tt.chk('history totals','6|3|3|1',tt.act('manager2',$q$SELECT (h->>'all')||'|'||(h->>'meetings')||'|'||(h->>'visits')||'|'||(h->>'people') FROM (SELECT control_room_client_history('{u1}') h) x$q$));
+SELECT tt.chk('photo, note and person','a/b.jpg|Old visit note|TT6',tt.act('viewer',$q$SELECT (r->'proof'->>'photo')||'|'||(r->'proof'->'visit'->>'notes')||'|'||(r->>'code') FROM jsonb_array_elements(control_room_client_history('{u1}','visited')->'rows') r WHERE r->'proof'->>'photo' IS NOT NULL$q$));
+SELECT tt.chk('only meetings','true',tt.act('manager2',$q$SELECT bool_and(r->'proof'->'visit'->>'purpose'='client_meeting') FROM jsonb_array_elements(control_room_client_history('{u1}','met')->'rows') r$q$));
+SELECT tt.chk('officer cannot read it','ERR: You cannot see%',tt.act('fo',$q$SELECT control_room_client_history('{u1}')$q$));
+
 -- Whom to send.
 SELECT tt.chk('officer found by area','TT6',tt.act('manager2',$q$SELECT r->>'code' FROM jsonb_array_elements(deployment_people('field_officer','Maharashtra','Pune','Test fo')->'rows') r$q$));
 SELECT tt.chk('not in another state','0',tt.act('manager2',$q$SELECT deployment_people('field_officer','Gujarat','','Test fo')->>'total'$q$));

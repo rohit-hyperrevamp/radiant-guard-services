@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { ControlKind } from "@/lib/control-room";
 import { startLabel } from "@/lib/control-room";
+import type { DayProof } from "@/lib/day-proofs";
 
 /**
  * Control room dashboard and temporary deployment alerts (owner 31-Dec,
@@ -21,6 +22,10 @@ export type ClientVisits = {
   week: string; this_week: boolean; clients: number; visited: number; met: number; none: number; there: number; visits: number; meetings: number; total: number;
   states: string[]; districts: string[]; rows: ClientVisitRow[];
 };
+
+/** One visit or client meeting with its proof, as the shared proof card draws it. */
+export type ClientVisit = { person: string; code: string | null; role: string | null; mobile: string | null; state: "done" | "there" | "hold" | "open" | "cancelled"; cancel_reason: string | null; asked_by: string | null; proof: DayProof };
+export type ClientHistory = { all: number; meetings: number; visits: number; finished: number; people: number; rows: ClientVisit[] };
 
 export type DeploymentStatus = "sent" | "accepted" | "declined" | "done" | "cancelled";
 export type Deployment = {
@@ -54,6 +59,7 @@ export const fetchToday = (kind: string, state: string, search: string, page: nu
   call<{ total: number; rows: TodayRow[] }>("control_room_today_list", { _kind: kind, _state: state, _search: search, _page: page });
 export const fetchClientVisits = (p: { week: string | null; show: VisitShow; state: string; district: string; search: string; page: number }) =>
   call<ClientVisits>("control_room_client_visits", { _week: p.week, _show: p.show, _state: p.state, _district: p.district, _search: p.search, _page: p.page });
+export const fetchClientHistory = (unit: string, show: "all" | "met" | "visited", page: number) => call<ClientHistory>("control_room_client_history", { _unit: unit, _show: show, _page: page });
 export const fetchDeployments = (show: DeploymentShow, search: string, page: number, id?: string | null) =>
   call<DeploymentPage>("deployment_list", { _show: show, _search: search, _page: page, _id: id ?? null });
 export const fetchMyDeployments = () => call<Deployment[]>("deployment_mine");

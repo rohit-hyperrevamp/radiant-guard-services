@@ -3,10 +3,11 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { CharterPagination } from "@/components/CharterPagination";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
+import { ClientVisitsDialog } from "@/components/control-room/ClientVisitsDialog";
 import { SearchSelect } from "@/components/SearchSelect";
 import { useMobileApp } from "@/components/mobile/mobile-app";
 import { Button } from "@/components/ui/button";
-import { fetchClientVisits, moveWeek, weekLabel, type VisitShow } from "@/lib/deployments";
+import { fetchClientVisits, moveWeek, weekLabel, type ClientVisitRow, type VisitShow } from "@/lib/deployments";
 import { pollMs } from "@/lib/device-perf";
 import { errorText } from "@/lib/form-copy";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
@@ -23,6 +24,7 @@ export function ClientVisitsRegister() {
   const [district, setDistrict] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [open, setOpen] = useState<ClientVisitRow | null>(null);
   const dSearch = useDeferredValue(search.trim());
   const q = useQuery({
     queryKey: ["control-client-visits", week, show, state, district, dSearch, page], enabled: ready, staleTime: 60_000, placeholderData: keepPreviousData, refetchInterval: () => pollMs(120_000),
@@ -52,24 +54,26 @@ export function ClientVisitsRegister() {
       search={<RegisterSearch value={search} onChange={(v) => change(() => setSearch(v))} placeholder="Search client, CLI code or officer" />} count={d ? `${d.total.toLocaleString("en-IN")} clients` : undefined}>
       <table className="ios-table w-full text-sm">
         <thead className="text-left text-[12px] text-muted-foreground"><tr className="border-b border-border">
-          {["Client", "District", "Site visits", "Client meetings", "4 weeks before", "Last meeting", "Field officer"].map((h) => <th key={h} className="px-5 py-3.5 font-medium">{h}</th>)}</tr></thead>
+          {["Client", "District", "Site visits", "Client meetings", "4 weeks before", "Last visit", "Field officer"].map((h) => <th key={h} className="px-5 py-3.5 font-medium">{h}</th>)}<th className="px-5 py-3.5" data-col="actions" /></tr></thead>
         <tbody className="divide-y divide-border">
           {(d?.rows ?? []).map((r) => (
-            <tr key={r.id}>
+            <tr key={r.id} className="cursor-pointer hover:bg-secondary/70" onClick={() => setOpen(r)}>
               <td className="px-5 py-3" data-label="Client"><RegisterNameCell name={r.name} secondary={r.code ?? undefined} /></td>
               <td className="px-5 py-3" data-label="District">{phone && <span>{r.meetings} client {r.meetings === 1 ? "meeting" : "meetings"}, {r.visits} site {r.visits === 1 ? "visit" : "visits"} · </span>}{r.district ?? r.state ?? "Not saved"}</td>
               <td className="px-5 py-3 tabular-nums" data-label="Site visits"><span className={cn(r.visits && "font-semibold")}>{r.visits}</span>{r.there && <span className="ml-2 text-[12px] font-medium text-emerald-700 dark:text-emerald-400">there now</span>}</td>
               <td className="px-5 py-3 tabular-nums" data-label="Client meetings"><span className={cn("inline-block min-w-8 rounded-full px-2 py-0.5 text-center font-semibold", r.meetings ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300" : "bg-destructive/10 text-destructive")}>{r.meetings}</span></td>
               <td className="px-5 py-3 tabular-nums text-muted-foreground" data-label="4 weeks before" title="Client meetings in each of the 4 weeks before, oldest first">{r.past.join(" · ")}</td>
-              <td className="px-5 py-3" data-label="Last meeting">{at(r.last_meeting) ?? <span className="text-muted-foreground">Never</span>}</td>
+              <td className="px-5 py-3" data-label="Last visit">{at(r.last_visit) ?? <span className="text-muted-foreground">Never</span>}</td>
               <td className="px-5 py-3" data-label="Field officer"><span className="block truncate" title={r.who ? `Went this week: ${r.who}` : r.officers ?? undefined}>{r.who ?? r.officers ?? "Nobody mapped"}</span></td>
+              <td className="px-5 py-3 text-right" onClick={(e) => e.stopPropagation()}><Button size="sm" variant="outline" className="rounded-full" onClick={() => setOpen(r)}>View</Button></td>
             </tr>
           ))}
-          {!d?.rows.length && <tr><td colSpan={7} className="px-5 py-10 text-center text-muted-foreground">{q.isLoading ? "Loading…" : q.error ? errorText(q.error, "The list could not load.") : "No client here."}</td></tr>}
+          {!d?.rows.length && <tr><td colSpan={8} className="px-5 py-10 text-center text-muted-foreground">{q.isLoading ? "Loading…" : q.error ? errorText(q.error, "The list could not load.") : "No client here."}</td></tr>}
         </tbody>
       </table>
       <CharterPagination page={page - 1} pageCount={Math.max(1, Math.ceil((d?.total ?? 0) / 25))} total={d?.total ?? 0} pageSize={25} onPageChange={(p) => setPage(p + 1)} noun="clients" />
     </RegisterCard>
+    <ClientVisitsDialog client={open} onClose={() => setOpen(null)} />
     </>
   );
 }
