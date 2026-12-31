@@ -80,7 +80,7 @@ export function VisitPointsChecklist({ visitId, candidateId, person, site, place
                     {saved ? saved.review : d == null ? "Finding your location…" : near ? "You are here" : `${formatDistance(d)} away. Go within ${limit} m.`}
                   </div>
                 </div>
-                {open !== p.id && <Button type="button" size="sm" variant={saved ? "ghost" : "default"} className="h-11 shrink-0 rounded-full" disabled={busy || !near} onClick={() => show(p.id)}>{saved ? "Redo" : "Start"}</Button>}
+                {open !== p.id && <Button type="button" size="sm" data-no-confirm="true" variant={saved ? "ghost" : "default"} className="h-11 shrink-0 rounded-full" disabled={busy || !near} onClick={() => show(p.id)}>{saved ? "Redo" : "Start"}</Button>}
               </div>
               {open === p.id && (
                 <div className="mt-3 space-y-3">
