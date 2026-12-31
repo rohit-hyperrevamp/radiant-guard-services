@@ -348,3 +348,4 @@
 - Start / End duty: computers only in the top bar; phones one wide in-card button and a round one when that is out of view. The floating "?" shows only on computers. Approval feedback is one toast: `celebrateApproval` is removed, never add approval animations (replaces the 23-Dec thumbs up).
 - New prospect = `NewProspectDialog` (one page, `crm_create_prospect`); missing client details of a draft deal open in `ContractRatesDialog`, never a second form. Android WebView text zoom is limited to 100–115 %.
 - A logged call that says yes (`OUTCOMES[].saysYes`: Interested, Wants a proposal, Discussing price) also answers "Is the client interested?" (`crm_review_lead`, safe to repeat), so the sales person is never asked twice.
+- The joint Expenses card (`ExpensesCard`, office + transport) sits right under the overview and "My pending" on the leadership dashboard, never in the lower part of the page (owner 31-Dec).

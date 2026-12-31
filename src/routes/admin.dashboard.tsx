@@ -1520,6 +1520,8 @@ function DashboardPage() {
           )}
           {/* Pending sits mid-page, right under the overview bento — never above it. */}
           {!opsFocus && <MyPendingAndInterviews />}
+          {/* Leadership sees all spending high on the page (owner 31-Dec), not at the end of a long phone page. */}
+          {seesAllExpenses && <LazyMount minHeight={240}><ExpensesCard /></LazyMount>}
           <MorningBriefCard />
           {!opsFocus && can("invoice") && (canSeeCommercial || canAction("invoice", "finalise", "edit")) && canWidget("invoice_payments") && <LazyMount minHeight={260}><InvoicePaymentBoard /></LazyMount>}
           {canWidget("pending_approvals") && (
@@ -1565,8 +1567,8 @@ function DashboardPage() {
             {canWidget("team_clients") && <LazyMount minHeight={240}><TeamClientsCard /></LazyMount>}
             {/* Transport for leadership: a small card mid-page, never at the top. */}
             {can("vehicles") && canWidget("transport") && <LazyMount minHeight={160}><TransportSummaryCard /></LazyMount>}
-            {/* Office and transport money on one card for whoever sees both; the office alone keeps its own card. */}
-            {seesAllExpenses ? <LazyMount minHeight={240}><ExpensesCard /></LazyMount> : can("office_expenses") && canWidget("office_expenses") && <LazyMount minHeight={240}><OfficeExpensesCard /></LazyMount>}
+            {/* Whoever sees office and transport money has the one card higher up; the office alone keeps its own card here. */}
+            {!seesAllExpenses && can("office_expenses") && canWidget("office_expenses") && <LazyMount minHeight={240}><OfficeExpensesCard /></LazyMount>}
             {opsFocus ? (
               <>
                 {canWidget("radar") && (
