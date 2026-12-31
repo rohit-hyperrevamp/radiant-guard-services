@@ -2,6 +2,7 @@ import { useDeferredValue, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Copy, Pencil, Plus, Trash2 } from "lucide-react";
 import { FormField } from "@/components/FormField";
+import { SearchSelect } from "@/components/SearchSelect";
 import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
 import { ResourceFormDialog } from "@/components/contracts/ResourceFormDialog";
 import { Button } from "@/components/ui/button";
@@ -83,10 +84,9 @@ export function RatesEditor({ rows, onChange, sites }: {
         <section key={l.key} aria-label={`Role ${i + 1}`} className="rounded-2xl border border-border p-4">
           <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_6rem_8rem_2.25rem]">
             <FormField label="Role" required className="col-span-2 sm:col-span-1">
-              <Select value={l.designation_id || undefined} onValueChange={(v) => upd(l.key, { designation_id: v, structure: null, source_resource_id: null, billing_rate: "", gross_salary: "" })}>
-                <SelectTrigger><SelectValue placeholder="Choose the role" /></SelectTrigger>
-                <SelectContent className="max-h-72">{(designations.data ?? []).map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}</SelectContent>
-              </Select>
+              <SearchSelect value={l.designation_id ?? ""} placeholder="Choose the role" searchPlaceholder="Search roles"
+                onChange={(v) => upd(l.key, { designation_id: v, structure: null, source_resource_id: null, billing_rate: "", gross_salary: "" })}
+                options={(designations.data ?? []).map((d) => ({ value: d.id, label: d.name }))} />
             </FormField>
             <FormField label="People" required><Input inputMode="numeric" value={l.quantity} onChange={(e) => upd(l.key, { quantity: e.target.value.replace(/\D/g, "") })} /></FormField>
             <FormField label="Duty">
