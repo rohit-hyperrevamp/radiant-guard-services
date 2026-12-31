@@ -37,7 +37,7 @@ final class PresenceRing {
 
   /** Our own links only: a check, the start or end of the duty, and a new trip, duty or task. */
   static boolean isCheck(String link) {
-    return link != null && link.matches("/admin/[a-z/-]*\\?((presence|trip|duty|task|visit)=[0-9a-fA-F-]{36}|ring=(start|end))");
+    return link != null && link.matches("/admin/[a-z/-]*\\?((presence|trip|duty|task|visit|night)=[0-9a-fA-F-]{36}|ring=(start|end))");
   }
 
   static boolean isPresence(String link) {

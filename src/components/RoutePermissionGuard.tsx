@@ -17,6 +17,7 @@ const ALWAYS_ALLOW_PREFIXES: readonly string[] = [
   "/admin/profile",
   "/admin/employee-dashboard",
   "/admin/field-dashboard",
+  "/admin/field-sense/night-route", // officers and operations; the page and the database check the role
   "/admin/dashboard",
   "/admin/my-attendance",
   "/admin/my-inventory",

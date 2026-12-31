@@ -1,3 +1,4 @@
+import { NightRouteCard } from "@/components/night/NightRouteCard";
 import { fetchActivePlan } from "@/lib/field-visits";
 import { isCompletedVisit, isOpenVisit } from "@/lib/visit-flow";
 import { CardInfo } from "@/components/WhyHint";
@@ -1265,6 +1266,7 @@ function FieldSenseSummary({ candidateId }: { candidateId: string }) {
         </Link>
       </div>
 
+      <NightRouteCard />
       {openVisit ? (
         <Link
           to="/admin/field-sense"

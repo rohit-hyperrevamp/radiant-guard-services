@@ -798,6 +798,13 @@ export const PAGE_HELP: Record<string, CardHelp> = {
     covers: "The dates you choose, for the officers you can see.",
     fix: "A visit in progress has no check-out. Ask the officer to end it.",
   },
+  "/admin/field-sense/night-route": {
+    title: "Night route",
+    shows: "The sites each field officer checks tonight, who accepted, and what is done.",
+    from: "Made by itself every evening: officers get each other's sites, the least visited first.",
+    covers: "The night you choose.",
+    fix: "Change the list before you approve it. After that the officer sees every change at once.",
+  },
   "/admin/field-sense/presence-checks": {
     title: "Presence checks",
     shows: "Surprise checks sent to guards: answered on site, answered elsewhere, or missed.",
