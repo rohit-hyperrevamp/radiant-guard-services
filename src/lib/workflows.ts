@@ -1,3 +1,4 @@
+import type { RehireBank } from "@/lib/onboarding-followups";
 import { assertRowSaved } from "@/lib/saved-row";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
@@ -40,6 +41,12 @@ export type RehireRequest = {
   workflow_key: string;
   previous_candidate_id: string | null;
   new_candidate_id: string | null;
+  bank_choice?: "same" | "new" | "later" | null;
+  bank_account_number?: string | null;
+  bank_ifsc?: string | null;
+  bank_account_holder?: string | null;
+  bank_proof_url?: string | null;
+  bank_reason?: string | null;
   aadhaar_number: string;
   full_name: string;
   mobile: string;
@@ -307,7 +314,7 @@ export function nextStep(steps: WorkflowStep[], order: number) {
   return steps.filter((s) => s.step_order > order).sort((a, b) => a.step_order - b.step_order)[0] ?? null;
 }
 
-export async function uploadRehireDocument(file: File, kind: "resignation" | "id-card", aadhaar: string) {
+export async function uploadRehireDocument(file: File, kind: "resignation" | "id-card" | "bank", aadhaar: string) {
   const ext = file.name.split(".").pop() || "png";
   const path = `rehire/${kind}/${aadhaar || "NEW"}-${Date.now()}.${ext}`;
   const { error } = await supabase.storage
@@ -334,6 +341,8 @@ export async function createRehireRequest(input: {
   resignationUrl: string;
   idCardUrl: string;
   notes?: string;
+  bank: RehireBank;
+  bankProofUrl?: string;
 }): Promise<RehireRequest> {
   const steps = await loadRehireSteps();
   const requestStep = steps[0];
@@ -368,6 +377,12 @@ export async function createRehireRequest(input: {
       resignation_url: input.resignationUrl,
       id_card_url: input.idCardUrl,
       notes: input.notes ?? "",
+      bank_choice: input.bank.choice,
+      ...(input.bank.choice === "new" ? {
+        bank_account_number: input.bank.account, bank_ifsc: input.bank.ifsc, bank_account_holder: input.bank.holder.trim(),
+        bank_name: input.bank.bankName, bank_proof_url: input.bankProofUrl ?? "",
+      } : {}),
+      bank_reason: input.bank.choice === "later" ? input.bank.reason.trim() : null,
       current_step_order: approvalStep ? approvalStep.step_order : requestStep.step_order,
       status: "pending",
     } as never)

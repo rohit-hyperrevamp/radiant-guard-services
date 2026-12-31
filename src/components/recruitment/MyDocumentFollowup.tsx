@@ -1,3 +1,5 @@
+import { PURPOSE_LABELS, type DocumentPurpose } from "@/lib/document-followup";
+import { RechecksCard } from "@/components/employees/RechecksCard";
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -76,6 +78,7 @@ export function MyDocumentFollowup({ variant = "tile", className, open: openFrom
   const inReview = [...(items.data?.files ?? []), ...(items.data?.details ?? [])].filter((x) => x.status === "submitted" && !missingKeys.has(x.key));
   const verified = [...(items.data?.files ?? []), ...(items.data?.details ?? [])].filter((x) => x.status === "verified" && recent(x.reviewed_at));
   const nameOf = itemName;
+  const recheckId = rows.find((r) => (r.purpose as string) === "recheck")?.id;
 
   if (pending.isLoading || items.isLoading) return null;
   if (!pending.error && rows.every((r) => r.missing.length + r.missing_details.length === 0) && inReview.length === 0 && verified.length === 0) return null;
@@ -180,11 +183,12 @@ export function MyDocumentFollowup({ variant = "tile", className, open: openFrom
     <section className="space-y-3" aria-label="My documents and details">
       {pending.error && <p className="text-sm text-destructive">Your checklist could not be loaded.</p>}
 
+      {recheckId && <RechecksCard candidateId={recheckId} title="Why this is asked" />}
       {rows.map((row, index) => (
         <div key={`${row.purpose}-${index}`} className="space-y-2">
           {(row.missing.length > 0 || row.missing_details.length > 0) && (
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              {row.purpose}{row.due ? ` · ${new Date(`${row.due.slice(0, 10)}T23:59:59`) < new Date() ? "late — was due" : "submit by"} ${new Date(row.due).toLocaleDateString("en-IN")}` : ""}
+              {PURPOSE_LABELS[row.purpose as DocumentPurpose] ?? row.purpose}{row.due ? ` · ${new Date(`${row.due.slice(0, 10)}T23:59:59`) < new Date() ? "late — was due" : "submit by"} ${new Date(row.due).toLocaleDateString("en-IN")}` : ""}
             </p>
           )}
           {row.missing_details.map((key) => {
