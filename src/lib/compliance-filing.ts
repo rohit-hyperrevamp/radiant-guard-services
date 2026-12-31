@@ -232,7 +232,8 @@ export function buildEsicRows(snaps: FilingSnapshot[], people: Map<string, Filin
     const cur = byPerson.get(s.candidate_id) ?? { ee: 0, er: 0, days: 0 };
     cur.ee += ee;
     cur.er += er;
-    cur.days += num(s.paid_days);
+    // Days on duty, without Extra Duty (as in the PF file): a person never has more days than the month.
+    cur.days += Math.max(0, num(s.paid_days) - num(s.ed_days));
     byPerson.set(s.candidate_id, cur);
   }
   const rows: EsicRow[] = [];
@@ -248,7 +249,7 @@ export function buildEsicRows(snaps: FilingSnapshot[], people: Map<string, Filin
       ipNumber: ip,
       name: (p?.full_name ?? "").trim().toUpperCase(),
       employeeCode: p?.employee_code ?? "",
-      days: Math.round(v.days),
+      days: Math.min(31, Math.round(v.days)),
       wages: paise(wages),
       eeShare: Math.round(v.ee * 100) / 100,
       erShare: Math.round(v.er * 100) / 100,

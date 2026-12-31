@@ -280,6 +280,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
     "rows": [
       {
         "billingDayBase": null,
+        "capDayBase": null,
         "contractDesignationId": "d1",
         "designation": "Security Guard",
         "designationId": "d1",
@@ -411,6 +412,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
       },
       {
         "billingDayBase": null,
+        "capDayBase": null,
         "contractDesignationId": "d1",
         "designation": "Security Guard",
         "designationId": "d1",
@@ -552,6 +554,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
       },
       {
         "billingDayBase": null,
+        "capDayBase": null,
         "contractDesignationId": "d2",
         "designation": "Supervisor",
         "designationId": "d2",
@@ -663,6 +666,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
       },
       {
         "billingDayBase": null,
+        "capDayBase": null,
         "contractDesignationId": "d1",
         "designation": "Security Guard",
         "designationId": "d1",
@@ -794,6 +798,7 @@ exports[`invoice detail loader > produces the same invoice as the original seque
       },
       {
         "billingDayBase": null,
+        "capDayBase": null,
         "contractDesignationId": "d1",
         "designation": "Security Guard",
         "designationId": "d1",

@@ -111,6 +111,8 @@ SELECT pg_temp.patch('fo_travel_stop', $o$  IF NOT public.fo_travel_day_locked(m
 --    And the claim waits for a trip that is still running, so no kilometres are left out of it.
 SELECT pg_temp.patch('transport_review_expenses', $o$  IF _action='approve' AND r.status='rejected' AND coalesce(r.receipt_photo_url,'') <> '' THEN$o$, $n$  IF _action IN ('approve','reject') AND tc.id IS NOT NULL AND r.status='submitted'
      AND EXISTS (SELECT 1 FROM fo_travel_trips ft WHERE ft.candidate_id=tc.candidate_id AND ft.travel_date=tc.travel_date AND ft.status='active') THEN
+   -- In a bulk decision only this one waits; the others go through.
+   CONTINUE WHEN cardinality(_ids) > 1;
    SELECT full_name INTO who FROM candidates WHERE id = r.submitted_by;
    RAISE EXCEPTION '% is still travelling (trip of %). Decide this claim after the trip has ended.', coalesce(who,'The officer'), to_char(tc.travel_date,'DD Mon');
   END IF;

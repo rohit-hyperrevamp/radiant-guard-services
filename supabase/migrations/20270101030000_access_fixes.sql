@@ -17,7 +17,7 @@ BEGIN
   IF o IS DISTINCT FROM n THEN
     RAISE EXCEPTION 'You can view this client but not change its details. Ask the Clients team.' USING ERRCODE = '42501';
   END IF;
-  IF NOT public.current_user_can_manage_attendance_unit(NEW.id) THEN
+  IF NOT (public.current_user_can_manage_attendance_unit(NEW.id) OR NEW.id = ANY (public.current_user_unit_ids())) THEN
     RAISE EXCEPTION 'This client is not one of your sites.' USING ERRCODE = '42501';
   END IF;
   RETURN NEW;
@@ -60,23 +60,25 @@ ALTER POLICY "Employee editors update employees" ON public.candidates
     AND (SELECT COALESCE(public.current_user_action_allowed('employees','edit','edit'), false))
     AND ((SELECT public.current_user_role_key()) IS DISTINCT FROM 'field_officer' OR (unit_id IS NOT NULL AND public.current_user_can_onboard_unit(unit_id))));
 
--- 5. Office staff log-in list: all for people who see all sites, else only the people of your own sites.
+-- 5. Office staff log-in list: all for people who see all sites, else the people of your own office and those who report to you.
 DO $do$ DECLARE d text; BEGIN
   SELECT pg_get_functiondef('public.nonbillable_live_status(date)'::regprocedure) INTO d;
   IF position($x$public.current_user_module_access('employees','view'))$x$ in d) = 0 THEN RAISE EXCEPTION 'nonbillable_live_status changed'; END IF;
   EXECUTE replace(d, $x$public.current_user_module_access('employees','view'))$x$, $x$((select public.current_user_module_access('employees','view'))
       and (coalesce((select public.current_user_action_allowed('attendance','all_units','view')), false)
-           or c.unit_id in (select unnest(public.current_user_unit_ids())))))$x$);
+           or c.unit_id in (select unnest(public.current_user_posted_unit_ids()))
+           or c.reports_to = (select public.current_user_candidate_id())
+           or exists (select 1 from public.candidate_reporting_managers m where m.candidate_id = c.id and m.manager_id = (select public.current_user_candidate_id())))))$x$);
 END $do$;
 
 -- 6. Attendance cards and sheet-reading jobs: only for sites you look after.
-ALTER POLICY "attendance cards write" ON public.attendance_card_copies WITH CHECK ((SELECT public.current_user_module_access('attendance','edit')) AND public.current_user_can_manage_attendance_unit(unit_id));
-ALTER POLICY "attendance cards update" ON public.attendance_card_copies USING ((SELECT public.current_user_module_access('attendance','edit')) AND public.current_user_can_manage_attendance_unit(unit_id))
-  WITH CHECK ((SELECT public.current_user_module_access('attendance','edit')) AND public.current_user_can_manage_attendance_unit(unit_id));
-ALTER POLICY "attendance cards delete" ON public.attendance_card_copies USING ((SELECT public.current_user_module_access('attendance','edit')) AND public.current_user_can_manage_attendance_unit(unit_id));
-ALTER POLICY "Authenticated write scan jobs" ON public.attendance_scan_jobs WITH CHECK ((SELECT public.current_user_module_access('attendance','edit')) AND public.current_user_can_manage_attendance_unit(unit_id));
-ALTER POLICY "Authenticated update scan jobs" ON public.attendance_scan_jobs USING ((SELECT public.current_user_module_access('attendance','edit')) AND public.current_user_can_manage_attendance_unit(unit_id))
-  WITH CHECK ((SELECT public.current_user_module_access('attendance','edit')) AND public.current_user_can_manage_attendance_unit(unit_id));
+ALTER POLICY "attendance cards write" ON public.attendance_card_copies WITH CHECK ((SELECT public.current_user_module_access('attendance','edit')) AND (public.current_user_can_manage_attendance_unit(unit_id) OR unit_id = ANY (public.current_user_unit_ids())));
+ALTER POLICY "attendance cards update" ON public.attendance_card_copies USING ((SELECT public.current_user_module_access('attendance','edit')) AND (public.current_user_can_manage_attendance_unit(unit_id) OR unit_id = ANY (public.current_user_unit_ids())))
+  WITH CHECK ((SELECT public.current_user_module_access('attendance','edit')) AND (public.current_user_can_manage_attendance_unit(unit_id) OR unit_id = ANY (public.current_user_unit_ids())));
+ALTER POLICY "attendance cards delete" ON public.attendance_card_copies USING ((SELECT public.current_user_module_access('attendance','edit')) AND (public.current_user_can_manage_attendance_unit(unit_id) OR unit_id = ANY (public.current_user_unit_ids())));
+ALTER POLICY "Authenticated write scan jobs" ON public.attendance_scan_jobs WITH CHECK ((SELECT public.current_user_module_access('attendance','edit')) AND (public.current_user_can_manage_attendance_unit(unit_id) OR unit_id = ANY (public.current_user_unit_ids())));
+ALTER POLICY "Authenticated update scan jobs" ON public.attendance_scan_jobs USING ((SELECT public.current_user_module_access('attendance','edit')) AND (public.current_user_can_manage_attendance_unit(unit_id) OR unit_id = ANY (public.current_user_unit_ids())))
+  WITH CHECK ((SELECT public.current_user_module_access('attendance','edit')) AND (public.current_user_can_manage_attendance_unit(unit_id) OR unit_id = ANY (public.current_user_unit_ids())));
 
 -- 7. The list of off-contract lines (names and days) is used by the submit check only.
 REVOKE ALL ON FUNCTION public.attendance_sheet_off_contract_lines(uuid, date, date) FROM PUBLIC, anon, authenticated;

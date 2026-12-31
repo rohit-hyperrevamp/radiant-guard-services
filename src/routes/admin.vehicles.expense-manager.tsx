@@ -351,6 +351,7 @@ function ExpensesPage() {
       const word = v.action === "approve" ? "approved" : v.action === "reject" ? "rejected" : "marked paid back";
       if (n === 0) toast.error("Nothing changed — these may already be reviewed, or one is your own claim.");
       else toast.success(`${n} ${n === 1 ? "expense" : "expenses"} ${word}. The driver is told.`);
+      if (n > 0 && n < v.ids.length) toast.info(`${v.ids.length - n} not changed: your own claim, already reviewed, or the officer is still travelling.`);
       setSelected(new Set());
       setRejectFor(null);
       setPayFor(null);

@@ -423,7 +423,7 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
     if (!resourceByDesignation.has(r.designationId)) resourceByDesignation.set(r.designationId, r);
   });
   // Rate revised inside the period: each date window bills at its own rate.
-  type RateWindow = { from: string; to: string; resource: ContractResourceLike };
+  type RateWindow = { from: string; to: string; resource: ContractResourceLike; billingBase: DayBase | null };
   const rateWindowsByShiftKey = new Map<string, RateWindow[]>();
   for (const r of resources) {
     const did = String(r.designation_id ?? "");
@@ -431,7 +431,11 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
     if (!did || !segs) continue;
     // Each window carries its own Extra Duty settings (rate-revisions `copyDatedOt`: dated, else the role's), as payroll pays.
     const likes = hydrate(segs.map((sg) => toResourceLike({ ...r, ...sg.values }, did)));
-    rateWindowsByShiftKey.set(shiftKey(did, r.shift_hours as number | null | undefined), segs.map((sg, i) => ({ from: sg.from, to: sg.to, resource: likes[i] })));
+    rateWindowsByShiftKey.set(shiftKey(did, r.shift_hours as number | null | undefined), segs.map((sg, i) => {
+      // Billing days can change with the rate: each window divides by its own days.
+      const bid = ({ ...r, ...sg.values } as Row).billing_day_base_id;
+      return { from: sg.from, to: sg.to, resource: likes[i], billingBase: bid ? bdbMap.get(String(bid)) ?? null : null };
+    }));
   }
   const shiftForDesignationDefault = new Map<string, number>();
   for (const r of resources) {
@@ -514,7 +518,7 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
   function buildRow(
     pk: string,
     p: { candidateId: string; designationId: string | null; shift: number; reliever: boolean },
-    rateWindow: { from: string; to: string; resource: ContractResourceLike; last: boolean } | null,
+    rateWindow: { from: string; to: string; resource: ContractResourceLike; billingBase: DayBase | null; last: boolean } | null,
   ) {
     const c = rosterById.get(p.candidateId)!;
     const did = p.designationId ? String(p.designationId) : "";
@@ -624,7 +628,9 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
       isPrimary,
       isRegular,
       shiftHours: line.shift,
-      billingDayBase: line.billingBase,
+      billingDayBase: rateWindow?.billingBase ?? line.billingBase,
+      /** The Present limit is one allowance per period: always the current rate's days. */
+      capDayBase: line.billingBase,
       invoicePresentCap: line.invoicePresentCap,
       contractDesignationId: line.contractDesignationId,
       totals,
@@ -665,7 +671,7 @@ export function computeInvoiceUnit(src: InvoiceUnitData, g: InvoiceGlobals) {
   const strengths = invoicePoolStrength(resources.map((r) => ({ designationId: String(r.designation_id ?? ""), shiftHours: normShift(r.shift_hours as number | null | undefined), quantity: Number(r.quantity ?? 0) })));
   const allocations = allocateInvoicePresent(rows.map((row) => {
     const poolRule = { designationId: row.contractDesignationId, shiftHours: row.shiftHours };
-    const rule = { ...poolRule, invoicePresentCap: row.invoicePresentCap, invoiceCapQuantity: strengths.get(invoiceCapPool("", poolRule)) ?? 0, billingDayBase: row.billingDayBase };
+    const rule = { ...poolRule, invoicePresentCap: row.invoicePresentCap, invoiceCapQuantity: strengths.get(invoiceCapPool("", poolRule)) ?? 0, billingDayBase: row.capDayBase };
     return { pool: invoiceCapPool(unitId, rule), order: `${row.id}|${row.rowKey}`, present: row.totals.pDays, extraDuty: row.totals.otDays, wholeExtraDuty: src.wholeEdAtDayRate ? row.wholeEdDays : undefined, cap: billingMode === "man_days" || billingMode === "man_hours" ? invoicePresentLimit(rule, periodDates) : null };
   }));
   // Present days the invoice cap moved to ED are whole extra duties too (Poonawalla bills them at the day rate).

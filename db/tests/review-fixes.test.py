@@ -63,5 +63,36 @@ SELECT tt.put('prop',tt.see($q$INSERT INTO properties(house_number,name) VALUES(
 SELECT tt.put('loan',tt.see($q$INSERT INTO property_loans(property_id,lender_name,sanctioned_amount,outstanding_amount,status) VALUES('{prop}','B',100000,100000,'active') RETURNING id$q$));
 SELECT tt.chk('no repayment in the future','ERR: The payment date cannot%',tt.act('admin',$q$SELECT asset_record_loan_payment('{loan}','2099-01-01',1000,1000,0)$q$));
 SELECT tt.chk('no stock to an unknown person','ERR: Choose a person%',tt.act('admin',$q$SELECT inv_transfer_send(jsonb_build_object('source_type','field_officer','source_id','{fo}','destination_type','field_officer','destination_id',gen_random_uuid(),'lines','[]'::jsonb))$q$));
+-- An officer whose site is only the home site (no posting row) keeps the card and the holiday switch.
+SET LOCAL session_replication_role=replica;
+DELETE FROM candidate_units WHERE candidate_id=tt.fill('{fo}')::uuid; DELETE FROM employee_scope_assignments WHERE candidate_id=tt.fill('{fo}')::uuid;
+SET LOCAL session_replication_role=origin;
+SELECT tt.chk('home site: holiday switch works','1 rows',tt.act('fo',$q$UPDATE units SET ph_enabled=NOT ph_enabled WHERE id='{own}'$q$));
+SELECT tt.chk('home site: card can be attached','1 rows',tt.act('fo',$q$INSERT INTO attendance_card_copies(unit_id,period_start,period_end,storage_path,file_name) VALUES('{own}','2026-12-01','2026-12-31','x','x')$q$));
+-- The control room manager sees the people who report to them.
+SET LOCAL session_replication_role=replica;
+INSERT INTO units(code,name,is_billable,status) VALUES('TTOFF','Test office',false,'active');
+UPDATE candidates SET unit_id=(SELECT id FROM units WHERE code='TTOFF') WHERE id=tt.fill('{nobody}')::uuid;
+UPDATE candidates SET role_key='control_center_head' WHERE id=tt.fill('{viewer}')::uuid;
+UPDATE candidates SET reports_to=tt.fill('{viewer}')::uuid WHERE id=tt.fill('{nobody}')::uuid;
+SET LOCAL session_replication_role=origin;
+SELECT tt.chk('own team is listed live','1',tt.act('viewer',$q$SELECT count(*) FROM nonbillable_live_status() WHERE candidate_id='{nobody}'$q$));
+SELECT tt.chk('others are not','0',tt.act('viewer',$q$SELECT count(*) FROM nonbillable_live_status() WHERE candidate_id<>'{nobody}' AND candidate_id<>'{viewer}'$q$));
+-- A night duty started after midnight belongs to the evening before; tonight's stays free.
+SELECT tt.put('ng',(SELECT id::text FROM candidates WHERE role_key='guard' AND status='active' AND unit_id IS NOT NULL ORDER BY employee_code LIMIT 1)); SELECT tt.put('ngu',(SELECT unit_id::text FROM candidates WHERE id=tt.fill('{ng}')::uuid));
+SET LOCAL session_replication_role=replica;
+DELETE FROM self_attendance_punches WHERE candidate_id=tt.fill('{ng}')::uuid; DELETE FROM duty_assignments WHERE candidate_id=tt.fill('{ng}')::uuid; DELETE FROM shift_absence_notices WHERE candidate_id=tt.fill('{ng}')::uuid;
+INSERT INTO duty_assignments(candidate_id,unit_id,duty_date,end_date,shift,start_time,duty_hours,designation_id,assigned_by,status,responded_at)
+ SELECT id,unit_id,'2027-03-10','2027-03-12','night','20:00',8,designation_id,tt.fill('{fo}')::uuid,'accepted',now() FROM candidates WHERE id=tt.fill('{ng}')::uuid;
+CREATE FUNCTION tt.day(_at text) RETURNS text LANGUAGE sql AS $$ SELECT public._punch_day_now(tt.fill('{ng}')::uuid,_at::timestamptz)::text $$;
+SELECT tt.chk('00:10 belongs to the evening before','2027-03-10',tt.day('2027-03-11 00:10+05:30'));
+SELECT tt.chk('after the duty hours it is a new day','2027-03-11',tt.day('2027-03-11 04:05+05:30'));
+SELECT tt.chk('on time is today','2027-03-11',tt.day('2027-03-11 19:55+05:30'));
+INSERT INTO self_attendance_punches(candidate_id,unit_id,punch_date,check_in_at) VALUES(tt.fill('{ng}')::uuid,tt.fill('{ngu}')::uuid,'2027-03-10','2027-03-11 00:10+05:30');
+SELECT tt.chk('a second tap stays on the same duty','2027-03-10',tt.day('2027-03-11 00:12+05:30'));
+UPDATE self_attendance_punches SET check_in_at='2027-03-10 20:00+05:30',check_out_at='2027-03-10 23:00+05:30' WHERE candidate_id=tt.fill('{ng}')::uuid;
+SELECT tt.chk('an evening already worked is not used twice','2027-03-11',tt.day('2027-03-11 00:12+05:30'));
+SET LOCAL session_replication_role=origin;
+SELECT tt.chk('a driver cannot ask for a rehire','ERR%row-level%',tt.act('driver',$q$INSERT INTO rehire_requests(requested_by) VALUES(auth.uid())$q$));
 """
 t.run("review-fixes", CHECKS)
