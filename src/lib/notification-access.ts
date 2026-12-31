@@ -41,6 +41,7 @@ const EXPLICIT: Record<string, string> = {
   customer_manager: "organizations",
   field_visit: "field_sense",
   field_visits: "field_sense",
+  client_meeting: "field_sense",
   // Transport: manager-side notices are vehicles_* (trip replies, expenses to
   // review, FASTag recharge requests, insurance/PUC expiry). Driver-side notices
   // (driver_trip*, driver_expense_*, driver_fastag_*) are about the person's own

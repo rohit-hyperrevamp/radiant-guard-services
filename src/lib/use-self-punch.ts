@@ -1,3 +1,4 @@
+import { siteFrom } from "@/lib/site-places";
 import { MY_OT_DUTY_KEY } from "@/lib/ot-duty";
 import { isGuardRole } from "@/lib/role-keys";
 import { useEffect, useState, useRef } from "react";
@@ -57,6 +58,8 @@ export type AllowedUnit = {
   radiusM?: number;
   /** True when this request comes from the site's registered office internet (attendance_office_networks). */
   onOfficeNetwork?: boolean;
+  /** Several places on the site ("Gate 2"): only the one this person is posted to, or all of them. */
+  places?: { name: string; latitude: number; longitude: number; radiusM: number }[];
 };
 
 type AttendanceLocationRule = {
@@ -497,7 +500,7 @@ export function useSelfPunch({
       const geo: Geo = got;
 
       if (gated) {
-        const units = allowedUnits ?? [];
+        const units = (allowedUnits ?? []).map((u) => siteFrom(u, geo));
         if (units.length === 0)
           throw new Error(t("noSiteMapped"));
         const withDist = units
@@ -617,7 +620,7 @@ export function useSelfPunch({
       // Log out follows the same geofence as log in: the site of today's punch, same
       // radius (the server trigger enforce_attendance_checkout_location_rule decides).
       const punchUnit = gated
-        ? (allowedUnits ?? []).find((unit) => unit.id === punch.unit_id)
+        ? (allowedUnits ?? []).map((u) => siteFrom(u, geo)).find((unit) => unit.id === punch.unit_id)
         : undefined;
       if (punchUnit) {
         const distance =

@@ -23,6 +23,9 @@ import { CANCEL_REASONS, VisitReason } from "@/components/radar/VisitReason";
 import { VisitTravelScreen } from "@/components/radar/VisitTravelScreen";
 import { changeVisit, fetchHeldVisits, isCompletedVisit, isOpenVisit, navigationUrl, type HeldVisit } from "@/lib/visit-flow";
 import { clockIST, durationLabel } from "@/lib/radar-status";
+import { QuickWords, VisitPointsChecklist, VisitPointsView, visitPointsKey } from "@/components/radar/VisitPoints";
+import { byDueThenNear, dueWords, fetchClientMeetings } from "@/lib/client-meetings";
+import { bestPlace, fetchPlaces, fetchVisitPoints, type SitePlace } from "@/lib/site-places";
 
 
 import { supabase } from "@/integrations/supabase/client";
@@ -54,6 +57,8 @@ import {
   visitPurposeLabel,
   VISIT_OUTCOMES,
   VISIT_PURPOSES,
+  VISIT_REASONS,
+  visitReasonText,
   type VisitOutcome,
   type VisitPlan,
   type VisitPurpose,
@@ -78,6 +83,7 @@ import {
 import { errorText } from "@/lib/form-copy";
 import { isNetworkError } from "@/lib/error-recovery";
 import { dutyText } from "@/lib/duty-words";
+import { useCurrentUserRole } from "@/lib/use-current-user-role";
 
 
 type FoUnit = {
@@ -91,6 +97,10 @@ type FoUnit = {
   longitude: number | null;
   /** This site's own allowed distance; empty = the field officer default. */
   radius_m?: number | null;
+  /** Several places on this site ("Gate 1"); empty = the one pin above. */
+  places?: SitePlace[];
+  /** No client meeting yet in this person's period (week, or 2 weeks for an operations manager). */
+  due?: boolean;
 };
 
 const TRACK_INTERVAL_MS = 30_000;
@@ -111,9 +121,9 @@ const MAX_ACCURACY_ALLOWANCE_M = 150;
 /** Above this GPS uncertainty we do not trust the reading enough to save it on the site. */
 const MAX_CAPTURE_ACCURACY_M = 100;
 
-function geofenceAllowanceMeters(unit: FoUnit | null, accuracy: number | null | undefined): number {
+function geofenceAllowanceMeters(radius: number, accuracy: number | null | undefined): number {
   const acc = typeof accuracy === "number" && Number.isFinite(accuracy) ? Math.max(0, accuracy) : 0;
-  return siteRadius(unit) + Math.min(acc, MAX_ACCURACY_ALLOWANCE_M);
+  return radius + Math.min(acc, MAX_ACCURACY_ALLOWANCE_M);
 }
 
 type RouteCoord = {
@@ -227,14 +237,20 @@ async function loadFoUnits(candidateId: string): Promise<FoUnit[]> {
       rows = ((fresh.data ?? []) as unknown) as ScopeRow[];
     }
   }
+  // Client meetings that are due. An operations manager has no scope rows of their own: their sites come from here.
+  const meetings = await fetchClientMeetings(candidateId).catch(() => []);
+  const due = new Set(meetings.filter((m) => m.due).map((m) => m.unit_id));
+  const known = new Set(rows.map((r) => r.unit_id));
+  rows = [...rows, ...meetings.filter((m) => !known.has(m.unit_id))];
   const { fetchActiveClientIds } = await import("@/lib/active-clients");
   const activeIds = await fetchActiveClientIds();
   // The scope list is a saved copy; the place, address and distance come from the site itself, so a location saved today shows today.
   const ids = rows.map((r) => r.unit_id);
   const chunks = Array.from({ length: Math.ceil(ids.length / 150) }, (_, i) => ids.slice(i * 150, i * 150 + 150));
-  const [sites] = await Promise.all([
+  const [sites, , places] = await Promise.all([
     Promise.all(chunks.map((c) => supabase.from("units" as never).select("id, latitude, longitude, client_address, geofence_radius_m").in("id", c))),
     loadVisitRule(),
+    fetchPlaces(ids),
   ]);
   const own = new Map(sites.flatMap((r) => (r.data ?? []) as unknown as UnitRow[]).map((r) => [r.id, r]));
   const units = toFoUnits(rows)
@@ -242,7 +258,8 @@ async function loadFoUnits(candidateId: string): Promise<FoUnit[]> {
     .map((unit) => {
       const site = own.get(unit.unit_id);
       return site ? { ...unit, latitude: site.latitude, longitude: site.longitude, address: site.client_address ?? unit.address, radius_m: site.geofence_radius_m ?? null } : unit;
-    });
+    })
+    .map((unit) => ({ ...unit, places: places.get(unit.unit_id) ?? [], due: due.has(unit.unit_id) }));
   writeUnitsSnapshot(candidateId, units);
   return units;
 }
@@ -256,8 +273,8 @@ const toFoUnit = (r: UnitRow): FoUnit => ({ unit_id: r.id, unit_name: r.name, un
 
 /** A site outside the officer's mapped list (requested visit, or picked from "Other client sites"). */
 async function loadUnitById(unitId: string): Promise<FoUnit | null> {
-  const { data } = await supabase.from("units" as never).select(UNIT_COLUMNS).eq("id", unitId).maybeSingle();
-  return data ? toFoUnit(data as unknown as UnitRow) : null;
+  const [{ data }, places] = await Promise.all([supabase.from("units" as never).select(UNIT_COLUMNS).eq("id", unitId).maybeSingle(), fetchPlaces([unitId])]);
+  return data ? { ...toFoUnit(data as unknown as UnitRow), places: places.get(unitId) ?? [] } : null;
 }
 
 /** Other active client sites by name / CLI code — whatever the officer's row security lets them read. */
@@ -268,7 +285,9 @@ async function searchOtherUnits(query: string, exclude: Set<string>): Promise<Fo
   for (const w of words) q = q.or(`name.ilike.%${w}%,code.ilike.%${w}%`);
   const { data, error } = await q.order("name").limit(25);
   if (error) throw error;
-  return ((data ?? []) as unknown as UnitRow[]).map(toFoUnit).filter((u) => !exclude.has(u.unit_id)).slice(0, 15);
+  const found = ((data ?? []) as unknown as UnitRow[]).map(toFoUnit).filter((u) => !exclude.has(u.unit_id)).slice(0, 15);
+  const places = await fetchPlaces(found.map((u) => u.unit_id));
+  return found.map((u) => ({ ...u, places: places.get(u.unit_id) ?? [] }));
 }
 
 
@@ -277,6 +296,7 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
   const effectiveDate = viewDate ?? todayPunchDate();
   const isHistorical = !!viewDate && viewDate !== todayPunchDate();
   const qc = useQueryClient();
+  const isOperationsManager = useCurrentUserRole().roleKey === "operations_manager";
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as {
     range?: string;
@@ -654,6 +674,9 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
       ["fo-dashboard-visits-v2", candidateId],
       ["fo-fs-month-counts", candidateId, day.slice(0, 7)],
       ["fo-fs-last-visit", candidateId],
+      ["fo-fs-units-active", candidateId],
+      ["my-client-meetings", candidateId],
+      ["client-meetings-due"],
     ]) void qc.invalidateQueries({ queryKey: key });
   }, [qc, candidateId]);
 
@@ -754,12 +777,12 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
           to={travel.geo}
           atSite={travel.atSite}
           distance={travel.distance}
-          mapsUrl={navigationUrl(planUnit)}
+          mapsUrl={navigationUrl(travel.geo ? { ...planUnit, latitude: travel.geo.lat, longitude: travel.geo.lng } : planUnit)}
           urgent={!!activePlan.request_id}
           canArrive={!!pos && !travel.blocked && isOnDuty}
           arriving={checkInMut.isPending}
           changing={cancelMut.isPending}
-          hint={!isOnDuty ? "Start duty on your dashboard first." : !pos ? posError ?? "Finding your location…" : !travel.geo ? "This site has no saved location. Tap when you are inside the site; it is saved for next time." : travel.blocked ? `Opens within ${siteRadius(planUnit)} m of the client.` : null}
+          hint={!isOnDuty ? "Start duty on your dashboard first." : !pos ? posError ?? "Finding your location…" : !travel.geo ? "This site has no saved location. Tap when you are inside the site; it is saved for next time." : travel.blocked ? `Opens within ${travel.radius} m of the client.` : null}
           onArrive={() => checkInMut.mutate({ unit: planUnit, purpose: activePlan.purpose })}
           onChange={(reason, another) => cancelMut.mutate({ plan: activePlan, reason, another })}
           onClose={() => setMapOpen(false)}
@@ -779,6 +802,7 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
             posError={pos ? null : posError}
             lastVisit={lastVisitQ.data}
             monthCounts={monthCountsQ.data}
+            isManager={isOperationsManager}
             onPick={setPlanChoice}
           />
         </div>
@@ -876,10 +900,13 @@ function VisitSteps({ step }: { step: number }) {
 }
 
 function siteReach(unit: FoUnit | null, pos: Geo | null) {
-  const geo = unitGeo(unit);
+  // Several places on the site: the one the person is at, or nearest to (same choice as the database).
+  const best = bestPlace(unit?.places, pos, siteRadius(unit));
+  const geo = best ? { lat: Number(best.place.latitude), lng: Number(best.place.longitude) } : unitGeo(unit);
+  const radius = best?.radius ?? siteRadius(unit);
   const distance = pos && geo ? distanceMeters(pos, geo) : null;
-  const atSite = distance != null && distance <= geofenceAllowanceMeters(unit, pos?.accuracy);
-  return { geo, distance, atSite, blocked: !!geo && distance != null && !atSite };
+  const atSite = distance != null && distance <= geofenceAllowanceMeters(radius, pos?.accuracy);
+  return { geo, distance, atSite, radius, blocked: !!geo && distance != null && !atSite };
 }
 
 /** Same rules as before: geofence against saved site coordinates, else save this reading as the site. */
@@ -892,10 +919,9 @@ async function checkInAtSite(params: {
   purpose: VisitPurpose | null;
 }): Promise<{ capturedSiteLocation: boolean }> {
   const { candidateId, unit, pos } = params;
-  const geo = unitGeo(unit);
+  const { geo, distance: d, atSite } = siteReach(unit, pos);
   if (geo) {
-    const d = distanceMeters(pos, geo);
-    if (d == null || d > geofenceAllowanceMeters(unit, pos.accuracy)) {
+    if (!atSite) {
       throw new Error(
         `You are ${d == null ? "away from" : formatDistance(d) + " away from"} ${unit.unit_name}. Check in only after you reach the site.`,
       );
@@ -946,8 +972,10 @@ function SiteChooser({
   posError,
   lastVisit,
   monthCounts,
+  isManager,
   onPick,
 }: {
+  isManager: boolean;
   units: FoUnit[];
   loading: boolean;
   pos: Geo | null;
@@ -964,10 +992,10 @@ function SiteChooser({
     const rows = units
       .filter((u) => matchesSearch(deferred, [u.unit_name, u.unit_code, u.customer_name, u.branch_name, u.address]))
       .map((u) => {
-        const geo = unitGeo(u);
-        return { u, d: pos && geo ? distanceMeters(pos, geo) : null };
+        const { distance } = siteReach(u, pos);
+        return { u, d: distance, due: !!u.due, distance, name: u.unit_name };
       });
-    rows.sort((a, b) => (a.d ?? Infinity) - (b.d ?? Infinity) || a.u.unit_name.localeCompare(b.u.unit_name));
+    rows.sort(byDueThenNear);
     return rows;
   }, [units, deferred, pos]);
   const mineIds = useMemo(() => new Set(units.map((u) => u.unit_id)), [units]);
@@ -978,6 +1006,7 @@ function SiteChooser({
     queryFn: () => searchOtherUnits(term, mineIds),
   });
 
+  const dueCount = units.filter((u) => u.due).length;
   const row = (u: FoUnit, d: number | null, other = false) => {
     const last = lastVisit?.get(u.unit_id) ?? null;
     const count = monthCounts?.get(u.unit_id) ?? 0;
@@ -1000,6 +1029,7 @@ function SiteChooser({
             <span className="block truncate text-[12px] text-muted-foreground">
               {[u.customer_name, u.address].filter(Boolean).join(" · ")}
             </span>
+            {u.due && <span className="block text-[12px] font-semibold text-destructive">{dueWords(isManager)}</span>}
             {!other && (
               <span className="block truncate text-[11px] text-muted-foreground">
                 {last ? `Last visit ${whenAgo(last)}` : "Not visited yet"} · {count} this month
@@ -1007,7 +1037,7 @@ function SiteChooser({
             )}
           </span>
           <span className="shrink-0 text-right text-[12px] font-semibold tabular-nums text-accent">
-            {d != null ? formatDistance(d) : unitGeo(u) ? "" : "No pin"}
+            {d != null ? formatDistance(d) : unitGeo(u) || u.places?.length ? "" : "No pin"}
           </span>
         </button>
       </li>
@@ -1019,7 +1049,8 @@ function SiteChooser({
       <div>
         <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Step 1 · Choose a client</div>
         <h2 className="mt-1 text-lg font-medium leading-tight text-foreground">Where are you going?</h2>
-        <p className="mt-0.5 text-[13px] text-muted-foreground">Tap a client site. Your own sites come first, nearest on top.</p>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">Tap a client site. Clients who need a meeting come first, then the nearest.</p>
+        {dueCount > 0 && <p className="mt-2 rounded-xl bg-destructive/10 px-3 py-2 text-[13px] font-semibold text-destructive">{dueCount} of {units.length} {units.length === 1 ? "client" : "clients"} still {dueCount === 1 ? "needs" : "need"} a meeting {isManager ? "(once in 2 weeks)" : "this week"}</p>}
       </div>
       <div className="relative">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -1048,7 +1079,7 @@ function SiteChooser({
           </ul>
         )}
         {mine.length > LIMIT && (
-          <p className="px-3 pt-2 text-[12px] text-muted-foreground">Showing the {LIMIT} nearest of {mine.length} — search to narrow down.</p>
+          <p className="px-3 pt-2 text-[12px] text-muted-foreground">Showing the first {LIMIT} of {mine.length} — search to narrow down.</p>
         )}
       </div>
       {term.length >= 2 && (
@@ -1062,10 +1093,7 @@ function SiteChooser({
             <p className="px-3 py-3 text-[13px] text-muted-foreground">No other sites match “{term}”.</p>
           ) : (
             <ul className="divide-y divide-border/60">
-              {(otherQ.data ?? []).map((u) => {
-                const geo = unitGeo(u);
-                return row(u, pos && geo ? distanceMeters(pos, geo) : null, true);
-              })}
+              {(otherQ.data ?? []).map((u) => row(u, siteReach(u, pos).distance, true))}
             </ul>
           )}
         </div>
@@ -1097,7 +1125,7 @@ function PlanVisitDialog({
   onPlan: (purpose: VisitPurpose, note: string) => void;
   onCheckInNow: (purpose: VisitPurpose) => void;
 }) {
-  const [purpose, setPurpose] = useState<VisitPurpose>("site_visit");
+  const [purpose, setPurpose] = useState<VisitPurpose>(unit.due ? "client_meeting" : "site_visit");
   const [note, setNote] = useState("");
   const { geo, distance, atSite } = siteReach(unit, pos);
   const busy = planning || checkingIn;
@@ -1264,6 +1292,7 @@ function AtSiteCard({ visit, unit, leaving, busy, onFinish, onLeave, onCancel }:
 }
 
 /* ------------------------------ Finish visit (feedback) ------------------------------ */
+const VISIT_FEEDBACK = ["Everything is fine", "Guards on duty, uniform proper", "Guard shortage", "Client wants a change"] as const;
 function CheckOutDialog({
   candidateId,
   visit,
@@ -1288,9 +1317,18 @@ function CheckOutDialog({
   const [clientPhoto, setClientPhoto] = useState<string>("");
   const [photoPlace, setPhotoPlace] = useState<string | null>(null);
   const [takingPhoto, setTakingPhoto] = useState(false);
-  // Regular visit: place, photo, feedback. Client meeting: also rating, name and signature (the database decides the same).
+  // Site visit: place, reason, photo, feedback. Client meeting: also rating, name and signature (the database decides the same).
   const meeting = visit.purpose === "client_meeting";
-  const { distance, blocked } = siteReach(unit, pos);
+  const { distance, blocked, geo: siteGeo, radius } = siteReach(unit, pos);
+  // Several places on this site: a photo and review at each one take the place of the single photo.
+  const places = unit?.places ?? [];
+  const several = places.length > 1;
+  const pointsQ = useQuery({ queryKey: visitPointsKey(visit.id), enabled: several, queryFn: () => fetchVisitPoints(visit.id) });
+  const doneIds = new Set((pointsQ.data ?? []).map((p) => p.place_id));
+  const left = several ? places.filter((p) => !doneIds.has(p.id)).length : 0;
+  const [why, setWhy] = useState<string | null>(null);
+  const [whyWords, setWhyWords] = useState("");
+  const reason = meeting ? null : visitReasonText(why, whyWords);
   const tooFar = blocked && visitRule.finishAtSite;
   const meQ = useQuery({
     queryKey: ["fo-visit-me", candidateId],
@@ -1323,8 +1361,10 @@ function CheckOutDialog({
   const missing: string[] = [];
   if (meeting && !rating) missing.push("the rating");
   if (meeting && !clientName.trim()) missing.push("who you met");
-  if (!notes.trim()) missing.push("your feedback");
-  if (!clientPhoto && visitRule.photoRequired) missing.push("a photo at the site");
+  if (!meeting && !reason) missing.push(why === "Other work" ? "which other work" : "why you visited");
+  if (left) missing.push(`${left} ${left === 1 ? "location" : "locations"}`);
+  if (!several && !notes.trim()) missing.push("your feedback");
+  if (!several && !clientPhoto && visitRule.photoRequired) missing.push("a photo at the site");
   if (meeting && !signature && visitRule.signatureRequired) missing.push("the signature");
 
   const mutation = useMutation({
@@ -1339,9 +1379,9 @@ function CheckOutDialog({
         ? await uploadVisitProof({ candidateId, visitId: visit.id, kind: "client", dataUrl: clientPhoto })
         : null;
       // Snap a checkout track point to the unit so the polyline closes on-site.
-      if (unit && unit.latitude != null && unit.longitude != null) {
+      if (siteGeo) {
         try {
-          await insertTrackPoint({ candidateId, lat: Number(unit.latitude), lng: Number(unit.longitude), accuracy: null, visitId: visit.id });
+          await insertTrackPoint({ candidateId, lat: siteGeo.lat, lng: siteGeo.lng, accuracy: null, visitId: visit.id });
         } catch { /* noop */ }
       }
       await completeVisit({
@@ -1358,6 +1398,7 @@ function CheckOutDialog({
         clientName: clientName.trim() || null,
         outcome,
         nextStep,
+        reason,
       });
       try {
         await completeFieldVisitRequestByVisit(visit.id);
@@ -1423,8 +1464,17 @@ function CheckOutDialog({
           </div>
 
           </>}
+          {!meeting && (
+            <div className="space-y-2">
+              <span className={label}>Why did you visit? *</span>
+              <QuickWords words={VISIT_REASONS} value={why ?? ""} onPick={(w) => setWhy(why === w ? null : w)} />
+              <Input aria-label="More about the reason" value={whyWords} onChange={(e) => setWhyWords(e.target.value)} placeholder={why === "Other work" ? "Which work? *" : "Add more, or type your own reason"} className="h-11 text-base" />
+            </div>
+          )}
+          {several && <VisitPointsChecklist visitId={visit.id} candidateId={candidateId} person={meQ.data ?? "Field officer"} site={unit?.unit_name ?? "Client site"} places={places} radius={siteRadius(unit)} pos={pos} />}
           <div>
-            <label htmlFor="radar-notes" className={label}>Feedback *</label>
+            <label htmlFor="radar-notes" className={label}>Feedback {several ? <span className="font-normal text-muted-foreground">(optional)</span> : "*"}</label>
+            <div className="mb-2"><QuickWords words={VISIT_FEEDBACK} value={notes} onPick={setNotes} /></div>
             <Textarea
               id="radar-notes"
               value={notes}
@@ -1440,7 +1490,7 @@ function CheckOutDialog({
             <Input id="radar-next" value={nextStep} onChange={(e) => setNextStep(e.target.value)} placeholder="e.g. Send revised quote by Monday" />
           </div>
 
-          <div>
+          {!several && <div>
             <span className={label}>Photo at the site {visitRule.photoRequired ? "*" : <span className="font-normal text-muted-foreground">(optional)</span>}</span>
             {clientPhoto ? (
               <div className="relative">
@@ -1464,7 +1514,7 @@ function CheckOutDialog({
                 {takingPhoto ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />} Take photo — name, place and time are added
               </button>
             )}
-          </div>
+          </div>}
 
           {meeting && (
           <div>
@@ -1475,7 +1525,7 @@ function CheckOutDialog({
 
           {tooFar && distance != null && (
             <div className="rounded-lg border border-rose-300/60 bg-rose-50 p-2 text-[12px] font-semibold text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200">
-              You are {formatDistance(distance)} from the site. Finish the visit within {siteRadius(unit)} m of it.
+              You are {formatDistance(distance)} from the site. Finish the visit within {radius} m of it.
             </div>
           )}
           {missing.length > 0 && (
@@ -1617,9 +1667,10 @@ function VisitDetailDialog({ visit, unit, onClose }: { visit: FieldVisit | null;
     enabled: !!visit,
     staleTime: 5 * 60_000,
     queryFn: async () => {
-      const [photo, sign] = await Promise.all([signedProofUrl(visit?.client_photo_url ?? null), signedProofUrl(visit?.client_signature_url ?? null)]);
+      const [photo, sign, points, placeMap] = await Promise.all([signedProofUrl(visit?.client_photo_url ?? null), signedProofUrl(visit?.client_signature_url ?? null), fetchVisitPoints(visit!.id).catch(() => []), fetchPlaces([visit!.unit_id]).catch(() => new Map<string, SitePlace[]>())]);
+      const names = new Map((placeMap.get(visit!.unit_id) ?? []).map((p) => [p.id, p.name]));
       const nameQ = unit ? null : await supabase.from("units").select("unit_name, address").eq("id", visit!.unit_id).maybeSingle();
-      return { photo, sign, fallbackName: (nameQ?.data as { unit_name?: string } | null)?.unit_name ?? null };
+      return { photo, sign, points: points.map((p) => ({ place: names.get(p.place_id) ?? "Location", photo: p.photo_path, review: p.review })), fallbackName: (nameQ?.data as { unit_name?: string } | null)?.unit_name ?? null };
     },
   });
   return (
@@ -1642,6 +1693,8 @@ function VisitDetailDialog({ visit, unit, onClose }: { visit: FieldVisit | null;
             <div><div className="text-[10px] uppercase text-muted-foreground">Client met</div><div className="font-semibold">{visit.client_name || "—"}</div></div>
             <div><div className="text-[10px] uppercase text-muted-foreground">Rating</div><div className="font-semibold">{visit.customer_rating != null ? `★ ${visit.customer_rating} / 5` : "—"}</div></div>
             <div><div className="text-[10px] uppercase text-muted-foreground">Feedback / notes</div><div className="whitespace-pre-wrap">{visit.visit_notes || "—"}</div></div>
+            {visit.visit_reason && <div><div className="text-[10px] uppercase text-muted-foreground">Reason</div><div className="font-semibold">{visit.visit_reason}</div></div>}
+            <VisitPointsView points={q.data?.points} />
             {visit.next_step && <div><div className="text-[10px] uppercase text-muted-foreground">Next step</div><div className="whitespace-pre-wrap">{visit.next_step}</div></div>}
             {q.isLoading ? <div className="text-[12px] italic text-muted-foreground">Loading photo…</div> : (
               <div className="grid grid-cols-2 gap-2">

@@ -208,6 +208,7 @@ export function OfficerDayTimeline({
                       </span>
                     )}
                   </div>
+                  {v.visit_reason && <div><span className="text-muted-foreground">Reason: </span>{v.visit_reason}</div>}
                   {v.client_name && (
                     <div>
                       <span className="text-muted-foreground">Met: </span>
