@@ -2,7 +2,7 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { SmartListLayout } from "./SmartListLayout";
+import { joinedText, SmartListLayout } from "./SmartListLayout";
 
 vi.mock("@/components/ui/dialog", () => ({
   Dialog: ({ open, children }: { open: boolean; children: React.ReactNode }) => open ? <div role="dialog">{children}</div> : null,
@@ -34,4 +34,9 @@ it("retains secondary record values in an accessible detail dialog and leaves ro
   expect(remove).toHaveBeenCalledTimes(1);
   await act(async () => root.unmount());
   host.remove();
+});
+it("reads a long scrolling value once", () => {
+  const cell = document.createElement("td");
+  cell.innerHTML = '<span class="scrolling-text"><span class="scrolling-text-track"><span class="scrolling-text-item">Office Executive</span><span class="scrolling-text-copy" aria-hidden="true">Office Executive</span></span></span>';
+  expect(joinedText(cell)).toBe("Office Executive");
 });

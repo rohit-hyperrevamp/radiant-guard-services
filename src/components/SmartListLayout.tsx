@@ -244,6 +244,8 @@ export function joinedText(cell: HTMLElement): string {
   const lines: { block: Element | null; text: string }[] = [];
   const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
+    // The moving copy of a long text (ScrollingText) is not a second value.
+    if (walk.currentNode.parentElement?.closest(".scrolling-text-copy")) continue;
     const block = walk.currentNode.parentElement?.closest(BLOCK) ?? null;
     const last = lines[lines.length - 1];
     if (last && last.block === block) last.text += walk.currentNode.textContent ?? "";

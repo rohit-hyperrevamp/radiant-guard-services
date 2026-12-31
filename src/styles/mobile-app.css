@@ -785,6 +785,8 @@ html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="
   background: none !important;
   height: auto !important;
 }
+/* What is hidden in the table stays hidden on the card (the moving copy of a long text showed the value twice). */
+html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="support"] :is(.scrolling-text-copy, [hidden], .hidden):not(#_) { display: none !important; }
 /* Single lines everywhere in the text column. */
 html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td:is([data-m3="headline"], [data-m3="support"]) :is(div, span, a, p):not([data-m3-lead]):not([data-m3-avatar]):not([data-m3-lead] *) {
   min-width: 0;
