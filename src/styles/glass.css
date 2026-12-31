@@ -580,7 +580,7 @@ html[data-mobile-app] {
   --help-row: calc(var(--dock-h) + var(--dock-gap) + var(--safe-bottom) + 14px);
   --page-bottom: calc(var(--help-row) + 8px);
 }
-html:has([data-m3-fab][data-round]) { --m3-fab-h: 68px; }
+html[data-mobile-app][data-fab-round] { --m3-fab-h: 68px; }
 html[data-mobile-app][data-has-fab] { --page-bottom: calc(var(--help-row) + var(--m3-fab-h, 56px) + 16px); }
 /* Never over an open pop-up, sheet or the "+" menu. */
 body[data-scroll-locked] [data-help-button],

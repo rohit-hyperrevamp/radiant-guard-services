@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Plus } from "lucide-react";
+import { PageFlag } from "@/components/PageFlag";
 import { pickFab, useChrome, useScrollDirection, type FabEntry } from "./mobile-app";
 
 /** Create actions the page offers, best first, one per label (PageHeader and RegisterCard may both find "Add"). */
@@ -69,6 +70,7 @@ export function MobileFab() {
         onClick={() => fab.onClick()}
         className="fixed z-40 flex h-14 items-center justify-center gap-3 overflow-hidden bg-accent text-accent-foreground outline-none focus-visible:ring-4 focus-visible:ring-accent/30 disabled:opacity-50"
       >
+        {fab.round ? <PageFlag name="data-fab-round" /> : null}
         <Icon className="h-6 w-6 shrink-0" strokeWidth={2.25} />
         <span data-m3-fab-label className="whitespace-nowrap text-[15px] font-medium leading-none">
           {fab.label}
