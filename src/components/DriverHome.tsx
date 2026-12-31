@@ -38,7 +38,6 @@ import {
   OTHER_EXPENSE_TYPES,
   PAYMENT_MODES,
   TRANSPORT,
-  TRIP_STATUS_LABEL,
   dataUrlToBlob,
   fetchMyManagers,
   fetchMyVehicles,
@@ -51,11 +50,12 @@ import {
   submitExpense,
   tripAction,
   tripPurposeLabel,
+  rideSteps,
+  tripStage,
   tripRoute,
   uploadOwnProofOnce,
   type DriverVehicle,
   type ExpenseStatus,
-  type TripStatus,
 } from "@/lib/transport";
 import { plainDbError } from "@/lib/form-copy";
 
@@ -1086,6 +1086,7 @@ function TripsDialog({
   vehicleName: (id: string | null) => string;
   onChanged: () => void;
 }) {
+  const { w } = useDriverWords();
   const [ask, setAsk] = useState<{ trip: Trip; kind: "decline" | "start" | "complete" } | null>(null);
   const [text, setText] = useState("");
   useEffect(() => {
@@ -1126,7 +1127,7 @@ function TripsDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>My trips</DialogTitle>
+          <DialogTitle>{w("My trips")}</DialogTitle>
         </DialogHeader>
         {ask ? (
           <form
@@ -1150,25 +1151,25 @@ function TripsDialog({
             }}
           >
             <p className="text-base font-semibold">
-              {ask.kind === "decline" ? "Why can't you go?" : ask.kind === "start" ? "Start ride" : "Complete ride"}
+              {w(ask.kind === "decline" ? "Why can't you go?" : ask.kind === "start" ? "Start ride" : "Complete ride")}
             </p>
             <p className="text-sm text-muted-foreground">
-              {tripRoute(ask.trip.from_location, ask.trip.to_location)}
+              {ask.trip.to_location.trim() ? tripRoute(ask.trip.from_location, ask.trip.to_location) : w("Car for the day")}
             </p>
             {ask.kind === "decline" ? (
-              <Input className="h-12 text-base" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Reason (required)" />
+              <Input className="h-12 text-base" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={w("Reason")} />
             ) : (
               <div>
-                <Label className="text-sm">Odometer km (optional)</Label>
+                <Label className="text-sm">{w("Meter reading (optional)")}</Label>
                 <Input className="mt-1 h-12 text-base" inputMode="numeric" value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. 45210" />
               </div>
             )}
             <div className="grid grid-cols-2 gap-3">
               <Button type="button" variant="outline" className="h-12" onClick={() => (startWith ? onClose() : setAsk(null))}>
-                Back
+                {w("Back")}
               </Button>
               <Button type="submit" className="h-12" variant={ask.kind === "decline" ? "destructive" : "default"} disabled={act.isPending}>
-                {act.isPending ? "Saving…" : ask.kind === "decline" ? "Send" : ask.kind === "start" ? "Start" : "Complete"}
+                {w(act.isPending ? "Sending…" : ask.kind === "decline" ? "Send" : ask.kind === "start" ? "Start" : "Complete")}
               </Button>
             </div>
           </form>
@@ -1179,7 +1180,8 @@ function TripsDialog({
         ) : (
           <ul className="space-y-3">
             {trips.map((t) => {
-              const next = nextTripAction(t.status);
+              // A running job moves on with the big buttons on the home page; here only its last step.
+              const next = t.status === "started" && !rideSteps(t).includes("complete") ? null : nextTripAction(t.status);
               const canDecline = t.status === "pending" || t.status === "accepted";
               return (
                 <li
@@ -1190,7 +1192,7 @@ function TripsDialog({
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-sm font-semibold text-primary">{tripPurposeLabel(t.purpose_kind)}</p>
                     <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">
-                      {TRIP_STATUS_LABEL[t.status as TripStatus] ?? t.status}
+                      {w(tripStage(t))}
                     </span>
                   </div>
                   <p className="mt-1 flex items-center gap-1 text-base font-medium">
@@ -1217,7 +1219,7 @@ function TripsDialog({
                   ) : null}
                   {next ? (
                     <Button className="mt-3 h-12 w-full text-base" disabled={act.isPending} onClick={() => run(t, next.action)}>
-                      {next.label}
+                      {w(next.label)}
                     </Button>
                   ) : null}
                   {canDecline ? (
@@ -1229,7 +1231,7 @@ function TripsDialog({
                         setAsk({ trip: t, kind: "decline" });
                       }}
                     >
-                      Can't go
+                      {w("I can't go")}
                     </button>
                   ) : null}
                 </li>
