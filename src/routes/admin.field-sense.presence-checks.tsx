@@ -269,7 +269,7 @@ function PresenceChecksPage() {
               <th className="px-5 py-3.5 font-medium">Answered</th>
               <th className="px-5 py-3.5 text-right font-medium">Distance</th>
               <th className="px-5 py-3.5 font-medium">Status</th>
-              <th className="px-5 py-3.5 font-medium">Uniform status</th>
+              <th className="whitespace-nowrap px-5 py-3.5 font-medium">Uniform status</th>
               <th className="px-5 py-3.5 font-medium" data-col="actions" />
             </tr>
           </thead>
@@ -293,14 +293,10 @@ function PresenceChecksPage() {
                   className="whitespace-nowrap px-5 py-3 text-xs text-muted-foreground"
                   data-label="Check time"
                 >
-                  {r.check_date} · {istTimeLabel(r.sent_at ?? r.due_at)}
-                  {r.phase === "overtime" && <span> · overtime</span>}
-                  {r.reminders_sent > 0 && (
-                    <span>
-                      {" "}
-                      · {r.reminders_sent} reminder{r.reminders_sent === 1 ? "" : "s"}
-                    </span>
-                  )}
+                  {/* One day chosen: the date is above the list. Reminders are in the opened check. */}
+                  {from !== to && `${r.check_date} · `}
+                  {istTimeLabel(r.sent_at ?? r.due_at)}
+                  {r.phase === "overtime" && " · overtime"}
                 </td>
                 <td className="whitespace-nowrap px-5 py-3 text-xs" data-label="Answered">
                   {r.responded_at
