@@ -188,7 +188,7 @@ export function PersonDay({
                       <span className={cn("block text-[12px]", bad ? "text-destructive" : "text-muted-foreground")}>{verdict.text}</span>
                       {x.place && <span className="block truncate text-[12px] text-muted-foreground">{x.place}</span>}
                     </span>
-                    {url && <img src={url} alt={`Photo, ${proofTitle(x)}`} loading="lazy" className="h-16 w-12 shrink-0 rounded-xl bg-secondary object-cover" />}
+                    {url && <img src={url} alt={`Photo, ${proofTitle(x)}`} loading="lazy" onError={(e) => { e.currentTarget.hidden = true; }} className="h-16 w-12 shrink-0 rounded-xl bg-secondary object-cover" />}
                   </button>
                 </li>
               );
