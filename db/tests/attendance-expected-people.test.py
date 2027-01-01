@@ -30,6 +30,7 @@ SELECT tt.chk('most duties elsewhere: only offered','f|5|22|0', tt.exp_row('driv
 SELECT tt.work('driver','w','2027-01-01','2027-01-01');
 UPDATE candidates SET unit_id=tt.fill('{w}')::uuid WHERE id=tt.fill('{driver}')::uuid;
 SELECT tt.chk('a first January duty elsewhere changes nothing','t|17|17|2', tt.exp_row('driver'));
+SELECT tt.chk('February printed on 2 January: December still decides','t|17|17|2', tt.exp_row('driver','2027-02-01'));
 SELECT tt.work('driver2','u','2027-01-01','2027-01-28');
 SELECT tt.chk('February: January decides, so the guard moves here','t|28|28|-', tt.exp_row('driver2','2027-02-01'));
 DELETE FROM attendance_entries WHERE entry_date>='2027-01-01' AND candidate_id IN (tt.fill('{driver}')::uuid, tt.fill('{driver2}')::uuid);
@@ -49,6 +50,4 @@ UPDATE candidates SET role_key='guard' WHERE id=tt.fill('{driver2}')::uuid;
 SELECT tt.chk('a guard may not ask for a client''s names','ERR: Not allowed%', tt.act('driver2',$q$SELECT count(*) FROM attendance_expected_people('{w}','2027-01-01','2027-01-31')$q$));
 SELECT tt.chk('nothing was written','0', tt.see($q$SELECT count(*)::text FROM attendance_entries WHERE unit_id='{u}' AND entry_date>='2027-01-01'$q$));
 """
-SELECT tt.chk('OT duty ended: none left','0',tt.st('scheduled'));
-"""
-t.run("guard-checks", CHECKS, trips=False)
+t.run("attendance-expected-people", CHECKS, trips=False)

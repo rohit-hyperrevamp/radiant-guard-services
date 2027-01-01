@@ -3992,7 +3992,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             ? entry.code
             : Number(entry?.ot_hours) > 0
               ? ""
-              : !isFuture && !beforeDoj
+              : !isFuture && !beforeDoj && !greyOff(mr.candidateId, cell.date)
                 ? "A"
                 : "";
         const hrs = Math.round((Number(entry?.ot_hours) || 0) * rowShift * 100) / 100;
@@ -4528,10 +4528,10 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                       </td>
 
                       <td className={cn(cellBase, "p-1")} rowSpan={2}>
-                        {mr.emp.doj ? new Date(mr.emp.doj).toLocaleDateString("en-GB") : "—"}
+                        {mr.emp.doj ? new Date(mr.emp.doj).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "2-digit" }) : "—"}
                         {mr.emp.doj && mr.emp.doj > periodStart && !mr.vacant ? <WhyHint why={whyBeforeJoining(new Date(mr.emp.doj).toLocaleDateString("en-GB"))} /> : null}
                       </td>
-                      <td className={cn(cellBase, "whitespace-nowrap px-1 text-[9px] text-slate-600")}>Regular</td>
+                      <td className={cn(cellBase, "whitespace-nowrap px-0.5 text-[8px] text-slate-600")}>Regular</td>
                       {periodCells.map((cell) => {
                         const date = cell.date;
                         const isFuture = date > todayStr;
@@ -4702,7 +4702,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                       </td>
                     </tr>,
                     <tr key={mr.key + "-ot"} data-open-slot={mr.vacant ? "" : undefined} className={cn(nameMismatchByCandidate.has(mr.candidateId) && !offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-amber-50 dark:bg-amber-500/10")}>
-                      <td className={cn(cellBase, "whitespace-nowrap px-1 text-[9px] text-slate-600")}>OT / ED</td>
+                      <td className={cn(cellBase, "whitespace-nowrap px-0.5 text-[8px] text-slate-600")}>OT/ED</td>
                       {periodCells.map((cell) => {
                         const date = cell.date;
                         const isFuture = date > todayStr;
@@ -6148,7 +6148,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           Swipe horizontally to view all days →
         </div>
         <div
-          className="mt-2 -mx-3 min-w-0 w-full overflow-x-auto overscroll-x-contain rounded-md border border-slate-300 sm:mx-0 sm:rounded-none sm:border-0"
+          className="mt-2 -mx-3 min-w-0 w-full overflow-x-auto overscroll-x-contain rounded-md border border-slate-300 sm:-mx-4 sm:w-[calc(100%+2rem)] sm:rounded-none sm:border-0 print:mx-0 print:w-full"
           style={{ WebkitOverflowScrolling: "touch" }}
         >
           {renderMusterTable(visibleMusterRows, editable)}

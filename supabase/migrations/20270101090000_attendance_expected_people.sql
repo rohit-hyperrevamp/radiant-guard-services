@@ -1,6 +1,6 @@
 -- Names for a new attendance sheet (owner 1-Jan-2027). Read only: nothing is saved or changed.
--- A person belongs to the client where they did the most duties in their latest of the last three periods before _start.
--- `listed` = on the sheet by itself: that client is this one and the month is this site's own latest month with duties;
+-- A person belongs to the client where they did the most duties in their latest month (of the last three) before _start.
+-- `listed` = on the sheet by itself: that client is this one and the month is not older than this site's own latest filled month;
 -- a new joiner posted here; or, when the site has no attendance at all yet, everyone posted here.
 -- The others (relievers of last month, old postings) come with listed = false, to be ticked by hand.
 -- `weekly_off` (0 = Sunday) is their usual weekday, never a saved mark; NULL = no usual day.
@@ -26,11 +26,13 @@ BEGIN
         AND ((NOT public.current_user_has_branch_scope()) OR public.is_unit_in_current_user_branch(_unit)))
   ) THEN RAISE EXCEPTION 'Not allowed'; END IF;
 
-  SELECT CASE WHEN max(ae.entry_date) >= p1 THEN 0 WHEN max(ae.entry_date) >= p2 THEN 1 ELSE 2 END INTO site_idx
-  FROM attendance_entries ae LEFT JOIN attendance_codes ac ON ac.code = ae.code
-  WHERE ae.unit_id = _unit AND ae.entry_date >= p3 AND ae.entry_date < _start
-    AND (ac.counts_as_present OR ae.ot_hours > 0)
-  HAVING count(*) > 0;
+  -- The site's latest month that is reasonably complete: at least half the duties of its best month.
+  SELECT min(x.i) FILTER (WHERE x.n * 2 >= x.best) INTO site_idx FROM (
+    SELECT y.i, y.n, max(y.n) OVER () best FROM (
+      SELECT CASE WHEN ae.entry_date >= p1 THEN 0 WHEN ae.entry_date >= p2 THEN 1 ELSE 2 END i, count(*) n
+      FROM attendance_entries ae LEFT JOIN attendance_codes ac ON ac.code = ae.code
+      WHERE ae.unit_id = _unit AND ae.entry_date >= p3 AND ae.entry_date < _start AND (ac.counts_as_present OR ae.ot_hours > 0)
+      GROUP BY 1) y) x;
   site_from := CASE site_idx WHEN 0 THEN p1 WHEN 1 THEN p2 WHEN 2 THEN p3 END;
 
   RETURN QUERY
@@ -48,7 +50,10 @@ BEGIN
     FROM attendance_entries ae JOIN who ON who.id = ae.candidate_id
     LEFT JOIN attendance_codes ac ON ac.code = ae.code
     WHERE ae.entry_date >= p3 AND ae.entry_date < _start
-  ), latest AS (SELECT e0.c, min(e0.i) i FROM e0 WHERE e0.worked GROUP BY 1
+  ), latest AS (
+    -- A month with fewer than five duties is only just starting: the month before decides.
+    SELECT x.c, coalesce(min(x.i) FILTER (WHERE x.n >= 5), min(x.i)) i
+    FROM (SELECT e0.c, e0.i, count(DISTINCT e0.d) n FROM e0 WHERE e0.worked GROUP BY 1, 2) x GROUP BY 1
   ), e AS (SELECT e0.* FROM e0 JOIN latest l ON l.c = e0.c AND l.i = e0.i
   ), tot AS (
     SELECT e.c, e.u, count(DISTINCT e.d) FILTER (WHERE e.worked)::int n, min(e.d) FILTER (WHERE e.worked) first_d FROM e GROUP BY 1, 2
@@ -80,7 +85,7 @@ BEGIN
     SELECT who.id, who.employee_code::text ec, who.full_name::text fn, who.preferred_joining_date::date dj, coalesce(here.g, post.g, who.designation_id) g,
            coalesce(nullif(here.s, 0), nullif(post.s, 0), 0)::int s,
            CASE WHEN main.u IS NULL THEN who.unit_id = _unit AND (site_idx IS NULL OR who.preferred_joining_date >= site_from)
-                ELSE main.u = _unit AND latest.i = site_idx END l,
+                ELSE main.u = _unit AND latest.i <= site_idx END l,
            coalesce(h.n, 0) nh, coalesce(main.n, 0) nm, mu.code::text mc,
            coalesce(marked.w, resting.w, CASE WHEN main.u IS NULL THEN 0 END) w
     FROM who
