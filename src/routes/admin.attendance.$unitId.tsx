@@ -1,5 +1,5 @@
 import { BlankMusterDialog } from "@/components/attendance/BlankMusterDialog";
-import { fetchExpectedPeople, isUsualOff, MUSTER_LEGEND, MUSTER_LINES_NOTE, MUSTER_NOTES, sheetTakesNames, suggestedLine, type ExpectedPerson } from "@/lib/muster-prefill";
+import { fetchExpectedPeople, isGreySunday, MUSTER_LEGEND, MUSTER_LINES_NOTE, MUSTER_NOTES, sheetTakesNames, suggestedLine, WEEKDAYS, type ExpectedPerson } from "@/lib/muster-prefill";
 import { roleQuantity } from "@/lib/role-quantity";
 import { undoPlan, undoStillFits, type UndoStep } from "@/lib/attendance-undo";
 import { searchCandidates } from "@/lib/employee-search";
@@ -1212,8 +1212,8 @@ function MusterRollPage() {
     [expectedById, markedIds, manualRosterIds, removedNames],
   );
   const periodRosterIds = useMemo(() => new Set([...markedIds, ...manualRosterIds, ...suggestedIds]), [markedIds, manualRosterIds, suggestedIds]);
-  /** Light grey WO: the person's usual weekly off on a day without a mark. */
-  const greyOff = (candidateId: string, date: string) => isUsualOff(expectedById.get(candidateId), date);
+  /** Light grey WO: every Sunday of the calendar without a mark. */
+  const greyOff = (row: { key: string; emp: { doj?: string | null } }, date: string) => takesNames && isGreySunday(date, row.emp.doj, (d) => entryMap.get(`${row.key}|${d}`)?.code);
   // Back-office people (Field Officer, HR, managers…) with attendance saved on a
   // billable designation at this site. Payroll and the invoice count those lines
   // (only Field-Officer-designation lines are left off there), so the sheet shows
@@ -3992,7 +3992,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             ? entry.code
             : Number(entry?.ot_hours) > 0
               ? ""
-              : !isFuture && !beforeDoj && !greyOff(mr.candidateId, cell.date)
+              : !isFuture && !beforeDoj && !greyOff(mr, cell.date)
                 ? "A"
                 : "";
         const hrs = Math.round((Number(entry?.ot_hours) || 0) * rowShift * 100) / 100;
@@ -4344,6 +4344,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                         </div>
                       )}
                       {cell.dayNum}
+                      <div data-weekday className={cn("text-[7px] leading-none", new Date(`${cell.date}T00:00:00Z`).getUTCDay() === 0 && "font-bold text-slate-900")}>{WEEKDAYS[new Date(`${cell.date}T00:00:00Z`).getUTCDay()].slice(0, 2)}</div>
                     </th>
                   );
                 })}
@@ -4551,10 +4552,10 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                                 ? // Extra-duty-only day (reliever / monthly cap): the hours show in the ED row; no
                                   // invented code here — "ED" is not an attendance code and it is not an absence.
                                   ""
-                                : !isFuture && !beforeDoj && !suggestedIds.has(mr.candidateId) && !greyOff(mr.candidateId, date)
+                                : !isFuture && !beforeDoj && !suggestedIds.has(mr.candidateId) && !greyOff(mr, date)
                                   ? "A"
                                   : "";
-                        const usualOff = !displayCode && !mr.vacant && !edOnlyLine && !(Number(entry?.ot_hours) > 0) && greyOff(mr.candidateId, date);
+                        const usualOff = !displayCode && !mr.vacant && !edOnlyLine && !(Number(entry?.ot_hours) > 0) && greyOff(mr, date);
                         const codeMeta = displayCode ? codeMap.get(displayCode) : undefined;
                         const isImplicitAbsent = !entry?.code && displayCode === "A";
                         const isSelected = selectedCells.has(`${mr.key}|${date}`);
@@ -6030,7 +6031,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                     otOnly: Boolean(mr.otOnly),
                     reliever: Boolean(mr.reliever),
                     totals: phoneTotals.get(mr.key),
-                    weeklyOff: expectedById.get(mr.candidateId)?.weekly_off ?? null,
+                    greySundays: takesNames,
                     nameFlag: nameMismatchByCandidate.has(mr.candidateId) ? (
                       <NameMismatchFlag
                         info={nameMismatchByCandidate.get(mr.candidateId)!}
@@ -6157,7 +6158,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         <div className="mt-3 text-[10px] leading-relaxed text-slate-700" data-muster-legend>
           <div className="font-semibold">{MUSTER_LEGEND.join("  |  ")}</div>
           <div>{MUSTER_LINES_NOTE}</div>
-          {suggestedIds.size > 0 && <div>Grey WO = usual weekly off, not marked yet. It is not saved or counted until you mark the day.</div>}
+          {takesNames && <div>Grey WO = Sunday, not marked yet. It is not saved or counted until you mark the day.</div>}
         </div>
         <div className="mt-1 hidden text-[10px] text-slate-600 sm:block">
           Hours are turned into extra-duty days at the contract's duty length. Each employee and post is a separate payroll line.

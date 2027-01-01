@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blankMusterHtml, isUsualOff, MUSTER_LEGEND, MUSTER_LINES_NOTE, sheetTakesNames, suggestedLine } from "./muster-prefill";
+import { blankMusterHtml, isGreySunday, isUsualOff, MUSTER_LEGEND, MUSTER_LINES_NOTE, sheetTakesNames, suggestedLine } from "./muster-prefill";
 
 const days = (from: string, n: number) => Array.from({ length: n }, (_, i) => new Date(Date.parse(from) + i * 864e5).toISOString().slice(0, 10));
 const sheet = (people: Parameters<typeof blankMusterHtml>[0]["people"], emptyRows = 2) =>
@@ -12,6 +12,14 @@ describe("names on a sheet nobody has filled", () => {
     expect(isUsualOff({ weekly_off: 0, doj: "2027-01-05" }, "2027-01-03")).toBe(false);
     expect(isUsualOff({ weekly_off: null }, "2027-01-03")).toBe(false);
     expect(isUsualOff(undefined, "2027-01-03")).toBe(false);
+  });
+  it("greys every Sunday, except when that week's off is already marked", () => {
+    const none = () => "";
+    expect(days("2027-01-01", 31).filter((d) => isGreySunday(d, null, none))).toEqual(["2027-01-03", "2027-01-10", "2027-01-17", "2027-01-24", "2027-01-31"]);
+    const friday = (d: string) => (d === "2027-01-08" ? "WO" : "P");
+    expect(isGreySunday("2027-01-10", null, friday)).toBe(false); // off on Friday of that week
+    expect(isGreySunday("2027-01-17", null, friday)).toBe(true);
+    expect(isGreySunday("2027-01-03", "2027-01-05", none)).toBe(false); // before joining
   });
   it("fills names only while the sheet is being filled", () => {
     const o = { editable: true, status: "draft", periodEnd: "2027-01-31", today: "2027-01-10", marks: 5 };
@@ -45,6 +53,7 @@ describe("blank sheet to print", () => {
     for (const m of [await import("./attendance-ocr-v2.server"), await import("./attendance-ocr.server")]) {
       expect(m.SHEET_MARK_RULES).toContain("RADIANT'S PRINTED BLANK SHEET");
       expect(m.SHEET_MARK_RULES).toContain("Second line = OT / ED");
+      expect(m.SHEET_MARK_RULES).toContain("NOT a worked weekly off");
     }
     expect(MUSTER_LINES_NOTE).toMatch(/Second line = OT \/ ED .*write HOURS only/);
   });

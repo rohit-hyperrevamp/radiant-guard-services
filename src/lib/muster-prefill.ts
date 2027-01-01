@@ -2,7 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { escapeHtml } from "@/lib/print-document";
 
 /**
- * Names and usual weekly offs on a sheet nobody has filled yet (owner 1-Jan-2027).
+ * Names and Sunday weekly offs on a sheet nobody has filled yet (owner 1-Jan-2027).
  * Everything here is a suggestion: nothing is saved, counted, paid or billed until a mark is made.
  */
 export type ExpectedPerson = {
@@ -18,7 +18,7 @@ export type ExpectedPerson = {
   days_here: number;
   days_main: number;
   main_code: string | null;
-  /** 0 = Sunday … 6 = Saturday; null = no usual day. */
+  /** 0 = Sunday for everyone (owner 1-Jan-2027: the calendar decides); the print window may change it for one printout. */
   weekly_off: number | null;
 };
 
@@ -31,9 +31,14 @@ export async function fetchExpectedPeople(unitId: string, start: string, end: st
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 
-/** Is this date the person's usual weekly off (not before joining)? */
+/** Is this date the weekly off printed for the person (not before joining)? */
 export const isUsualOff = (p: { weekly_off: number | null; doj?: string | null } | undefined, date: string): boolean =>
   !!p && p.weekly_off !== null && weekdayOf(date) === p.weekly_off && !(p.doj && date < p.doj);
+
+/** Grey WO on the screen: every Sunday of the calendar, unless the person's weekly off of that week (Monday to Sunday) is already marked. */
+export const isGreySunday = (date: string, doj: string | null | undefined, codeAt: (date: string) => string | null | undefined): boolean =>
+  isUsualOff({ weekly_off: 0, doj }, date) &&
+  ![1, 2, 3, 4, 5, 6].some((n) => /^WO?$/i.test((codeAt(new Date(Date.parse(date) - n * 864e5).toISOString().slice(0, 10)) ?? "").trim()));
 
 /** Names are filled in while the period still runs, or as long as nobody has marked anything. */
 export const sheetTakesNames = (o: { editable: boolean; status: string; periodEnd: string; today: string; marks: number }): boolean =>
@@ -60,7 +65,7 @@ export const MUSTER_LEGEND = [
   "L = Leave",
 ] as const;
 export const MUSTER_LINES_NOTE = "First line = Regular duty. Second line = OT / ED (overtime, extra duty): write HOURS only. 1 = 1 hour, 2 = 2 hours, 4 = 4 hours, 8 = 8 hours.";
-export const MUSTER_GREY_NOTE = "Grey WO = usual weekly off. Worked that day? Write P over it. Off on another day instead? Cross the grey WO, write P, and write WO on the day taken.";
+export const MUSTER_GREY_NOTE = "Grey WO = Sunday. Worked on Sunday? Write P over it. Weekly off on another day? Write WO on that day.";
 export const MUSTER_NOTES = [MUSTER_LEGEND.join("   |   "), MUSTER_LINES_NOTE];
 
 export type BlankSheetPerson = { code: string; name: string; post: string; doj?: string | null; weeklyOff: number | null };

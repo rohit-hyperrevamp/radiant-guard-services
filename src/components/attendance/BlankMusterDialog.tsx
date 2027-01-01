@@ -58,7 +58,7 @@ export function BlankMusterDialog(p: {
     const { data } = await supabase.from("candidates").select("id, employee_code, full_name, preferred_joining_date, designation_id").eq("id", id).maybeSingle();
     if (!data) return;
     const { data: role } = data.designation_id ? await supabase.from("designations").select("name").eq("id", data.designation_id).maybeSingle() : { data: null };
-    setAdded((c) => [...c, { candidate_id: data.id, employee_code: data.employee_code, full_name: data.full_name, doj: data.preferred_joining_date, designation_id: data.designation_id, designation_name: role?.name ?? null, shift_hours: 0, listed: true, days_here: 0, days_main: 0, main_code: null, weekly_off: null }]);
+    setAdded((c) => [...c, { candidate_id: data.id, employee_code: data.employee_code, full_name: data.full_name, doj: data.preferred_joining_date, designation_id: data.designation_id, designation_name: role?.name ?? null, shift_hours: 0, listed: true, days_here: 0, days_main: 0, main_code: null, weekly_off: 0 }]);
   };
   const print = () => {
     p.onOpenChange(false);

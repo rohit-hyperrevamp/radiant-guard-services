@@ -24,15 +24,15 @@ CREATE FUNCTION tt.exp_row(_who text, _start date DEFAULT '2027-01-01') RETURNS 
 
 SELECT tt.work('driver','u','2026-12-01','2026-12-20',2), tt.work('driver','w','2026-12-21','2026-12-31');
 SELECT tt.work('driver2','u','2026-12-01','2026-12-05'), tt.work('driver2','w','2026-12-06','2026-12-31',0);
-SELECT tt.chk('most duties here: on the sheet, Tuesday off','t|17|17|2', tt.exp_row('driver'));
+SELECT tt.chk('most duties here: on the sheet, grey WO on Sunday though off on Tuesdays','t|17|17|0', tt.exp_row('driver'));
 SELECT tt.chk('most duties elsewhere: only offered','f|5|22|0', tt.exp_row('driver2'));
 -- One day at another client on 1 January must not move anyone.
 SELECT tt.work('driver','w','2027-01-01','2027-01-01');
 UPDATE candidates SET unit_id=tt.fill('{w}')::uuid WHERE id=tt.fill('{driver}')::uuid;
-SELECT tt.chk('a first January duty elsewhere changes nothing','t|17|17|2', tt.exp_row('driver'));
-SELECT tt.chk('February printed on 2 January: December still decides','t|17|17|2', tt.exp_row('driver','2027-02-01'));
+SELECT tt.chk('a first January duty elsewhere changes nothing','t|17|17|0', tt.exp_row('driver'));
+SELECT tt.chk('February printed on 2 January: December still decides','t|17|17|0', tt.exp_row('driver','2027-02-01'));
 SELECT tt.work('driver2','u','2027-01-01','2027-01-28');
-SELECT tt.chk('February: January decides, so the guard moves here','t|28|28|-', tt.exp_row('driver2','2027-02-01'));
+SELECT tt.chk('February: January decides, so the guard moves here','t|28|28|0', tt.exp_row('driver2','2027-02-01'));
 DELETE FROM attendance_entries WHERE entry_date>='2027-01-01' AND candidate_id IN (tt.fill('{driver}')::uuid, tt.fill('{driver2}')::uuid);
 -- Posted here without duties.
 UPDATE candidates SET unit_id=tt.fill('{u}')::uuid WHERE id IN (tt.fill('{nobody}')::uuid, tt.fill('{viewer}')::uuid);
@@ -41,9 +41,9 @@ SELECT tt.chk('new joiner posted here: on the sheet, Sunday off','t|0|0|0', tt.e
 SELECT tt.chk('old posting without duties: only offered','f|0|0|0', tt.exp_row('nobody'));
 -- Last worked here in November while the site has December: not on the sheet by itself.
 SELECT tt.work('nobody','u','2026-11-01','2026-11-20');
-SELECT tt.chk('stopped in November: only offered','f|20|20|%', tt.exp_row('nobody'));
+SELECT tt.chk('stopped in November: only offered','f|20|20|0', tt.exp_row('nobody'));
 DELETE FROM attendance_entries WHERE unit_id=tt.fill('{u}')::uuid AND entry_date>='2026-12-01';
-SELECT tt.chk('site without December yet: November is used','t|20|20|%', tt.exp_row('nobody'));
+SELECT tt.chk('site without December yet: November is used','t|20|20|0', tt.exp_row('nobody'));
 UPDATE candidates SET is_enabled=false, status='inactive' WHERE id=tt.fill('{nobody}')::uuid;
 SELECT tt.chk('someone who left is never listed','not there', tt.exp_row('nobody'));
 UPDATE candidates SET role_key='guard' WHERE id=tt.fill('{driver2}')::uuid;

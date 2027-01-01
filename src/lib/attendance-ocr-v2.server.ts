@@ -62,8 +62,8 @@ export const SHEET_MARK_RULES = `6. MARKS — read what is written in EACH cell;
    - EXTRA-DUTY-ONLY DAY — attendance cell BLANK but an OT amount under it: emit code "" with that ot and confident=true. Never turn a blank attendance cell into "P" just because OT sits under it.
    - RADIANT'S PRINTED BLANK SHEET — its foot says "Second line = OT / ED ... write HOURS only" and each person's two lines are labelled "Regular" and "OT / ED hours". On that sheet only:
      · every number in the OT / ED line is clock HOURS, also a lone "1" -> [1,"h"]; "8" -> [8,"h"]. Only a hand-written P there is one duty [1,"d"].
-     · a pale grey printed "WO" is the usual weekly off. Left untouched in a row that has hand-written marks -> "WO". In a row with no hand-written mark at all -> emit nothing for the whole row.
-     · P written over the grey WO: a worked weekly off (code "WO", ot [1,"d"]) — unless the grey WO is crossed out, or the same person has a hand-written WO within the six days before or after it: then the off was moved and this day is plain "P" with ot 0.
+     · a pale grey printed "WO" stands on every Sunday for everyone. Left untouched in a row that has hand-written marks -> "WO"; but when the same person has a hand-written WO in the six days before it, that was the weekly off -> emit nothing for the Sunday. In a row with no hand-written mark at all -> emit nothing for the whole row.
+     · P written over the grey WO: plain "P" with ot 0 — the printed WO is not the writer's mark, so this is NOT a worked weekly off. Extra duty only when the OT / ED line of that day says so.
 `;
 
 const SYSTEM_PROMPT = `You are a meticulous OCR engine reading a hand-written or printed monthly attendance / muster-roll sheet from India. This data drives payroll and client invoicing: a single wrong cell causes a financial error, so accuracy matters far more than speed.
