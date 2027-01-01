@@ -1,3 +1,5 @@
+import { BlankMusterDialog } from "@/components/attendance/BlankMusterDialog";
+import { fetchExpectedPeople, isUsualOff, MUSTER_LEGEND, MUSTER_LINES_NOTE, MUSTER_NOTES, sheetTakesNames, suggestedLine, type ExpectedPerson } from "@/lib/muster-prefill";
 import { roleQuantity } from "@/lib/role-quantity";
 import { undoPlan, undoStillFits, type UndoStep } from "@/lib/attendance-undo";
 import { searchCandidates } from "@/lib/employee-search";
@@ -237,6 +239,7 @@ function ActiveAttendancePage() {
   return <ActiveClientBoundary unitId={unitId}><MusterRollPage key={[unitId, start, end, month, year].join("|")} /></ActiveClientBoundary>;
 }
 
+const NO_PEOPLE: ExpectedPerson[] = [];
 const SERVICE_PROVIDER = {
   name: "Radiant Guard Services Pvt. Ltd.",
   address: "Office No. 818, 8th Floor, Clover Hills Plaza, NIBM Road, Pune. 411048",
@@ -955,10 +958,9 @@ function MusterRollPage() {
   });
 
   // ---- Period roster -----------------------------------------------------
-  // Every period starts with an EMPTY muster roll. Unit mappings (primary
-  // guards, relievers, unit scopes) never pre-fill a month: whatever is
-  // uploaded — or added by hand — for that period IS the master roster for
-  // that period. People appear only once they have attendance for these dates.
+  // People appear once they have attendance for these dates, are added by hand, or — while the sheet is
+  // still being filled — because this was their main client last month (`expectedPeople`, a suggestion
+  // that is never saved). Plain unit mappings never pre-fill a month.
   const entriesQK = ["attendance-entries-v4", unitId, periodStart, periodEnd];
   const sheetKey = sheetKeyOf({ unitId, periodStart, periodEnd });
   const { data: savedEntries = NO_ENTRIES, isSuccess: entriesLoaded, dataUpdatedAt: entriesReadAt } = useQuery({
@@ -1128,18 +1130,90 @@ function MusterRollPage() {
       toast.error(errorText(e, "Could not clear the mark"));
     }
   };
+  const { canAction } = useCurrentPermissions();
+  const canApprove = canAction("attendance", "approve", "approve");
+  const canMark = canAction("attendance", "mark", "edit");
+  const canUpload = canAction("attendance", "upload", "edit");
+  const canSubmit = canAction("attendance", "submit", "edit");
+  const canReopen = canAction("attendance", "reopen", "approve");
+  const canAmend = canAction("attendance", "amend", "approve");
+
+  type SheetStatus = "draft" | "submitted" | "approved" | "rejected";
+  type SheetRow = {
+    id: string;
+    status: SheetStatus;
+    rejection_reason: string;
+    review_proof_url: string | null;
+    submitted_by: string | null;
+    current_version: number | null;
+    amendment_status: AmendmentStatus | null;
+  };
+  const sheetQK = ["attendance-sheet", unitId, periodStart, periodEnd];
+  const { data: sheet, isSuccess: sheetLoaded } = useQuery({
+    queryKey: sheetQK,
+    queryFn: async (): Promise<SheetRow | null> => {
+      const { data, error } = await supabase
+        .from("attendance_sheets" as never)
+        .select(
+          "id, status, rejection_reason, review_proof_url, submitted_by, current_version, amendment_status",
+        )
+        .eq("unit_id", unitId)
+        .eq("period_start", periodStart)
+        .eq("period_end", periodEnd)
+        .maybeSingle();
+      if (error) throw error;
+      return data as unknown as SheetRow | null;
+    },
+    enabled: Boolean(periodUnitId && periodStart && periodEnd),
+  });
+  const status: SheetStatus = sheet?.status ?? "draft";
+  const currentVersion = Math.max(1, Number(sheet?.current_version) || 1);
+  const amendment: AmendmentStatus = (sheet?.amendment_status ?? "none") as AmendmentStatus;
+
+  // FO/admin edit when draft or rejected. Approver may also edit inline while
+  // the sheet is submitted (HR can fix in place instead of bouncing back).
+  // An open amendment (v2+) is editable again even though the sheet is approved.
+  const editable = attendanceSheetEditable({ status, amendment }, { canMark, canApprove });
+
   // People added to this period by hand (slot mapping / add line item) before
   // any attendance exists for them. Cleared when the period or unit changes.
   const [manualRosterIds, setManualRosterIds] = useState<Set<string>>(() => new Set<string>());
   useEffect(() => {
     setManualRosterIds(new Set<string>());
   }, [unitId, periodStart, periodEnd]);
-  const periodRosterIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const e of entries as EntryRow[]) ids.add(e.candidate_id);
-    for (const id of manualRosterIds) ids.add(id);
-    return ids;
-  }, [entries, manualRosterIds]);
+  const takesNames = Boolean(contractInfo?.contractId) && entriesLoaded && sheetLoaded && sheetTakesNames({ editable, status, periodEnd, today: todayStr, marks: entries.length });
+  const { data: expectedPeople = NO_PEOPLE } = useQuery({
+    queryKey: ["attendance-expected-people", unitId, periodStart, periodEnd],
+    enabled: Boolean(periodUnitId) && takesNames,
+    queryFn: () => fetchExpectedPeople(unitId, periodStart, periodEnd),
+  });
+  const removedKey = `radiant.muster.removed.${unitId}.${periodStart}`;
+  const [removedNames, setRemovedNames] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    try {
+      setRemovedNames(new Set(JSON.parse(localStorage.getItem(removedKey) ?? "[]") as string[]));
+    } catch {
+      setRemovedNames(new Set());
+    }
+  }, [removedKey]);
+  const keepRemoved = (next: ReadonlySet<string>) => {
+    setRemovedNames(next);
+    try {
+      localStorage.setItem(removedKey, JSON.stringify([...next]));
+    } catch {
+      // private window: the choice lasts until the page closes
+    }
+  };
+  const expectedById = useMemo(() => new Map(takesNames ? expectedPeople.map((x) => [x.candidate_id, x]) : []), [expectedPeople, takesNames]);
+  const markedIds = useMemo(() => new Set((entries as EntryRow[]).map((e) => e.candidate_id)), [entries]);
+  /** Listed from last month, nothing marked yet. */
+  const suggestedIds = useMemo(
+    () => new Set([...expectedById.values()].filter((x) => x.listed && !markedIds.has(x.candidate_id) && !manualRosterIds.has(x.candidate_id) && !removedNames.has(x.candidate_id)).map((x) => x.candidate_id)),
+    [expectedById, markedIds, manualRosterIds, removedNames],
+  );
+  const periodRosterIds = useMemo(() => new Set([...markedIds, ...manualRosterIds, ...suggestedIds]), [markedIds, manualRosterIds, suggestedIds]);
+  /** Light grey WO: the person's usual weekly off on a day without a mark. */
+  const greyOff = (candidateId: string, date: string) => isUsualOff(expectedById.get(candidateId), date);
   // Back-office people (Field Officer, HR, managers…) with attendance saved on a
   // billable designation at this site. Payroll and the invoice count those lines
   // (only Field-Officer-designation lines are left off there), so the sheet shows
@@ -1229,45 +1303,6 @@ function MusterRollPage() {
   }, [maxPDaysByDesignation]);
 
   const queryClient = useQueryClient();
-  const { canAction } = useCurrentPermissions();
-  const canApprove = canAction("attendance", "approve", "approve");
-  const canMark = canAction("attendance", "mark", "edit");
-  const canUpload = canAction("attendance", "upload", "edit");
-  const canSubmit = canAction("attendance", "submit", "edit");
-  const canReopen = canAction("attendance", "reopen", "approve");
-  const canAmend = canAction("attendance", "amend", "approve");
-
-  type SheetStatus = "draft" | "submitted" | "approved" | "rejected";
-  type SheetRow = {
-    id: string;
-    status: SheetStatus;
-    rejection_reason: string;
-    review_proof_url: string | null;
-    submitted_by: string | null;
-    current_version: number | null;
-    amendment_status: AmendmentStatus | null;
-  };
-  const sheetQK = ["attendance-sheet", unitId, periodStart, periodEnd];
-  const { data: sheet, isSuccess: sheetLoaded } = useQuery({
-    queryKey: sheetQK,
-    queryFn: async (): Promise<SheetRow | null> => {
-      const { data, error } = await supabase
-        .from("attendance_sheets" as never)
-        .select(
-          "id, status, rejection_reason, review_proof_url, submitted_by, current_version, amendment_status",
-        )
-        .eq("unit_id", unitId)
-        .eq("period_start", periodStart)
-        .eq("period_end", periodEnd)
-        .maybeSingle();
-      if (error) throw error;
-      return data as unknown as SheetRow | null;
-    },
-    enabled: Boolean(periodUnitId && periodStart && periodEnd),
-  });
-  const status: SheetStatus = sheet?.status ?? "draft";
-  const currentVersion = Math.max(1, Number(sheet?.current_version) || 1);
-  const amendment: AmendmentStatus = (sheet?.amendment_status ?? "none") as AmendmentStatus;
 
   // Payroll-run state for this period — used to decide whether the
   // "Send for Payroll & Invoice" handoff has happened.
@@ -1313,10 +1348,6 @@ function MusterRollPage() {
   const amendmentApproved = amendment === "approved";
   const amendmentActive = amendmentOpen || amendmentSubmitted || amendmentApproved;
 
-  // FO/admin edit when draft or rejected. Approver may also edit inline while
-  // the sheet is submitted (HR can fix in place instead of bouncing back).
-  // An open amendment (v2+) is editable again even though the sheet is approved.
-  const editable = attendanceSheetEditable({ status, amendment }, { canMark, canApprove });
 
   const [offContractMsg, setOffContractMsg] = useState<string | null>(null);
   const noPostMsg = /\bno post\b/i.test(offContractMsg ?? "");
@@ -2459,7 +2490,9 @@ function MusterRollPage() {
       // A guard may be deployed at many units — "is_home_mapped" here means
       // "regularly assigned to this unit", not "this is their only unit".
       const assigned = (emp as { is_home_mapped?: boolean }).is_home_mapped === true;
-      const lines = ((emp as { lines?: UnitLine[] }).lines ?? []) as UnitLine[];
+      const posted = ((emp as { lines?: UnitLine[] }).lines ?? []) as UnitLine[];
+      const suggested = suggestedIds.has(emp.id) ? expectedById.get(emp.id) : undefined;
+      const lines = suggested ? suggestedLine(posted, suggested) : posted;
       const savedLines = entries.filter((e) => e.candidate_id === emp.id);
       const pushRow = (
         designationId: string | null,
@@ -2596,7 +2629,7 @@ function MusterRollPage() {
           a.i - b.i,
       )
       .map((x) => x.r);
-  }, [employees, entries, extraRows, contractDesignations, periodStart, periodEnd, allDesigNames, todayStr]);
+  }, [employees, entries, extraRows, contractDesignations, periodStart, periodEnd, allDesigNames, todayStr, suggestedIds, expectedById]);
 
   // Lines saved on a role the contract doesn't have (they would bill 0): shown in red with a one-click move to a contract role.
   const offContractLines = useMemo(() => {
@@ -3911,11 +3944,25 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
     }
   };
 
+  const [blankOpen, setBlankOpen] = useState(false);
+  const blankPeriods = useMemo(() => {
+    const one = (cells: typeof periodCells, y: number, m: number) => ({
+      label: `${MONTH_NAMES[m]} ${y}`,
+      dates: cells.map((c) => c.date),
+      period: cells.length ? `${formatPretty(cells[0].date)} – ${formatPretty(cells[cells.length - 1].date)}` : "",
+    });
+    const last = new Date(`${periodEnd}T00:00:00Z`);
+    const next = new Date(Date.UTC(last.getUTCFullYear(), last.getUTCMonth() + 1, 1));
+    const [y, m] = [next.getUTCFullYear(), next.getUTCMonth()];
+    return [one(periodCells, year, monthIdx), one(buildPeriodCells(y, m, payrollWindow ?? null), y, m)];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [periodCells, periodEnd, year, monthIdx, payrollWindow]);
+
   const handleExportAttendance = () => {
     const rows: Array<Record<string, unknown>> = [];
     let sl = 0;
     for (const mr of musterRows) {
-      if (mr.vacant) continue;
+      if (mr.vacant || suggestedIds.has(mr.candidateId)) continue;
       sl += 1;
       const edOnlyLine = Boolean(mr.otOnly);
       const totals = computeTotalsForRow(
@@ -3931,8 +3978,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         line: mr.reliever ? "Reliever" : "Regular",
         doj: mr.emp.doj ? new Date(mr.emp.doj).toLocaleDateString("en-GB") : "",
       };
-      const att: Record<string, unknown> = { ...base, row: "Attendance" };
-      const ed: Record<string, unknown> = { ...base, sl: "", row: "ED hrs" };
+      const att: Record<string, unknown> = { ...base, row: "Regular duty" };
+      const ed: Record<string, unknown> = { ...base, sl: "", row: "OT / ED hours" };
       const rowShift = rowShiftHours(mr.key);
       let hasEd = false;
       for (const cell of periodCells) {
@@ -3964,7 +4011,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       if (hasEd) rows.push(ed);
     }
     if (rows.length === 0) {
-      toast.error("No employees on this sheet to export");
+      // Nothing marked yet: the only useful copy is the one to fill by hand.
+      setBlankOpen(true);
       return;
     }
     const columns = [
@@ -3994,11 +4042,23 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       filename,
       rows,
       columns,
+      notes: MUSTER_NOTES,
       labels: {
         xlsx: { title: "Excel (XLS)", desc: "Filled attendance as a spreadsheet" },
         pdf: { title: "PDF — attendance only", desc: "Filled attendance, without the proof sheet" },
       },
       extraOptions: [
+        {
+          key: "blank",
+          title: "Blank sheet to fill by hand",
+          desc: "Names, IDs and weekly offs printed, for this month or the next",
+          placement: "start",
+          icon: "print",
+          run: () => {
+            setBlankOpen(true);
+            return false;
+          },
+        },
         {
           key: "pdf-proof",
           title: "PDF — attendance + proof",
@@ -4011,7 +4071,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               loadAttendanceProofFiles(unitId, periodStart, periodEnd),
             ]);
             await downloadAttendanceWithProof({
-              payload: { filename, rows, columns },
+              payload: { filename, rows, columns, notes: MUSTER_NOTES },
               proofs,
               filename: `${filename}_with_proof`,
             });
@@ -4218,6 +4278,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                 </th>
                 <th className="border border-slate-400 p-1 text-left align-middle">Designation</th>
                 <th className="border border-slate-400 p-1 align-middle">DOJ</th>
+                <th className="border border-slate-400 p-1 align-middle">Line</th>
                 <th className="border border-slate-400 p-1 align-middle" colSpan={dayCount}>
                   Days
                 </th>
@@ -4262,6 +4323,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                 <th className="border border-slate-400 p-1"></th>
                 <th className="border border-slate-400 p-1"></th>
                 <th className="border border-slate-400 p-1"></th>
+                <th className="border border-slate-400 p-1"></th>
                 {periodCells.map((cell) => {
                   const isMonthBoundary = cell.dayNum === 1 || cell === periodCells[0];
                   const isFuture = cell.date > todayStr;
@@ -4295,25 +4357,25 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={9 + dayCount} className="p-4 text-slate-500">
+                  <td colSpan={10 + dayCount} className="p-4 text-slate-500">
                     Loading roster…
                   </td>
                 </tr>
               ) : rosterError ? (
                 <tr>
-                  <td colSpan={9 + dayCount} className="p-6 text-red-600">
+                  <td colSpan={10 + dayCount} className="p-6 text-red-600">
                     Failed to load mapped employees for this unit.
                   </td>
                 </tr>
               ) : musterRows.length === 0 ? (
                 <tr>
-                  <td colSpan={9 + dayCount} className="p-6 text-slate-500">
+                  <td colSpan={10 + dayCount} className="p-6 text-slate-500">
                     No active security guards are mapped to this unit.
                   </td>
                 </tr>
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={9 + dayCount} className="p-6 text-slate-500">
+                  <td colSpan={10 + dayCount} className="p-6 text-slate-500">
                     No rows match &ldquo;{musterQuery}&rdquo;.
                   </td>
                 </tr>
@@ -4432,8 +4494,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                               </button>
                               <button
                                 type="button"
-                                title="Delete this line and its attendance for this period"
-                                onClick={() => void deleteMusterLine(mr)}
+                                title={suggestedIds.has(mr.candidateId) ? "Not on this sheet: take the name off (nothing is deleted)" : "Delete this line and its attendance for this period"}
+                                onClick={() => (suggestedIds.has(mr.candidateId) ? keepRemoved(new Set([...removedNames, mr.candidateId])) : void deleteMusterLine(mr))}
                                 className="rounded-full p-0.5 text-slate-400 hover:text-rose-600"
                               >
                                 <Trash2 className="h-3 w-3" />
@@ -4469,6 +4531,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                         {mr.emp.doj ? new Date(mr.emp.doj).toLocaleDateString("en-GB") : "—"}
                         {mr.emp.doj && mr.emp.doj > periodStart && !mr.vacant ? <WhyHint why={whyBeforeJoining(new Date(mr.emp.doj).toLocaleDateString("en-GB"))} /> : null}
                       </td>
+                      <td className={cn(cellBase, "whitespace-nowrap px-1 text-[9px] text-slate-600")}>Regular</td>
                       {periodCells.map((cell) => {
                         const date = cell.date;
                         const isFuture = date > todayStr;
@@ -4488,9 +4551,10 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                                 ? // Extra-duty-only day (reliever / monthly cap): the hours show in the ED row; no
                                   // invented code here — "ED" is not an attendance code and it is not an absence.
                                   ""
-                                : !isFuture && !beforeDoj
+                                : !isFuture && !beforeDoj && !suggestedIds.has(mr.candidateId) && !greyOff(mr.candidateId, date)
                                   ? "A"
                                   : "";
+                        const usualOff = !displayCode && !mr.vacant && !edOnlyLine && !(Number(entry?.ot_hours) > 0) && greyOff(mr.candidateId, date);
                         const codeMeta = displayCode ? codeMap.get(displayCode) : undefined;
                         const isImplicitAbsent = !entry?.code && displayCode === "A";
                         const isSelected = selectedCells.has(`${mr.key}|${date}`);
@@ -4591,7 +4655,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                               )}
                               style={{ color: sundayAsP ? "#0f766e" : codeMeta?.color }}
                             >
-                              {displayCode}
+                              {usualOff ? <span data-grey-off className="text-[9px] font-medium text-slate-400" title="Usual weekly off, not marked yet">WO</span> : displayCode}
                             </div>
                           </td>
                         );
@@ -4638,6 +4702,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                       </td>
                     </tr>,
                     <tr key={mr.key + "-ot"} data-open-slot={mr.vacant ? "" : undefined} className={cn(nameMismatchByCandidate.has(mr.candidateId) && !offContractKeys.has(`${mr.candidateId}|${mr.designationId ?? ""}`) && "bg-amber-50 dark:bg-amber-500/10")}>
+                      <td className={cn(cellBase, "whitespace-nowrap px-1 text-[9px] text-slate-600")}>OT / ED</td>
                       {periodCells.map((cell) => {
                         const date = cell.date;
                         const isFuture = date > todayStr;
@@ -5965,6 +6030,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                     otOnly: Boolean(mr.otOnly),
                     reliever: Boolean(mr.reliever),
                     totals: phoneTotals.get(mr.key),
+                    weeklyOff: expectedById.get(mr.candidateId)?.weekly_off ?? null,
                     nameFlag: nameMismatchByCandidate.has(mr.candidateId) ? (
                       <NameMismatchFlag
                         info={nameMismatchByCandidate.get(mr.candidateId)!}
@@ -6003,6 +6069,21 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           />
         </section>
       ) : null}
+
+      {suggestedIds.size > 0 || removedNames.size > 0 ? (
+        <div className={cn("flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-muted/40 px-3 py-2 text-sm print:hidden", phone && "order-1")} data-suggested-names>
+          <span>
+            {suggestedIds.size > 0 ? `${suggestedIds.size} ${suggestedIds.size === 1 ? "name" : "names"} listed from last month's duties. Nothing is saved until you mark a day.` : "Names from last month were taken off this sheet."}
+          </span>
+          <span className="flex gap-2">
+            {removedNames.size > 0 && <Button size="sm" variant="ghost" onClick={() => keepRemoved(new Set())}>Put back {removedNames.size}</Button>}
+            <Button size="sm" variant="outline" onClick={() => setBlankOpen(true)}>Print blank sheet</Button>
+          </span>
+        </div>
+      ) : null}
+      {blankOpen && (
+        <BlankMusterDialog open={blankOpen} onOpenChange={setBlankOpen} unitId={unitId} client={principalEmployer} address={principalAddress || ""} provider={SERVICE_PROVIDER} periods={blankPeriods} removed={removedNames} />
+      )}
 
       {selectionBars}
 
@@ -6073,9 +6154,13 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           {renderMusterTable(visibleMusterRows, editable)}
         </div>
 
-        <div className="mt-3 hidden text-[10px] text-slate-600 sm:block">
-          Att = Attendance · ED row = Extra duty hours (converted to ED days at the contractual
-          shift length) · Each (employee × designation) is a separate payroll line.
+        <div className="mt-3 text-[10px] leading-relaxed text-slate-700" data-muster-legend>
+          <div className="font-semibold">{MUSTER_LEGEND.join("  |  ")}</div>
+          <div>{MUSTER_LINES_NOTE}</div>
+          {suggestedIds.size > 0 && <div>Grey WO = usual weekly off, not marked yet. It is not saved or counted until you mark the day.</div>}
+        </div>
+        <div className="mt-1 hidden text-[10px] text-slate-600 sm:block">
+          Hours are turned into extra-duty days at the contract's duty length. Each employee and post is a separate payroll line.
         </div>
       </div>
       {/* Duties by role: floats over the muster on computers, plain chips on phones */}

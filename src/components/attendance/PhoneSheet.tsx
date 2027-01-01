@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { roundDutyDays } from "@/lib/duty-days";
 import { haptic } from "@/lib/haptics";
 import { boxCells, cellOpen, type Box, type SheetLine, type SheetRow } from "@/lib/phone-sheet";
+import { isUsualOff } from "@/lib/muster-prefill";
 import { useDutyLanguage } from "@/lib/duty-language";
 import type { PreviewDay } from "@/components/attendance/MonthPreview";
 
@@ -20,6 +21,8 @@ export type PhoneSheetRow = SheetRow & {
   employeeCode: string;
   designation: string;
   reliever: boolean;
+  /** Usual weekly off (0 = Sunday): a grey WO on days without a mark, never saved by itself. */
+  weeklyOff?: number | null;
   /** "!" when the attendance sheet's name / ID is not this employee's (tap for details). */
   nameFlag?: ReactNode;
   /** The page's own totals, never counted here. */
@@ -229,7 +232,7 @@ export function PhoneSheet(p: {
   }, [focusDate, focusRow, p.loading, dates[0], rows.length === 0]);
 
   const people = rows.filter((r) => !r.vacant && !r.otOnly && (!r.doj || p.date >= r.doj));
-  const unmarked = editable && p.date <= todayStr ? people.filter((r) => !p.codeAt(r.key, p.date) && !p.otAt(r.key, p.date) && !sending.has(`${r.key}|${p.date}`)) : [];
+  const unmarked = editable && p.date <= todayStr ? people.filter((r) => !p.codeAt(r.key, p.date) && !p.otAt(r.key, p.date) && !isUsualOff({ weekly_off: r.weeklyOff ?? null }, p.date) && !sending.has(`${r.key}|${p.date}`)) : [];
   const dayName = new Intl.DateTimeFormat(lang === "hi" ? "hi-IN" : "en-IN", { day: "numeric", month: "short" }).format(new Date(`${p.date}T12:00:00`));
   const selected = box ? boxCells(rows, dates, box, todayStr).length : 0;
   const save = p.save;
@@ -334,6 +337,7 @@ const Line = memo(function Line(p: {
         const color = code ? p.colorOf(code) : undefined;
         const markOpen = cellOpen(row, date, "mark", p.todayStr);
         const otOpen = cellOpen(row, date, "ot", p.todayStr);
+        const otOpenOrLater = !row.otOnly && !row.vacant;
         const on = d >= p.from && d <= p.to;
         const label = `${row.name}, ${Number(date.slice(8))}`;
         return (
@@ -341,7 +345,7 @@ const Line = memo(function Line(p: {
             <button type="button" data-no-pill data-cell={`${r},${d},mark`} aria-disabled={!markOpen || !p.editable} onClick={() => p.onCell("mark", r, d)}
               aria-label={`${label}: ${code || "not marked"}`} className={cn("flex h-11 w-[42px] items-center justify-center text-base font-bold leading-none", otOpen && !markOpen && "bg-muted/60", on && p.line === "mark" && markOpen && "ring-2 ring-inset ring-accent")}
               style={{ borderRadius: 0, color, background: color ? `color-mix(in oklab, ${color} 14%, var(--card))` : undefined }}>
-              {code || (markOpen && !ot ? <span className="text-sm font-normal text-muted-foreground/60">–</span> : null)}
+              {code || (!ot && otOpenOrLater && isUsualOff({ weekly_off: row.weeklyOff ?? null, doj: row.doj }, date) ? <span className="text-xs font-medium text-muted-foreground/60">WO</span> : markOpen && !ot ? <span className="text-sm font-normal text-muted-foreground/60">–</span> : null)}
             </button>
             <button type="button" data-no-pill data-cell={`${r},${d},ot`} aria-disabled={!otOpen || !p.editable} onClick={() => p.onCell("ot", r, d)}
               aria-label={`${label}: OT ${ot ? `${ot} h` : "none"}`} className={cn("flex h-9 w-[42px] items-center justify-center border-t border-dashed border-border text-xs font-semibold leading-none", ot ? "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100" : "text-muted-foreground/50", on && p.line === "ot" && otOpen && "ring-2 ring-inset ring-amber-500")}

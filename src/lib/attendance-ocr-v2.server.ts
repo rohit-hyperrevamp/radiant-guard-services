@@ -60,6 +60,10 @@ export const SHEET_MARK_RULES = `6. MARKS — read what is written in EACH cell;
    - P marks written in the OT line on dates where the attendance line is BLANK (not a weekly-off mark — see WORKED WEEKLY OFF): if the printed P Days / T Days total counts them as present days, they are attendance -> emit code "P" with ot 0. Only when the totals count them as OT are they extra duty -> code "" with ot [1,"d"].
    - SPECIAL CASE — shorthand "D" or "ED" in the attendance cell (optionally with a number, e.g. "D ,1") means PRESENT plus that many extra duties: code "P", ot [number or 1, "d"]. Never emit code "D" or "ED".
    - EXTRA-DUTY-ONLY DAY — attendance cell BLANK but an OT amount under it: emit code "" with that ot and confident=true. Never turn a blank attendance cell into "P" just because OT sits under it.
+   - RADIANT'S PRINTED BLANK SHEET — its foot says "Second line = OT / ED ... write HOURS only" and each person's two lines are labelled "Regular" and "OT / ED hours". On that sheet only:
+     · every number in the OT / ED line is clock HOURS, also a lone "1" -> [1,"h"]; "8" -> [8,"h"]. Only a hand-written P there is one duty [1,"d"].
+     · a pale grey printed "WO" is the usual weekly off. Left untouched in a row that has hand-written marks -> "WO". In a row with no hand-written mark at all -> emit nothing for the whole row.
+     · P written over the grey WO: a worked weekly off (code "WO", ot [1,"d"]) — unless the grey WO is crossed out, or the same person has a hand-written WO within the six days before or after it: then the off was moved and this day is plain "P" with ot 0.
 `;
 
 const SYSTEM_PROMPT = `You are a meticulous OCR engine reading a hand-written or printed monthly attendance / muster-roll sheet from India. This data drives payroll and client invoicing: a single wrong cell causes a financial error, so accuracy matters far more than speed.

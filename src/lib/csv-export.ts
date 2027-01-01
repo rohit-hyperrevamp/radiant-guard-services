@@ -18,6 +18,8 @@ export type ExportRequestPayload = {
   filename: string;
   rows: Array<Record<string, unknown>>;
   columns: ExportColumn[];
+  /** Plain lines under the table: at the foot of every PDF page, on a second sheet "How to read" in Excel (an import reads the first). */
+  notes?: string[];
   // Optional per-format overrides used by the chooser.
   labels?: {
     xlsx?: { title?: string; desc?: string };
@@ -296,6 +298,11 @@ export async function writeXlsx(payload: ExportRequestPayload, progress?: Export
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
+  if (payload.notes?.length) {
+    const notes = XLSX.utils.aoa_to_sheet(payload.notes.map((n) => [n]));
+    notes["!cols"] = [{ wch: 120 }];
+    XLSX.utils.book_append_sheet(wb, notes, "How to read");
+  }
   await progress?.step("Saving the file");
   await saveWorkbook(XLSX, wb, `${stripExtension(filename)}-${timestamp()}.xlsx`);
 }
@@ -456,6 +463,7 @@ export async function writePdf(
       doc.setFontSize(8);
       doc.setTextColor(120, 120, 120);
       doc.text(`Page ${page}`, pageW - margin, pageH - 8, { align: "right" });
+      (payload.notes ?? []).forEach((note, i, all) => doc.text(note, margin, pageH - 8 - (all.length - 1 - i) * 11));
       doc.setTextColor(0);
     },
   });
