@@ -507,6 +507,7 @@ function OfferSummary({ req }: { req: Req }) {
     ["Monthly CTC", inr(Number(o.monthly_ctc) || 0)], ["Monthly gross", Number(o.monthly_gross) ? inr(Number(o.monthly_gross)) : "—"],
     ["Joining", formatDate(o.joining_date ? String(o.joining_date) : null)], ["Designation", nm(mq.data?.designations, o.designation_id)],
     ["Department", nm(mq.data?.departments, o.department_id)], ["Reports to", o.reports_to ? String(mgrQ.data ?? "…") : "—"],
+    ["App role", o.role_key ? String(o.role_key).replace(/_/g, " ") : "—"],
     ...(o.unit_id ? [["Works at", siteQ.data?.name ? `${siteQ.data.name} (${siteQ.data.code})` : siteQ.isPending ? "…" : "—"] as [string, string]] : []),
   ];
   return (

@@ -1,7 +1,24 @@
 import { cleanLedgerName, type PayrollUnitRow } from "@/lib/payroll-engine";
 import { isBillingAddOn, legacyAddOnTotal } from "@/lib/contract-billing-addons";
 import { isStatutoryOnlyChange } from "@/lib/payroll-statutory-correction";
-import type { AmendmentDelta, fetchRunSnapshots } from "@/lib/payroll-process";
+import type { AmendmentDelta, fetchRunSnapshots, ProcessableRow } from "@/lib/payroll-process";
+import { keepPaidPayslips } from "@/lib/attendance-correction";
+
+/**
+ * The payslips an amendment saves. Only the people it adjusts get new figures; everyone else repeats the payslip
+ * they were paid on. Otherwise a uniform charge or a rate entered after the payroll would show as taken (or paid)
+ * on the new version although no money moved, and it would never be recovered.
+ */
+export function amendmentPayslips<R extends ProcessableRow>(
+  rows: R[],
+  paid: Parameters<typeof keepPaidPayslips>[1],
+  adjusted: Set<string>,
+): (R | ProcessableRow)[] {
+  const before = new Set(paid.map((p) => p.candidate_id));
+  const keep = new Set([...before].filter((id) => !adjusted.has(id)));
+  // Never paid here and not adjusted now: no payslip, because nothing is paid to them by this amendment.
+  return keepPaidPayslips(rows.filter((r) => adjusted.has(r.candidateId) || before.has(r.candidateId) || Math.abs(r.netPay ?? 0) < 0.005), paid, keep);
+}
 
 // Employees whose money moved between the last paid snapshot and now.
 // An employee can hold several register rows (one per unit designation), so
@@ -37,6 +54,11 @@ export function amendmentDeltasFor(input: {
     employer: { name: string; amount: number }[];
   };
   const live = new Map<string, LiveAgg>();
+  const nothingNow = (p: { employee_code: string; full_name: string }): LiveAgg => ({
+    code: p.employee_code, name: p.full_name,
+    after: { paidDays: 0, edDays: 0, gross: 0, totalDeductions: 0, totalEmployer: 0, netPay: 0 },
+    earnings: [], additions: [], deductions: [], employer: [],
+  });
   for (const r of rows) {
     if (!r.wages) continue;
     const prevAgg = live.get(r.id);
@@ -77,7 +99,13 @@ export function amendmentDeltasFor(input: {
   for (const [candidateId, choice] of Object.entries(guardChoices ?? {})) {
     const p = prev.get(candidateId);
     if (choice === "recover" && p && !live.has(candidateId))
-      live.set(candidateId, { code: p.employee_code, name: p.full_name, after: { paidDays: 0, edDays: 0, gross: 0, totalDeductions: 0, totalEmployer: 0, netPay: 0 }, earnings: [], additions: [], deductions: [], employer: [] });
+      live.set(candidateId, nothingNow(p));
+  }
+  // An ordinary amendment that moved all his days to someone else (or removed them): he was paid here and now has no
+  // line at all, so what he was paid is listed too. Without this the month would be paid twice.
+  if (!guardChoices) for (const candidateId of amendedCandidateIds ?? []) {
+    const p = prev.get(candidateId);
+    if (p && !live.has(candidateId)) live.set(candidateId, nothingNow(p));
   }
   for (const [candidateId, l] of live) {
     if (leaveIds.has(candidateId)) continue;

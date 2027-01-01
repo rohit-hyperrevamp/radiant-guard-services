@@ -3,6 +3,7 @@ import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, CheckCircle2, ChevronRight, Download, FileDown, Pencil, Plus, Receipt, Trash2, Wallet, X, Clock3, HandCoins, Map as MapIcon, Calculator, Route as RouteIcon, ExternalLink, Fuel, NotebookPen, ShieldCheck, Wrench } from "lucide-react";
 import { toast } from "sonner";
+import { fetchAllPages } from "@/lib/supabase-batch";
 import { supabase } from "@/integrations/supabase/client";
 import { DataPagination, usePagination } from "@/components/DataPagination";
 import { logActivity } from "@/lib/activity-log";
@@ -228,15 +229,15 @@ function ExpensesPage() {
     queryKey: [...QK, range.from, range.to, search.id ?? ""],
     queryFn: async (): Promise<Row[]> => {
       const cols = "*,submitter:candidates!submitted_by(full_name,employee_code)";
-      const { data, error } = await supabase
+      const data = await fetchAllPages<Record<string, unknown>>((a, b) => supabase
         .from(ENTITY as never)
         .select(cols)
         .or(`and(entry_date.gte.${range.from},entry_date.lte.${range.to}),status.eq.submitted,and(status.eq.approved,payment_mode.in.(${REIMBURSABLE_MODES.join(",")}))`)
         .order("entry_date", { ascending: false })
         .order("created_at", { ascending: false })
-        .limit(2000);
-      if (error) throw error;
-      const rows = (data as unknown as Record<string, unknown>[]).map(toRow);
+        .order("id")
+        .range(a, b));
+      const rows = data.map(toRow);
       if (search.id && !rows.some((r) => r.id === search.id)) {
         const one = await supabase.from(ENTITY as never).select(cols).eq("id", search.id).maybeSingle();
         if (one.data) rows.unshift(toRow(one.data as unknown as Record<string, unknown>));

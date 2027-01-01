@@ -5,7 +5,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {
   from: () => ({ select: async () => ({ data: [{ id: "t", code: "general_deduction", name: "General" }], error: null }) }),
   rpc: async (_n: string, a: { _payload: never }) => { state.payload = a._payload; return { error: null, data: 0 }; },
 } }));
-import { amendmentDeltasFor } from "./payroll-amendment-deltas";
+import { amendmentDeltasFor, amendmentPayslips } from "./payroll-amendment-deltas";
 import { processPayrollAmendment } from "./payroll-process";
 
 type L = { name: string; amount: number };
@@ -51,5 +51,34 @@ describe("payroll amendment and additions", () => {
     // Wages of someone whose attendance did not move are still never adjusted.
     expect((await amend(slip(20, 10000, []), slip(20, 10400, []), [])).people).toBe(0);
     expect((await amend(slip(20, 10000, []), slip(20, 10400, [inc(1500)]), [])).people).toBe(0);
+  });
+});
+
+describe("an amendment never loses or repeats money", () => {
+  const paid = (id: string, net: number, recoveries: { id: string; amount: number }[] = []) => ({
+    candidate_id: id, version: 1, employee_code: id, full_name: id, paid_days: 26, ed_days: 0, gross: net, total_deductions: 0, total_employer: 0, net_pay: net,
+    earnings: [{ name: "Basic", amount: net }], deductions: [], employer_contributions: [], additions: [], recoveries, on_hold: false, posted_at: "",
+  });
+  const now = (id: string, net: number) => ({ id, employeeCode: id, name: id, totals: { tDays: 26, otDays: 0 }, wages: { components: [{ name: "Basic", amount: net }], additions: [], deductions: [], employerContributions: [], earnedGross: net, totalDeductions: 0, totalEmployerContributions: 0, netPay: net } });
+  const base = { amendmentPending: true, lastSnapshotVersion: 1, leaveIds: new Set<string>() };
+
+  it("moving a paid month to another guard takes it back from the first one", () => {
+    const deltas = amendmentDeltasFor({ ...base, guardChoices: null, amendedCandidateIds: new Set(["a", "b"]), snapshots: [paid("a", 26000)] as never, rows: [now("b", 26000)] as never });
+    expect(deltas.map((d) => [d.candidateId, d.after.netPay - d.before.netPay]).sort()).toEqual([["a", -26000], ["b", 26000]]);
+    // A client correction asks for each guard instead; without "take it back" nothing is recovered.
+    expect(amendmentDeltasFor({ ...base, guardChoices: {}, amendedCandidateIds: new Set(["a"]), snapshots: [paid("a", 26000)] as never, rows: [] })).toEqual([]);
+  });
+
+  it("people it does not adjust keep the payslip they were paid on", () => {
+    const row = (id: string, netPay: number, recoveries: { id: string; amount: number }[] = []) => ({ candidateId: id, employeeCode: id, name: id, deductions: [], employerContributions: [], additions: [], recoveries, netPay });
+    // g: a uniform charge entered after the payroll; n: never paid here and not adjusted; x: adjusted.
+    const out = amendmentPayslips([row("g", 19100, [{ id: "uniform", amount: 900 }]), row("x", 21000), row("n", 5000)], [paid("g", 20000), paid("x", 20000)] as never, new Set(["x"]));
+    expect(out.map((r) => [r.candidateId, r.netPay, r.recoveries])).toEqual([["x", 21000, []], ["g", 20000, []]]);
+  });
+
+  it("the difference is dated in the first payroll still open", async () => {
+    await processPayrollAmendment({ runId: "run", unitId: "site", unitLabel: "Site", periodStart: "2026-11-01", periodEnd: "2026-11-30", version: 2, rows: [], heldCandidateIds: [], applyFrom: "2027-01-01",
+      deltas: amendmentDeltasFor({ ...base, guardChoices: null, amendedCandidateIds: new Set(["a"]), snapshots: [paid("a", 20000)] as never, rows: [now("a", 24000)] as never }) });
+    expect(state.payload!.additions.map((x) => [x["addition_date"], x["amount"]])).toEqual([["2027-01-01", 4000]]);
   });
 });

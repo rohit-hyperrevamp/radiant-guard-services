@@ -1,5 +1,6 @@
 import { ALWAYS_IGST } from "./gst-tax";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllPages } from "@/lib/supabase-batch";
 import type { PeriodStatus } from "@/lib/period-status";
 
 /**
@@ -53,14 +54,13 @@ export const INVOICE_BUNDLES_QK = ["invoice-bundles"] as const;
 
 export async function loadInvoiceBundles(): Promise<InvoiceBundle[]> {
   const db = supabase as unknown as { from: (t: string) => any };
-  const [{ data: b, error: be }, { data: m, error: me }] = await Promise.all([
+  const [{ data: b, error: be }, m] = await Promise.all([
     db.from("invoice_bundles").select("*").order("sort_order").order("billing_state").order("name"),
-    db.from("invoice_bundle_units").select("bundle_id, unit_id").range(0, 9999),
+    fetchAllPages<{ bundle_id: string; unit_id: string }>((from, to) => db.from("invoice_bundle_units").select("bundle_id, unit_id").order("unit_id").order("bundle_id").range(from, to)),
   ]);
   if (be) throw new Error(be.message);
-  if (me) throw new Error(me.message);
   const members = new Map<string, string[]>();
-  for (const r of (m ?? []) as { bundle_id: string; unit_id: string }[]) members.set(r.bundle_id, [...(members.get(r.bundle_id) ?? []), r.unit_id]);
+  for (const r of m) members.set(r.bundle_id, [...(members.get(r.bundle_id) ?? []), r.unit_id]);
   return withOtBundleSites(((b ?? []) as Omit<InvoiceBundle, "unitIds">[]).map((x) => ({ ...x, unitIds: members.get(x.id) ?? [] })));
 }
 

@@ -22,7 +22,7 @@ import { mergePayItems } from "@/lib/pay-item-names";
 import { supabase } from "@/integrations/supabase/client";
 import { getReference, type ReferenceName } from "@/lib/reference-data";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
-import { fetchInChunks } from "@/lib/supabase-batch";
+import { fetchInChunks, fetchAllPages } from "@/lib/supabase-batch";
 import { normShift, shiftKey, isDutyHours } from "@/lib/shift-resources";
 import { applyPeriodicPayouts, deferredEarned, payoutCycleOf, payoutMarkers, periodicCostAdjustment, periodicPayoutsDue, salaryOtFields, toSalaryRow, type DeferredLine, type ManualPayout, type SnapshotHistory } from "@/lib/salary-structure";
 import { applyRateRevisionsWith, fetchRevisions, payrollRateSegmentsWith, type RateRevisionRow, type RateSegment } from "@/lib/rate-revisions";
@@ -263,18 +263,20 @@ export function prefetchPayrollUnit(unitId: string, start: string, end: string) 
     .select(PAYROLL_CANDIDATE_COLS)
     .eq("unit_id", unitId)
     .eq("is_enabled", true)
-    .eq("status", "active")).then((r) => ({ data: (r.data ?? null) as CandidateRow[] | null })));
+    .eq("status", "active")).then((r) => { if (r.error) throw r.error; return { data: (r.data ?? null) as CandidateRow[] | null }; }));
   const links = quiet(Promise.resolve(supabase.from("candidate_units").select("candidate_id").eq("unit_id", unitId))
-    .then((r) => ({ data: (r.data ?? null) as { candidate_id: string }[] | null })));
+    .then((r) => { if (r.error) throw r.error; return { data: (r.data ?? null) as { candidate_id: string }[] | null }; }));
   const secondary = quiet(links.then(async ({ data }) => {
     const linkIds = (data ?? []).map((l) => l.candidate_id);
     if (linkIds.length === 0) return [] as CandidateRow[];
-    const { data: rows } = await supabase
+    const { data: rows, error } = await supabase
       .from("candidates")
       .select(PAYROLL_CANDIDATE_COLS)
       .in("id", linkIds)
       .eq("is_enabled", true)
       .eq("status", "active");
+    // A failed read stops the calculation: otherwise guards who worked would silently be missing from payroll.
+    if (error) throw error;
     return ((rows ?? []) as unknown) as CandidateRow[];
   }));
   // Every id the final roster can contain (home staff ∪ every posting link ∪
@@ -358,9 +360,10 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
     const have = new Set(roster.map((c) => c.id));
     const attended = (src ? src.attendedIds : await pre!.attended).filter((id) => !have.has(id));
     if (attended.length) {
-      const { data: leavers } = src
-        ? { data: attended.map((id) => src.people.get(id)).filter(Boolean) }
+      const { data: leavers, error } = src
+        ? { data: attended.map((id) => src.people.get(id)).filter(Boolean), error: null }
         : await supabase.from("candidates").select(PAYROLL_CANDIDATE_COLS).in("id", attended);
+      if (error) throw error;
       roster.push(...((leavers ?? []) as typeof roster));
     }
   }
@@ -481,13 +484,16 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
         .or(`unit_id.is.null,unit_id.eq.${unitId}`)
         .eq("status", "active"),
 
-      supabase
+      // Paged: recovered debts stay in the list, so it only grows.
+      fetchAllPages<Record<string, unknown>>((from, to) => supabase
         .from("deductions" as never)
         .select("id, unit_id, candidate_id, deduction_name, calculation_type, amount, installments, status, entry_mode, days, include_in_total_days, affects_days_for, source_kind, deduction_date, description")
         .in("candidate_id", candidateIds)
         .lte("deduction_date", end)
         .eq("status", "active")
-        .or(`unit_id.is.null,unit_id.eq.${unitId}`),
+        .or(`unit_id.is.null,unit_id.eq.${unitId}`)
+        .order("id")
+        .range(from, to)).then((data) => ({ data })),
       // A joining fee dated before the employee's first attended payroll
       // window must be carried into that first window rather than lost.
       // Knowing who already attended before this period prevents the

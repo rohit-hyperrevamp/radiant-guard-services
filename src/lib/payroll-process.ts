@@ -478,6 +478,26 @@ export type AmendmentResult = {
   employerImpact: number;
 };
 
+/**
+ * The day an amendment's difference is dated: the day after the last payroll already processed at this client.
+ * Payroll reads these lines only in the period that holds their date, so a date inside a month that is already
+ * paid would never be paid or recovered.
+ */
+export async function nextOpenPayrollDay(unitId: string, periodEnd: string): Promise<string> {
+  const { data, error } = await supabase
+    .from("payroll_runs")
+    .select("period_end")
+    .eq("unit_id", unitId)
+    .gt("period_start", periodEnd)
+    .eq("payroll_status", "processed")
+    .order("period_end", { ascending: false })
+    .limit(1);
+  if (error) throw error;
+  const d = new Date(`${data?.[0]?.period_end ?? periodEnd}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
 export async function processPayrollAmendment(args: {
   runId: string;
   unitId: string;
@@ -488,6 +508,8 @@ export async function processPayrollAmendment(args: {
   deltas: AmendmentDelta[];
   rows: ProcessableRow[];
   heldCandidateIds: string[];
+  /** First day of the next payroll still open at this client (`nextOpenPayrollDay`); default = the day after this period. */
+  applyFrom?: string;
 }): Promise<AmendmentResult> {
   const { runId, unitId, unitLabel, periodStart, periodEnd, version } = args;
   const held = new Set(args.heldCandidateIds);
@@ -498,7 +520,7 @@ export async function processPayrollAmendment(args: {
   // open item recovered/paid in the NEXT payroll. It is therefore dated to the
   // first day of the next window (the apply date) and left status = 'active'
   // so the next run picks it up, instead of being closed as 'completed'.
-  const applyDate = (() => {
+  const applyDate = args.applyFrom ?? (() => {
     const d = new Date(`${periodEnd}T00:00:00Z`);
     d.setUTCDate(d.getUTCDate() + 1);
     return d.toISOString().slice(0, 10);

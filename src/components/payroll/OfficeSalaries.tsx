@@ -8,6 +8,7 @@ import { inrExact as inr } from "@/lib/crm";
 import { officeSalary, type OfficeWageRow } from "@/lib/office-salaries";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { rankBySearch } from "@/lib/search-match";
+import { fetchAllPages } from "@/lib/supabase-batch";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -20,10 +21,10 @@ async function loadOfficeSalaries() {
     db.from("units").select("id, code, name").eq("is_billable", false).eq("status", "active").then(must),
     db.from("designations").select("id, name").then(must),
     db.from("payroll_day_bases").select("id, name").then(must),
-    db.from("employee_wages").select("candidate_id, unit_id, payroll_day_base_id, components, benefits, deductions").limit(1000).then(must),
+    fetchAllPages<any>((from, to) => db.from("employee_wages").select("candidate_id, unit_id, payroll_day_base_id, components, benefits, deductions").order("id").range(from, to)),
   ]);
   const office = new Map<string, string>(units.map((u: { id: string; code: string }) => [u.id, u.code]));
-  const links = await db.from("candidate_units").select("candidate_id, unit_id").in("unit_id", [...office.keys()]).limit(1000).then(must);
+  const links = await fetchAllPages<{ candidate_id: string; unit_id: string }>((from, to) => db.from("candidate_units").select("candidate_id, unit_id").in("unit_id", [...office.keys()]).order("id").range(from, to));
   const linkOf = new Map<string, string>(links.map((l: { candidate_id: string; unit_id: string }) => [l.candidate_id, l.unit_id]));
   const ids = [...new Set<string>([...linkOf.keys(), ...wages.map((w: OfficeWageRow) => w.candidate_id)])];
   const people: Record<string, string | null>[] = [];

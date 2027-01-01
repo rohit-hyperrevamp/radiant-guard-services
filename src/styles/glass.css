@@ -142,8 +142,6 @@ nav[data-bottom-nav][data-m3-nav][data-glass="dock"] {
   overflow: hidden !important;
   transition: transform 0.38s var(--spring), opacity 0.2s ease !important;
 }
-/* Labels stay readable when a dark card passes under the dock. */
-nav[data-bottom-nav][data-m3-nav][data-glass="dock"] { background: color-mix(in oklab, var(--frame) 90%, transparent) !important; }
 nav[data-glass="dock"] > div {
   height: 100% !important;
   max-width: none !important;
@@ -352,7 +350,7 @@ html[data-mobile-app][data-has-fab] main[data-admin-scroll] {
 /* Dock: clearer tint + stronger blur so the page shows through.      */
 /* ---------------------------------------------------------------- */
 nav[data-bottom-nav][data-m3-nav][data-glass="dock"] {
-  background: color-mix(in oklab, var(--frame) 46%, transparent) !important;
+  background: color-mix(in oklab, var(--frame) 70%, transparent) !important; /* glass, but labels stay readable over a dark card */
   -webkit-backdrop-filter: blur(30px) saturate(200%) brightness(1.04) !important;
   backdrop-filter: blur(30px) saturate(200%) brightness(1.04) !important;
 }
@@ -361,6 +359,8 @@ nav[data-bottom-nav][data-m3-nav][data-glass="dock"] {
   -webkit-backdrop-filter: blur(30px) saturate(180%) brightness(0.92) !important;
   backdrop-filter: blur(30px) saturate(180%) brightness(0.92) !important;
 }
+
+nav[data-glass="dock"] [data-m3-dest]:not([aria-current="page"]) { color: color-mix(in oklab, var(--foreground) 80%, transparent) !important; }
 
 /* Floating action button: tinted glass (brand colour, see-through, edge-lit). */
 [data-m3-fab] {

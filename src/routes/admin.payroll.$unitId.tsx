@@ -12,7 +12,6 @@ import { runExport, type ExportProgress } from "@/lib/export-progress";
 import { saveWorkbook } from "@/lib/save-file";
 import { isBillingAddOn, isPlacedAsOrdinaryLine } from "@/lib/contract-billing-addons";
 import { useCorrectionState } from "@/lib/attendance-correction-api";
-import { keepPaidPayslips } from "@/lib/attendance-correction";
 import { TempIdNotice } from "@/components/TempIdNotice";
 import { InvoiceAttendanceCard } from "@/components/AttendanceCardSection";
 import { withContractEdRule } from "@/lib/ed-rule";
@@ -84,7 +83,7 @@ import { resolveLwf, type LwfRow } from "@/lib/lwf-lookup";
 import { openExport } from "@/lib/csv-export";
 import {
   processPayrollRun,
-  processPayrollAmendment,
+  processPayrollAmendment, nextOpenPayrollDay,
   fetchRunSnapshots,
   asError,
   diffLines,
@@ -93,7 +92,7 @@ import {
   releaseHeldSalary,
 } from "@/lib/payroll-process";
 import { fetchPreviousAttendanceVersion, fetchLiveSnapshot, liveSnapshotFrom, diffAttendance } from "@/lib/attendance-versions";
-import { amendmentDeltasFor } from "@/lib/payroll-amendment-deltas";
+import { amendmentDeltasFor, amendmentPayslips } from "@/lib/payroll-amendment-deltas";
 
 import { fetchAttendanceEntriesForPeriod, type AttendanceEntryFetchRow } from "@/lib/attendance-fetch";
 import { fetchOtherSitePtTotals, fetchOtherSitesWorked, fetchPtAllocations, otherSitePtChanged, ptForSite } from "@/lib/pt-cross-site";
@@ -831,7 +830,8 @@ function PayrollUnitPage() {
         periodEnd: end,
         version: sheetVersion,
         deltas: amendmentDeltas,
-        rows: keepPaidPayslips(buildPayloadRows(), snapshots.filter((s) => Number(s.version) === lastSnapshotVersion), leaveIds),
+        rows: amendmentPayslips(buildPayloadRows(), snapshots.filter((s) => Number(s.version) === lastSnapshotVersion), new Set(amendmentDeltas.map((d) => d.candidateId))),
+        applyFrom: await nextOpenPayrollDay(unitId, end),
         heldCandidateIds: Array.from(holdDraft),
       });
       void logActivity({

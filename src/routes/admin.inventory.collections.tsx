@@ -293,6 +293,12 @@ function CollectionsPanel({ me }: { me: Candidate }) {
       docs?: ExitDocumentRecord[];
       notes?: ExitAssetNote[];
     }) => {
+      // The exit may have been cancelled since this page was opened: then nothing is collected and nobody is switched off.
+      if (payload.guard.offboarding_details?.collection_status === "pending") {
+        const { data: now, error } = await supabase.from("candidates").select("offboarding_details").eq("id", payload.guard.id).maybeSingle();
+        if (error) throw error;
+        if ((now?.offboarding_details as OffboardingDetails | null)?.collection_status !== "pending") throw new Error("This exit was cancelled or is already finished. Refresh the page.");
+      }
       if (payload.rows.length) {
         // One database call moves the items from the guard to me (atomic, idempotent).
         await collectFromPerson({
@@ -328,10 +334,11 @@ function CollectionsPanel({ me }: { me: Candidate }) {
             offboarding_details: { ...nextDetails, collection_completed_at: nowIso, collection_completed_by: me.id },
           } as unknown as never)
           .eq("id", payload.guard.id)
+          .eq("offboarding_details->>collection_status", "pending")
           .select("id");
         if (upErr) throw upErr;
         // Access rules answer a refused change with zero rows, not an error.
-        if (!(closed as unknown as unknown[] | null)?.length) throw new Error("The exit could not be finished — you cannot change this employee. Ask HR to finish it.");
+        if (!(closed as unknown as unknown[] | null)?.length) throw new Error("The exit could not be finished. It may have been cancelled, or you cannot change this employee. Ask HR.");
         finalisedOffboarding = true;
         await endSessions({ data: { candidateId: payload.guard.id } }).catch((e) =>
           console.warn("Could not end the offboarded person's sessions", e),

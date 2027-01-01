@@ -1,3 +1,4 @@
+import { fetchAllPages } from "@/lib/supabase-batch";
 // Transport → Expenses shows EVERY vehicle cost in one list: the expenses people send or the office adds
 // (vehicle_fuel_entries) plus the costs saved with their own records: service bills, insurance premiums and
 // FASTag tolls. The records stay where they are; this only reads them, so nothing is typed or stored twice.
@@ -94,15 +95,12 @@ export function markSameBills(costs: RecordCost[], expenses: Typed[]): RecordCos
 
 /** Costs from the records in a date range. Only the books this person may open are read. */
 export async function fetchRecordCosts(from: string, to: string, may: { service: boolean; insurance: boolean; fastag: boolean }): Promise<RecordCost[]> {
-  const read = async (q: PromiseLike<{ data: unknown; error: unknown }>, map: (r: Raw) => RecordCost) => {
-    const { data, error } = await q;
-    if (error) throw error;
-    return ((data as Raw[]) ?? []).map(map).filter((c) => c.amount > 0);
-  };
+  const read = async (q: (a: number, b: number) => PromiseLike<{ data: unknown; error: unknown }>, map: (r: Raw) => RecordCost) =>
+    (await fetchAllPages<Raw>(q as never)).map(map).filter((c) => c.amount > 0);
   const parts = await Promise.all([
-    may.service ? read(supabase.from("vehicle_services" as never).select("id,vehicle_id,service_date,cost,workshop,work_done,invoice_photo_path,odometer_photo_path").gte("service_date", from).lte("service_date", to).order("service_date", { ascending: false }).limit(2000), serviceCost) : [],
-    may.insurance ? read(supabase.from("vehicle_insurances" as never).select("id,vehicle_id,start_date,premium_amount,insurance_company,policy_number,policy_file_path").gte("start_date", from).lte("start_date", to).order("start_date", { ascending: false }).limit(2000), insuranceCost) : [],
-    may.fastag ? read(supabase.from("fastag_transactions" as never).select("id,vehicle_id,amount,happened_at,toll_plaza,screenshot_path,submitted_by,submitter:candidates!submitted_by(full_name,employee_code)").eq("kind", "toll").gte("happened_at", `${from}T00:00:00+05:30`).lte("happened_at", `${to}T23:59:59.999+05:30`).order("happened_at", { ascending: false }).limit(2000), tollCost) : [],
+    may.service ? read((a, b) => supabase.from("vehicle_services" as never).select("id,vehicle_id,service_date,cost,workshop,work_done,invoice_photo_path,odometer_photo_path").gte("service_date", from).lte("service_date", to).order("service_date", { ascending: false }).order("id").range(a, b), serviceCost) : [],
+    may.insurance ? read((a, b) => supabase.from("vehicle_insurances" as never).select("id,vehicle_id,start_date,premium_amount,insurance_company,policy_number,policy_file_path").gte("start_date", from).lte("start_date", to).order("start_date", { ascending: false }).order("id").range(a, b), insuranceCost) : [],
+    may.fastag ? read((a, b) => supabase.from("fastag_transactions" as never).select("id,vehicle_id,amount,happened_at,toll_plaza,screenshot_path,submitted_by,submitter:candidates!submitted_by(full_name,employee_code)").eq("kind", "toll").gte("happened_at", `${from}T00:00:00+05:30`).lte("happened_at", `${to}T23:59:59.999+05:30`).order("happened_at", { ascending: false }).order("id").range(a, b), tollCost) : [],
   ]);
   return parts.flat();
 }

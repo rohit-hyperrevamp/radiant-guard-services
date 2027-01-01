@@ -440,6 +440,9 @@ async function enableRehiredCandidate(request: RehireRequest, notes: string): Pr
   return { id: r.candidate_id, code: r.employee_code };
 }
 
+/** Zero rows saved = someone else decided this step first, or it is not this person's step. */
+const ALREADY_DECIDED = "Someone has already decided this step. Refresh to see where the request is now.";
+
 export async function actOnRehireRequest(input: {
   request: RehireRequest;
   action: "approve" | "reject";
@@ -452,14 +455,18 @@ export async function actOnRehireRequest(input: {
   const actor = await currentActor();
 
   if (input.action === "reject") {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("rehire_requests")
       .update({
         status: "rejected",
         rejection_reason: input.notes ?? "",
       } as never)
-      .eq("id", input.request.id);
+      .eq("id", input.request.id)
+      .eq("status", "pending")
+      .eq("current_step_order", current.step_order)
+      .select("id");
     if (error) throw error;
+    if (!data?.length) throw new Error(ALREADY_DECIDED);
 
     await supabase.from("rehire_request_events").insert({
       request_id: input.request.id,
@@ -497,11 +504,15 @@ export async function actOnRehireRequest(input: {
   const employeeCode = made?.code;
 
   if (upcoming) {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("rehire_requests")
       .update({ current_step_order: upcoming.step_order, status: "pending" } as never)
-      .eq("id", input.request.id);
+      .eq("id", input.request.id)
+      .eq("status", "pending")
+      .eq("current_step_order", current.step_order)
+      .select("id");
     if (error) throw error;
+    if (!data?.length) throw new Error(ALREADY_DECIDED);
 
     await supabase.from("rehire_request_events").insert({
       request_id: input.request.id,

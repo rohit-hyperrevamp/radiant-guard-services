@@ -10,7 +10,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useSessionState } from "@/lib/use-session-state";
 import { useCurrentPermissions } from "@/lib/rbac";
+import { toast } from "sonner";
 import { downloadCsv } from "@/lib/csv-export";
+import { errorText } from "@/lib/form-copy";
 import { archiveSearch, monthName, recordLines, RECORD_KINDS } from "@/lib/pages-archive";
 import { useMobileApp } from "@/components/mobile/mobile-app";
 import { cn } from "@/lib/utils";
@@ -137,6 +139,8 @@ function OldRecords() {
       else if (view === "payslips") downloadCsv(name, all.map((r) => ({ ...r, bill_amount: (r.bill as Bill | null)?.grand_total ?? "" })) as Record<string, unknown>[],
         [["client_code", "Client ID"], ["client_name", "Client"], ["employee_code", "Employee ID"], ["employee_name", "Employee"], ["designation_name", "Designation"], ["duty", "Duties"], ["ot", "Extra duties"], ["gross", "Gross"], ["total_deductions", "Deductions"], ["net_pay", "Net pay"], ["bill_amount", "Bill amount with GST"]].map(([key, header]) => ({ key, header })));
       else downloadCsv(name, all, [["record_date", "Date"], ["name", "Name"], ["employee_code", "Employee ID"], ["client_code", "Client ID"], ["title", "Detail"], ["amount", "Amount"], ["status", "Status"]].map(([key, header]) => ({ key, header })));
+    } catch (e) {
+      toast.error(errorText(e, "The export did not finish. Try again."));
     } finally {
       setExporting(false);
     }

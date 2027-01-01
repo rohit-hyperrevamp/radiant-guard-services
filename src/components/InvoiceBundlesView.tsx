@@ -507,7 +507,9 @@ async function loadBundleCalc(ids: string[], periods: Map<string, { start: strin
   const batches = Array.from({ length: Math.ceil(map.size / 25) }, (_, i) => new Map([...map].slice(i * 25, i * 25 + 25)));
   for (const b of batches) for (const [k, v] of await computeDashboardUnitFinance(b)) engine.set(k, v);
   const gstOptions = await loadPeriodGstOptions([...map].map(([unitId, p]) => ({ unitId, periodStart: p.start, periodEnd: p.end })));
-  const { data: arr } = await db.from("contract_rate_arrears").select("unit_id, period_end, amount, deferrals").eq("status", "pending").in("unit_id", ids);
+  const { data: arr, error: arrError } = await db.from("contract_rate_arrears").select("unit_id, period_end, amount, deferrals").eq("status", "pending").in("unit_id", ids);
+  // Not known = not "no arrears": the invoice must not go out without them.
+  if (arrError) throw new Error(arrError.message);
   const branches = await loadGstBillingBranches();
   return { details, engine, gstOptions, arrears: (arr ?? []) as { unit_id: string; period_end: string; amount: number; deferrals: { invoice_period_end: string }[] | null }[], branches };
 }

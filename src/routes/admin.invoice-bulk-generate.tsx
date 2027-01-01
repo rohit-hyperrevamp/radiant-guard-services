@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { CheckCircle2, FileCheck2, Loader2, RefreshCw } from "lucide-react";
@@ -110,11 +110,14 @@ async function loadChecked(onList: (rows: Listed[]) => void): Promise<Checked[]>
     const finalNos = (parts.length > 1 ? parts.map((p) => p.key) : ["main"])
       .map((k) => finals.get(unitPeriodKey(r.unit_id, r.period_start, r.period_end, k))?.invoice_no)
       .filter((x): x is string => Boolean(x));
+    // A part (OT …) of a split invoice still to be made, e.g. after a break in the middle of this page's run.
+    const open = finalNos.length ? parts.filter((p) => parts.length > 1 && !finals.get(unitPeriodKey(r.unit_id, r.period_start, r.period_end, p.key))) : [];
     // Arrears of earlier months not added and not skipped (with a reason) for this invoice.
     const owed = (arrears.get(r.unit_id) ?? []).filter((a) => a.period_end < r.period_start && !(a.deferrals ?? []).some((d) => d.invoice_period_end === r.period_end));
     let reason = "";
     if (!unit) reason = "Site not found";
     else if (sheet !== "approved") reason = `Attendance ${sheet ?? "missing"} (must be approved)`;
+    else if (open.length) reason = `${finalNos.join(", ")} is made, ${open.map((p) => p.label || p.key).join(", ")} (${fmtMoney(open.reduce((t, p) => t + p.taxable, 0))}) is not billed yet: generate it on the site's invoice page`;
     else if (finalNos.length) reason = `Already final: ${finalNos.join(", ")}`;
     else if (live == null || live <= 0) reason = "Nothing billable";
     else if (owed.length)
@@ -148,6 +151,7 @@ function BulkGeneratePage() {
   // A site invoiced in this sitting is no longer waiting; a failed one may be tried again.
   const ready = useMemo(() => rows.filter((r) => r.ready && (!results[r.id] || results[r.id].startsWith("Failed:"))), [rows, results]);
   const invoiceDate = istDateISO();
+  const madeParts = useRef(new Map<string, string>());
 
   const runAll = async () => {
     if (!ready.length) return;
@@ -171,6 +175,9 @@ function BulkGeneratePage() {
           const intra = isIntraStateSupply(unit.billing_state, invoiceCompanyState(supplier?.stateName, orgQ.data?.company_state), gstOptions.get(r.unit_id));
           const nos: string[] = [];
           for (const p of parts) {
+            // Made before a break in this sitting: only the rest is generated.
+            const made = madeParts.current.get(`${r.id}|${p.key ?? ""}`);
+            if (made) { nos.push(made); continue; }
             const taxable = Math.round(p.taxable * 100) / 100;
             const tax = finalInvoiceTax([{ taxableValue: taxable, gstOption: gstOptions.get(r.unit_id) }], intra);
             const res = await generateFinalInvoice({
@@ -188,6 +195,7 @@ function BulkGeneratePage() {
               partLabel: p.label,
             });
             nos.push(res.invoice_no);
+            madeParts.current.set(`${r.id}|${p.key ?? ""}`, res.invoice_no);
             void logActivity({
               module: "Invoicing", action: "create", entityType: "final_invoice", entityId: res.final_invoice_id, entityLabel: res.invoice_no,
               details: { party: f.customer_name, units: [unit.name || unit.code], period: `${r.period_start} to ${r.period_end}`, invoice_date: invoiceDate, bulk: true },
