@@ -34,7 +34,7 @@ import {
 import { FINAL_INVOICE_QK, generateFinalInvoice } from "@/lib/final-invoice";
 import { fmtMoney } from "@/lib/contract-finance";
 import { logActivity } from "@/lib/activity-log";
-import { loadPeriodGstOptions, loadPeriodRounding } from "@/lib/contract-gst";
+import { loadPeriodGstOptions } from "@/lib/contract-gst";
 import {
   finalInvoiceGrandTotal,
   finalInvoiceTax,
@@ -224,10 +224,9 @@ export function FinalInvoiceDialog({
     try {
       if (mixedStates)
         throw new Error("Invoices cannot span multiple states. Select sites from one state only.");
-      const [gstOptions, gstBranches, rounding] = await Promise.all([
+      const [gstOptions, gstBranches] = await Promise.all([
         loadPeriodGstOptions(targets),
         loadGstBillingBranches(),
-        loadPeriodRounding(targets),
       ]);
       for (const g of groups) {
         const series = resolveSeries(g.billingState);
@@ -264,7 +263,7 @@ export function FinalInvoiceDialog({
           taxableValue: taxable,
           taxTotal: tax,
           // Exactly the printed grand total.
-          totalValue: finalInvoiceGrandTotal(taxable, tax, g.targets.some((t) => rounding.has(t.unitId))),
+          totalValue: finalInvoiceGrandTotal(taxable, tax),
           partKey: g.partKey,
           partLabel: g.partLabel,
         });

@@ -15,7 +15,7 @@ import { InvoicePaymentsCard } from "@/components/InvoicePayments";
 import { useOrgSettings } from "@/lib/org-settings";
 import { resolveGstBillingBranch, useGstBillingBranches } from "@/lib/gst-billing";
 import { useCurrentGstOption } from "@/lib/contract-gst";
-import { isIntraStateSupply } from "@/lib/gst-tax";
+import { invoiceDateLabel, isIntraStateSupply } from "@/lib/gst-tax";
 import { gstinStateCode } from "@/lib/gstin";
 import { useCurrentPermissions } from "@/lib/rbac";
 
@@ -108,7 +108,7 @@ export function ArrearsInvoiceDialog({ invoiceId, onClose }: { invoiceId: string
 
   const sheet: TaxInvoiceData | null = inv && sup.ready && fixQ.isFetched ? {
     invoiceNumber: inv.invoice_no,
-    invoiceDate: dmy(inv.invoice_date),
+    invoiceDate: invoiceDateLabel(inv.invoice_date),
     periodLabel: inv.lines.length ? `${dmy(inv.lines[0].period_start)} To ${dmy(inv.lines[inv.lines.length - 1].period_end)}` : "",
     banner: inv.lines.length > 0 && inv.lines.every((l) => fixes.includes(l.id)) ? "Attendance correction" : "Arrears — rate revision",
     company: {

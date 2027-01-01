@@ -30,7 +30,7 @@ import { FINAL_INVOICE_QK, generateFinalInvoice, reopenFinalInvoice, unitPeriodK
 import { BundleDocuments } from "@/components/BundleDocuments";
 import { computeDashboardUnitFinance, type DashboardUnitFinance } from "@/lib/dashboard-finance";
 import { loadPeriodGstOptions } from "@/lib/contract-gst";
-import { finalInvoiceGrandTotal, finalInvoiceTax, invoiceCompanyState, isIntraStateSupply, istDateISO, sharedGstOption, taxSplit } from "@/lib/gst-tax";
+import { finalInvoiceGrandTotal, finalInvoiceTax, invoiceCompanyState, invoiceDateLabel, isIntraStateSupply, istDateISO, sharedGstOption, taxSplit } from "@/lib/gst-tax";
 import { loadGstBillingBranches, resolveGstBillingBranch } from "@/lib/gst-billing";
 import { useOrgSettings } from "@/lib/org-settings";
 import { fmtMoney } from "@/lib/contract-finance";
@@ -564,7 +564,7 @@ function buildBundleInvoice({ bundle, ids, calc: c, periods, org, issued, otBill
   const taxable = Math.round(lines.reduce((t, l) => t + l.taxable, 0) * 100) / 100;
   const tax = finalInvoiceTax(lines.map((l) => ({ taxableValue: l.taxable, gstOption: l.gstOption })), intra);
   const blockers = bundleBlockers(lines, extra);
-  return { lines, supplier, intra, taxable, tax, total: finalInvoiceGrandTotal(taxable, tax, true), blockers, details: c.details, engine: c.engine };
+  return { lines, supplier, intra, taxable, tax, total: finalInvoiceGrandTotal(taxable, tax), blockers, details: c.details, engine: c.engine };
 }
 
 function bundlePartyAddress(bundle: InvoiceBundle, built: BuiltBundle): string[] {
@@ -761,7 +761,7 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
     const split = built.lines.reduce((t, l) => { const x = taxSplit(l.taxable, built.intra, l.gstOption); return { cgst: t.cgst + x.cgst, sgst: t.sgst + x.sgst, igst: t.igst + x.igst }; }, { cgst: 0, sgst: 0, igst: 0 });
     const r2 = (n: number) => Math.round(n * 100) / 100;
     return {
-      invoiceNumber: mode !== "issued" ? "DRAFT (number given on Generate)" : invoiceNo ?? "", invoiceDate: dmy(issuedDate),
+      invoiceNumber: mode !== "issued" ? "DRAFT (number given on Generate)" : invoiceNo ?? "", invoiceDate: invoiceDateLabel(issuedDate),
       periodLabel: built.lines.length ? `${dmy(built.lines[0].periodStart)} To ${dmy(built.lines[0].periodEnd)}` : "",
       company: {
         name: org.company_name ?? "", registeredAddress: s?.registeredAddress ?? org.registered_address ?? "", corporateAddress: s?.corporateAddress ?? org.corporate_address ?? "",
@@ -778,12 +778,12 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
         id: l.unitId,
         description: `Security services${isOt ? " — OT" : ""} — ${l.name}${l.sapCode ? ` (${l.sapCode})` : ""}`,
         hsnSac: org.default_hsn_sac || "998525",
-        quantityLabel: `${l.duties} Duties`,
+        quantityLabel: `${l.duties.toFixed(2)} Duty`,
         rate: l.duties ? Math.round((l.taxable / l.duties) * 100) / 100 : l.taxable,
         per: "Duty",
         amount: l.taxable,
       })),
-      totalQuantityLabel: `${Math.round(built.lines.reduce((t, l) => t + l.duties, 0) * 10000) / 10000} Duties`,
+      totalQuantityLabel: `${Math.round(built.lines.reduce((t, l) => t + l.duties, 0) * 10000) / 10000} Duty`,
       taxableValue: built.taxable,
       gstEnabled: built.lines.some((l) => l.gstOption !== "none"),
       cgstRate: built.intra ? 9 : 0, sgstRate: built.intra ? 9 : 0, cgst: r2(split.cgst), sgst: r2(split.sgst),

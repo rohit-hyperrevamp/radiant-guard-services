@@ -57,7 +57,7 @@ import { hydrateFormulasFromMaster } from "@/lib/contract-hydrate";
 import { isPlacedAsOrdinaryLine, refreshBillingAddOns } from "@/lib/contract-billing-addons";
 import { resolvePayrollDayCount } from "@/lib/payroll-days";
 import { useOrgSettings } from "@/lib/org-settings";
-import { isIntraStateSupply } from "@/lib/gst-tax";
+import { finalInvoiceGrandTotal, invoiceDateLabel, isIntraStateSupply } from "@/lib/gst-tax";
 import { resolveGstBillingBranch, taxSplit, useGstBillingBranches } from "@/lib/gst-billing";
 import { logActivity } from "@/lib/activity-log";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -384,11 +384,7 @@ function PayrollUnitPage() {
       const source = await sourceP;
       const globals = await globalsP;
       // Exact-day-rate comes from the same period contract that priced the invoice.
-      // The grand total is rounded to the rupee only when the contract's
-      // "Round off final billing rate" switch is on (owner 20-Dec: no automatic rounding).
-      const roundInvoice = [...(source.resources ?? []), ...(source.revisions ?? [])]
-        .some((r) => (r as { round_off_final?: boolean | null }).round_off_final === true);
-      return { ...computeInvoiceUnit(source, globals), exactDayRate: source.exactDayRate, roundInvoice };
+      return { ...computeInvoiceUnit(source, globals), exactDayRate: source.exactDayRate };
     },
   });
   const exactDayRate = data?.exactDayRate ?? false;
@@ -646,7 +642,8 @@ function PayrollUnitPage() {
     finalInvoice && data && !isLoading && (finalInvoice.site_count ?? 1) === 1 && finalInvoice.taxable_value != null
       ? (() => { const g = r2(taxableValue - Number(finalInvoice.taxable_value)); return Math.abs(g) >= INVOICE_SYNC_TOLERANCE ? g : null; })()
       : null;
-  const roundedGrandTotal = data?.roundInvoice ? Math.round(grandTotal) : grandTotal;
+  // The payable total is a whole rupee with a "Rounding Off" line, as on every invoice the accounts team issues; rates and lines stay exact.
+  const roundedGrandTotal = finalInvoiceGrandTotal(taxableValue, gstAmount);
   const roundingOff = r2(roundedGrandTotal - grandTotal);
 
   // Printed tax invoice: one line per designation × hourly rate, billed on hours.
@@ -666,6 +663,7 @@ function PayrollUnitPage() {
       rateWindowLabel: string | null;
       monthly: number;
       payrollDays: number;
+      billingDays: number;
       shiftHours: number;
       unitRate: number;
       unitLabel: string;
@@ -682,7 +680,7 @@ function PayrollUnitPage() {
         const groupingRate = invoiceSplit.edLines === false ? m.unitRate : item.rate;
         const key = `${designation}|${groupingRate}|${item.unitLabel}|${m.shiftHours}|${m.payrollDays}|${r.rateWindowLabel ?? ""}`;
         const g = groups.get(key) ?? {
-          designation, rateWindowLabel: r.rateWindowLabel ?? null, monthly: m.contracted, payrollDays: m.payrollDays,
+          designation, rateWindowLabel: r.rateWindowLabel ?? null, monthly: m.contracted, payrollDays: m.payrollDays, billingDays: m.billingDays,
           shiftHours: m.shiftHours, unitRate: item.rate, unitLabel: item.unitLabel,
           quantity: 0, amount: 0,
           edLabel: item.kind === "Extra Duty" ? (r.resource?.invoiceEdLabel?.trim() || null) : null,
@@ -709,7 +707,7 @@ function PayrollUnitPage() {
         finalInvoice?.invoice_no ??
         `PROVISIONAL ${monthAbbr}${end.slice(2, 4)} ${(unit?.code ?? "UNIT").toUpperCase()}${splitActive && activePartLabel ? ` · ${activePartLabel}` : ""}`,
       // An issued invoice carries its own invoice date; a draft shows the period end.
-      invoiceDate: fmtPretty(finalInvoice?.invoice_date || end),
+      invoiceDate: invoiceDateLabel(finalInvoice?.invoice_date || end),
       periodLabel: `${start.split("-").reverse().join("-")} To ${end.split("-").reverse().join("-")}`,
       company: {
         name: orgSettings?.company_name ?? "",
@@ -764,9 +762,9 @@ function PayrollUnitPage() {
               ? `${g.designation} @ Rs. ${g.unitRate.toFixed(2)} Per Hour for ${g.payrollDays} Days For ${String(g.shiftHours).padStart(2, "0")} Hrs Duty`
               : g.designation.includes("· Extra Duty") || invoiceSplit.perDutyLabel === true
                 ? `${g.designation} @ Rs. ${g.unitRate.toFixed(2)} Per Duty`
-                : `${g.designation} @ Rs ${invoiceMonthlyRateLabel(g.monthly)}/-`,
+                : `${g.designation} @ Rs. ${invoiceMonthlyRateLabel(g.monthly)} for ${Number(g.billingDays.toFixed(2))} Days`,
           hsnSac: hsn,
-          quantityLabel: g.unitLabel === "hrs" ? `${formatDutyQty(g.quantity)} hrs` : formatDutyQty(g.quantity),
+          quantityLabel: `${formatDutyQty(g.quantity)} ${g.unitLabel === "hrs" ? "hrs" : "Duty"}`,
           rate: g.unitRate,
           per: g.unitLabel === "hrs" ? "hrs" : "Duty",
           amount: g.amount,
@@ -783,9 +781,8 @@ function PayrollUnitPage() {
         })),
       ],
       totalQuantityLabel:
-        [totalDuties > 0 || totalHours <= 0 ? `${formatDutyQty(totalDuties)} Duty` : "", totalHours > 0 ? `${formatDutyQty(totalHours)} hrs` : ""]
-          .filter(Boolean)
-          .join(" + "),
+        // Duties and hours side by side have no common total, so the cell stays empty.
+        totalDuties > 0 && totalHours > 0 ? "" : totalHours > 0 ? `${formatDutyQty(totalHours)} hrs` : `${formatDutyQty(totalDuties)} Duty`,
       taxableValue,
       gstEnabled,
       cgstRate: GST_RATE / 2,

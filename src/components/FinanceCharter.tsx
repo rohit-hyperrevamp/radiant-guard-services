@@ -60,7 +60,7 @@ import { FinalInvoiceDialog, type FinalInvoiceTarget } from "@/components/FinalI
 import { SelectedSitesInvoicePreview } from "@/components/InvoiceBundlesView";
 import { EXCLUDE, isSplit, loadOrgInvoiceSplit, type InvoiceItemKey, type InvoiceSplit } from "@/lib/invoice-split";
 import { Checkbox } from "@/components/ui/checkbox";
-import { loadPeriodGstOptions, loadPeriodRounding } from "@/lib/contract-gst";
+import { loadPeriodGstOptions } from "@/lib/contract-gst";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
 import { invoiceQueryFreshness } from "@/lib/invoice-query-freshness";
 import { invoiceEdFormulaRate, invoiceDayFormulaRate } from "@/lib/invoice-duty-rates";
@@ -966,7 +966,7 @@ export function FinanceCharter({
         const p = allPeriodsByUnit.get(u.id) ?? payrollPeriodForMonth(year, monthIdx);
         return { unitId: u.id, periodStart: p.start, periodEnd: p.end };
       });
-      const [gstOptions, rounding] = await Promise.all([loadPeriodGstOptions(periodTargets), loadPeriodRounding(periodTargets)]);
+      const gstOptions = await loadPeriodGstOptions(periodTargets);
       const [{ data: org }, gstBranches, engine] = await Promise.all([supabase
         .from("org_settings")
         .select("*")
@@ -1054,7 +1054,7 @@ export function FinanceCharter({
         const serviceTypeId = serviceTypeIdByUnit.get(unit.id);
         const book = books.get(label) ?? { rows: [], count: 0 };
         books.set(label, book);
-        // Same date and total as the invoice page: rounded only when the contract says so.
+        // Same date and total as the invoice page: a whole rupee, the paise on the round-off ledger.
         const finalised = finalsQ.data?.get(unitPeriodKey(unit.id, period.start, period.end, part.key));
         const companyState = invoiceCompanyState(supplierBranch?.stateName, (org as { company_state?: string | null } | null)?.company_state);
         const gstOption = gstOptions.get(unit.id);
@@ -1076,7 +1076,7 @@ export function FinanceCharter({
           voucherDate: finalised?.invoice_date,
           // Same extra-charge lines and total as the per-invoice export.
           extraCharges: part.extraCharges ?? [],
-          grandTotal: finalInvoiceGrandTotal(part.taxable, tax, rounding.has(unit.id)),
+          grandTotal: finalInvoiceGrandTotal(part.taxable, tax),
         }));
         book.count += 1;
         }

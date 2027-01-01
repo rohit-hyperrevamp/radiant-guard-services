@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type CSSProperties } from "react";
 import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { escapeHtml, printDocument } from "@/lib/print-document";
@@ -60,6 +60,8 @@ export type TaxInvoiceData = {
   igst: number;
   roundingOff: number;
   grandTotal: number;
+  /** Radiant's state for the tax line names ("Maharashtra CGST"); the company state when not given. */
+  taxStateName?: string;
   /** Printed under "Tax Invoice", highlighted — e.g. "Arrears — rate revision" for a supplementary invoice. */
   banner?: string;
 };
@@ -99,30 +101,230 @@ export function inrWords(value: number, withPaise = false): string {
   return `${neg ? "Minus " : ""}INR ${words(rupees)}${tail} Only`;
 }
 
+/** The printed page carries its own styles, so the screen and the PDF are always the same picture. */
+const FONT = 'Arial, "Liberation Sans", Helvetica, sans-serif';
+const LINE = "1px solid #000";
+const right: CSSProperties = { textAlign: "right" };
+const centre: CSSProperties = { textAlign: "center" };
+const bold: CSSProperties = { fontWeight: 700 };
+const col = (extra?: CSSProperties): CSSProperties => ({ borderLeft: LINE, padding: "1px 4px", verticalAlign: "top", overflowWrap: "anywhere", ...extra });
+const box = (extra?: CSSProperties): CSSProperties => ({ border: LINE, padding: "1px 4px", verticalAlign: "top", ...extra });
+/** The registered name in full, as on the GST certificate. */
+const legalName = (name: string) => name.replace(/\bpvt\.?\s*ltd\.?\s*$/i, "Private Limited");
+/** "(-)0.12" the way the accounts team's invoices print a reduction. */
+const signed = (v: number) => (v < 0 ? `(-)${n2(-v)}` : n2(v));
+/** Room kept empty under the lines so a short invoice still fills its page. */
+const BODY_HEIGHT = 270;
+const LINE_HEIGHT = 17;
+
+export const TAX_INVOICE_PRINT_CSS = `*{box-sizing:border-box;}html,body{margin:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+table{border-collapse:collapse;}thead{display:table-header-group;}tr,.keep{break-inside:avoid;}@page{size:A4;margin:9mm 10mm;}`;
+
+/** The tax invoice, laid out like the accounts team's own (owner 1-Jan-2027): same order, lines, bold words and totals. */
+export function TaxInvoicePage({ data }: { data: TaxInvoiceData }) {
+  const gstEnabled = data.gstEnabled ?? true;
+  const c = data.company;
+  const company = legalName(c.name);
+  const igst = data.igst > 0;
+  const taxTotal = data.cgst + data.sgst + data.igst;
+  const taxState = data.taxStateName || c.stateName;
+  const taxLines = !gstEnabled ? [] : igst
+    ? [{ label: `Integrated GST @ ${data.igstRate}%`, amount: data.igst }]
+    : [{ label: `${taxState} CGST`, amount: data.cgst }, { label: `${taxState} SGST`, amount: data.sgst }];
+  const rounding = Math.abs(data.roundingOff) >= 0.005;
+  const used = data.lines.reduce((n, l) => n + Math.max(1, Math.ceil(l.description.length / 50)), 0) + taxLines.length + (rounding ? 1 : 0) + 2;
+  const filler = Math.max(24, BODY_HEIGHT - used * LINE_HEIGHT);
+  const empty = (key: string, height?: number) => (
+    <tr key={key}>
+      {Array.from({ length: 7 }, (_, i) => <td key={i} style={col({ height, borderLeft: i ? LINE : undefined })} />)}
+    </tr>
+  );
+  const taxRow = (label: string, amount: string, less = false) => (
+    <tr key={label} style={bold}>
+      <td style={{ padding: "1px 4px" }} />
+      <td style={col({ ...right, fontStyle: "italic" })}>
+        {less ? <span style={{ float: "left", fontWeight: 400 }}>Less :</span> : null}{label}
+      </td>
+      <td style={col()} /><td style={col()} /><td style={col()} /><td style={col()} />
+      <td style={col(right)}>{amount}</td>
+    </tr>
+  );
+  const pair = (label: string, value: string, width: number) => (
+    <div style={{ display: "flex" }}>
+      <span style={{ width, flexShrink: 0 }}>{label}</span><span style={{ marginRight: 6 }}>:</span><b style={{ overflowWrap: "anywhere" }}>{value}</b>
+    </div>
+  );
+
+  return (
+    <div style={{ width: 718, background: "#fff", color: "#000", fontFamily: FONT, fontSize: 12, lineHeight: 1.25, fontVariantNumeric: "tabular-nums" }}>
+      {/* Number and date */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 24 }}>
+        <div>
+          <div>Invoice No. <b style={{ marginLeft: 4 }}>{data.invoiceNumber}</b></div>
+          <div>Ref. No. <b style={{ marginLeft: 4 }}>{data.invoiceNumber}</b></div>
+        </div>
+        <div style={{ whiteSpace: "nowrap" }}>Dated <b style={{ marginLeft: 4 }}>{data.invoiceDate}</b></div>
+      </div>
+
+      {/* Radiant */}
+      <div style={{ display: "flex", alignItems: "center" }}>
+        <img src={logo} alt="" style={{ width: 78, height: 84, objectFit: "contain", flexShrink: 0 }} />
+        <div style={{ flex: 1, ...centre }}>
+          <div style={{ ...bold, fontSize: 13, marginBottom: 6 }}>{company}</div>
+          {c.registeredAddress ? <div>{c.registeredAddress}</div> : null}
+          {c.corporateAddress ? <div>{c.corporateAddress}</div> : null}
+          <div>GSTIN/UIN: {c.gstin || "—"}</div>
+          <div>State Name : {c.stateName}, Code : {c.stateCode}</div>
+          {c.cin ? <div>CIN: {c.cin}</div> : null}
+          {c.email ? <div>E-Mail : {c.email}</div> : null}
+          {c.phone ? <div>Phone : {c.phone}</div> : null}
+        </div>
+        <div style={{ width: 78, flexShrink: 0 }} />
+      </div>
+      <div style={{ ...centre, marginTop: 10 }}>
+        <div style={{ ...bold, fontSize: 16 }}>{gstEnabled ? "Tax Invoice" : "Invoice"}</div>
+        <div>{data.periodLabel}</div>
+        {data.banner ? (
+          <div style={{ display: "inline-block", marginTop: 4, padding: "2px 10px", background: "#fde68a", fontWeight: 700, fontSize: 11 }}>{data.banner}</div>
+        ) : null}
+      </div>
+
+      {/* Party */}
+      <div style={{ margin: "8px 0 10px 122px", maxWidth: 420 }}>
+        <div style={{ display: "flex" }}>
+          <span style={{ width: 45, flexShrink: 0 }}>Party :</span>
+          <div>
+            <div style={bold}>{data.party.name}</div>
+            {data.party.addressLines.filter(Boolean).map((l) => <div key={l}>{l}</div>)}
+          </div>
+        </div>
+        <div style={{ display: "flex" }}><span style={{ width: 88 }}>GSTIN/UIN</span><span>: &nbsp;{data.party.gstin || "—"}</span></div>
+        <div style={{ display: "flex" }}><span style={{ width: 88 }}>State Name</span><span>: &nbsp;{data.party.stateName || "—"}, Code : {data.party.stateCode || "—"}</span></div>
+      </div>
+
+      {/* Lines: column lines only, one open body, the total at the foot */}
+      <table style={{ width: "100%", tableLayout: "fixed", borderCollapse: "collapse", border: LINE }}>
+        <colgroup>
+          <col style={{ width: 24 }} /><col /><col style={{ width: 66 }} /><col style={{ width: 84 }} /><col style={{ width: 70 }} /><col style={{ width: 40 }} /><col style={{ width: 104 }} />
+        </colgroup>
+        <thead>
+          <tr style={{ borderBottom: LINE }}>
+            {["Sl No.", "Description of Goods", "HSN/SAC", "Quantity", "Rate", "per", "Amount"].map((h, i) => (
+              <th key={h} style={col({ ...centre, fontWeight: 400, borderLeft: i ? LINE : undefined, padding: i ? "1px 4px" : "1px 2px" })}>{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {data.lines.map((l, i) => (
+            <tr key={l.id}>
+              <td style={{ ...right, padding: "1px 4px", verticalAlign: "top" }}>{i + 1}</td>
+              <td style={col(bold)}>{l.description}</td>
+              <td style={col()}>{l.hsnSac}</td>
+              <td style={col({ ...right, ...bold })}>{l.quantityLabel}</td>
+              <td style={col(right)}>{n2(l.rate)}</td>
+              <td style={col()}>{l.per}</td>
+              <td style={col({ ...right, ...bold })}>{n2(l.amount)}</td>
+            </tr>
+          ))}
+          {data.lines.length > 1 ? (
+            <tr>
+              <td /><td style={col()} /><td style={col()} /><td style={col()} /><td style={col()} /><td style={col()} />
+              <td style={col({ ...right, paddingTop: 6 })}><div style={{ borderTop: LINE, paddingTop: 2 }}>{n2(data.taxableValue)}</div></td>
+            </tr>
+          ) : null}
+          {empty("gap", 10)}
+          {taxLines.map((t) => taxRow(t.label, n2(t.amount)))}
+          {rounding ? taxRow("Rounding Off", signed(data.roundingOff), data.roundingOff < 0) : null}
+          {empty("body", filler)}
+          <tr style={{ borderTop: LINE }}>
+            <td />
+            <td style={col(right)}>Total</td>
+            <td style={col()} />
+            <td style={col({ ...right, ...bold })}>{data.totalQuantityLabel}</td>
+            <td style={col()} /><td style={col()} />
+            <td style={col({ ...right, ...bold, fontSize: 13, whiteSpace: "nowrap" })}>₹ {n2(data.grandTotal)}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div className="keep" style={{ padding: "1px 3px" }}>
+        <div><span>Amount Chargeable (in words)</span><i style={{ float: "right" }}>E. &amp; O.E</i></div>
+        <div style={{ ...bold, fontSize: 13, margin: "4px 0 8px" }}>{inrWords(data.grandTotal, true)}</div>
+      </div>
+
+      {/* HSN summary */}
+      {gstEnabled ? (
+        <table className="keep" style={{ width: "100%", borderCollapse: "collapse", border: LINE }}>
+          <thead>
+            <tr>
+              <th rowSpan={2} style={box({ ...centre, fontWeight: 400 })}>HSN/SAC</th>
+              <th rowSpan={2} style={box({ ...centre, fontWeight: 400, width: 76 })}>Taxable Value</th>
+              <th colSpan={2} style={box({ ...centre, fontWeight: 400 })}>{igst ? "IGST" : "CGST"}</th>
+              {igst ? null : <th colSpan={2} style={box({ ...centre, fontWeight: 400 })}>SGST/UTGST</th>}
+              <th rowSpan={2} style={box({ ...centre, fontWeight: 400, width: 76 })}>Total Tax Amount</th>
+            </tr>
+            <tr>
+              {(igst ? [0] : [0, 1]).flatMap((k) => [
+                <th key={`r${k}`} style={box({ ...centre, fontWeight: 400, width: 46 })}>Rate</th>,
+                <th key={`a${k}`} style={box({ ...centre, fontWeight: 400, width: 76 })}>Amount</th>,
+              ])}
+            </tr>
+          </thead>
+          <tbody>
+            {[false, true].map((total) => (
+              <tr key={String(total)} style={total ? bold : undefined}>
+                <td style={box(total ? right : undefined)}>{total ? "Total" : data.lines[0]?.hsnSac ?? "—"}</td>
+                <td style={box(right)}>{n2(data.taxableValue)}</td>
+                <td style={box(right)}>{total ? "" : `${igst ? data.igstRate : data.cgstRate}%`}</td>
+                <td style={box(right)}>{n2(igst ? data.igst : data.cgst)}</td>
+                {igst ? null : <><td style={box(right)}>{total ? "" : `${data.sgstRate}%`}</td><td style={box(right)}>{n2(data.sgst)}</td></>}
+                <td style={box(right)}>{n2(taxTotal)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+
+      <div className="keep" style={{ padding: "6px 3px 0" }}>
+        {gstEnabled ? <div>Tax Amount (in words) : <b style={{ marginLeft: 6 }}>{inrWords(taxTotal, true)}</b></div> : null}
+        <div style={{ display: "flex", gap: 20 }}>
+          <div style={{ width: "50%" }}>
+            <i>Remarks:</i>
+            <div>Bill Period - {data.periodLabel}</div>
+            {c.pan ? <div style={{ marginTop: 2 }}>{pair("Company's PAN", c.pan, 142)}</div> : null}
+            <div style={{ marginTop: 12 }}><u>Declaration</u></div>
+            {c.declaration ? <div>&quot;{c.declaration}&quot;</div> : null}
+            {c.note ? <div>Note: &quot;{c.note}&quot;</div> : null}
+            {c.supplierType ? <div>Supplier Type: {c.supplierType}</div> : null}
+            {c.msmeUdyamNo ? <div>Udyam Registration No: {c.msmeUdyamNo}</div> : null}
+            {c.cin ? <div>CIN No : {c.cin}</div> : null}
+            {c.pfNumber ? <div>PF No:{c.pfNumber}</div> : null}
+            {c.esicNumber ? <div>ESIC No:{c.esicNumber}</div> : null}
+          </div>
+          <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+            <div>Company&apos;s Bank Details</div>
+            {c.bankName ? pair("Bank Name", `${c.bankName}${c.bankAccountNo ? ` A/C NO. ${c.bankAccountNo}` : ""}`, 104) : null}
+            {c.bankAccountNo ? pair("A/c No.", c.bankAccountNo, 104) : null}
+            {c.bankBranch || c.bankIfsc ? pair("Branch & IFS Code", [c.bankBranch, c.bankIfsc].filter(Boolean).join(" & "), 104) : null}
+            <div style={{ ...right, ...bold, marginTop: 10 }}>for {company}</div>
+            <div style={{ ...right, marginTop: "auto", paddingTop: 70 }}>Authorised Signatory</div>
+          </div>
+        </div>
+        <div style={{ ...centre, marginTop: 6 }}><u>This is a Computer Generated Invoice</u></div>
+      </div>
+    </div>
+  );
+}
+
 export function TaxInvoiceSheet({ data }: { data: TaxInvoiceData }) {
   const sheetRef = useRef<HTMLDivElement>(null);
-  const gstEnabled = data.gstEnabled ?? true;
 
   const print = () => {
     const html = sheetRef.current?.innerHTML;
     if (!html) return;
-    void printDocument(`Invoice ${data.invoiceNumber}`, () => `<!doctype html><html><head><title>${escapeHtml(data.invoiceNumber)}</title>
-      <style>
-        *{box-sizing:border-box;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;}
-        body{margin:16px;color:#111;font-size:11px;}
-        table{width:100%;border-collapse:collapse;}
-        td,th{border:1px solid #999;padding:4px 6px;vertical-align:top;}
-        .right,.text-right{text-align:right;}
-        .center,.text-center{text-align:center;}
-        .float-right{float:right;}
-        .b,.font-bold,.font-semibold{font-weight:700;}
-        .muted{color:#555;}
-        img{max-height:56px;}
-        @page{size:A4;margin:10mm;}
-      </style></head><body>${html}</body></html>`);
+    void printDocument(`Invoice ${data.invoiceNumber}`, () => `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(data.invoiceNumber)}</title>
+      <style>${TAX_INVOICE_PRINT_CSS}</style></head><body>${html}</body></html>`);
   };
-
-  const c = data.company;
 
   return (
     <div className="rounded-3xl border border-border/70 bg-card p-4 shadow-sm sm:p-5">
@@ -134,223 +336,10 @@ export function TaxInvoiceSheet({ data }: { data: TaxInvoiceData }) {
           <Printer className="mr-1.5 h-4 w-4" /> PDF
         </Button>
       </div>
-
-      <div ref={sheetRef} className="overflow-x-auto">
-        <div className="mx-auto min-w-[720px] bg-background p-4 text-[11px] leading-snug text-foreground">
-          {/* Header */}
-          <table className="w-full border border-border">
-            <tbody>
-              <tr>
-                <td className="w-[58%] border border-border p-2 align-top">
-                  <div className="flex items-start gap-3">
-                    <img src={logo} alt={c.name} className="h-12 w-12 object-contain" />
-                    <div>
-                      <div className="text-[13px] font-bold">{c.name}</div>
-                      {c.registeredAddress && <div className="muted text-muted-foreground">{c.registeredAddress}</div>}
-                      {c.corporateAddress && <div className="muted text-muted-foreground">{c.corporateAddress}</div>}
-                      <div>GSTIN/UIN: {c.gstin || "—"}</div>
-                      <div>State Name : {c.stateName}, Code : {c.stateCode}</div>
-                      {c.cin && <div>CIN: {c.cin}</div>}
-                      {c.email && <div>E-Mail : {c.email}</div>}
-                      {c.phone && <div>Phone : {c.phone}</div>}
-                    </div>
-                  </div>
-                </td>
-                <td className="border border-border p-2 align-top">
-                  <div className="grid grid-cols-2 gap-y-1">
-                    <div className="text-muted-foreground">Invoice No.</div>
-                    <div className="font-semibold">{data.invoiceNumber}</div>
-                    <div className="text-muted-foreground">Dated</div>
-                    <div className="font-semibold">{data.invoiceDate}</div>
-                    <div className="text-muted-foreground">Bill Period</div>
-                    <div className="font-semibold">{data.periodLabel}</div>
-                  </div>
-                  <div className="mt-2 text-center text-[13px] font-bold uppercase tracking-[0.14em]">
-                    {gstEnabled ? "Tax Invoice" : "Invoice"}
-                  </div>
-                  {data.banner ? (
-                    <div className="b center mt-1 rounded bg-amber-200 px-2 py-0.5 text-center text-[11px] font-bold uppercase tracking-wide text-amber-950" style={{ background: "#fde68a" }}>
-                      {data.banner}
-                    </div>
-                  ) : null}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-border p-2 align-top" colSpan={2}>
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                    Party
-                  </div>
-                  <div className="font-semibold">{data.party.name}</div>
-                  {data.party.addressLines.filter(Boolean).map((l) => (
-                    <div key={l} className="muted text-muted-foreground">{l}</div>
-                  ))}
-                  <div>GSTIN/UIN : {data.party.gstin || "—"}</div>
-                  <div>State Name : {data.party.stateName || "—"}, Code : {data.party.stateCode || "—"}</div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-
-          {/* Lines */}
-          <table className="mt-2 w-full border border-border">
-            <thead>
-              <tr className="bg-secondary/50 text-[10px] uppercase tracking-wider">
-                <th className="border border-border px-2 py-1 text-left">Sl No.</th>
-                <th className="border border-border px-2 py-1 text-left">Description of Services</th>
-                <th className="border border-border px-2 py-1 text-left">HSN/SAC</th>
-                <th className="border border-border px-2 py-1 text-right">Quantity</th>
-                <th className="border border-border px-2 py-1 text-right">Rate</th>
-                <th className="border border-border px-2 py-1 text-left">per</th>
-                <th className="border border-border px-2 py-1 text-right">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.lines.map((l, i) => (
-                <tr key={l.id}>
-                  <td className="border border-border px-2 py-1">{i + 1}</td>
-                  <td className="border border-border px-2 py-1">{l.description}</td>
-                  <td className="border border-border px-2 py-1">{l.hsnSac}</td>
-                  <td className="border border-border px-2 py-1 text-right tabular-nums">{l.quantityLabel}</td>
-                  <td className="border border-border px-2 py-1 text-right tabular-nums">{n2(l.rate)}</td>
-                  <td className="border border-border px-2 py-1">{l.per}</td>
-                  <td className="border border-border px-2 py-1 text-right tabular-nums">{n2(l.amount)}</td>
-                </tr>
-              ))}
-              {gstEnabled && (data.igst > 0 ? (
-                <tr>
-                  <td className="border border-border px-2 py-1" />
-                  <td className="border border-border px-2 py-1">IGST @ {data.igstRate}%</td>
-                  <td className="border border-border px-2 py-1" colSpan={4} />
-                  <td className="border border-border px-2 py-1 text-right tabular-nums">{n2(data.igst)}</td>
-                </tr>
-              ) : <>
-                <tr>
-                  <td className="border border-border px-2 py-1" />
-                  <td className="border border-border px-2 py-1">CGST @ {data.cgstRate}%</td>
-                  <td className="border border-border px-2 py-1" colSpan={4} />
-                  <td className="border border-border px-2 py-1 text-right tabular-nums">{n2(data.cgst)}</td>
-                </tr>
-                <tr>
-                  <td className="border border-border px-2 py-1" />
-                  <td className="border border-border px-2 py-1">SGST @ {data.sgstRate}%</td>
-                  <td className="border border-border px-2 py-1" colSpan={4} />
-                  <td className="border border-border px-2 py-1 text-right tabular-nums">{n2(data.sgst)}</td>
-                </tr>
-              </>)}
-              {Math.abs(data.roundingOff) >= 0.005 && (
-                <tr>
-                  <td className="border border-border px-2 py-1" />
-                  <td className="border border-border px-2 py-1">Rounding Off</td>
-                  <td className="border border-border px-2 py-1" colSpan={4} />
-                  <td className="border border-border px-2 py-1 text-right tabular-nums">{n2(data.roundingOff)}</td>
-                </tr>
-              )}
-              <tr className="font-semibold">
-                <td className="border border-border px-2 py-1" />
-                <td className="border border-border px-2 py-1">Total</td>
-                <td className="border border-border px-2 py-1" />
-                <td className="border border-border px-2 py-1 text-right tabular-nums">{data.totalQuantityLabel}</td>
-                <td className="border border-border px-2 py-1" colSpan={2} />
-                <td className="border border-border px-2 py-1 text-right tabular-nums">₹ {n2(data.grandTotal)}</td>
-              </tr>
-            </tbody>
-          </table>
-
-          <div className="mt-2 border border-border p-2">
-            <span className="text-muted-foreground">Amount Chargeable (in words): </span>
-            <span className="font-semibold">{inrWords(data.grandTotal, true)}</span>
-            <span className="float-right text-muted-foreground">E. &amp; O.E</span>
-          </div>
-
-          {/* HSN summary */}
-          {gstEnabled && <table className="mt-2 w-full border border-border">
-            <thead>
-              <tr className="bg-secondary/50 text-[10px] uppercase tracking-wider">
-                <th className="border border-border px-2 py-1 text-left">HSN/SAC</th>
-                <th className="border border-border px-2 py-1 text-right">Taxable Value</th>
-                <th className="border border-border px-2 py-1 text-right">{data.igst > 0 ? "IGST Rate" : "CGST Rate"}</th>
-                <th className="border border-border px-2 py-1 text-right">{data.igst > 0 ? "IGST Amount" : "CGST Amount"}</th>
-                <th className="border border-border px-2 py-1 text-right">{data.igst > 0 ? "" : "SGST Rate"}</th>
-                <th className="border border-border px-2 py-1 text-right">{data.igst > 0 ? "" : "SGST Amount"}</th>
-                <th className="border border-border px-2 py-1 text-right">Total Tax Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td className="border border-border px-2 py-1">{data.lines[0]?.hsnSac ?? "—"}</td>
-                <td className="border border-border px-2 py-1 text-right tabular-nums">{n2(data.taxableValue)}</td>
-                <td className="border border-border px-2 py-1 text-right">{data.igst > 0 ? data.igstRate : data.cgstRate}%</td>
-                <td className="border border-border px-2 py-1 text-right tabular-nums">{n2(data.igst > 0 ? data.igst : data.cgst)}</td>
-                <td className="border border-border px-2 py-1 text-right">{data.igst > 0 ? "" : `${data.sgstRate}%`}</td>
-                <td className="border border-border px-2 py-1 text-right tabular-nums">{data.igst > 0 ? "" : n2(data.sgst)}</td>
-                <td className="border border-border px-2 py-1 text-right tabular-nums">
-                  {n2(data.cgst + data.sgst + data.igst)}
-                </td>
-              </tr>
-              <tr className="font-semibold">
-                <td className="border border-border px-2 py-1">Total</td>
-                <td className="border border-border px-2 py-1 text-right tabular-nums">{n2(data.taxableValue)}</td>
-                <td className="border border-border px-2 py-1" />
-                <td className="border border-border px-2 py-1 text-right tabular-nums">{n2(data.igst > 0 ? data.igst : data.cgst)}</td>
-                <td className="border border-border px-2 py-1" />
-                <td className="border border-border px-2 py-1 text-right tabular-nums">{data.igst > 0 ? "" : n2(data.sgst)}</td>
-                <td className="border border-border px-2 py-1 text-right tabular-nums">
-                  {n2(data.cgst + data.sgst + data.igst)}
-                </td>
-              </tr>
-            </tbody>
-          </table>}
-
-
-          {gstEnabled && <div className="mt-2 border border-border p-2">
-            <span className="text-muted-foreground">Tax Amount (in words) : </span>
-            <span className="font-semibold">{inrWords(data.cgst + data.sgst + data.igst, true)}</span>
-          </div>}
-
-          {/* Footer */}
-          <table className="mt-2 w-full border border-border">
-            <tbody>
-              <tr>
-                <td className="w-1/2 border border-border p-2 align-top">
-                  <div className="text-muted-foreground">Remarks:</div>
-                  <div>Bill Period - {data.periodLabel}</div>
-                  <div className="mt-2 font-semibold">Company&apos;s Bank Details</div>
-                  {c.pan && <div>Company&apos;s PAN : {c.pan}</div>}
-                  {c.bankName && (
-                    <div>
-                      Bank Name : {c.bankName}
-                      {c.bankAccountNo ? ` A/C NO. ${c.bankAccountNo}` : ""}
-                    </div>
-                  )}
-                  {c.bankAccountNo && <div>A/c No. : {c.bankAccountNo}</div>}
-
-                  {(c.bankBranch || c.bankIfsc) && (
-                    <div>Branch &amp; IFS Code : {[c.bankBranch, c.bankIfsc].filter(Boolean).join(" & ")}</div>
-                  )}
-                  <div className="mt-2">
-                    {c.supplierType && <div>Supplier Type: {c.supplierType}</div>}
-                    {c.msmeUdyamNo && <div>Udyam Registration No: {c.msmeUdyamNo}</div>}
-                    {c.cin && <div>CIN No : {c.cin}</div>}
-                    {c.pfNumber && <div>PF No: {c.pfNumber}</div>}
-                    {c.esicNumber && <div>ESIC No: {c.esicNumber}</div>}
-                  </div>
-                </td>
-                <td className="border border-border p-2 align-top">
-                  <div className="font-semibold">Declaration</div>
-                  {c.declaration && <div className="muted text-muted-foreground">&quot;{c.declaration}&quot;</div>}
-                  {c.note && <div className="muted mt-1 text-muted-foreground">Note: &quot;{c.note}&quot;</div>}
-                  <div className="mt-8 text-right">
-                    <div>for {c.name}</div>
-                    <div className="mt-8">Authorised Signatory</div>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-
-          <div className="mt-1 text-center text-[10px] text-muted-foreground">
-            This is a Computer Generated Invoice
-          </div>
+      {/* White paper in light and dark mode alike: this is the document itself. */}
+      <div className="overflow-x-auto rounded-xl border border-border/60 bg-white p-4 sm:p-6">
+        <div ref={sheetRef} className="mx-auto w-max">
+          <TaxInvoicePage data={data} />
         </div>
       </div>
     </div>

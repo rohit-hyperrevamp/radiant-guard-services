@@ -13,7 +13,7 @@ import { sitePeriodBatches } from "@/lib/site-period-batches";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { computeDashboardUnitFinance, type DashboardUnitFinance } from "@/lib/dashboard-finance";
 import { FINAL_INVOICE_QK, generateFinalInvoice, loadFinalInvoicesForUnits, unitPeriodKey } from "@/lib/final-invoice";
-import { loadPeriodGstOptions, loadPeriodRounding } from "@/lib/contract-gst";
+import { loadPeriodGstOptions } from "@/lib/contract-gst";
 import { finalInvoiceGrandTotal, finalInvoiceTax, invoiceCompanyState, isIntraStateSupply, istDateISO } from "@/lib/gst-tax";
 import { loadGstBillingBranches, resolveGstBillingBranch } from "@/lib/gst-billing";
 import { useOrgSettings } from "@/lib/org-settings";
@@ -156,7 +156,7 @@ function BulkGeneratePage() {
     try {
       const gstBranches = await loadGstBillingBranches();
       const periods = ready.map((r) => ({ unitId: r.unit_id, periodStart: r.period_start, periodEnd: r.period_end }));
-      const [gstOptions, rounding] = await Promise.all([loadPeriodGstOptions(periods), loadPeriodRounding(periods)]);
+      const gstOptions = await loadPeriodGstOptions(periods);
       let done = 0;
       let failed = 0;
       for (const r of ready) {
@@ -183,7 +183,7 @@ function BulkGeneratePage() {
               partyName: f.customer_name,
               taxableValue: taxable,
               taxTotal: tax,
-              totalValue: finalInvoiceGrandTotal(taxable, tax, rounding.has(r.unit_id)),
+              totalValue: finalInvoiceGrandTotal(taxable, tax),
               partKey: p.key,
               partLabel: p.label,
             });

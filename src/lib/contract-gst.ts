@@ -34,20 +34,6 @@ export async function loadPeriodGstOptions(periods: Period[]): Promise<Map<strin
   return new Map(periods.map((p) => [p.unitId, periodGstOption(contracts, p)]));
 }
 
-/** Sites whose period contract rounds the invoice total to the rupee: any role or rate with "Round off final billing rate" (same rule as the invoice page). */
-export async function loadPeriodRounding(periods: Period[]): Promise<Set<string>> {
-  const contracts = await loadContracts(periods);
-  const siteOf = new Map(periods.flatMap((p) => { const c = periodContract(contracts, p); return c?.id ? [[c.id, p.unitId] as const] : []; }));
-  const ids = [...siteOf.keys()];
-  const [roles, rates] = await Promise.all([
-    fetchInChunks<{ contract_id: string }>(ids, (chunk, a, b) => supabase.from("contract_resources" as never)
-      .select("id,contract_id").in("contract_id", chunk).eq("round_off_final" as never, true as never).order("id").range(a, b)),
-    fetchInChunks<{ contract_id: string }>(ids, (chunk, a, b) => supabase.from("contract_rate_revisions" as never)
-      .select("id,contract_id").in("contract_id", chunk).in("status", ["approved", "expired"]).eq("round_off_final" as never, true as never).order("id").range(a, b)),
-  ]);
-  return new Set([...(roles ?? []), ...(rates ?? [])].flatMap((r) => siteOf.get(r.contract_id) ?? []));
-}
-
 /** GST choice of the contract running today at a site (arrears invoices, the client form's tax note). */
 export function useCurrentGstOption(unitId: string | null | undefined) {
   return useQuery({

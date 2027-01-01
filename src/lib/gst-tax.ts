@@ -44,10 +44,19 @@ export function isIntraStateSupply(billingState: string | null | undefined, comp
   return normalizeState(billingState) === normalizeState(companyState);
 }
 
-/** Final invoice total, saved exactly as printed: to the paisa, or to the rupee when the contract's round-off switch is on. */
-export function finalInvoiceGrandTotal(taxableValue: number, taxTotal: number, roundToRupee: boolean) {
-  const exact = Math.round((taxableValue + taxTotal) * 100) / 100;
-  return roundToRupee ? Math.round(exact) : exact;
+/**
+ * The payable total of an invoice: a whole rupee, with the paise shown on its own "Rounding Off" line, as the
+ * accounts team issues every invoice (owner 1-Jan-2027). Only this last total is rounded: rates, lines, taxable value and GST stay exact.
+ */
+export function finalInvoiceGrandTotal(taxableValue: number, taxTotal: number) {
+  return Math.round(Math.round((taxableValue + taxTotal) * 100) / 100);
+}
+
+/** "2026-12-31" → "31-Dec-26", the date style of the printed invoice. */
+export function invoiceDateLabel(iso: string) {
+  const [y, m, d] = iso.slice(0, 10).split("-");
+  const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(m) - 1];
+  return month && d ? `${d}-${month}-${y.slice(2)}` : iso;
 }
 
 /** Today's calendar date in India (IST, UTC+05:30) as YYYY-MM-DD — never the UTC date. */
