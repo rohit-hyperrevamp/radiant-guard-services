@@ -1187,10 +1187,26 @@ function MusterRollPage() {
 
   // People added to this period by hand (slot mapping / add line item) before
   // any attendance exists for them. Cleared when the period or unit changes.
-  const [manualRosterIds, setManualRosterIds] = useState<Set<string>>(() => new Set<string>());
+  const [manualRosterIds, setManualRosterState] = useState<Set<string>>(() => new Set<string>());
+  // Added but not marked yet: kept on this device, so a refresh does not lose the name before the first mark.
+  const addedKey = `radiant.muster.added.${unitId}.${periodStart}`;
+  const setManualRosterIds = (change: (prev: Set<string>) => Set<string>) =>
+    setManualRosterState((prev) => {
+      const next = change(prev);
+      try {
+        localStorage.setItem(addedKey, JSON.stringify([...next]));
+      } catch {
+        // private window: the name stays until the page closes
+      }
+      return next;
+    });
   useEffect(() => {
-    setManualRosterIds(new Set<string>());
-  }, [unitId, periodStart, periodEnd]);
+    try {
+      setManualRosterState(new Set(JSON.parse(localStorage.getItem(addedKey) ?? "[]") as string[]));
+    } catch {
+      setManualRosterState(new Set());
+    }
+  }, [unitId, periodStart, periodEnd, addedKey]);
   const takesNames = Boolean(contractInfo?.contractId) && entriesLoaded && sheetLoaded && sheetTakesNames({ editable, status, periodEnd, today: todayStr, marks: entries.length });
   const { data: expectedPeople = NO_PEOPLE } = useQuery({
     queryKey: ["attendance-expected-people", unitId, periodStart, periodEnd],
@@ -1221,7 +1237,7 @@ function MusterRollPage() {
     () => new Set([...expectedById.values()].filter((x) => x.listed && !markedIds.has(x.candidate_id) && !manualRosterIds.has(x.candidate_id) && !removedNames.has(x.candidate_id)).map((x) => x.candidate_id)),
     [expectedById, markedIds, manualRosterIds, removedNames],
   );
-  const periodRosterIds = useMemo(() => new Set([...markedIds, ...manualRosterIds, ...suggestedIds]), [markedIds, manualRosterIds, suggestedIds]);
+  const periodRosterIds = useMemo(() => new Set([...markedIds, ...(editable ? manualRosterIds : []), ...suggestedIds]), [markedIds, manualRosterIds, suggestedIds, editable]);
   /** Nobody has marked this person yet (listed or just added): open days stay blank, not a red A. */
   const notStarted = (candidateId: string) => takesNames && !markedIds.has(candidateId);
   /** Light grey WO: every Sunday of the calendar without a mark. */
@@ -2584,6 +2600,9 @@ function MusterRollPage() {
       for (const xk of extraRows) {
         if (!xk.startsWith(emp.id + "|")) continue;
         const [, did, v] = xk.split("|");
+        // The database decided regular or reliever, or stamped the duty length, on the first mark: that one line stands.
+        const added = parseVariant(v ?? "0");
+        if (out.some((o) => o.candidateId === emp.id && (o.designationId ?? NULL_DESIG) === did && (!added.shift || o.shiftHours === added.shift) && (!added.reliever || o.reliever))) continue;
         pushRow(did === NULL_DESIG ? null : did, v ?? "0", false, null);
       }
     }
