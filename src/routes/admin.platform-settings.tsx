@@ -9,6 +9,8 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { PLATFORM_SETTING_KEYS, platformFlagQueryKey } from "@/lib/platform-settings";
 import { errorText } from "@/lib/form-copy";
+import { useCurrentPermissions } from "@/lib/rbac";
+import { useConfirm } from "@/components/ConfirmProvider";
 
 export const Route = createFileRoute("/admin/platform-settings")({
   component: PlatformSettingsPage,
@@ -57,6 +59,10 @@ async function writeFlag(key: string, enabled: boolean, description: string) {
 
 function PlatformSettingsPage() {
   const qc = useQueryClient();
+  const confirm = useConfirm();
+  const { canSub, isSuperAdmin } = useCurrentPermissions();
+  // Same rule as the database: these switches change the app for everybody.
+  const canEdit = isSuperAdmin || canSub("control_center", "platform_settings", "edit");
 
   const { data: otpEnabled = true, isLoading } = useQuery({
     queryKey: QK,
@@ -88,8 +94,8 @@ function PlatformSettingsPage() {
       });
       toast.success(
         enabled
-          ? "Real OTPs enabled — users will receive an SMS code."
-          : "Real OTPs disabled — regular user log-in is paused.",
+          ? "SMS codes are on."
+          : "SMS codes are off. Login codes still work.",
       );
     },
     onError: (e) =>
@@ -141,20 +147,22 @@ function PlatformSettingsPage() {
             </span>
             <div>
               <Label htmlFor="msg91-toggle" className="text-[15px] font-semibold">
-                MSG91 OTP (real SMS)
+                SMS codes for log in
               </Label>
               <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
-                When ON, every user receives a real 4-digit OTP over SMS through
-                MSG91. When OFF, regular user log-in is paused. The super admin
-                keeps emergency access regardless of this setting.
+                Everyone logs in with their login code (Control Center, Login Codes).
+                This switch is only for people who still get their code by SMS. When
+                OFF, no SMS code is sent.
               </p>
             </div>
           </div>
           <Switch
             id="msg91-toggle"
             checked={otpEnabled}
-            disabled={isLoading || toggleMut.isPending}
-            onCheckedChange={(v) => toggleMut.mutate(v)}
+            disabled={!canEdit || isLoading || toggleMut.isPending}
+            onCheckedChange={async (v) => {
+              if (v || (await confirm({ title: "Turn off SMS codes?", description: "Nobody will receive a login code by SMS. People with their own login code can still log in.", confirmText: "Turn off" }))) toggleMut.mutate(v);
+            }}
           />
         </div>
 
@@ -163,8 +171,8 @@ function PlatformSettingsPage() {
           <span>
             Status:{" "}
             {otpEnabled
-              ? "Live SMS delivery via MSG91"
-              : "Fallback mode — no SMS is sent"}
+              ? "SMS codes can be sent"
+              : "No SMS code is sent"}
           </span>
         </div>
       </section>
@@ -190,8 +198,10 @@ function PlatformSettingsPage() {
           <Switch
             id="verification-toggle"
             checked={verifyEnabled}
-            disabled={verifyLoading || verifyMut.isPending}
-            onCheckedChange={(v) => verifyMut.mutate(v)}
+            disabled={!canEdit || verifyLoading || verifyMut.isPending}
+            onCheckedChange={async (v) => {
+              if (v || (await confirm({ title: "Turn off document checks?", description: "Aadhaar, PAN and bank details of new people will be typed in and not checked.", confirmText: "Turn off" }))) verifyMut.mutate(v);
+            }}
           />
         </div>
 

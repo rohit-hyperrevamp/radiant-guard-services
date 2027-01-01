@@ -1,149 +1,341 @@
-import { cn } from "@/lib/utils";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { ArrowLeft, Search } from "lucide-react";
+import { useDeferredValue, useState, type ReactNode } from "react";
+import { ArrowLeft, Download } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, PageStat } from "@/components/PageHeader";
-import { Input } from "@/components/ui/input";
+import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useSessionState } from "@/lib/use-session-state";
+import { useCurrentPermissions } from "@/lib/rbac";
+import { downloadCsv } from "@/lib/csv-export";
+import { archiveSearch, monthName, recordLines, RECORD_KINDS } from "@/lib/pages-archive";
+import { useMobileApp } from "@/components/mobile/mobile-app";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/payroll/history")({
   head: () => ({
     meta: [
-      { title: "Payroll History (Pages archive) — Radiant" },
-      { name: "description", content: "Past payslips from April 2023 to August 2026, copied from Pages Payroll." },
-      { property: "og:title", content: "Payroll History — Radiant" },
-      { property: "og:description", content: "Archived payslips by client, month and employee." },
+      { title: "Old records (Pages Payroll) | Radiant" },
+      { name: "description", content: "Old payslips, attendance and records copied from Pages Payroll. View only." },
+      { property: "og:title", content: "Old records | Radiant" },
+      { property: "og:description", content: "Old payslips, attendance and records by client, month and employee." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: PayrollHistory,
+  component: OldRecords,
 });
 
-type Row = {
-  id: string; client_code: string | null; client_name: string | null; employee_code: string | null;
-  employee_name: string | null; designation_name: string | null; period_year: number; period_month: number;
-  period_start: string | null; period_end: string | null; duty: number; ot: number; gross: number;
-  total_deductions: number; net_pay: number; earnings: { name: string; amount: number }[]; deductions: { name: string; amount: number }[];
+type Line = { name: string; amount: number };
+type Rates = { rates?: Line[]; rate?: number; costs?: Line[]; total_costs?: number };
+type Bill = { ctc: number | null; service_charge: number | null; gst: string | null; grand_total: number };
+type Payslip = {
+  id: string; client_code: string | null; client_name: string | null; employee_code: string | null; employee_name: string | null;
+  designation_name: string | null; period_start: string | null; period_end: string | null; duty: number; ot: number; gross: number;
+  total_deductions: number; net_pay: number; earnings: Line[]; deductions: Line[]; rates: Rates | null; bill: Bill | null;
+};
+type Attendance = {
+  id: number; client_code: string | null; client_name: string | null; employee_code: string | null; employee_name: string | null;
+  designation_name: string | null; shift_name: string | null; days: Record<string, string>; duty: number; ot: number; ot_hours: number; reliever: number; total: number;
+};
+type OldRecord = {
+  id: number; kind: string; employee_code: string | null; client_code: string | null; name: string | null; record_date: string | null;
+  title: string | null; amount: number | null; status: string | null; details: Record<string, unknown>;
 };
 
-const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-/** On phones a payslip row is the person and the net pay; tapping it opens the whole payslip. */
-const PHONE_COLUMNS = ["Employee", "Net pay"];
-const PERIODS: string[] = [];
-for (let y = 2026; y >= 2023; y--) for (let m = 12; m >= 1; m--) {
-  if ((y === 2026 && m > 8) || (y === 2023 && m < 4)) continue;
-  PERIODS.push(`${y}-${m}`);
+const PAGE = 100;
+const inr = (n: unknown) => Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+const date = (d: string | null) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "");
+const PERSON = ["client_code", "client_name", "employee_code", "employee_name"];
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const table = (name: string) => (supabase.from as any)(name);
+/** Every word must be found somewhere in the line. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function withSearch(qb: any, q: string, cols: string[]) {
+  for (const w of archiveSearch(q).split(" ").filter(Boolean)) qb = qb.or(cols.map((c) => `${c}.ilike.%${w}%`).join(","));
+  return qb;
 }
-const inr = (n: number) => Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
-const PAGE = 200;
 
-function PayrollHistory() {
-  const [period, setPeriod] = useSessionState("payroll-history.period", PERIODS[0]);
-  const [q, setQ] = useSessionState("payroll-history.q", "");
-  const [term, setTerm] = useState(q);
-  const [page, setPage] = useSessionState("admin.payroll.history:page", 0);
-  const [open, setOpen] = useState<Row | null>(null);
-  const [y, m] = period.split("-").map(Number);
-
-  const { data, isLoading } = useQuery({
-    queryKey: ["pages-payslip-archive", period, q, page],
+function useMonths(what: "payslips" | "attendance", enabled: boolean) {
+  return useQuery({
+    queryKey: ["pages-archive-months", what],
+    enabled,
+    staleTime: 60 * 60_000,
     queryFn: async () => {
-      let qb = (supabase.from as any)("pages_payslip_archive")
-        .select("id,client_code,client_name,employee_code,employee_name,designation_name,period_year,period_month,period_start,period_end,duty,ot,gross,total_deductions,net_pay,earnings,deductions", { count: "exact" })
-        .eq("period_year", y).eq("period_month", m)
-        .order("client_code").order("employee_code")
-        .range(page * PAGE, page * PAGE + PAGE - 1);
-      const s = q.trim().replace(/[,()%]/g, " ").trim();
-      if (s) qb = qb.or(`client_code.ilike.%${s}%,client_name.ilike.%${s}%,employee_code.ilike.%${s}%,employee_name.ilike.%${s}%`);
-      const { data, error, count } = await qb;
+      const { data, error } = await supabase.rpc("pages_archive_months" as never, { _what: what } as never);
       if (error) throw error;
-      return { rows: (data ?? []) as Row[], count: count ?? 0 };
+      return ((data ?? []) as unknown as { y: number; m: number }[]).map((r) => `${r.y}-${String(r.m).padStart(2, "0")}`);
     },
   });
-  const rows = data?.rows ?? [];
-  const pages = Math.max(1, Math.ceil((data?.count ?? 0) / PAGE));
+}
+
+function OldRecords() {
+  const { can, canExplicit, isSuperAdmin, canExport } = useCurrentPermissions();
+  const mobile = useMobileApp();
+  const payroll = isSuperAdmin || can("payroll");
+  const kinds = RECORD_KINDS.filter((k) => isSuperAdmin || (k.module === "inventory_cost" ? canExplicit("inventory", "view_costs") : can(k.module)));
+  const [tab, setTab] = useSessionState<"payslips" | "attendance" | "records">("old-records.tab", "payslips");
+  const view = payroll ? tab : "records";
+  const [month, setMonth] = useSessionState("old-records.month", "");
+  const [kindKey, setKind] = useSessionState("old-records.kind", "contract");
+  const [q, setQ] = useSessionState("old-records.q", "");
+  const [page, setPage] = useSessionState("old-records.page", 0);
+  const term = useDeferredValue(q);
+  const [open, setOpen] = useState<{ payslip?: Payslip; attendance?: Attendance; record?: OldRecord } | null>(null);
+  const kind = kinds.find((k) => k.key === kindKey) ?? kinds[0];
+  const months = useMonths(view === "attendance" ? "attendance" : "payslips", view !== "records");
+  const list = months.data ?? [];
+  const period = list.includes(month) ? month : (list[0] ?? "");
+  const [y, m] = period.split("-").map(Number);
+  const reset = () => setPage(0);
+
+  const query = (from: number, to: number, count: boolean) => {
+    const opt = count ? { count: "exact" as const } : undefined;
+    if (view === "records")
+      return withSearch(
+        table("pages_record_archive").select("id,kind,employee_code,client_code,name,record_date,title,amount,status,details", opt).eq("kind", kind!.key)
+          .order("record_date", { ascending: false, nullsFirst: false }).order("id"),
+        term, ["name", "employee_code", "client_code", "title", "status"]).range(from, to);
+    const t = view === "attendance"
+      ? table("pages_attendance_archive").select("*", opt)
+      : table("pages_payslip_archive").select("id,client_code,client_name,employee_code,employee_name,designation_name,period_start,period_end,duty,ot,gross,total_deductions,net_pay,earnings,deductions,rates,bill:pages_payslip_bills(ctc,service_charge,gst,grand_total)", opt);
+    return withSearch(t.eq("period_year", y).eq("period_month", m).order("client_code").order("employee_code").order("id"), term, PERSON).range(from, to);
+  };
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ["pages-archive", view, view === "records" ? kind?.key : period, term, page],
+    enabled: view === "records" ? !!kind : !!period,
+    placeholderData: (prev) => prev,
+    queryFn: async () => {
+      const r = await query(page * PAGE, page * PAGE + PAGE - 1, true);
+      if (r.error) throw r.error;
+      return { view, rows: r.data ?? [], count: (r.count ?? 0) as number };
+    },
+  });
+  const fresh = data?.view === view ? data : undefined;
+  const count = fresh?.count ?? 0;
+  const pages = Math.max(1, Math.ceil(count / PAGE));
+  const loading = !fresh && (isLoading || months.isLoading || !error);
+  const noun = view === "records" ? "records" : view === "attendance" ? "attendance lines" : "payslips";
+
+  const [exporting, setExporting] = useState(false);
+  const exportAll = async () => {
+    setExporting(true);
+    try {
+      const all: Record<string, unknown>[] = [];
+      for (let from = 0; from < 20000; from += 1000) {
+        const r = await query(from, from + 999, false);
+        if (r.error) throw r.error;
+        all.push(...(r.data ?? []));
+        if ((r.data ?? []).length < 1000) break;
+      }
+      const name = view === "records" ? `pages-${kind!.key}` : `pages-${view}-${period}`;
+      if (view === "attendance") downloadCsv(name, all.map((r) => ({ ...r, ...Object.fromEntries(Array.from({ length: 31 }, (_, i) => [`d${i + 1}`, (r.days as Record<string, string>)[i + 1] ?? ""])) })) as Record<string, unknown>[],
+        [["client_code", "Client ID"], ["client_name", "Client"], ["employee_code", "Employee ID"], ["employee_name", "Employee"], ["designation_name", "Designation"], ...Array.from({ length: 31 }, (_, i) => [`d${i + 1}`, String(i + 1)]), ["duty", "Duties"], ["ot", "Overtime"], ["total", "Total"]].map(([key, header]) => ({ key, header })));
+      else if (view === "payslips") downloadCsv(name, all.map((r) => ({ ...r, bill_amount: (r.bill as Bill | null)?.grand_total ?? "" })) as Record<string, unknown>[],
+        [["client_code", "Client ID"], ["client_name", "Client"], ["employee_code", "Employee ID"], ["employee_name", "Employee"], ["designation_name", "Designation"], ["duty", "Duties"], ["ot", "Extra duties"], ["gross", "Gross"], ["total_deductions", "Deductions"], ["net_pay", "Net pay"], ["bill_amount", "Bill amount with GST"]].map(([key, header]) => ({ key, header })));
+      else downloadCsv(name, all, [["record_date", "Date"], ["name", "Name"], ["employee_code", "Employee ID"], ["client_code", "Client ID"], ["title", "Detail"], ["amount", "Amount"], ["status", "Status"]].map(([key, header]) => ({ key, header })));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const rows = fresh?.rows ?? [];
+  const sum = (k: string) => rows.reduce((t: number, r: Record<string, unknown>) => t + Number(r[k] || 0), 0);
+  const thisPage = pages > 1 ? " · this page" : "";
+
+  const note: ReactNode = loading ? "Loading" : error && !fresh
+    ? <>Could not load the old records. <button type="button" className="underline" onClick={() => void refetch()}>Try again</button></>
+    : rows.length ? null : term ? "Nothing found. Try another name or ID." : `No ${noun} here.`;
 
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Payroll History"
-        description="Past payslips copied from Pages Payroll (Apr 2023 – Aug 2026). Read only."
+        title="Old records"
+        description="Copied from Pages Payroll exactly as they were there. View only."
+        crumbs={[{ label: "Payroll", to: "/admin/payroll" }, { label: "Old records" }]}
         kpis={
           <>
-            <PageStat
-              label={pages > 1 ? "Gross · this page" : "Gross"}
-              value={isLoading ? "…" : `₹${inr(rows.reduce((t, r) => t + Number(r.gross || 0), 0))}`}
-              sub={`${(data?.count ?? 0).toLocaleString("en-IN")} payslips · ${MONTHS[m - 1]} ${y}${pages > 1 ? ` · page ${page + 1} of ${pages}` : ""}`}
-            />
-            <PageStat label="Net pay" value={isLoading ? "…" : `₹${inr(rows.reduce((t, r) => t + Number(r.net_pay || 0), 0))}`} />
-            <PageStat label="Deductions" value={isLoading ? "…" : `₹${inr(rows.reduce((t, r) => t + Number(r.total_deductions || 0), 0))}`} />
+            <PageStat label={view === "records" ? (kind?.label ?? "Records") : view === "attendance" ? "Attendance lines" : "Payslips"} value={loading ? "—" : count.toLocaleString("en-IN")} sub={view === "records" ? "from Pages Payroll" : period && monthName(period)} />
+            {view === "payslips" && <PageStat label={`Gross${thisPage}`} value={loading ? "—" : `₹${inr(sum("gross"))}`} />}
+            {view === "payslips" && <PageStat label={`Net pay${thisPage}`} value={loading ? "—" : `₹${inr(sum("net_pay"))}`} />}
+            {view === "payslips" && <PageStat label={`Deductions${thisPage}`} value={loading ? "—" : `₹${inr(sum("total_deductions"))}`} />}
+            {view === "attendance" && <PageStat label={`Duties${thisPage}`} value={loading ? "—" : inr(sum("duty"))} />}
+            {view === "attendance" && <PageStat label={`Overtime${thisPage}`} value={loading ? "—" : inr(sum("ot"))} />}
+            {view === "attendance" && <PageStat label={`Total${thisPage}`} value={loading ? "—" : inr(sum("total"))} />}
           </>
         }
       />
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" asChild><Link to="/admin/payroll"><ArrowLeft className="mr-1 h-4 w-4" />Payroll</Link></Button>
-        <Select value={period} onValueChange={(v) => { setPeriod(v); setPage(0); }}>
-          <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
-          <SelectContent>{PERIODS.map((p) => { const [py, pm] = p.split("-").map(Number); return <SelectItem key={p} value={p}>{MONTHS[pm - 1]} {py}</SelectItem>; })}</SelectContent>
-        </Select>
-        <form className="flex min-w-0 flex-1 basis-full gap-2 sm:flex-none sm:basis-auto" onSubmit={(e) => { e.preventDefault(); setQ(term); setPage(0); }}>
-          <Input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Client ID, client, employee code or name" className="min-w-0 flex-1 sm:w-80 sm:flex-none" />
-          <Button type="submit" size="sm"><Search className="h-4 w-4" /></Button>
-        </form>
-        <span className="text-sm text-muted-foreground">{data?.count ?? 0} payslips</span>
-      </div>
-      <div className="register-list overflow-x-auto rounded-[var(--r-card)] border border-border bg-card">
-        <table className="w-full text-sm">
-          <thead className="bg-muted/50 text-left">
-            <tr>{["Client ID","Client","Emp code","Employee","Designation","Duties","ED","Gross","Deductions","Net pay"].map((h) => <th key={h} className={cn("px-3 py-2 font-medium", !PHONE_COLUMNS.includes(h) && "hidden sm:table-cell")}>{h}</th>)}</tr>
+      <RegisterCard
+        title={view === "records" ? kind?.label : view === "attendance" ? "Attendance" : "Payslips"}
+        subtitle="From Pages Payroll"
+        actions={
+          <>
+            <Button variant="outline" className="h-10 rounded-full" asChild><Link to="/admin/payroll"><ArrowLeft className="h-4 w-4" />Payroll</Link></Button>
+            {canExport("payroll") && view !== "records" && <Button variant="outline" className="h-10 rounded-full" disabled={exporting || !count} onClick={() => void exportAll()}><Download className="h-4 w-4" />{exporting ? "Preparing" : "Export"}</Button>}
+          </>
+        }
+        tabs={payroll ? <RegisterTabs label="Kind of old record" value={view} onChange={(v) => { setTab(v as typeof tab); reset(); }} items={[{ value: "payslips", label: "Payslips" }, { value: "attendance", label: "Attendance" }, { value: "records", label: "Other records" }]} /> : undefined}
+        filters={
+          view === "records" ? (
+            <Select value={kind?.key} onValueChange={(v) => { setKind(v); reset(); }}>
+              <SelectTrigger className="h-10 w-full rounded-full sm:w-72" aria-label="Kind of record"><SelectValue /></SelectTrigger>
+              <SelectContent>{kinds.map((k) => <SelectItem key={k.key} value={k.key}>{k.label}</SelectItem>)}</SelectContent>
+            </Select>
+          ) : (
+            <Select value={period} onValueChange={(v) => { setMonth(v); reset(); }}>
+              <SelectTrigger className="h-10 w-full rounded-full sm:w-44" aria-label="Month"><SelectValue placeholder="Month" /></SelectTrigger>
+              <SelectContent>{list.map((p) => <SelectItem key={p} value={p}>{monthName(p)}</SelectItem>)}</SelectContent>
+            </Select>
+          )
+        }
+        search={<RegisterSearch value={q} onChange={(v) => { setQ(v); reset(); }} placeholder="Search name, employee ID or client" />}
+        count={loading ? undefined : `${count.toLocaleString("en-IN")} ${noun}`}
+      >
+        {mobile ? (
+          <ul className="divide-y divide-border">
+            {note && <li className="p-6 text-center text-sm text-muted-foreground">{note}</li>}
+            {view === "payslips" && (rows as Payslip[]).map((r) => (
+              <PhoneRow key={r.id} title={r.employee_name} sub={`${r.employee_code} · ${r.client_code} · ${r.client_name}`} right={`₹${inr(r.net_pay)}`} small={`${inr(r.duty)} duties`} onOpen={() => setOpen({ payslip: r })} />
+            ))}
+            {view === "attendance" && (rows as Attendance[]).map((r) => (
+              <PhoneRow key={r.id} title={r.employee_name} sub={`${r.employee_code} · ${r.client_code} · ${r.client_name}`} right={inr(r.total)} small="duties" onOpen={() => setOpen({ attendance: r })} />
+            ))}
+            {view === "records" && (rows as OldRecord[]).map((r) => (
+              <PhoneRow key={r.id} title={r.name || r.title || "No name"} sub={[r.employee_code || r.client_code, r.title].filter(Boolean).join(" · ")} right={r.amount == null ? (r.status ?? "") : `₹${inr(r.amount)}`} small={date(r.record_date)} onOpen={() => setOpen({ record: r })} />
+            ))}
+          </ul>
+        ) : (
+        <table className="ios-table w-full text-sm">
+          <thead>
+            <tr>{(view === "records" ? ["Name", "Detail", "Date", "Amount", "Status"] : view === "attendance" ? ["Employee", "Client", "Designation", "Duties", "Overtime", "Total"] : ["Employee", "Client", "Designation", "Duties", "Extra", "Gross", "Deductions", "Net pay"])
+              .map((h) => <th key={h} className={cn(/Duties|Extra|Gross|Deductions|Net pay|Overtime|Total|Amount/.test(h) && "text-right")}>{h}</th>)}</tr>
           </thead>
           <tbody>
-            {isLoading && <tr><td colSpan={10} className="p-4 text-center text-muted-foreground">Loading…</td></tr>}
-            {!isLoading && rows.length === 0 && <tr><td colSpan={10} className="p-4 text-center text-muted-foreground">No payslips for this month.</td></tr>}
-            {rows.map((r) => (
-              <tr key={r.id} className="cursor-pointer border-t hover:bg-muted/40" onClick={() => setOpen(r)}>
-                <td className="hidden px-3 py-2 sm:table-cell">{r.client_code}</td><td className="hidden px-3 py-2 sm:table-cell">{r.client_name}</td>
-                <td className="hidden px-3 py-2 sm:table-cell">{r.employee_code}</td>
-                <td className="px-3 py-3 sm:py-2">{r.employee_name}<span className="block text-xs text-muted-foreground sm:hidden">{r.employee_code} · {r.client_name}</span></td>
-                <td className="hidden px-3 py-2 sm:table-cell">{r.designation_name}</td><td className="hidden px-3 py-2 text-right sm:table-cell">{r.duty}</td>
-                <td className="hidden px-3 py-2 text-right sm:table-cell">{r.ot}</td><td className="hidden px-3 py-2 text-right sm:table-cell">{inr(r.gross)}</td>
-                <td className="hidden px-3 py-2 text-right sm:table-cell">{inr(r.total_deductions)}</td><td className="px-3 py-2 text-right font-medium">{inr(r.net_pay)}</td>
-              </tr>
+            {note && <tr><td colSpan={8} className="p-6 text-center text-muted-foreground">{note}</td></tr>}
+            {view === "payslips" && (rows as Payslip[]).map((r) => (
+              <Row key={r.id} onOpen={() => setOpen({ payslip: r })}>
+                <td data-label="Employee"><RegisterNameCell name={r.employee_name ?? ""} secondary={r.employee_code} /></td>
+                <td data-label="Client">{r.client_code} · {r.client_name}</td><td data-label="Designation">{r.designation_name}</td>
+                <Num l="Duties" v={r.duty} /><Num l="Extra" v={r.ot} /><Num l="Gross" v={r.gross} /><Num l="Deductions" v={r.total_deductions} /><Num l="Net pay" v={r.net_pay} strong />
+              </Row>
+            ))}
+            {view === "attendance" && (rows as Attendance[]).map((r) => (
+              <Row key={r.id} onOpen={() => setOpen({ attendance: r })}>
+                <td data-label="Employee"><RegisterNameCell name={r.employee_name ?? ""} secondary={r.employee_code} /></td>
+                <td data-label="Client">{r.client_code} · {r.client_name}</td><td data-label="Designation">{r.designation_name}</td>
+                <Num l="Duties" v={r.duty} /><Num l="Overtime" v={r.ot} /><Num l="Total" v={r.total} strong />
+              </Row>
+            ))}
+            {view === "records" && (rows as OldRecord[]).map((r) => (
+              <Row key={r.id} onOpen={() => setOpen({ record: r })}>
+                <td data-label="Name"><RegisterNameCell name={r.name || r.title || "No name"} secondary={r.employee_code || r.client_code} /></td>
+                <td data-label="Detail">{r.title}</td><td data-label="Date">{date(r.record_date)}</td>
+                <td data-label="Amount" className="text-right tabular-nums">{r.amount == null ? "" : inr(r.amount)}</td><td data-label="Status">{r.status}</td>
+              </Row>
             ))}
           </tbody>
         </table>
-      </div>
+        )}
+      </RegisterCard>
       {pages > 1 && (
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
-          <span className="text-sm">Page {page + 1} of {pages}</span>
-          <Button size="sm" variant="outline" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</Button>
+        <div className="flex items-center justify-center gap-3">
+          <Button variant="outline" className="rounded-full" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
+          <span className="text-sm tabular-nums">Page {page + 1} of {pages.toLocaleString("en-IN")}</span>
+          <Button variant="outline" className="rounded-full" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</Button>
         </div>
       )}
       <Dialog open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
         <DialogContent className="max-w-2xl sm:max-w-2xl">
-          {open && (<>
-            <DialogHeader><DialogTitle>{open.employee_name} ({open.employee_code}) — {MONTHS[open.period_month - 1]} {open.period_year}</DialogTitle></DialogHeader>
-            <p className="text-sm text-muted-foreground">{open.client_code} · {open.client_name} · {open.designation_name} · {open.period_start} to {open.period_end} · Duties {open.duty}, ED {open.ot}</p>
-            <div className="grid gap-4 sm:grid-cols-2">
-              {([["Earnings", open.earnings, open.gross], ["Deductions", open.deductions, open.total_deductions]] as const).map(([t, list, tot]) => (
-                <div key={t} className="rounded-md border p-3">
-                  <div className="mb-2 font-medium">{t}</div>
-                  {(list ?? []).filter((x) => x.amount).map((x, i) => <div key={i} className="flex justify-between text-sm"><span>{x.name}</span><span>{inr(x.amount)}</span></div>)}
-                  <div className="mt-2 flex justify-between border-t pt-2 text-sm font-medium"><span>Total</span><span>{inr(tot)}</span></div>
-                </div>
-              ))}
-            </div>
-            <div className="text-right font-semibold">Net pay ₹{inr(open.net_pay)}</div>
-          </>)}
+          {open?.payslip && <PayslipView r={open.payslip} month={period} />}
+          {open?.attendance && <AttendanceView r={open.attendance} month={period} />}
+          {open?.record && (
+            <>
+              <DialogHeader><DialogTitle>{open.record.name || open.record.title}</DialogTitle><DialogDescription>{kind?.label} · from Pages Payroll</DialogDescription></DialogHeader>
+              <dl className="divide-y divide-border text-sm">
+                {recordLines(open.record.details).map((l, i) => (
+                  <div key={i} className="grid gap-x-4 py-2 sm:grid-cols-[14rem_1fr]"><dt className="text-muted-foreground">{l.label}</dt><dd className="min-w-0 break-words">{l.value}</dd></div>
+                ))}
+              </dl>
+            </>
+          )}
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function PhoneRow({ title, sub, right, small, onOpen }: { title: string | null; sub: string; right: string; small: string; onOpen: () => void }) {
+  return (
+    <li>
+      <button type="button" data-no-pill onClick={onOpen} className="flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left">
+        <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-medium">{title}</span><span className="block truncate text-[13px] text-muted-foreground">{sub}</span></span>
+        <span className="shrink-0 text-right"><span className="block text-[15px] font-medium tabular-nums">{right}</span><span className="block text-[12px] text-muted-foreground">{small}</span></span>
+      </button>
+    </li>
+  );
+}
+function Row({ children, onOpen }: { children: ReactNode; onOpen: () => void }) {
+  return <tr tabIndex={0} className="cursor-pointer" onClick={onOpen} onKeyDown={(e) => { if (e.key === "Enter") onOpen(); }}>{children}</tr>;
+}
+const Num = ({ l, v, strong }: { l: string; v: number; strong?: boolean }) => <td data-label={l} className={cn("text-right tabular-nums", strong && "font-medium")}>{inr(v)}</td>;
+
+function Lines({ title, list, total, totalLabel = "Total" }: { title: string; list: Line[] | null | undefined; total?: number; totalLabel?: string }) {
+  const shown = (list ?? []).filter((x) => x.amount);
+  if (!shown.length && !total) return null;
+  return (
+    <div>
+      <h3 className="mb-1.5 text-sm font-medium">{title}</h3>
+      {shown.map((x, i) => <div key={i} className="flex justify-between gap-3 py-0.5 text-sm"><span className="min-w-0 break-words text-muted-foreground">{x.name}</span><span className="tabular-nums">{inr(x.amount)}</span></div>)}
+      {total != null && <div className="mt-1.5 flex justify-between border-t border-border pt-1.5 text-sm font-medium"><span>{totalLabel}</span><span className="tabular-nums">{inr(total)}</span></div>}
+    </div>
+  );
+}
+
+function PayslipView({ r, month }: { r: Payslip; month: string }) {
+  const b = r.bill, p = r.rates;
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{r.employee_name} ({r.employee_code})</DialogTitle>
+        <DialogDescription>{monthName(month)}{r.period_start && r.period_end ? ` (${date(r.period_start)} to ${date(r.period_end)})` : ""} · {r.client_code} · {r.client_name} · {r.designation_name} · {inr(r.duty)} duties{Number(r.ot) ? `, ${inr(r.ot)} extra` : ""}</DialogDescription>
+      </DialogHeader>
+      <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+        <Lines title="Earnings" list={r.earnings} total={r.gross} totalLabel="Gross" />
+        <Lines title="Deductions" list={r.deductions} total={r.total_deductions} />
+        {p && <Lines title="Monthly salary rate" list={p.rates} total={p.rate || undefined} />}
+        {p && <Lines title="Employer cost" list={p.costs} total={p.total_costs || undefined} />}
+      </div>
+      <div className="flex flex-wrap justify-between gap-2 border-t border-border pt-3 font-medium">
+        <span>{b?.grand_total ? `Bill amount in Pages (GST ${b.gst || "none"}): ₹${inr(b.grand_total)}` : ""}</span>
+        <span>Net pay ₹{inr(r.net_pay)}</span>
+      </div>
+    </>
+  );
+}
+
+function AttendanceView({ r, month }: { r: Attendance; month: string }) {
+  const [y, m] = month.split("-").map(Number);
+  const last = new Date(y, m, 0).getDate(), blank = new Date(y, m - 1, 1).getDay();
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{r.employee_name} ({r.employee_code})</DialogTitle>
+        <DialogDescription>{monthName(month)} · {r.client_code} · {r.client_name} · {r.designation_name}{r.shift_name ? ` · ${r.shift_name}` : ""}</DialogDescription>
+      </DialogHeader>
+      <div className="grid grid-cols-7 gap-1 text-center text-sm">
+        {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => <div key={d} className="py-1 text-xs text-muted-foreground">{d}</div>)}
+        {Array.from({ length: blank }, (_, i) => <div key={`b${i}`} />)}
+        {Array.from({ length: last }, (_, i) => (
+          <div key={i} className={cn("min-h-12 rounded-lg border border-border px-0.5 py-1", r.days[i + 1] && "bg-muted")}>
+            <div className="text-[11px] text-muted-foreground">{i + 1}</div>
+            <div className="break-words font-medium leading-tight">{r.days[i + 1] ?? ""}</div>
+          </div>
+        ))}
+      </div>
+      <p className="text-sm">{inr(r.duty)} duties · {inr(r.ot)} overtime{Number(r.ot_hours) ? ` · ${inr(r.ot_hours)} overtime hours` : ""}{Number(r.reliever) ? ` · ${inr(r.reliever)} reliever` : ""} · <span className="font-medium">{inr(r.total)} in total</span></p>
+    </>
   );
 }

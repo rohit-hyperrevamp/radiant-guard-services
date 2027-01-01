@@ -764,7 +764,7 @@ function ClientContractsPage() {
               </TabsTrigger>
               {!isHrReadOnly && (
                 <TabsTrigger value="prospect">
-                  Pending Approval <span className="ml-1.5 text-xs text-muted-foreground">({tabCounts.prospects})</span>
+                  Pending Approval <span className="ml-1.5 text-xs text-muted-foreground">({statusCounts.prospect.pending_approval})</span>
                 </TabsTrigger>
               )}
             </TabsList>
