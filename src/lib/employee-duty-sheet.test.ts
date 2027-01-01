@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { buildDutySheets } from "./employee-duty-sheet";
+import { buildDutySheets, markAsPaid } from "./employee-duty-sheet";
 import type { DutyFeed, DutyRow } from "./guard-duty-count";
 const codes = [{ code: "P", counts_as_present: true, day_value: 1 }, { code: "WO", counts_as_present: false, day_value: 0 }];
 const day = (i: number) => new Date(Date.UTC(2026, 10, 21 + i)).toISOString().slice(0, 10);
@@ -18,4 +18,20 @@ it("shows the salary's own count, and the new count as a preview while the optio
   expect(on.sites.map((s) => [s.code, s.regular, s.overtime])).toEqual([["A", 16, 0], ["B", 10, 0], ["C", 0, 5]]);
   expect(on.doubleDays).toEqual([{ date: day(25), sites: ["B", "C"] }]);
   expect(on.sites[1].cells.get(day(16))).toEqual({ code: "P", ot: 0, double: false });
+});
+
+const mark = (i: number, over: Partial<{ code: string; ot_hours: number; is_reliever: boolean }> = {}) =>
+  ({ candidate_id: "g", entry_date: day(i), designation_id: "d", shift_hours: 12, is_reliever: true, code: "", ot_hours: 1, ...over });
+it("shows a second client's duty as P until his number is full, then as OT, like the salary", () => {
+  const [on] = buildDutySheets(feed(true), "g", codes);
+  expect(markAsPaid(mark(16), on, "B")).toMatchObject({ code: "P", ot_hours: 0 });
+  expect(markAsPaid(mark(26), on, "C")).toMatchObject({ code: "", ot_hours: 1 });
+  const shown = Array.from({ length: 10 }, (_, i) => markAsPaid(mark(16 + i), on, "B"));
+  expect(shown.filter((e) => e.code === "P").length).toBe(on.sites[1].regular);
+});
+it("leaves a mark alone when the option is off or the mark is newer than the count", () => {
+  const [off] = buildDutySheets(feed(false), "g", codes), [on] = buildDutySheets(feed(true), "g", codes);
+  expect(markAsPaid(mark(16), off, "B")).toEqual(mark(16));
+  expect(markAsPaid(mark(16), undefined, "B")).toEqual(mark(16));
+  expect(markAsPaid(mark(16, { ot_hours: 2 }), on, "B")).toMatchObject({ code: "", ot_hours: 2 });
 });

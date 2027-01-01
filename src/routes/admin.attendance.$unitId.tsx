@@ -28,6 +28,7 @@ import {
 import { UnitDesignationSelect } from "@/components/UnitDesignationSelect";
 import { EmployeeSitesPopover } from "@/components/EmployeeSitesPopover";
 import { GuardDutyChip, useGuardDutySheets } from "@/components/attendance/GuardDutyChip";
+import { markAsPaid } from "@/lib/employee-duty-sheet";
 import { nameCheckMessage, namesFromSheetRows, toCheck } from "@/lib/attendance-name-scan";
 import { MoveAttendanceBox } from "@/components/MoveAttendanceBox";
 import { NameMismatchFlag } from "@/components/NameMismatchFlag";
@@ -1913,7 +1914,11 @@ function MusterRollPage() {
     return rows;
   }, [selfPunches, employees, shiftMap, unitId, savedEntries, entriesLoaded, status, amendment]);
 
-  const entryMap = useMemo(() => {
+  // Guards who also work at another site this period: 26-counter and same-day warning beside the name.
+  const sheetPeople = useMemo(() => (unitIsNonBillable ? [] : savedEntries.map((e) => e.candidate_id)), [savedEntries, unitIsNonBillable]);
+  const guardDutySheets = useGuardDutySheets(sheetPeople, periodStart, periodEnd, entriesReadAt);
+
+  const savedEntryMap = useMemo(() => {
     const m = new Map<string, EntryRow>();
     // Self-punch derived rows only FILL BLANKS. A stored attendance_entries row
     // is a human decision (HR/FO marked the muster) and always wins — otherwise
@@ -1922,6 +1927,14 @@ function MusterRollPage() {
     for (const e of entries) m.set(`${entryRowKey(e)}|${e.entry_date}`, e);
     return m;
   }, [entries, derivedSelfEntries]);
+  // What the sheet shows, totals, prints and edits: each duty as the salary counts it (regular until the guard's
+  // number is full over all his clients, then OT). Saved marks are not changed by this.
+  const entryMap = useMemo(() => {
+    if (!guardDutySheets.size) return savedEntryMap;
+    const m = new Map(savedEntryMap);
+    for (const [k, e] of savedEntryMap) m.set(k, markAsPaid(e, guardDutySheets.get(e.candidate_id), unitId));
+    return m;
+  }, [savedEntryMap, guardDutySheets, unitId]);
 
   // Persist derived self-punch entries into attendance_entries so payroll
   // picks them up. Only rows with NO stored entry on the same line (designation,
@@ -1978,6 +1991,7 @@ function MusterRollPage() {
   } | null>(null);
   const [mapQuery, setMapQuery] = useState("");
   const [mapSaving, setMapSaving] = useState(false);
+  // "regular" = automatic (the client with the most duties is the regular one); "reliever" = always OT here.
   const [mapAs, setMapAs] = useState<"regular" | "reliever">("regular");
   const [mapShift, setMapShift] = useState<number>(8);
   const [mapDesig, setMapDesig] = useState<string | null>(null);
@@ -2350,6 +2364,22 @@ function MusterRollPage() {
     onPlace: (person, designationId) => mapEmployeeToSlot({ id: person.id, full_name: person.full_name, designation_id: designationId }, designationId),
   };
 
+  // Editing a line: was "always OT" chosen here by hand? (A line can also read OT only because another client has more duties.)
+  const choiceQ = useQuery({
+    queryKey: ["attendance-role-choice", unitId, editLine?.candidateId, periodEnd],
+    enabled: Boolean(editLine),
+    staleTime: 0,
+    gcTime: 0,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("attendance_role_choices" as never).select("is_reliever")
+        .eq("candidate_id", editLine!.candidateId).eq("unit_id", unitId).eq("month", `${periodEnd.slice(0, 7)}-01`).eq("is_reliever", true).limit(1);
+      if (error) throw error;
+      return (data ?? []).length > 0;
+    },
+  });
+  const alwaysOtSaved = choiceQ.data;
+  useEffect(() => { if (editLine && alwaysOtSaved !== undefined) setMapAs(alwaysOtSaved ? "reliever" : "regular"); }, [editLine, alwaysOtSaved]);
+
   const mapEmployeeToSlot = async (cand: {
     id: string;
     full_name: string;
@@ -2384,7 +2414,7 @@ function MusterRollPage() {
           !row.vacant &&
           row.candidateId === cand.id &&
           (row.designationId ?? null) === designationId &&
-          (row.variant ?? "0") === selectedVariant,
+          (asReliever ? (row.variant ?? "0") === selectedVariant : parseVariant(row.variant ?? "0").shift === (shiftHours ?? 0)),
       );
       if (currentSheetLineExists && !editLine) {
         toast.info(`${cand.full_name} already has this line on the sheet`);
@@ -2446,8 +2476,8 @@ function MusterRollPage() {
       });
       toast.success(
         asReliever
-          ? `${cand.full_name} added as reliever (R) — extra duty only`
-          : `${cand.full_name} added as regular guard`,
+          ? `${cand.full_name}: every duty here counts as OT`
+          : editLine ? `${cand.full_name} saved` : `${cand.full_name} added. Mark P; Radiant counts it as regular or OT.`,
       );
       setMapSlot(null);
       setEditLine(null);
@@ -2464,10 +2494,6 @@ function MusterRollPage() {
     () => new Map((unitDesigOptionsQ.data ?? []).map((d) => [d.id, d.name])),
     [unitDesigOptionsQ.data],
   );
-
-  // Guards who also work at another site this period: 26-counter and same-day warning beside the name.
-  const sheetPeople = useMemo(() => (unitIsNonBillable ? [] : savedEntries.map((e) => e.candidate_id)), [savedEntries, unitIsNonBillable]);
-  const guardDutySheets = useGuardDutySheets(sheetPeople, periodStart, periodEnd, entriesReadAt);
 
   // Derived list of muster rows: one per (candidate, designation, duty length, reliever)
   const musterRows = useMemo(() => {
@@ -3473,7 +3499,7 @@ function MusterRollPage() {
   const undoRef = useRef<(steps: UndoStep[]) => Promise<void>>(async () => undefined);
   undoRef.current = async (steps) => {
     if (blockedByUpload()) return;
-    if (!undoStillFits(steps, (key, date) => entryMap.get(`${key}|${date}`))) {
+    if (!undoStillFits(steps, (key, date) => savedEntryMap.get(`${key}|${date}`))) {
       toast.error("These days were changed again, so nothing was undone.");
       return;
     }
@@ -4515,7 +4541,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                                     variant: mr.variant ?? "0",
                                   });
                                   setMapDesig(mr.designationId);
-                                  setMapAs(v.reliever ? "reliever" : "regular");
+                                  setMapAs("regular");
                                   setMapShift(normShift(Number(v.shift)));
                                   setMapSlot({
                                     designationId: mr.designationId,
@@ -6277,30 +6303,15 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                   {" "}for <span className="font-medium">{mapSlot?.designationName}</span>
                 </>
               ) : null}
-              . Choose whether they are regular or a reliever.
+              . Radiant decides regular or OT from the duties.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid grid-cols-2 gap-2">
-            {(["regular", "reliever"] as const).map((k) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setMapAs(k)}
-                className={cn(
-                  "rounded-md border px-3 py-2 text-left text-sm transition",
-                  mapAs === k
-                    ? "border-primary bg-primary/10 font-semibold text-primary"
-                    : "border-border hover:bg-muted",
-                )}
-              >
-                {k === "regular" ? "Regular" : "Reliever (R)"}
-                <span className="block text-[11px] font-normal text-muted-foreground">
-                  {k === "regular"
-                    ? "Main unit — normal P/A attendance"
-                    : "Extra Duty hours only"}
-                </span>
-              </button>
-            ))}
+          <div className="rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground">
+            The client with the most duties this month is the regular one. Duties count as regular until the month&apos;s number (26, 27…) is full, then as OT.
+            <label className="mt-2 flex min-h-9 cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
+              <Checkbox checked={mapAs === "reliever"} disabled={Boolean(editLine) && !choiceQ.isSuccess} onCheckedChange={(v) => setMapAs(v ? "reliever" : "regular")} />
+              Always OT at this client (extra or night guard)
+            </label>
           </div>
           <div className="space-y-1">
             <div className="text-xs font-medium text-muted-foreground">Designation</div>
@@ -6331,7 +6342,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           {editLine ? (
             <Button
               type="button"
-              disabled={mapSaving || !mapDesig}
+              disabled={mapSaving || !mapDesig || !choiceQ.isSuccess}
               onClick={() =>
                 mapEmployeeToSlot({
                   id: editLine.candidateId,
@@ -6407,8 +6418,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                     </span>
                     <span className="shrink-0 text-[11px] font-medium text-primary">
                       {already
-                        ? `Add another line (${mapAs})`
-                        : `Add as ${mapAs === "regular" ? "regular" : "reliever"}`}
+                        ? "Add another line"
+                        : mapAs === "regular" ? "Add" : "Add as always OT"}
                     </span>
                   </button>
                 );
@@ -6522,7 +6533,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                     disabled={mapSaving || quickIdTaken || !quickCode.trim() || !quickName.trim() || !quickStart}
                     onClick={quickCreateEmployee}
                   >
-                    {mapSaving ? "Saving…" : quickIdTaken ? "ID already used" : `Create & add as ${mapAs === "regular" ? "regular" : "reliever"}`}
+                    {mapSaving ? "Saving…" : quickIdTaken ? "ID already used" : mapAs === "regular" ? "Create & add" : "Create & add as always OT"}
                   </Button>
                 </div>
               </div>

@@ -1,9 +1,9 @@
 // One combined sheet for one guard: every site of a salary period, side by side, with what is regular and
 // what is OT. Reads the same feed and the same count payroll uses, so sheet and salary cannot differ.
-import { countGuardDuties, presentValue, type DutyCode, type DutyFeed, type GuardCount } from "./guard-duty-count";
+import { countGuardDuties, presentValue, type DutyCode, type DutyFeed, type CountedRow, type GuardCount } from "./guard-duty-count";
 
 export type SheetCell = { code: string; ot: number; double: boolean };
-export type SheetSite = { unitId: string; code: string; name: string; designation: string; on: boolean; isMain: boolean; cells: Map<string, SheetCell>; duties: number; regular: number; overtime: number };
+export type SheetSite = { unitId: string; code: string; name: string; designation: string; on: boolean; isMain: boolean; cells: Map<string, SheetCell>; duties: number; regular: number; overtime: number; /** This site's rows as the salary counts them (empty while the option is off). */ counted: CountedRow[] };
 export type DutySheet = {
   start: string; end: string; dates: string[]; sites: SheetSite[];
   duties: number;
@@ -57,7 +57,7 @@ export function buildDutySheets(feed: DutyFeed, candidateId: string, codeList: D
       // The 5th Sunday the main site pays as P is a paid regular day too.
       if (counted && count!.mainUnitId === s.unitId) regular += count!.sundays.length;
       const names = [...new Set(mine.map((r) => feed.lines.find((l) => l.unitId === s.unitId && l.designationId === r.designationId)?.designation ?? ""))].filter(Boolean);
-      return { unitId: s.unitId, code: s.code, name: s.name, designation: names.join(", "), on: s.on, isMain: (count ?? whatIf)?.mainUnitId === s.unitId, cells, duties: r4(duties), regular: r4(regular), overtime: r4(overtime) };
+      return { unitId: s.unitId, code: s.code, name: s.name, designation: names.join(", "), on: s.on, isMain: (count ?? whatIf)?.mainUnitId === s.unitId, cells, duties: r4(duties), regular: r4(regular), overtime: r4(overtime), counted: counted ?? [] };
     }).sort((a, b) => Number(b.isMain) - Number(a.isMain) || b.duties - a.duties || a.code.localeCompare(b.code));
     const doubleDays = [...perDay].filter(([, u]) => u.size > 1).sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, u]) => ({ date, sites: built.filter((s) => u.has(s.unitId)).map((s) => s.code) }));
     for (const d of doubleDays) for (const s of built) { const c = s.cells.get(d.date); if (c && d.sites.includes(s.code)) c.double = true; }
@@ -68,4 +68,19 @@ export function buildDutySheets(feed: DutyFeed, candidateId: string, codeList: D
     const preview = !count && whatIf ? { regular: whatIf.regular + whatIf.sundays.length, overtime: whatIf.overtime, base: whatIf.base } : null;
     return { start, end, dates, sites: built, duties: sum("duties"), regular, overtime, base: count ? count.base : (whatIf?.base ?? line?.base ?? null), baseFrom: line?.days ?? null, together: !!count, preview, doubleDays, sundays: count?.sundays ?? [], usedElsewhere: count?.usedElsewhere ?? 0 };
   });
+}
+
+type SavedMark = { candidate_id: string; entry_date: string; designation_id?: string | null; shift_hours?: number | null; is_reliever?: boolean | null; code?: string | null; ot_hours?: number | string | null };
+
+/**
+ * The client's sheet shows a duty the way the salary counts it: at a second client P until his number is full,
+ * OT above it. Only for guards counted together; a mark newer than the count stays as saved until it is read again.
+ */
+export function markAsPaid<E extends SavedMark>(saved: E, sheet: DutySheet | undefined, unitId: string): E {
+  if (!sheet?.together) return saved;
+  const c = sheet.sites.find((s) => s.unitId === unitId)?.counted.find((r) =>
+    r.date === saved.entry_date && (r.designationId ?? null) === (saved.designation_id ?? null) && (r.shift ?? 0) === (Number(saved.shift_hours) || 0) &&
+    r.isReliever === Boolean(saved.is_reliever) && r.code === String(saved.code ?? "") && Math.abs(r.ot - (Number(saved.ot_hours) || 0)) < 1e-6);
+  if (!c || (c.newCode === c.code && Math.abs(c.newOt - c.ot) < 1e-6)) return saved;
+  return { ...saved, code: c.newCode, ot_hours: c.newOt };
 }
