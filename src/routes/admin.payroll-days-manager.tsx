@@ -512,7 +512,7 @@ function PayrollDaysManagerPage() {
                           <Star className="h-3 w-3 fill-current" /> Default
                         </Badge>
                       ) : (
-                        <Button
+                        <EditButton
                           size="sm"
                           variant="ghost"
                           className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
@@ -525,7 +525,7 @@ function PayrollDaysManagerPage() {
                           }
                         >
                           Set default
-                        </Button>
+                        </EditButton>
                       )}
                     </td>
                     <td className="px-5 py-3">
