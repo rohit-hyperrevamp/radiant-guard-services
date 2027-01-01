@@ -1234,6 +1234,7 @@ export function ContractFormDialog({
                 if (p.woAsPresent !== undefined) setWoAsPresent(p.woAsPresent);
               }}
               roles={dutyCountRoles}
+              newContract={(editing?.recordType ?? "prospect") !== "client"}
               periodStart={dutyPeriod.start}
               monthDays={dutyPeriod.dates.length}
             />

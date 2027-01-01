@@ -130,7 +130,9 @@ function LimitPicker({ value, onChange, days, who }: { value: string; onChange: 
 const dateField = "mt-1 block h-9 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground sm:w-48";
 
 /** Contract form: the one place that says how duties turn into regular and OT, for the invoice and the salary. */
-export function DutyCountSection({ value, onChange, roles, periodStart, monthDays }: {
+export function DutyCountSection({ value, onChange, roles, periodStart, monthDays, newContract = false }: {
+  /** Not live yet: the database switches the salary count on when the contract goes live (trigger b1_duty_count_new_contract). */
+  newContract?: boolean;
   value: DutyCountValue;
   onChange: (patch: Partial<DutyCountValue>) => void;
   roles: DutyCountRole[];
@@ -139,7 +141,7 @@ export function DutyCountSection({ value, onChange, roles, periodStart, monthDay
   /** Days in the running period (30 / 31). */
   monthDays: number;
 }) {
-  const noLimit = Boolean(value.guardFrom) && value.guardLimit === "designation" && roles.some((r) => r.payDays.toLowerCase().startsWith("actual days in"));
+  const noLimit = (newContract || Boolean(value.guardFrom)) && value.guardLimit === "designation" && roles.some((r) => r.payDays.toLowerCase().startsWith("actual days in"));
   const billFor = (r: DutyCountRole) => (value.invoiceFills && value.invoiceFrom ? dutyLimitFor(value.invoiceLimit, monthDays) : null) ?? r.billN;
   return (
     <div className="space-y-2.5">
@@ -164,17 +166,20 @@ export function DutyCountSection({ value, onChange, roles, periodStart, monthDay
         ) : null}
       </Option>
       <Option
-        on={Boolean(value.guardFrom)}
+        on={newContract || Boolean(value.guardFrom)}
+        disabled={newContract}
         onToggle={(v) => onChange({ guardFrom: v ? periodStart : "" })}
         title="Guard's salary: count his duties at all sites together"
         line="16 at site 1 + 10 at site 2 + 5 at site 3 = 26 regular + 5 OT."
         help={DUTY_COUNT_HELP.guard}
       >
         <LimitPicker value={value.guardLimit} onChange={(v) => onChange({ guardLimit: v })} days={monthDays} who="for each guard" />
-        <label className="block text-xs text-muted-foreground">
+        {newContract && !value.guardFrom ? (
+          <p className="text-xs text-muted-foreground">On by itself from the first salary period when this contract goes live. It can be switched off after that.</p>
+        ) : <label className="block text-xs text-muted-foreground">
           Start from the salary period beginning on
           <input type="date" value={value.guardFrom} onChange={(e) => { if (e.target.value) onChange({ guardFrom: e.target.value }); }} className={dateField} />
-        </label>
+        </label>}
         <div>
           <div className="flex items-center text-xs text-muted-foreground">Two duties on the same day<WhyHint why={DUTY_COUNT_HELP.second} glyph="i" /></div>
           <div className="mt-1 flex flex-wrap gap-2" role="radiogroup" aria-label="Two duties on the same day">
