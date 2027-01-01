@@ -30,7 +30,8 @@ export function TemporaryGuardHome({ candidateId, name, allowedUnits }: {
   const d = q.data;
   const day = (v: string | null) => (v ? new Date(`${v}T12:00:00`).toLocaleDateString(`${lang}-IN`, { day: "numeric", month: "short", year: "numeric" }) : "");
   if (q.isPending) return <div className="h-64 animate-pulse rounded-[var(--r-card)] bg-card" aria-busy="true" />;
-  if (q.isError) return <div className="grid gap-3 rounded-[var(--r-card)] bg-card p-5 text-sm"><p>{w.error}</p><Button className="h-12" onClick={() => void q.refetch()}>{w.retry}</Button></div>;
+  // A failed refresh keeps what is on screen: the End duty button must not vanish during duty.
+  if (q.isError && !q.data) return <div className="grid gap-3 rounded-[var(--r-card)] bg-card p-5 text-sm"><p>{w.error}</p><Button className="h-12" onClick={() => void q.refetch()}>{w.retry}</Button></div>;
   const call = d?.officer?.mobile ? (
     <Button asChild variant="outline" className="h-12 w-full"><a href={`tel:${d.officer.mobile}`}><Phone /> {w.call} · {d.officer.name}</a></Button>
   ) : null;

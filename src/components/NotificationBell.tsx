@@ -119,11 +119,9 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
     else if (typeof window !== "undefined") window.location.href = target;
   };
 
-  const handleOpenNotification = async (n: Notification) => {
-    if (!n.readAt) {
-      await markNotificationRead(n.id);
-      qc.invalidateQueries({ queryKey: NQK });
-    }
+  const handleOpenNotification = (n: Notification) => {
+    // Opening comes first: with weak internet the notice still opens, marking it read may follow later.
+    if (!n.readAt) void markNotificationRead(n.id).catch(() => {}).then(() => qc.invalidateQueries({ queryKey: NQK }));
     if (shouldRedirect(n.type) && n.link && n.link.trim()) {
       openLink(n.link);
     } else {

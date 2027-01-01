@@ -41,11 +41,8 @@ export function LiveFeed({ className }: { className?: string }) {
     else if (typeof window !== "undefined") window.location.href = target;
   };
 
-  const handleOpen = async (n: (typeof items)[number]) => {
-    if (!n.readAt) {
-      await markNotificationRead(n.id);
-      qc.invalidateQueries({ queryKey: NQK });
-    }
+  const handleOpen = (n: (typeof items)[number]) => {
+    if (!n.readAt) void markNotificationRead(n.id).catch(() => {}).then(() => qc.invalidateQueries({ queryKey: NQK }));
     if (shouldRedirect(n.type) && n.link && n.link.trim()) {
       openLink(n.link);
     } else {

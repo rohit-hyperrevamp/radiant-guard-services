@@ -53,7 +53,7 @@ export function MonthYearPicker({
     <div
       data-month-picker
       className={cn(
-        "grid h-11 w-full max-w-[300px] shrink-0 sm:max-w-none grid-cols-[auto_minmax(76px,1fr)_auto_auto_auto] items-center gap-0.5 max-sm:!gap-0.5 rounded-full bg-card px-1.5 sm:inline-flex sm:w-auto sm:gap-1 sm:px-2",
+        "grid h-11 w-full max-w-[300px] shrink-0 sm:max-w-none grid-cols-[auto_minmax(76px,1fr)_auto_auto_auto] items-center gap-0.5 max-sm:!gap-0.5 rounded-full bg-card px-1.5 sm:inline-flex sm:w-auto sm:min-w-[300px] sm:gap-1 sm:px-2",
         className,
       )}
     >

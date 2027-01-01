@@ -84,6 +84,9 @@ import { fetchCreateFromAttendance, sheetStartDate } from "@/lib/person-check";
 import { ensureAttendanceUnitMapping } from "@/lib/attendance-sheet-people";
 
 /** Keyboard shortcuts in the "Mark attendance" pop-up. */
+/** Short words on the phone buttons where the full label is cut and the choice decides pay. */
+const PHONE_CODE_LABEL: Record<string, string> = { WO: "Off, paid", W: "Off, no pay", LWP: "Leave, no pay", "PH_1.5": "Holiday × 1.5" };
+
 const MARK_KEYS: Record<string, string> = { p: "P", a: "A", w: "WO", h: "HD", l: "L" };
 import { istDateOf, MAX_OPEN_SHIFT_HOURS } from "@/lib/self-attendance";
 import { parseDurationWords } from "@/lib/voice-duration";
@@ -6267,7 +6270,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                 title={c.label}
               >
                 {phone ? <span className="text-lg font-bold leading-none">{c.code}</span> : c.code}
-                {phone ? <span className="max-w-full truncate text-[11px] font-normal leading-tight text-muted-foreground">{c.label}</span> : null}
+                {phone ? <span className="line-clamp-2 max-w-full whitespace-normal break-words text-center text-[11px] font-normal leading-tight text-muted-foreground">{PHONE_CODE_LABEL[c.code] ?? c.label}</span> : null}
               </Button>
             ))}
           </div>
@@ -6277,7 +6280,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             onClick={() => applyCodeToSelection("")}
             className="mt-1 h-10 w-full rounded-xl text-sm font-medium text-muted-foreground"
           >
-            Clear selection
+            Remove mark
           </Button>
         </DialogContent>
       </Dialog>

@@ -1,3 +1,4 @@
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { matchesSearch } from "@/lib/search-match";
 import { useDeferredValue, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -611,10 +612,16 @@ function CellPicker({
 }) {
   const btn = "h-7 min-w-[2.25rem] rounded-md border border-border bg-background px-1.5 text-xs font-semibold hover:bg-muted";
   return (
-    <div
+    // Drawn outside the scrolling box and turned upward when there is no room, so the last row's choices are never hidden.
+    <Popover open onOpenChange={(o) => !o && onClose()}>
+    <PopoverAnchor asChild><span aria-hidden="true" className="pointer-events-none absolute inset-0" /></PopoverAnchor>
+    <PopoverContent
       role="menu"
       onClick={(e) => e.stopPropagation()}
-      className="absolute left-1/2 top-full z-30 mt-1 flex w-max -translate-x-1/2 flex-col gap-1 rounded-lg border border-border bg-popover p-1.5 text-popover-foreground shadow-xl"
+      onOpenAutoFocus={(e) => e.preventDefault()}
+      onCloseAutoFocus={(e) => e.preventDefault()}
+      onPointerDownOutside={(e) => { if ((e.target as HTMLElement | null)?.closest?.("[data-cell]")) e.preventDefault(); }}
+      className="flex w-max flex-col gap-1 rounded-lg p-1.5"
     >
       {!edOnly ? (
         <div className="flex gap-1">
@@ -640,6 +647,7 @@ function CellPicker({
           ))}
         </div>
       ) : null}
-    </div>
+    </PopoverContent>
+    </Popover>
   );
 }

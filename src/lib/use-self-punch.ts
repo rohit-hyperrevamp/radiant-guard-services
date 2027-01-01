@@ -249,6 +249,7 @@ export function useSelfPunch({
     queryFn: () => (candidateId ? fetchTodayPunch(candidateId) : null),
     refetchInterval: 60_000,
   });
+  const punchUnknown = !!candidateId && punchQ.data === undefined;
   const punch = (punchQ.data ?? null) as SelfPunch | null;
   const state: PunchState = !punch ? "idle" : punch.check_out_at ? "done" : "in";
 
@@ -725,7 +726,11 @@ export function useSelfPunch({
     candidateId,
     punch,
     state,
-    isLoading: punchQ.isLoading,
+    /** Not read yet (loading or no internet): on duty or not is unknown, so no Start / End is offered. */
+    isLoading: punchUnknown,
+    /** The read failed: show "try again", never "Not marked". */
+    unreadable: punchUnknown && punchQ.isError,
+    retryRead: () => void punchQ.refetch(),
     firstName,
     workday: workdayQ.data ?? null,
     shiftHours: shiftHoursForPunch(workdayQ.data, punch?.unit_id),

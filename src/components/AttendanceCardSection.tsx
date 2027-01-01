@@ -396,7 +396,7 @@ export function AttendanceCardSection({
             : undefined
         }
       />
-      <div className="mb-2 flex items-center gap-2">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
         <ClipboardList className="h-4 w-4 text-muted-foreground" />
         <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
           Attendance card
@@ -651,7 +651,7 @@ export function InvoiceAttendanceCard({
   const loading = !enabled || q.isLoading || (q.isSuccess && !(q.data ?? []).length && legacyQ.isLoading);
   return (
     <div className="h-full rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3">
-      <div className="mb-2 flex items-center gap-2">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
         <ClipboardList className="h-4 w-4 text-emerald-600" />
         <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Attendance card</span>
       </div>

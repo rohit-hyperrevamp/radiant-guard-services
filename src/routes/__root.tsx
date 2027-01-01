@@ -28,6 +28,7 @@ import { FileViewerProvider } from "@/components/FileViewer";
 import { ExportProgressHost } from "@/components/ExportProgress";
 import { LanguageProvider } from "@/lib/i18n";
 import { initNative } from "@/lib/native";
+import { useBackClosesLayer } from "@/lib/back-closes-layer";
 import { onSessionRecovered } from "@/lib/supabase-ready";
 import { createPortalCache } from "@/lib/portal-cache";
 import { supabase } from "@/integrations/supabase/client";
@@ -237,6 +238,8 @@ function StaffRoot() {
   useEffect(() => {
     setPushRouter(router);
   }, [router]);
+
+  useBackClosesLayer();
 
   // Initialise Capacitor plugins on native (no-op on web).
   useEffect(() => {

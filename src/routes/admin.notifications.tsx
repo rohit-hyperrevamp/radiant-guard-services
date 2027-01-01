@@ -88,11 +88,11 @@ function NotificationCenter() {
 
   const markRead = async (id: string) => {
     qc.setQueryData<Notification[]>(NQK, (old) => old?.map((n) => (n.id === id && !n.readAt ? { ...n, readAt: new Date().toISOString() } : n)));
-    await markNotificationRead(id);
+    await markNotificationRead(id).catch(() => {});
     void refresh();
   };
-  const openItem = async (n: Notification) => {
-    if (!n.readAt) await markRead(n.id);
+  const openItem = (n: Notification) => {
+    if (!n.readAt) void markRead(n.id);
     if (shouldRedirect(n.type) && n.link) openLink(n.link);
     else setDetail(n);
   };
@@ -110,7 +110,7 @@ function NotificationCenter() {
         <NotificationRow
           key={n.id}
           n={n}
-          onOpen={(x) => void openItem(x)}
+          onOpen={openItem}
           actions={
             <RowActionsMenu
               label="Notification actions"

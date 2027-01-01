@@ -5,6 +5,7 @@
  * inside `initNative()` so nothing runs during SSR and web-only builds don't
  * pay the cost when Capacitor isn't present.
  */
+import { closeTopLayer } from "@/lib/back-closes-layer";
 import { Capacitor } from "@capacitor/core";
 import { errorText } from "@/lib/form-copy";
 
@@ -196,6 +197,7 @@ export async function initNative(): Promise<void> {
     // Hardware back button on Android: navigate back in history or exit.
     try {
       App.addListener("backButton", ({ canGoBack }) => {
+        if (closeTopLayer()) return;
         if (canGoBack) {
           window.history.back();
         } else {

@@ -824,7 +824,7 @@ function WaitingStep({
   });
 
   if (!sample && batch.isLoading) return <div className="h-48 animate-pulse rounded-[var(--r-card)] bg-muted" />;
-  if (batch.isError || !b) {
+  if (!b) {
     return (
       <div className="space-y-3">
         <p className="text-sm text-destructive">{batch.isError ? (batch.error as Error).message : "Hand-over not found."}</p>

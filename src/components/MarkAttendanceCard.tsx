@@ -259,6 +259,8 @@ export function MarkAttendanceCard({
       ? "bg-emerald-500/10 text-emerald-600 ring-emerald-500/20"
       : state === "in"
       ? "bg-amber-500/10 text-amber-600 ring-amber-500/20"
+      : sp.isLoading
+      ? "bg-muted text-muted-foreground ring-border"
       : "bg-destructive/10 text-destructive ring-destructive/20";
 
   // Phones: straight under the title. Without GPS nothing else on this card works, and at the bottom of
@@ -309,6 +311,8 @@ export function MarkAttendanceCard({
             <><CheckCircle2 className="h-3.5 w-3.5" /> {t("completed")}</>
           ) : state === "in" ? (
             <><Clock className="h-3.5 w-3.5" /> {t("onDuty")} <span className="tabular-nums">{duration ? `· ${duration}` : ""}</span>{overtime >= 60_000 ? <span className="tabular-nums"> · +{overtimeText} OT</span> : null}</>
+          ) : sp.isLoading ? (
+            <>{sp.unreadable ? t("dutyUnknown") : "…"}</>
           ) : (
             <><Fingerprint className="h-3.5 w-3.5" /> {t("notMarked")}</>
           )}
@@ -316,8 +320,14 @@ export function MarkAttendanceCard({
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 empty:hidden">
         <DutyLanguageSwitch />
-        {!compact && state === "idle" && candidateId && <CantCome firstName={sp.firstName} start={{ logIn: () => sp.logIn(), busy: sp.loggingIn }} />}
+        {!compact && state === "idle" && !sp.isLoading && candidateId && <CantCome firstName={sp.firstName} start={{ logIn: () => sp.logIn(), busy: sp.loggingIn }} />}
       </div>
+      {sp.unreadable && (
+        <div className="mt-3 grid gap-2 rounded-xl border border-border bg-muted/50 p-3 text-sm font-medium">
+          {t("dutyUnread")}
+          <Button variant="outline" className="h-11 w-full" onClick={sp.retryRead}>{t("readAgain")}</Button>
+        </div>
+      )}
       {gpsWarning && mobileApp && gpsWarning}
       {punchHere && nextPunch && (
         <Button

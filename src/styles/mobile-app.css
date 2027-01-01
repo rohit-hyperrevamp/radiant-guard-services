@@ -971,6 +971,8 @@ html[data-mobile-app] table[data-m3-list][data-smart-stacked] tbody td[data-m3="
 /* The month never breaks into single letters: beside extra buttons the stepper takes its own row. */
 html[data-mobile-app] [data-month-picker] :is(button, span) { white-space: nowrap; }
 html[data-mobile-app] [data-period-controls] > [data-month-picker] { flex-basis: 222px !important; min-width: 222px; }
+/* Tablets show the full month name: both arrows stay inside the box, and the window list takes its own row if needed. */
+@media (min-width: 640px) { html[data-mobile-app] [data-period-controls] > [data-month-picker] { flex-basis: 300px !important; min-width: 300px; } }
 html[data-mobile-app] [data-period-controls] { column-gap: 6px !important; }
 html[data-mobile-app] [data-period-controls] > [data-slot="button"]:not(:first-child) { padding-inline: 9px !important; }
 

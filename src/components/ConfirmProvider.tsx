@@ -96,6 +96,9 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
   const resolverRef = useRef<((v: ConfirmChoice) => void) | null>(null);
 
   const request = useCallback<ChoiceCtx>((o) => {
+    // A second message takes the place of an open question: the first one is answered "no", never left waiting.
+    resolverRef.current?.("cancel");
+    resolverRef.current = null;
     setOpts(o ?? {});
     setOpen(true);
     return new Promise<ConfirmChoice>((resolve) => {
