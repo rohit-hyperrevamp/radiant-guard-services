@@ -809,7 +809,7 @@ function normalizeBillingAddOns(
   const managementFees = all.filter(isMgmtFeeLine);
   const referencesCtc = (item: BenefitItem) =>
     formulaReferencesCtc(item.formulaExpression) ||
-    item.baseComponents.some((base) => /^(total\s+)?ctc$/i.test(base.label.trim()));
+    normalizeBaseComponents(item.baseComponents).some((base) => /^(total\s+)?ctc$/i.test(base.label.trim()));
   const reliever = [...relievers].sort(
     (a, b) => Number(referencesCtc(b)) - Number(referencesCtc(a)),
   )[0];
@@ -1217,7 +1217,7 @@ export function settleStepEmployer(prev: BenefitItem[], components: ResourceComp
   const hasFormula = (b: BenefitItem) => hasConfiguredFormula(b);
   const refsCtc = (b: BenefitItem) =>
     formulaReferencesCtc(b.formulaExpression) ||
-    b.baseComponents.some((x) => {
+    normalizeBaseComponents(b.baseComponents).some((x) => {
       const l = x.label.trim().toLowerCase();
       return l === "ctc" || l === "total ctc";
     });
@@ -1330,7 +1330,7 @@ export function settleStepOverlay(
     const synced = prev.map(overlay);
     const referencesCtc = (b: BenefitItem) =>
       formulaReferencesCtc(b.formulaExpression) ||
-      b.baseComponents.some((base) => /^(total\s+)?ctc$/i.test(base.label.trim()));
+      normalizeBaseComponents(b.baseComponents).some((base) => /^(total\s+)?ctc$/i.test(base.label.trim()));
     const firstPass = synced.map((b) =>
       (b.calcType === "percentage" || hasConfiguredFormula(b)) && !referencesCtc(b)
         ? { ...b, amount: computeBenefitAmount(b, components, benefits, allowanceTypes) }

@@ -1,3 +1,4 @@
+import { normalizeBaseComponents } from "@/lib/base-components";
 import { recruiterSide } from "@/lib/recruiter-desk";
 import { firstActiveFieldOfficer } from "@/lib/site-field-officer";
 import { grantableRoles } from "@/lib/role-keys";
@@ -315,7 +316,7 @@ function InlineWageEditor({
     const nextDeductions = recomputeItems(deductions, nextBenefits);
     const firstEmployerPass = recomputeItems(employerContribs, nextBenefits);
     const referencesCtc = (item: (typeof employerContribs)[number]) =>
-      item.baseComponents.some((base) =>
+      normalizeBaseComponents(item.baseComponents).some((base) =>
         ["ctc", "total ctc"].includes(base.label.trim().toLowerCase()),
       );
     const ctcBase = firstEmployerPass.filter(

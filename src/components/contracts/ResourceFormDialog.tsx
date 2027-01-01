@@ -1,3 +1,4 @@
+import { normalizeBaseComponents } from "@/lib/base-components";
 import { roleQuantity } from "@/lib/role-quantity";
 import { fmtMargin, marginOnBill } from "@/lib/margin";
 import { WhyHint } from "@/components/WhyHint";
@@ -315,7 +316,7 @@ function LineRuleEditor({
   const [pct, setPct] = useState(String(percentagePreset?.percent ?? item.percentage ?? 0));
   const [bases, setBases] = useState<string[]>(percentagePreset?.base.kind === "composite"
     ? percentagePreset.base.components.map((b) => b.name)
-    : item.baseComponents.map((b) => b.label));
+    : normalizeBaseComponents(item.baseComponents).map((b) => b.label));
   const initialCap = percentagePreset?.capAmount && Number(percentagePreset.percent) > 0
     ? percentagePreset.capAmount * 100 / Number(percentagePreset.percent)
     : item.capAmount;
@@ -1385,7 +1386,7 @@ export function ResourceFormDialog({
   const recomputeEmployerList = (list: BenefitItem[]): BenefitItem[] => {
     const refsCtc = (b: BenefitItem) =>
       formulaReferencesCtc(b.formulaExpression) ||
-      b.baseComponents.some((x) => /^(total\s+)?ctc$/i.test(x.label.trim()));
+      normalizeBaseComponents(b.baseComponents).some((x) => /^(total\s+)?ctc$/i.test(x.label.trim()));
     const first = list.map((b) =>
       isComputedLine(b) && !refsCtc(b)
         ? { ...b, amount: computeBenefitAmount(b, components, benefits, allowanceTypes) }
@@ -1436,7 +1437,7 @@ export function ResourceFormDialog({
           if (!computed) return next;
           const refsCtc =
             formulaReferencesCtc(b.formulaExpression) ||
-            b.baseComponents.some((x) => /^(total\s+)?ctc$/i.test(x.label.trim()));
+            normalizeBaseComponents(b.baseComponents).some((x) => /^(total\s+)?ctc$/i.test(x.label.trim()));
           const ctcBase = refsCtc
             ? prev.filter((x) => x !== target && (!isBillingAddOn(x) || (isMgmtFeeLine(b) && isRelieverLine(x) && !isMgmtFeeLine(x))))
             : [];
@@ -1697,7 +1698,7 @@ export function ResourceFormDialog({
     const hasF = hasConfiguredFormula(item);
     if (item.calcType === "percentage" || hasF) {
       const l = (s: string) => s.trim().toLowerCase();
-      const refsCtc = item.baseComponents.some(
+      const refsCtc = normalizeBaseComponents(item.baseComponents).some(
         (x) => l(x.label) === "ctc" || l(x.label) === "total ctc",
       );
       item.amount = computeBenefitAmount(
@@ -2322,7 +2323,7 @@ export function ResourceFormDialog({
       : b.calcType === "percentage"
         ? isStatutoryEsi(b)
           ? `${b.percentage}% · ${ESI_CONTRACT_NOTE}`
-          : `${b.percentage}% of ${b.baseComponents.map((x, i) => (i === 0 ? x.label : `${x.operator} ${x.label}`)).join(" ") || "—"}${b.capAmount ? ` · cap ₹${b.capAmount.toLocaleString("en-IN")}` : ""}`
+          : `${b.percentage}% of ${normalizeBaseComponents(b.baseComponents).map((x, i) => (i === 0 ? x.label : `${x.operator} ${x.label}`)).join(" ") || "—"}${b.capAmount ? ` · cap ₹${b.capAmount.toLocaleString("en-IN")}` : ""}`
         : /management\s*fee/i.test(b.name)
           ? "Prorated by T Days"
           : "Fixed amount";

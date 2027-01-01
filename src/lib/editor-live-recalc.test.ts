@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkIdenticalSalaryLines, settleSalaryLines, settleStepComponents, settleStepDeductions, settleStepEmployer } from "@/lib/contract-lines";
+import { linkIdenticalSalaryLines, settleSalaryLines, settleStepComponents, settleStepDeductions, settleStepEmployer, settleStepOverlay } from "@/lib/contract-lines";
 
 // The role editor works like a spreadsheet: change Basic and every line whose formula names it
 // (directly or through another formula line) shows its new amount — billing and salary alike.
@@ -62,5 +62,15 @@ describe("role editor recalculates like a spreadsheet", () => {
     expect(links.has("deductions|pf")).toBe(true);
     expect(links.has("employerContributions|er epf")).toBe(false); // changed in salary
     expect(links.has("components|basic 2")).toBe(false); // salary-only line
+  });
+});
+
+describe("a saved line without a base list", () => {
+  it("does not stop the role editor", () => {
+    const comps = [{ allowanceId: "a", name: "Basic", amount: 10000 }] as never;
+    const line = { costComponentId: "__custom_reliever_charges__", name: "Custom Reliever Charges", state: "", calcType: "fixed", amount: 500 } as never;
+    const out = settleStepEmployer([line], comps, [], []);
+    expect(out[0].amount).toBe(500);
+    expect(settleStepOverlay([], comps, [], []).employer([line])[0].amount).toBe(500);
   });
 });
