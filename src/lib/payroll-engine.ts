@@ -24,7 +24,7 @@ import { getReference, type ReferenceName } from "@/lib/reference-data";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
 import { fetchInChunks } from "@/lib/supabase-batch";
 import { normShift, shiftKey, isDutyHours } from "@/lib/shift-resources";
-import { applyPeriodicPayouts, deferredEarned, payoutCycleOf, payoutMarkers, periodicCostAdjustment, periodicPayoutsDue, toSalaryRow, type DeferredLine, type ManualPayout, type SnapshotHistory } from "@/lib/salary-structure";
+import { applyPeriodicPayouts, deferredEarned, payoutCycleOf, payoutMarkers, periodicCostAdjustment, periodicPayoutsDue, salaryOtFields, toSalaryRow, type DeferredLine, type ManualPayout, type SnapshotHistory } from "@/lib/salary-structure";
 import { applyRateRevisionsWith, fetchRevisions, payrollRateSegmentsWith, type RateRevisionRow, type RateSegment } from "@/lib/rate-revisions";
 import { computeContractRateSegments, type PayrollRateBreakdown, type PreparedPayrollRateSegment } from "@/lib/payroll-rate-segments";
 import { hydrateFormulasFromMaster } from "@/lib/contract-hydrate";
@@ -798,6 +798,8 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       // Salary structure lines paid quarterly / half-yearly / yearly (toSalaryRow).
       salaryDeferred: Array.isArray(r.salary_deferred) ? (r.salary_deferred as DeferredLine[]) : [],
       salaryMissing: r.salary_missing === true,
+      // The guard's own OT rate (salary structure) replaces the common OT setting; the bill is not touched.
+      ...salaryOtFields(r.salary_ot),
       ...(r.salary_wo_paid === true ? { weeklyOffPaid: true } : {}),
     };
   }

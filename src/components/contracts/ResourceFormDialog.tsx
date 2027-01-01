@@ -4,7 +4,10 @@ import { WhyHint } from "@/components/WhyHint";
 import { ESIC_RE, whyEsicLimit } from "@/lib/why";
 import { DutyHoursSelectItems } from "@/components/DutyHoursSelectItems";
 import { normShift } from "@/lib/shift-resources";
-import { asFixedLine, asFormulaLine, PAYOUT_CYCLES, PAYOUT_LABEL, payoutOf, type PayoutCycle } from "@/lib/salary-structure";
+import { asFixedLine, asFormulaLine, normalizeSalaryOt, PAYOUT_CYCLES, PAYOUT_LABEL, payoutOf, type PayoutCycle, type SalaryOt } from "@/lib/salary-structure";
+import { OtSides } from "@/components/contracts/OtSides";
+import { contractMonthlyBilling } from "@/lib/contract-rate-display";
+import { resolveBillingDivisor } from "@/lib/mis-billing";
 import {
   applyCtcPass,
   formulaReferencesBillingBase,
@@ -96,6 +99,7 @@ import {
   resolveStatutoryEsiLines,
   type ResourceComponent,
   type SalaryLines,
+  type SalarySection,
   salaryLinesFromBilling,
   withOtTicks,
   type SalarySettled,
@@ -587,7 +591,6 @@ function FormulaBox({ initial, varNames, onApply, onCancel, label }: { initial: 
   );
 }
 
-type SalarySection = keyof SalaryLines;
 type AddOption<L> = { id: string; title: string; hint?: string; make: () => L };
 
 /**
@@ -1449,6 +1452,25 @@ export function ResourceFormDialog({
     setSalaryLines((prev) => withOtTicks(prev, names, on, (l) => salaryLinkRef.current.get(`components|${payKey(l)}`) === lineFingerprint(l)));
   };
 
+  /** Separate the guard's OT from the client's: it starts as an exact copy, so nothing changes until one side is edited. */
+  const separateOt = (on: boolean) => preserveDialogScroll(() => setSalaryLines((prev) => {
+    if (!prev) return prev;
+    const { ot: _own, ...rest } = prev;
+    return on
+      ? { ...rest, ot: normalizeSalaryOt({ basis: otBasis, multiplier: Number(otMultiplier), formula: otFormula, hourlyRate: Number(otHourlyRate) || 0 }) }
+      : withOtTicks(withOtTicks(rest, components.filter((c) => c.includeInOt !== false).map((c) => c.name), true), components.filter((c) => c.includeInOt === false).map((c) => c.name), false);
+  }));
+  const setSalaryOt = (patch: Partial<SalaryOt>) => setSalaryLines((prev) => (prev?.ot ? { ...prev, ot: { ...prev.ot, ...patch } } : prev));
+  const tickOwnSalaryOt = (index: number) => preserveDialogScroll(() => setSalaryLines((prev) => {
+    if (!prev) return prev;
+    const line = prev.components[index];
+    const next = { ...line, includeInOt: line.includeInOt === false };
+    const key = `components|${payKey(line)}`;
+    // A line that follows billing keeps following its amount; only its OT tick is its own.
+    if (salaryLinkRef.current.get(key) === lineFingerprint(line)) salaryLinkRef.current.set(key, lineFingerprint(next));
+    return { ...prev, components: prev.components.map((c, i) => (i === index ? next : c)) };
+  }));
+
   const toggleOtComponent = (index: number) => {
     preserveDialogScroll(() => {
       const line = components[index];
@@ -1473,6 +1495,15 @@ export function ResourceFormDialog({
   const otBaseTotal = components
     .filter((c) => otBasis !== "components" || c.includeInOt !== false)
     .reduce((s, c) => s + (Number(c.amount) || 0), 0);
+
+  const otMonthlyBilling = contractMonthlyBilling({ components, benefits, employerContributions, roundOffFinal, roundOffTotals: roundTotals });
+  const otBillingDays = (() => {
+    const b = billingDayBases.find((p) => p.id === billingDayBaseId);
+    if (!b) return 0;
+    const now = new Date();
+    const dates = Array.from({ length: new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() }, (_, i) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`);
+    return resolveBillingDivisor({ billingDayBase: { method: b.method, fixedDays: b.fixedDays, weeklyOffDay: b.weeklyOffDay, includedWeekdays: b.includedWeekdays } as never }, dates);
+  })();
 
   const otDivisorDays = useMemo(() => {
     const base = payrollDayBases.find((p) => p.id === payrollDayBaseId);
@@ -1920,6 +1951,15 @@ export function ResourceFormDialog({
       toast.error("Enter the agreed number of people (0 = rate only)");
       return;
     }
+    const ot = isWages ? null : salaryLines?.ot;
+    if (ot && ((ot.basis === "formula" && !validateExpression(ot.formula ?? "").ok) || (ot.basis === "hourly" && !(Number(ot.hourlyRate) > 0)))) {
+      toast.error(ot.basis === "hourly" ? "Enter the Salary OT rate per hour" : "Write a valid Salary OT formula");
+      return;
+    }
+    if (ot && otBasis === "hourly" && !(Number(otHourlyRate) > 0)) {
+      toast.error("Enter the Billing OT rate per hour");
+      return;
+    }
     const saved = salarySaved();
     onSubmit({
       id: initial?.id,
@@ -2135,18 +2175,18 @@ export function ResourceFormDialog({
   // Same line = same pay-item name (ids differ between master-filled billing and copied salary).
   const salaryKeyOf = (l: { allowanceId?: string | null; costComponentId?: string | null; name?: string }) =>
     standardPayItemName(String(l.name ?? "")).trim().toLowerCase().replace(/\s+/g, " ");
-  const inSalary = (section: keyof SalaryLines, l: ResourceComponent | BenefitItem) =>
+  const inSalary = (section: SalarySection, l: ResourceComponent | BenefitItem) =>
     !!salaryLines && (salaryLines[section] as (ResourceComponent | BenefitItem)[]).some((x) => salaryKeyOf(x) === salaryKeyOf(l));
-  const billingOf = (section: keyof SalaryLines): (ResourceComponent | BenefitItem)[] =>
+  const billingOf = (section: SalarySection): (ResourceComponent | BenefitItem)[] =>
     section === "components" ? components : section === "benefits" ? benefits : section === "deductions" ? deductions : employerContributions;
   const copyLine = <L extends ResourceComponent | BenefitItem>(l: L): L =>
     ("costComponentId" in l ? cloneBenefitItem(l as BenefitItem) : { ...l, amount: Number(l.amount) || 0 }) as L;
   /** The salary copy of one billing line, normalised exactly like "Copy billing to salary". */
-  const freshOf = (section: keyof SalaryLines, l: ResourceComponent | BenefitItem): ResourceComponent | BenefitItem =>
+  const freshOf = (section: SalarySection, l: ResourceComponent | BenefitItem): ResourceComponent | BenefitItem =>
     (salaryLinesFromBilling({ components: [], benefits: [], deductions: [], employerContributions: [], [section]: [l] } as SalaryLines, () => true)[section] as (ResourceComponent | BenefitItem)[])[0] ?? copyLine(l);
-  const linkLine = (section: keyof SalaryLines, l: ResourceComponent | BenefitItem) =>
+  const linkLine = (section: SalarySection, l: ResourceComponent | BenefitItem) =>
     salaryLinkRef.current.set(`${section}|${salaryKeyOf(l)}`, lineFingerprint(l));
-  const setInSalary = (section: keyof SalaryLines, l: ResourceComponent | BenefitItem, on: boolean) => {
+  const setInSalary = (section: SalarySection, l: ResourceComponent | BenefitItem, on: boolean) => {
     preserveDialogScroll(() =>
       setSalaryLines((prev) => {
         const base: SalaryLines = prev ?? { components: [], benefits: [], deductions: [], employerContributions: [] };
@@ -2181,7 +2221,7 @@ export function ResourceFormDialog({
       return;
     }
     const billingNow: SalaryLines = { components, benefits, deductions, employerContributions };
-    const added: [keyof SalaryLines, ResourceComponent | BenefitItem][] = [];
+    const added: [SalarySection, ResourceComponent | BenefitItem][] = [];
     for (const section of ["components", "benefits", "deductions", "employerContributions"] as const) {
       for (const l of billingNow[section] as (ResourceComponent | BenefitItem)[]) {
         const k = `${section}|${salaryKeyOf(l)}`;
@@ -2216,6 +2256,8 @@ export function ResourceFormDialog({
           const fresh = { ...freshOf(section, b) } as ResourceComponent | BenefitItem;
           // Keep the salary-only payout cycle the copy already has.
           if ((x as { payout?: unknown }).payout !== undefined) (fresh as { payout?: unknown }).payout = (x as { payout?: unknown }).payout;
+          // The salary's own OT has its own ticks: a change of the bill's ticks never reaches the guard's OT.
+          if (next.ot && section === "components") (fresh as ResourceComponent).includeInOt = (x as ResourceComponent).includeInOt;
           const f = lineFingerprint(fresh);
           if (f === link) return [x];
           links.set(k, f);
@@ -2228,7 +2270,7 @@ export function ResourceFormDialog({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [components, benefits, deductions, employerContributions]);
-  const salaryTick = (section: keyof SalaryLines, l: ResourceComponent | BenefitItem) =>
+  const salaryTick = (section: SalarySection, l: ResourceComponent | BenefitItem) =>
     showSalaryTick ? (
       <td className="px-2 py-1.5 text-center" data-label="In salary">
         <input
@@ -2245,10 +2287,10 @@ export function ResourceFormDialog({
     ) : null;
   const copyAllToSalary = () =>
     preserveDialogScroll(() =>
-      setSalaryLines(() => {
+      setSalaryLines((prev) => {
         const all = salaryLinesFromBilling({ components, benefits, deductions, employerContributions }, () => true);
         salaryLinkRef.current = linkSalaryLines(all, payKey);
-        return all;
+        return prev?.ot ? { ...all, ot: prev.ot } : all;
       }),
     );
 
@@ -3051,7 +3093,7 @@ export function ResourceFormDialog({
               <span>
                 <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">OT (Extra Duty) rate &amp; invoice-only rules</span>
                 <span className="ml-2 text-xs text-muted-foreground">
-                  ED on {otBasis === "components" ? "selected components" : otBasis === "gross" ? "Gross" : otBasis === "earned_gross" ? "Earned Gross" : otBasis === "hourly" ? "per-hour rate" : "custom formula"}
+                  {salaryLines?.ot ? "Billing and salary separate · " : ""}ED on {otBasis === "components" ? "selected components" : otBasis === "gross" ? "Gross" : otBasis === "earned_gross" ? "Earned Gross" : otBasis === "hourly" ? "per-hour rate" : "custom formula"}
                   {otBasis !== "formula" && otBasis !== "hourly" ? ` × ${Number(otMultiplier) > 0 ? Number(otMultiplier) : 1}` : ""}
                   {invoiceDayRateFormula.trim() ? " · invoice day rate set" : ""}
                   {invoiceEdRateFormula.trim() ? " · invoice ED rate set" : ""}
@@ -3060,10 +3102,34 @@ export function ResourceFormDialog({
               </span>
               <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
             </summary>
-            <div className="px-1 pb-1">
+            <div className="space-y-3 px-1 pb-1">
+          {!isWages && salaryLines ? (
+            <OtSides
+              separate={!!salaryLines.ot}
+              onSeparate={separateOt}
+              canEdit={canEditSalary}
+              shiftHours={normShift(Number.parseInt(shiftHours, 10))}
+              billing={{
+                basis: otBasis, hourlyRate: otHourlyRate, hourlyEsic: otHourlyEsic, formula: invoiceEdRateFormula, dayFormula: invoiceDayRateFormula,
+                monthly: otMonthlyBilling, days: otBillingDays, components,
+              }}
+              onBilling={(p) => {
+                if (p.basis !== undefined) setOtBasis(p.basis);
+                if (p.hourlyRate !== undefined) setOtHourlyRate(p.hourlyRate);
+                if (p.hourlyEsic !== undefined) setOtHourlyEsic(p.hourlyEsic);
+                if (p.formula !== undefined) setInvoiceEdRateFormula(p.formula);
+              }}
+              salary={salaryLines.ot ?? null}
+              salaryComponents={salarySettled?.lines.components ?? salaryLines.components}
+              salaryDays={otDivisorDays}
+              onSalary={setSalaryOt}
+              onSalaryTick={tickOwnSalaryOt}
+            />
+          ) : null}
           {/* Overtime basis — per-resource selection of wage components */}
           <div className="rounded-xl border border-border bg-secondary/30 p-3">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            {salaryLines?.ot ? <h4 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">More invoice settings</h4> : null}
+            <div className={cn("mb-2 flex flex-wrap items-center justify-between gap-2", salaryLines?.ot && "hidden")}>
               <div>
                 <h4 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
                   Extra Duty (ED)
@@ -3102,7 +3168,7 @@ export function ResourceFormDialog({
               </div>
             ) : (
               <>
-                {otBasis !== "components" ? (
+                {salaryLines?.ot ? null : otBasis !== "components" ? (
                   <div className="mb-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-[11px] text-muted-foreground">
                     ED is set to <b>{otBasis === "gross" ? "Gross (full month)" : otBasis === "earned_gross" ? "Earned Gross" : otBasis === "hourly" ? "Custom per-hour rate" : "Custom formula"}</b>, so the ticks below are not used. Choose <b>Selected components</b> in "ED on" to pay ED only on the ticked items.
                   </div>
@@ -3111,7 +3177,7 @@ export function ResourceFormDialog({
                     No component is ticked — Extra Duty will pay ₹0 for this designation.
                   </div>
                 ) : null}
-                <div className={cn("grid gap-2 sm:grid-cols-3", otBasis !== "components" && "pointer-events-none opacity-40")}>
+                <div className={cn("grid gap-2 sm:grid-cols-3", otBasis !== "components" && "pointer-events-none opacity-40", salaryLines?.ot && "hidden")}>
                   {components.map((c, idx) => {
                     const on = c.includeInOt !== false;
                     return (
@@ -3146,14 +3212,14 @@ export function ResourceFormDialog({
                 </div>
 
                 <div className="mt-3 flex flex-wrap items-center justify-end gap-x-6 gap-y-1 border-t border-border pt-3">
-                  <span className={cn("text-[11px] text-muted-foreground", otBasis === "hourly" && "hidden")}>
+                  <span className={cn("text-[11px] text-muted-foreground", (otBasis === "hourly" || salaryLines?.ot) && "hidden")}>
                     {otBasis === "earned_gross" ? "ED per duty = Earned Gross (this month) ÷ payroll days × multiplier · " : ""}
                     ED per duty = {otBasis === "components" ? "ED base" : "Gross"} ÷ payroll days
                     {otDivisorDays ? ` (${otDivisorDays})` : ""}
                     {` × ${Number(otMultiplier) > 0 ? Number(otMultiplier) : 1}`}
                     {otDivisorDays ? ` = ${((otBaseTotal / otDivisorDays) * (Number(otMultiplier) > 0 ? Number(otMultiplier) : 1)).toFixed(2)}` : ""}
                   </span>
-                  <label className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+                  <label className={cn("items-center gap-2 text-xs font-semibold text-muted-foreground", salaryLines?.ot ? "hidden" : "flex")}>
                     ED on
                     <Select value={otBasis} onValueChange={(v) => preserveDialogScroll(() => setOtBasis(v as typeof otBasis))}>
                       <SelectTrigger className="h-8 w-44"><SelectValue /></SelectTrigger>
@@ -3166,7 +3232,7 @@ export function ResourceFormDialog({
                       </SelectContent>
                     </Select>
                   </label>
-                  {otBasis === "formula" ? (
+                  {otBasis === "formula" && !salaryLines?.ot ? (
                     <div className="w-full space-y-2 rounded-lg border border-border bg-background p-2">
                       <div className="text-[11px] font-semibold text-muted-foreground">ED rate per duty =</div>
                       <Input
@@ -3203,7 +3269,7 @@ export function ResourceFormDialog({
                       </p>
                     </div>
                   ) : null}
-                  {otBasis === "hourly" ? (
+                  {otBasis === "hourly" && !salaryLines?.ot ? (
                     <div className="w-full space-y-2 rounded-lg border border-border bg-background p-2">
                       <div className="grid gap-2 sm:grid-cols-3">
                         <label className="space-y-1 text-[11px] font-semibold text-muted-foreground">
@@ -3296,7 +3362,7 @@ export function ResourceFormDialog({
                       placeholder="Optional Extra Duty line text · {monthly} = monthly rate"
                     />
                   </div>
-                  <label className={`${otBasis === "formula" || otBasis === "hourly" ? "hidden" : "flex"} items-center gap-2 text-xs font-semibold text-muted-foreground`}>
+                  <label className={`${otBasis === "formula" || otBasis === "hourly" || salaryLines?.ot ? "hidden" : "flex"} items-center gap-2 text-xs font-semibold text-muted-foreground`}>
                     Multiplier ×
                     <Input
                       type="number"

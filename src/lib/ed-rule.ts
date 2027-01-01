@@ -12,6 +12,7 @@ type EdResource = {
   otHourlyRate?: number | null;
   otHourlyEsic?: number | null;
   otShiftHours?: number | null;
+  otRateHours?: number | null;
 };
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -36,6 +37,7 @@ export function withContractEdRule<T extends EdResource>(
     otFormula: contract.otFormula ?? null,
     otHourlyRate: contract.otHourlyRate ?? null,
     otHourlyEsic: contract.otHourlyEsic ?? null,
+    otRateHours: contract.otRateHours ?? null,
     otShiftHours: contract.otShiftHours ?? employee.otShiftHours ?? null,
     components: employee.components.map((c) => {
       const on = (c.allowanceId && byId.get(String(c.allowanceId))) ?? byName.get(norm(c.name));

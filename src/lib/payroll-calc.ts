@@ -309,6 +309,8 @@ export type ContractResourceLike = {
   otHourlyRate?: number | null;
   /** otBasis "hourly": ESIC per ED hour billed on top of the wage (₹, invoice only). */
   otHourlyEsic?: number | null;
+  /** Salary's own OT: a day's pay is divided by this many hours (null = the post's duty hours). */
+  otRateHours?: number | null;
   /** Invoice only: per-duty Extra Duty billing rate formula (see invoiceEdFormulaRate). Payroll ignores it. */
   invoiceEdRateFormula?: string | null;
   /** The formula came dated with the rate: it prices the invoice before the per-hour rate. */
@@ -1322,7 +1324,10 @@ export function computeWages(
 
   // Day rate is rounded to paise before multiplying (Pages register rule:
   // 25,180.17 / 26 = 968.47 → 3 ED days = 2,905.41).
-  const otMult = Number(resource.otMultiplier) > 0 ? Number(resource.otMultiplier) : 1;
+  // "Day's pay ÷ N hours" (the salary's own OT): one OT duty is the post's hours at that hourly rate.
+  const otRateHours = Number(resource.otRateHours) > 0 ? Number(resource.otRateHours) : 0;
+  const otHoursFactor = otRateHours > 0 ? Math.max(1, Number(resource.otShiftHours) || 8) / otRateHours : 1;
+  const otMult = (Number(resource.otMultiplier) > 0 ? Number(resource.otMultiplier) : 1) * otHoursFactor;
   let perDutyOt = round2((otBase / OT_DIVISOR) * otMult);
   if (resource.otBasis === "formula" && (resource.otFormula ?? "").trim()) {
     // Custom ED formula = rate per ED duty. Variables: earned components

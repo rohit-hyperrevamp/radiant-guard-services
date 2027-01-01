@@ -30,6 +30,8 @@ const RATE_FIELDS = [
   "salary_deferred",
   // Payroll copy only: this window's rate has no salary structure (payroll blocks it).
   "salary_missing",
+  // Payroll copy only: the guard's own OT rate of the window (null = the window's common OT setting).
+  "salary_ot",
 ] as const;
 const ARRAY_FIELDS = ["components", "benefits", "deductions", "employer_contributions"] as const;
 /**
@@ -48,6 +50,8 @@ function copyDatedOt(out: Row, v: Row, res: Row) {
   if (typeof v.round_off_final === "boolean" && "round_off_final" in res) out.round_off_final = v.round_off_final;
   // Invoice Extra Duty rate formula dated with the rate (invoice only): it prices the bill for its window
   // even when the role pays Extra Duty per hour, so the client's rate and the guards' pay can differ.
+  // '' = this rate was billed without a formula (an old window keeps that when the role gets one later).
+  if (typeof v.invoice_ed_rate_formula === "string" && !v.invoice_ed_rate_formula.trim() && "invoice_ed_rate_formula" in res) out.invoice_ed_rate_formula = null;
   if (typeof v.invoice_ed_rate_formula === "string" && v.invoice_ed_rate_formula.trim() && "invoice_ed_rate_formula" in res) {
     out.invoice_ed_rate_formula = v.invoice_ed_rate_formula;
     out.invoice_ed_formula_first = true;

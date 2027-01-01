@@ -22,7 +22,39 @@ export const PAYOUT_LABEL: Record<PayoutCycle, string> = {
   yearly: "Yearly",
 };
 
+/**
+ * The guard's own OT rate, kept inside the role's salary structure (owner 1-Jan-2027: OT billed to the client and OT
+ * paid to the guard are two settings). Absent = same as the role's OT setting, so nothing changes until someone separates it.
+ * It travels with the salary structure: dated rates, renewals, copies and the salary permission all apply to it.
+ */
+export type SalaryOtBasis = "components" | "gross" | "earned_gross" | "formula" | "hourly";
+export type SalaryOt = {
+  basis: SalaryOtBasis;
+  multiplier: number;
+  /** basis "formula": pay for one OT duty. */
+  formula: string | null;
+  /** basis "hourly": pay for one OT hour. */
+  hourlyRate: number | null;
+  /** A day's pay is divided by this many hours to get one OT hour; null = the post's own duty hours. */
+  hours: number | null;
+};
+const SALARY_OT_BASES: SalaryOtBasis[] = ["components", "gross", "earned_gross", "formula", "hourly"];
+export function normalizeSalaryOt(raw: unknown): SalaryOt | null {
+  const o = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : null) as Record<string, unknown> | null;
+  const basis = o?.basis as SalaryOtBasis;
+  if (!o || !SALARY_OT_BASES.includes(basis)) return null;
+  const hours = Number(o.hours);
+  return {
+    basis,
+    multiplier: Number(o.multiplier) > 0 ? Number(o.multiplier) : 1,
+    formula: basis === "formula" ? String(o.formula ?? "").trim() || null : null,
+    hourlyRate: basis === "hourly" ? Math.max(0, Number(o.hourlyRate) || 0) : null,
+    hours: basis !== "formula" && basis !== "hourly" && hours >= 1 && hours <= 24 ? hours : null,
+  };
+}
+
 export type SalaryStructureJson = {
+  ot?: SalaryOt;
   components: Record<string, unknown>[];
   benefits: Record<string, unknown>[];
   deductions: Record<string, unknown>[];
@@ -57,7 +89,17 @@ export function salaryStructureOf(row: Record<string, unknown> | null | undefine
     deductions: arr(raw.deductions),
     employer_contributions: arr(raw.employer_contributions ?? raw.employerContributions),
   };
+  const ot = normalizeSalaryOt(raw.ot);
+  if (ot) s.ot = ot;
   return s.components.length + s.benefits.length > 0 ? s : null;
+}
+
+/** Payroll's OT fields from the salary's own OT; nothing when the salary uses the common OT setting. */
+export function salaryOtFields(raw: unknown) {
+  const ot = normalizeSalaryOt(raw);
+  return ot
+    ? { otBasis: ot.basis, otMultiplier: ot.multiplier, otFormula: ot.formula, otHourlyRate: ot.hourlyRate, otHourlyEsic: null, otRateHours: ot.hours }
+    : {};
 }
 
 export function payoutOf(line: { payout?: unknown } | null | undefined): PayoutCycle {
@@ -117,6 +159,7 @@ export function toSalaryRow<R extends Record<string, unknown>>(row: R): R {
       deductions: [],
       employer_contributions: [],
       salary_deferred: [],
+      salary_ot: null,
       salary_missing: true,
     };
   }
@@ -144,6 +187,7 @@ export function toSalaryRow<R extends Record<string, unknown>>(row: R): R {
     deductions: s.deductions,
     employer_contributions: s.employer_contributions,
     salary_deferred: deferred,
+    salary_ot: s.ot ?? null,
     salary_missing: false,
   };
 }
@@ -196,7 +240,7 @@ export function payoutCycleOf(periodEnd: string, payout: PayoutCycle): { start: 
 }
 
 /** A role's salary structure in editor shape (line types given by the caller). */
-export type SalaryLinesOf<C, B> = { components: C[]; benefits: B[]; deductions: B[]; employerContributions: B[] };
+export type SalaryLinesOf<C, B> = { components: C[]; benefits: B[]; deductions: B[]; employerContributions: B[]; ot?: SalaryOt | null };
 
 export function salaryLinesFromJson<C = Record<string, unknown>, B = Record<string, unknown>>(
   row: Record<string, unknown> | null | undefined,
@@ -208,6 +252,7 @@ export function salaryLinesFromJson<C = Record<string, unknown>, B = Record<stri
     benefits: normalizeFormulaLineBases<B>(s.benefits),
     deductions: normalizeFormulaLineBases<B>(s.deductions),
     employerContributions: normalizeFormulaLineBases<B>(s.employer_contributions),
+    ...(s.ot ? { ot: s.ot } : {}),
   };
 }
 
@@ -219,6 +264,7 @@ export function salaryLinesToJson(s: SalaryLinesOf<unknown, unknown> | null | un
     benefits: s.benefits as Record<string, unknown>[],
     deductions: s.deductions as Record<string, unknown>[],
     employer_contributions: s.employerContributions as Record<string, unknown>[],
+    ...(normalizeSalaryOt(s.ot) ? { ot: normalizeSalaryOt(s.ot)! } : {}),
   };
 }
 

@@ -22,6 +22,17 @@ const stable = (v: unknown): string =>
     : v && typeof v === "object" ? `{${Object.entries(v).filter(([, x]) => x !== undefined && x !== null).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => `${k}:${stable(x)}`).join()}}`
       : JSON.stringify(v ?? null);
 
+/** The OT columns of a revised rate: saved on it only when they differ from the role's (or the rate already has its own). */
+export function datedOtColumns(r: ContractResource, role: ContractResource, own: { ot?: boolean; formula?: boolean }): Record<string, unknown> {
+  const a = contractResourceToRow(role) as Record<string, unknown>;
+  const b = contractResourceToRow(r) as Record<string, unknown>;
+  return {
+    ...(own.ot || OT.some((k) => stable(a[k]) !== stable(b[k])) ? Object.fromEntries(OT.map((k) => [k, b[k]])) : {}),
+    ...(own.formula || stable(a.invoice_ed_rate_formula) !== stable(b.invoice_ed_rate_formula)
+      ? { invoice_ed_rate_formula: b.ot_basis === "hourly" ? "" : b.invoice_ed_rate_formula ?? "" } : {}),
+  };
+}
+
 /** Only the parts of the rate that were really changed; null when nothing about money changed. */
 export function rolePatch(before: ContractResource, after: ContractResource): Record<string, unknown> | null {
   const a = contractResourceToRow(before) as Record<string, unknown>;
@@ -30,6 +41,8 @@ export function rolePatch(before: ContractResource, after: ContractResource): Re
   for (const k of [...LINES, ...DAYS]) if (k in b && stable(a[k]) !== stable(b[k])) patch[k] = b[k];
   if ("components" in patch) patch.gross = b.gross;
   if (OT.some((k) => stable(a[k]) !== stable(b[k]))) for (const k of OT) patch[k] = b[k];
+  // The invoice's OT formula is dated too ('' = billed without one; a per-hour rate wins over it).
+  if (stable(a.invoice_ed_rate_formula) !== stable(b.invoice_ed_rate_formula)) patch.invoice_ed_rate_formula = b.ot_basis === "hourly" ? "" : b.invoice_ed_rate_formula ?? "";
   return Object.keys(patch).length ? patch : null;
 }
 
@@ -42,6 +55,7 @@ export function keepOldRate(before: ContractResource, after: ContractResource): 
     billingWoPaid: before.billingWoPaid, salaryWoPaid: before.salaryWoPaid,
     roundOffFinal: before.roundOffFinal, otBasis: before.otBasis, otMultiplier: before.otMultiplier, otFormula: before.otFormula,
     otHourlyRate: before.otHourlyRate, otHourlyEsic: before.otHourlyEsic, otEsi: before.otEsi,
+    invoiceEdRateFormula: before.invoiceEdRateFormula,
   };
 }
 

@@ -21,6 +21,8 @@ import { logActivity } from "@/lib/activity-log";
 import { confirmAction } from "@/components/ConfirmProvider";
 import type { BenefitItem, ContractResource, ResourceComponent } from "@/lib/contract-lines";
 import { salaryLinesFromJson, salaryLinesToJson } from "@/lib/salary-structure";
+import { normalizeOtEsi } from "@/lib/payroll-calc";
+import { datedOtColumns } from "@/lib/contract-role-change";
 import { ClosedMonthRateRequest } from "@/components/ClosedMonthRateRequest";
 import { fetchClosedInfo, type ClosedInfo } from "@/lib/rate-arrears";
 
@@ -46,6 +48,14 @@ type Rev = {
   /** "Weekly off is paid" of this rate; null = the role's. */
   billing_wo_paid?: boolean | null;
   salary_wo_paid?: boolean | null;
+  /** OT of this rate; ot_basis null = the role's. invoice_ed_rate_formula: null = the role's, '' = none. */
+  ot_basis?: string | null;
+  ot_multiplier?: number | null;
+  ot_formula?: string | null;
+  ot_hourly_rate?: number | null;
+  ot_hourly_esic?: number | null;
+  ot_esi?: unknown;
+  invoice_ed_rate_formula?: string | null;
 };
 
 type EditorProps = {
@@ -88,6 +98,11 @@ function revToResource(base: ContractResource, r: Rev): ContractResource {
     billingWoPaid: r.billing_wo_paid ?? base.billingWoPaid,
     salaryWoPaid: r.salary_wo_paid ?? base.salaryWoPaid,
     salaryStructure: r.salary_structure === undefined ? base.salaryStructure ?? null : salaryLinesFromJson<ResourceComponent, BenefitItem>({ salary_structure: r.salary_structure }),
+    ...(r.ot_basis ? {
+      otBasis: r.ot_basis as ContractResource["otBasis"], otMultiplier: Number(r.ot_multiplier) > 0 ? Number(r.ot_multiplier) : 1, otFormula: r.ot_formula ?? "",
+      otHourlyRate: r.ot_hourly_rate ?? null, otHourlyEsic: r.ot_hourly_esic ?? null, otEsi: normalizeOtEsi(r.ot_esi),
+    } : {}),
+    ...(typeof r.invoice_ed_rate_formula === "string" ? { invoiceEdRateFormula: r.invoice_ed_rate_formula.trim() || null } : {}),
   };
 }
 
@@ -258,6 +273,7 @@ export function ResourceRateRevisions({
         billing_wo_paid: r.billingWoPaid,
         salary_wo_paid: r.salaryWoPaid,
         salary_structure: salaryLinesToJson(r.salaryStructure) ?? {},
+        ...datedOtColumns(r, resource, { ot: !!draft.ot_basis, formula: typeof draft.invoice_ed_rate_formula === "string" }),
         updated_at: new Date().toISOString(),
       } as never)
       .eq("id", draft.id);
@@ -308,6 +324,7 @@ export function ResourceRateRevisions({
           billing_wo_paid: r.billingWoPaid,
           salary_wo_paid: r.salaryWoPaid,
           salary_structure: salaryLinesToJson(r.salaryStructure) ?? {},
+          ...datedOtColumns(r, resource, { ot: !!revs.find((x) => x.id === id)?.ot_basis, formula: typeof revs.find((x) => x.id === id)?.invoice_ed_rate_formula === "string" }),
         }
       : null;
     const { error } = await supabase.rpc("update_scheduled_contract_rate_revision" as never, {

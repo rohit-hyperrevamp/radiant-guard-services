@@ -1,7 +1,7 @@
 import { roleQuantity } from "@/lib/role-quantity";
 import { normShift } from "@/lib/shift-resources";
 import { normalizeBaseComponents, normalizeFormulaLineBases } from "@/lib/base-components";
-import { payoutOf, salaryLinesFromJson as salaryLinesFromJsonOf, salaryLinesToJson, type PayoutCycle } from "@/lib/salary-structure";
+import { payoutOf, salaryLinesFromJson as salaryLinesFromJsonOf, salaryLinesToJson, type PayoutCycle, type SalaryOt } from "@/lib/salary-structure";
 import {
   applyCtcPass,
   refreshBillingAddOns,
@@ -451,7 +451,12 @@ export type SalaryLines = {
   benefits: BenefitItem[];
   deductions: BenefitItem[];
   employerContributions: BenefitItem[];
+  /** The guard's own OT rate; absent = same as the role's OT setting. */
+  ot?: SalaryOt | null;
 };
+
+/** The four line lists of a salary structure. */
+export type SalarySection = "components" | "benefits" | "deductions" | "employerContributions";
 
 export function salaryLinesFromJson(row: Record<string, unknown> | null | undefined): SalaryLines | null {
   return salaryLinesFromJsonOf<ResourceComponent, BenefitItem>(row);
@@ -463,6 +468,7 @@ export function cloneSalaryLines(s: SalaryLines): SalaryLines {
     benefits: s.benefits.map(cloneBenefitItem),
     deductions: s.deductions.map(cloneBenefitItem),
     employerContributions: s.employerContributions.map(cloneBenefitItem),
+    ...(s.ot ? { ot: { ...s.ot } } : {}),
   };
 }
 
@@ -537,7 +543,7 @@ export function settleSalaryLines(s: SalaryLines, allowanceTypes: AllowanceType[
   const addOnTotal = Math.round(settledAddOns.reduce((x, l) => x + amt(l), 0) * 100) / 100;
   return {
     addOns: addOnTotal,
-    lines: { components: comps, benefits: bens, deductions: esi.deductions, employerContributions: empOrdered },
+    lines: { components: comps, benefits: bens, deductions: esi.deductions, employerContributions: empOrdered, ...(s.ot ? { ot: s.ot } : {}) },
     gross: t.gross,
     periodic,
     deductions: t.deductions,
@@ -568,7 +574,8 @@ export const payKey = (l: { name?: string }) => standardPayItemName(String(l.nam
 export function linkIdenticalSalaryLines(salary: SalaryLines | null, billing: SalaryLines): Map<string, string> {
   const m = new Map<string, string>();
   if (!salary) return m;
-  const noPayout = (l: unknown) => { const { payout: _p, ...rest } = (l ?? {}) as Record<string, unknown>; return lineFingerprint(rest); };
+  // With its own OT the salary also has its own OT ticks: they never break the link of the amount.
+  const noPayout = (l: unknown) => { const { payout: _p, ...rest } = (l ?? {}) as Record<string, unknown>; if (salary.ot) delete rest.includeInOt; return lineFingerprint(rest); };
   const copies = salaryLinesFromBilling(billing, () => true);
   for (const sec of ["components", "benefits", "deductions", "employerContributions"] as const) {
     const fresh = copies[sec] as { name?: string }[];
@@ -585,7 +592,7 @@ export function linkIdenticalSalaryLines(salary: SalaryLines | null, billing: Sa
  * (owner 28-Dec, CLI2098). A salary line under another name keeps its own tick; `skip` = linked lines, which follow by themselves.
  */
 export function withOtTicks(salary: SalaryLines | null, names: (string | undefined)[], on: boolean, skip: (l: ResourceComponent) => boolean = () => false): SalaryLines | null {
-  if (!salary) return salary;
+  if (!salary || salary.ot) return salary; // salary has its own OT: the bill's ticks stay with the bill
   const keys = new Set(names.map((name) => payKey({ name })));
   let changed = false;
   const components = salary.components.map((c) => {
@@ -598,7 +605,7 @@ export function withOtTicks(salary: SalaryLines | null, names: (string | undefin
 
 export function salaryLinesFromBilling(
   billing: SalaryLines,
-  pick: (section: keyof SalaryLines, line: ResourceComponent | BenefitItem) => boolean,
+  pick: (section: SalarySection, line: ResourceComponent | BenefitItem) => boolean,
 ): SalaryLines {
   // The management fee (an add-on) is margin, never a salary cost (owner 15-Dec) — it is never copied into salary.
   // Reliever charges are copied: they are a real cost (paid to the relievers).
