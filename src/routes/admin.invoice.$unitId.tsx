@@ -23,7 +23,8 @@ import { confirmAction } from "@/components/ConfirmProvider";
 import { cn } from "@/lib/utils";
 
 import { Button } from "@/components/ui/button";
-import { TaxInvoiceSheet, type TaxInvoiceData } from "@/components/TaxInvoiceSheet";
+import { TaxInvoiceScreen } from "@/components/TaxInvoiceScreen";
+import type { TaxInvoiceData } from "@/components/TaxInvoiceSheet";
 import { InvoiceExtraChargesCard, resolveExtraCharges, useInvoiceExtraCharges } from "@/components/InvoiceExtraCharges";
 import { ArrearsBeforeFinalDialog, PendingArrearsPanel, usePendingArrears } from "@/components/PendingArrearsPanel";
 
@@ -764,6 +765,11 @@ function PayrollUnitPage() {
                 : `${g.designation} @ Rs. ${invoiceMonthlyRateLabel(g.monthly)} for ${Number(g.billingDays.toFixed(2))} Days`,
           hsnSac: hsn,
           quantityLabel: `${formatDutyQty(g.quantity)} ${g.unitLabel === "hrs" ? "hrs" : "Duty"}`,
+          screen: {
+            description: !g.rateWindowLabel && !g.edLabel && g.unitLabel !== "hrs" && !g.designation.includes("· Extra Duty") && invoiceSplit.perDutyLabel !== true
+              ? `${g.designation} @ Rs ${invoiceMonthlyRateLabel(g.monthly)}/-` : undefined,
+            quantityLabel: g.unitLabel === "hrs" ? undefined : formatDutyQty(g.quantity),
+          },
           rate: g.unitRate,
           per: g.unitLabel === "hrs" ? "hrs" : "Duty",
           amount: g.amount,
@@ -782,6 +788,10 @@ function PayrollUnitPage() {
       totalQuantityLabel:
         // Duties and hours side by side have no common total, so the cell stays empty.
         totalDuties > 0 && totalHours > 0 ? "" : totalHours > 0 ? `${formatDutyQty(totalHours)} hrs` : `${formatDutyQty(totalDuties)} Duty`,
+      screen: {
+        invoiceDate: fmtPretty(finalInvoice?.invoice_date || end),
+        totalQuantityLabel: [totalDuties > 0 || totalHours <= 0 ? `${formatDutyQty(totalDuties)} Duty` : "", totalHours > 0 ? `${formatDutyQty(totalHours)} hrs` : ""].filter(Boolean).join(" + "),
+      },
       taxableValue,
       gstEnabled,
       cgstRate: GST_RATE / 2,
@@ -1595,7 +1605,7 @@ function PayrollUnitPage() {
         designationSubtotal={r2(totals.actualTotal)}
       />
 
-      {invoiceSheetData && !error && <TaxInvoiceSheet data={invoiceSheetData} />}
+      {invoiceSheetData && !error && <TaxInvoiceScreen data={invoiceSheetData} />}
 
       <FinalInvoiceDialog
         open={finalDialogOpen}

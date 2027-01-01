@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { TaxInvoiceScreen } from "./TaxInvoiceScreen";
 import { TaxInvoicePage, tidyAddress, type TaxInvoiceData } from "./TaxInvoiceSheet";
 
 const data = (extra: Partial<TaxInvoiceData> = {}): TaxInvoiceData => ({
@@ -33,5 +34,18 @@ describe("printed tax invoice", () => {
   it("prints each part of the address once", () => {
     expect(tidyAddress(["Gate 1", "MIDC, , Taluka Shirur, Dist Pune 412209", "Pune, Pune, 412209"])).toEqual(["Gate 1", "MIDC, Taluka Shirur, Dist Pune 412209"]);
     expect(tidyAddress(["Plot 9", "", "Roha, Raigad, 402109"])).toEqual(["Plot 9", "Roha, Raigad, 402109"]);
+  });
+  it("keeps the earlier layout on the invoice page; the document stays behind View and PDF", () => {
+    const d = data({ screen: { invoiceDate: "31 Dec 2026" } });
+    const html = renderToStaticMarkup(<TaxInvoiceScreen data={d} />);
+    const [page, doc] = html.split('<div hidden="">');
+    expect(page).toMatch(/Description of Services/);
+    expect(page).toMatch(/CGST @ 9%/);
+    expect(page).toMatch(/31 Dec 2026/);
+    expect(page).toMatch(/View invoice/);
+    expect(page).not.toMatch(/Description of Goods|Ref\. No\./);
+    expect(doc).toMatch(/Description of Goods/);
+    expect(doc).toMatch(/31-Dec-26/);
+    for (const part of [page, doc]) expect(part).toMatch(/2,70,280\.00/);
   });
 });

@@ -14,6 +14,8 @@ export type TaxInvoiceLine = {
   rate: number;
   per: string;
   amount: number;
+  /** Wording of the invoice page on screen, when it differs from the printed document. */
+  screen?: { description?: string; quantityLabel?: string };
 };
 
 export type TaxInvoiceData = {
@@ -65,6 +67,8 @@ export type TaxInvoiceData = {
   taxStateName?: string;
   /** Printed under "Tax Invoice", highlighted — e.g. "Arrears — rate revision" for a supplementary invoice. */
   banner?: string;
+  /** Wording of the invoice page on screen, when it differs from the printed document. */
+  screen?: { invoiceDate?: string; totalQuantityLabel?: string };
 };
 
 const n2 = (v: number) =>
@@ -328,6 +332,14 @@ export function TaxInvoicePage({ data }: { data: TaxInvoiceData }) {
   );
 }
 
+/** Print or save as PDF: always the accounts team's layout. */
+export function printTaxInvoice(invoiceNumber: string, html: string | undefined) {
+  if (!html) return;
+  void printDocument(`Invoice ${invoiceNumber}`, () => `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(invoiceNumber)}</title>
+      <style>${TAX_INVOICE_PRINT_CSS}</style></head><body>${html}</body></html>`);
+}
+
+/** The document itself, for previews and View windows. */
 export function TaxInvoiceSheet({ data }: { data: TaxInvoiceData }) {
   const sheetRef = useRef<HTMLDivElement>(null);
   // Its own shadow root: the app's table and dark-mode styles must never reach the document.
@@ -336,12 +348,7 @@ export function TaxInvoiceSheet({ data }: { data: TaxInvoiceData }) {
     if (el) setRoot(el.shadowRoot ?? el.attachShadow({ mode: "open" }));
   }, []);
 
-  const print = () => {
-    const html = sheetRef.current?.innerHTML;
-    if (!html) return;
-    void printDocument(`Invoice ${data.invoiceNumber}`, () => `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(data.invoiceNumber)}</title>
-      <style>${TAX_INVOICE_PRINT_CSS}</style></head><body>${html}</body></html>`);
-  };
+  const print = () => printTaxInvoice(data.invoiceNumber, sheetRef.current?.innerHTML);
 
   return (
     <div className="rounded-3xl border border-border/70 bg-card p-4 shadow-sm sm:p-5">
