@@ -42,6 +42,7 @@ const FLOWS: Flow[] = [
     steps: [
       { text: "On the same Give to guard screen, add the pieces he hands back with a reason (wrong size, torn, lost). The guard confirms with his code.", to: "/admin/inventory/issuances", page: "Give to guard" },
       { text: "Wrong size goes back to stock, torn or defective goes to damaged stock, lost is written off.", to: "/admin/inventory/stock", page: "Stock" },
+      { text: "Money: for a wrong size, torn or defective piece the guard pays only the extra amount when the new piece costs more. The screen shows it before the code. A lost piece is charged in full.", to: "/admin/inventory/issuances", page: "Give to guard" },
       { text: "When someone leaves, collect everything he holds.", to: "/admin/inventory/collections", page: "Collections" },
     ],
   },

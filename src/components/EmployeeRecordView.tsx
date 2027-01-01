@@ -1,3 +1,4 @@
+import { fetchRehireLinks } from "@/lib/onboarding-followups";
 import { useState } from "react";
 import { GuardCheckRecord } from "@/components/duty/GuardCheckRecord";
 import { Link } from "@tanstack/react-router";
@@ -98,6 +99,7 @@ const CONTACT_SECTIONS = new Set(["Work", "Personal & contact", "Address", "Phys
 function EmployeeRecordFacts({ data, contactOnly }: { data: EmployeeRecordData; contactOnly?: boolean }) {
   const r = data.record;
   const subject = { kind: "employee" as const, id: r.id, name: r.full_name };
+  const links = useQuery({ queryKey: ["employee-rehire-links", r.id], staleTime: 60_000, queryFn: () => fetchRehireLinks(r.id) });
   const compliance = (r.compliance ?? {}) as Record<string, unknown>;
   const health = (r.physical_health ?? {}) as Record<string, unknown>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -114,7 +116,8 @@ function EmployeeRecordFacts({ data, contactOnly }: { data: EmployeeRecordData; 
     { title: "Work", icon: Briefcase, rows: [
       text("Role", humanRole(r.role_key)), text("Designation", data.designation), text("Department", data.department),
       text("Client / site", data.unit), text("Reports to", data.manager),
-      text("Joining date", fmtDate(r.preferred_joining_date)), text("Type", r.non_billable ? "Internal staff (non-billable)" : "Client site (billable)"),
+      text("Joining date", fmtDate(r.preferred_joining_date)),
+      ...(links.data ?? []).map((l) => text(l.kind === "earlier" ? "Earlier employee ID" : "Rejoined as", [l.employee_code, l.site, l.kind === "earlier" ? l.left_on && `left ${fmtDate(l.left_on)}` : l.joined_on && `from ${fmtDate(l.joined_on)}`].filter(Boolean).join(" · "))), text("Type", r.non_billable ? "Internal staff (non-billable)" : "Client site (billable)"),
     ] },
     { title: "Personal & contact", icon: UserRound, rows: [
       text("Mobile", r.mobile), text("Email", r.email), contactOnly ? text("Date of birth", "") : hidden("Date of birth", "date_of_birth", r.date_of_birth),

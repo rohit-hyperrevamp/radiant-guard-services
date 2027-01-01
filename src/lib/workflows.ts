@@ -1,5 +1,4 @@
 import type { RehireBank } from "@/lib/onboarding-followups";
-import { assertRowSaved } from "@/lib/saved-row";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 
@@ -41,6 +40,8 @@ export type RehireRequest = {
   workflow_key: string;
   previous_candidate_id: string | null;
   new_candidate_id: string | null;
+  joining_date?: string | null;
+  reports_to_candidate_id?: string | null;
   bank_choice?: "same" | "new" | "later" | null;
   bank_account_number?: string | null;
   bank_ifsc?: string | null;
@@ -338,6 +339,8 @@ export async function createRehireRequest(input: {
   unitId?: string | null;
   roleKey?: string | null;
   designationId?: string | null;
+  joiningDate: string;
+  reportsToId: string | null;
   resignationUrl: string;
   idCardUrl: string;
   notes?: string;
@@ -374,6 +377,8 @@ export async function createRehireRequest(input: {
       designation_id: input.designationId ?? null,
       requested_by: actor.uid,
       requested_by_candidate_id: (myCandidateId as unknown as string) ?? null,
+      joining_date: input.joiningDate,
+      reports_to_candidate_id: input.reportsToId,
       resignation_url: input.resignationUrl,
       id_card_url: input.idCardUrl,
       notes: input.notes ?? "",
@@ -416,137 +421,30 @@ export async function createRehireRequest(input: {
   return request;
 }
 
-/** HR enablement — reactivates the person, either keeping the old employee ID or stamping a new one. */
-async function enableRehiredCandidate(
-  request: RehireRequest,
-  keepEmployeeCode: boolean,
-): Promise<string> {
-  const candidateId = request.new_candidate_id || request.previous_candidate_id;
-  if (!candidateId) throw new Error("No employee record is linked to this rehire request.");
-  const blocked = await fetchRehireBlockReason(candidateId);
-  if (blocked) throw new Error(blocked);
-
-  const { data: prev, error: prevErr } = await supabase
-    .from("candidates")
-    .select("employee_code")
-    .eq("id", candidateId)
-    .maybeSingle();
-  if (prevErr) throw prevErr;
-  const existingCode = ((prev as { employee_code?: string | null } | null)?.employee_code ?? "").trim();
-
-  // A new ID comes from the one numeric employee ID series: the database
-  // trigger set_employee_code fills an empty code when the row becomes active.
-  const code = keepEmployeeCode && existingCode ? existingCode : "";
-
-  const { data: enabled, error } = await supabase
-    .from("candidates")
-    .update({
-      status: "active",
-      is_enabled: true,
-      employee_code: code,
-      ...(request.unit_id ? { unit_id: request.unit_id } : {}),
-      ...(request.role_key ? { role_key: request.role_key } : {}),
-      ...(request.designation_id ? { designation_id: request.designation_id } : {}),
-      offboarded_at: null,
-      offboarding_reason_id: null,
-      rejection_reason: "",
-      approved_at: new Date().toISOString(),
-    } as never)
-    .eq("id", candidateId)
-    .select("id");
+/** The rehire form for somebody picked from the employee list, with the exit papers already on file. */
+export async function fetchRehireMatch(candidateId: string) {
+  const { data, error } = await supabase.from("candidates")
+    .select("id,full_name,employee_code,candidate_code,mobile,status,aadhaar_number,unit_id,offboarding_details").eq("id", candidateId).single();
   if (error) throw error;
-  // A row the database will not let this person change comes back empty, without an error.
-  assertRowSaved(enabled, "You don't have permission to enable this employee — nothing was changed.");
-  let issuedCode = code;
-  if (!issuedCode) {
-    const { data: after } = await supabase.from("candidates").select("employee_code").eq("id", candidateId).maybeSingle();
-    issuedCode = ((after as { employee_code?: string | null } | null)?.employee_code ?? "").trim();
-  }
-
-  // Replace (not merge) the old deployment mapping — a rehire moves the person
-  // to the unit chosen at request time; stale rows from the previous stint are
-  // what made the old unit keep showing up on the profile.
-  if (request.unit_id) {
-    const { error: delErr } = await supabase
-      .from("candidate_units" as never)
-      .delete()
-      .eq("candidate_id", candidateId)
-      .neq("unit_id", request.unit_id);
-    if (delErr) throw new Error(`Could not clear the previous unit mapping: ${delErr.message}`);
-    const { data: existingLine } = await supabase
-      .from("candidate_units" as never)
-      .select("id")
-      .eq("candidate_id", candidateId)
-      .eq("unit_id", request.unit_id)
-      .limit(1);
-    if (!((existingLine ?? []) as unknown[]).length) {
-      const { error: cuErr } = await supabase
-        .from("candidate_units" as never)
-        .insert({ candidate_id: candidateId, unit_id: request.unit_id, is_primary: true } as never);
-      if (cuErr) throw new Error(`Could not assign the rehire unit: ${cuErr.message}`);
-    }
-  }
-
-  // Same for designations: candidate_designations drives candidates.designation_id
-  // via a DB trigger, so leaving the previous designation row behind resurrects
-  // the old (contract-invalid) designation.
-  const { error: dDelErr } = await supabase
-    .from("candidate_designations" as never)
-    .delete()
-    .eq("candidate_id", candidateId);
-  if (dDelErr) throw new Error(`Could not clear the previous designation: ${dDelErr.message}`);
-  if (request.designation_id) {
-    const { error: dInsErr } = await supabase
-      .from("candidate_designations" as never)
-      .insert({
-        candidate_id: candidateId,
-        designation_id: request.designation_id,
-        is_primary: true,
-      } as never);
-    if (dInsErr) throw new Error(`Could not apply the rehire designation: ${dInsErr.message}`);
-  } else {
-    // No designation captured — make sure the stale one doesn't linger on the profile.
-    await supabase.from("candidates").update({ designation_id: null } as never).eq("id", candidateId);
-  }
-
-  // The field officer who raised the rehire becomes the reporting manager.
-  if (request.requested_by_candidate_id) {
-    const { error: mDelErr } = await supabase
-      .from("candidate_reporting_managers" as never)
-      .delete()
-      .eq("candidate_id", candidateId)
-      .neq("manager_id", request.requested_by_candidate_id);
-    if (mDelErr) console.error("rehire reporting manager cleanup", mDelErr);
-    const { error: mErr } = await supabase
-      .from("candidate_reporting_managers" as never)
-      .upsert(
-        {
-          candidate_id: candidateId,
-          manager_id: request.requested_by_candidate_id,
-          unit_id: request.unit_id ?? null,
-          is_primary: true,
-          source: "rehire",
-        } as never,
-        { onConflict: "candidate_id,manager_id" } as never,
-      );
-    if (mErr) throw new Error(`Could not set the reporting manager: ${mErr.message}`);
-    await supabase
-      .from("candidates")
-      .update({ reports_to: request.requested_by_candidate_id } as never)
-      .eq("id", candidateId);
-  }
-
-  return issuedCode;
+  const { offboarding_details: d, ...c } = data;
+  const papers = (d as { exit_documents?: unknown } | null)?.exit_documents;
+  const url = (key: string) => (Array.isArray(papers) ? papers : []).find((x) => x?.key === key && x?.file_url)?.file_url as string | undefined;
+  return { ...c, resignation_url: url("resignation_letter") ?? null, id_card_url: url("id_card_photo") ?? null };
 }
 
+/** The last step: a new employee record with a new ID; the old record is not touched (owner, 1-Jan-2027). All or nothing, in the database. */
+async function enableRehiredCandidate(request: RehireRequest, notes: string): Promise<{ id: string; code: string }> {
+  const { data, error } = await supabase.rpc("rehire_enable" as never, { _request: request.id, _note: notes } as never);
+  if (error) throw error;
+  const r = data as unknown as { candidate_id: string; employee_code: string };
+  return { id: r.candidate_id, code: r.employee_code };
+}
 
 export async function actOnRehireRequest(input: {
   request: RehireRequest;
   action: "approve" | "reject";
   notes?: string;
-  /** Final (HR enablement) step only — reuse the previous employee ID instead of issuing a new one. */
-  keepEmployeeCode?: boolean;
-}): Promise<{ status: string; employeeCode?: string }> {
+}): Promise<{ status: string; employeeCode?: string; candidateId?: string }> {
 
   const steps = await loadRehireSteps();
   const current = stepByOrder(steps, input.request.current_step_order);
@@ -594,40 +492,34 @@ export async function actOnRehireRequest(input: {
 
   const upcoming = nextStep(steps, current.step_order);
   const isFinal = !upcoming;
-  let employeeCode: string | undefined;
+  // The last step makes the new record and closes the request (with its history line) in one go.
+  const made = isFinal ? await enableRehiredCandidate(input.request, input.notes ?? "") : null;
+  const employeeCode = made?.code;
 
-  // The last step is the enablement step — it materialises the new employee ID.
-  if (isFinal) {
-    employeeCode = await enableRehiredCandidate(input.request, !!input.keepEmployeeCode);
+  if (upcoming) {
+    const { error } = await supabase
+      .from("rehire_requests")
+      .update({ current_step_order: upcoming.step_order, status: "pending" } as never)
+      .eq("id", input.request.id);
+    if (error) throw error;
+
+    await supabase.from("rehire_request_events").insert({
+      request_id: input.request.id,
+      step_order: current.step_order,
+      step_name: current.name,
+      actor_id: actor.uid,
+      actor_name: actor.name,
+      actor_role_key: actor.role,
+      action: "approved",
+      notes: input.notes ?? "",
+    } as never);
   }
-
-  const { error } = await supabase
-    .from("rehire_requests")
-    .update({
-      current_step_order: upcoming ? upcoming.step_order : current.step_order,
-      status: isFinal ? "completed" : "pending",
-      completed_at: isFinal ? new Date().toISOString() : null,
-      new_employee_code: employeeCode ?? input.request.new_employee_code,
-    } as never)
-    .eq("id", input.request.id);
-  if (error) throw error;
-
-  await supabase.from("rehire_request_events").insert({
-    request_id: input.request.id,
-    step_order: current.step_order,
-    step_name: current.name,
-    actor_id: actor.uid,
-    actor_name: actor.name,
-    actor_role_key: actor.role,
-    action: isFinal ? "enabled" : "approved",
-    notes: input.notes ?? "",
-  } as never);
 
   await notifyUserIds([input.request.requested_by], {
     type: isFinal ? "rehire_request_completed" : "rehire_request_progress",
     title: isFinal ? "Rehire completed" : "Rehire approved",
     message: isFinal
-      ? `${input.request.full_name || "The employee"} has been re-enabled with employee ID ${employeeCode}.`
+      ? `${input.request.full_name || "The employee"} is back with the new employee ID ${employeeCode}.`
       : `${input.request.full_name || "The rehire request"} cleared ${current.name} and moved to ${upcoming?.name ?? "the next step"}.`,
     entityId: input.request.id,
   });
@@ -641,5 +533,5 @@ export async function actOnRehireRequest(input: {
     details: { step: current.key, notes: input.notes ?? "", employee_code: employeeCode ?? "" },
   });
 
-  return { status: isFinal ? "completed" : "pending", employeeCode };
+  return { status: isFinal ? "completed" : "pending", employeeCode, candidateId: made?.id };
 }

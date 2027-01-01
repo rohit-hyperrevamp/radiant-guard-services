@@ -255,12 +255,13 @@ const LWF_RE = /\blwf\b|labou?r\s*welfare/i;
  * regular duties everywhere) of a monthly limit such as PF on ₹15,000, once-a-month charges stay on the
  * main site's payslip, and the ESIC limit is tested on the full month's pay, not on this site's part.
  */
-export function applyGuardMonthLimits(wages: WageComputation, resource: ContractResourceLike, a: { share: number; isMain: boolean }): string[] {
+export function applyGuardMonthLimits(wages: WageComputation, resource: ContractResourceLike, a: { share: number; isMain: boolean; /** `lwf_month_sites` already names the client that takes his LWF. */ lwfDecided?: boolean }): string[] {
   const notes: string[] = [];
   const share = Math.min(1, Math.max(0, a.share));
   for (const side of ["deductions", "employerContributions"] as const) {
     wages[side] = wages[side].map((line) => {
       if (!(line.amount > 0)) return line;
+      if (a.lwfDecided && LWF_RE.test(line.name)) return line;
       if (!a.isMain && (isMonthlyFlatPayrollLine(line) || LWF_RE.test(line.name))) {
         notes.push(`${line.name}: charged once a month, on the main site's payslip.`);
         return { ...line, amount: 0 };

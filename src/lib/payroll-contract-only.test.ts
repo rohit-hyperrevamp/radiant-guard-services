@@ -33,7 +33,7 @@ function fixture(): PayrollUnitSource {
     hydrate: () => { throw new Error("Client payroll must use the saved formula, not the latest master"); },
     postingShifts: [],
     employeeWages: [{ candidate_id: "person", designation_id: "guard", components: [{ name: "Basic", amount: 99999 }] }],
-    otherSitePt: new Map(), ptAllocated: new Map([["person", 999]]),
+    otherSitePt: new Map(), ptAllocated: new Map([["person", 999]]), lwfSites: new Map(),
   };
 }
 const input = { unitId: "site", start: "2026-09-01", end: "2026-09-30", periodDates: dates, ptState: null, ptPincode: null, epfCapEnabled: true, esiRoundUp: true, woAsPresent: false, unitPh: null, phConfig: null, ptSlabs: [], pincodeRanges: [], lwfRows: [] };

@@ -4,7 +4,7 @@
 // issuer types it here — nothing moves until the server accepts the code.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { REGEXP_ONLY_DIGITS } from "input-otp";
 import {
   ArrowLeft,
@@ -38,6 +38,7 @@ import {
   productName,
   returnReasonLabel,
   searchGuards,
+  exchangePreview,
   startHandover,
   verifyHandover,
   type BatchLine,
@@ -425,7 +426,18 @@ function GuardStep({
     },
   });
 
-  const giveTotal = give.reduce((t, r) => t + (Number(itemMap.get(r.item_id)?.standard_issue_price) || 0) * (r.qty || 0), 0);
+  // What he pays: a piece given back (wrong size, torn, defective) pays for the new one. Worked out by the database.
+  const exGive = give.filter((r) => r.item_id && r.qty > 0).map((r) => ({ item_id: r.item_id, size_value: r.size_value, qty: r.qty }));
+  const exBack = back.filter((r) => holdingMap.has(r.pick) && r.qty > 0 && r.reason).map((r) => {
+    const h = holdingMap.get(r.pick)!;
+    return { item_id: h.item_id, size_value: h.size_value, qty: r.qty, reason: r.reason as string };
+  });
+  const money = useQuery({
+    queryKey: ["inv", "exchange-preview", guardId, exGive, exBack],
+    enabled: exGive.length > 0,
+    placeholderData: keepPreviousData,
+    queryFn: () => exchangePreview(guardId, exGive, exBack),
+  });
 
   return (
     <div className="space-y-5">
@@ -619,12 +631,11 @@ function GuardStep({
         >
           <Plus className="h-4 w-4" /> Add item to give
         </Button>
-        {giveTotal > 0 && <p className="text-xs text-muted-foreground">Issue value {inr(giveTotal)}</p>}
       </div>
 
       {/* Take back */}
       <div className="space-y-3">
-        <StepTitle n={3} title="Take back" hint="Only if he gives something back (wrong size, torn, lost)." icon={PackageMinus} />
+        <StepTitle n={3} title="Take back" hint="Only if he gives something back. Wrong size, torn or defective: he pays only the extra amount." icon={PackageMinus} />
         {back.map((r, idx) => {
           const reason = RETURN_REASONS.find((x) => x.value === r.reason);
           return (
@@ -702,6 +713,17 @@ function GuardStep({
         </Button>
       </div>
 
+      {exGive.length > 0 && money.data && money.data.new_value > 0 && (
+        <div data-testid="exchange-money" className="rounded-[var(--r-inner)] bg-muted/50 px-4 py-3 text-sm" aria-live="polite">
+          <MoneyLine label="New items" value={inr(money.data.new_value)} />
+          {money.data.old_value > 0 && <MoneyLine label="Given back" value={`− ${inr(money.data.old_value)}`} />}
+          {money.data.charged
+            ? <MoneyLine strong label="Guard pays" value={money.data.pays > 0 ? inr(money.data.pays) : "Nothing"} />
+            : <p className="mt-1 font-medium text-foreground">No charge: this client includes the uniform.</p>}
+        </div>
+      )}
+      {exGive.length > 0 && money.isError && <p className="text-sm text-destructive">The amount could not be worked out. Check the internet and try again.</p>}
+
       <Button
         type="button"
         size="lg"
@@ -718,6 +740,15 @@ function GuardStep({
 }
 
 // ------------------------------------------------------- step 4: waiting --
+
+function MoneyLine({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div className={`flex items-baseline justify-between gap-3 ${strong ? "mt-1 border-t border-border pt-1.5 font-semibold text-foreground" : "text-muted-foreground"}`}>
+      <span>{label}</span>
+      <span className="tabular-nums">{value}</span>
+    </div>
+  );
+}
 
 const PREVIEW_BATCH: HandoverBatch = {
   batch_id: "preview", guard_id: "preview", guard_name: "Sample Guard", holder_type: "field_officer", holder_id: "preview",

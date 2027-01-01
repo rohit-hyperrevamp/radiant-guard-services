@@ -38,7 +38,7 @@ describe("reconciliation balancing entries", () => {
       deductions: [{ candidate_id: "person", deduction_name: "47363 - Payroll Adjustment - Sep 2026", amount: 583, installments: 1, calculation_type: "fixed", source_kind: "pages_sep_2026_recon", deduction_date: "2026-09-30" }],
       priorAttendance: async () => [], addTypes: [],
       pdbs: [{ id: "fixed26", method: "fixed_days", fixed_days: 26 }],
-      hydrate: (rows) => rows, postingShifts: [], employeeWages: [], otherSitePt: new Map(), ptAllocated: new Map(),
+      hydrate: (rows) => rows, postingShifts: [], employeeWages: [], otherSitePt: new Map(), ptAllocated: new Map(), lwfSites: new Map(),
     };
     const rows = await computePayrollUnitRows({
       unitId: "site", start: "2026-09-01", end: "2026-09-30",

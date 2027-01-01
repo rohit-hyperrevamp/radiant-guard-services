@@ -1,7 +1,6 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { BadgeCheck, IdCard } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -16,11 +15,9 @@ import { actOnRehireRequest, type RehireRequest } from "@/lib/workflows";
 import { autoAttachFormVii } from "@/lib/company-documents";
 import { errorText } from "@/lib/form-copy";
 
-/**
- * HR enablement prompt for a rehire: keep the previous employee ID, or issue a
- * brand new one. Shared by every Candidates entry point so the
- * decision is always explicit — never silent.
- */
+const fmt = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+
+/** Last step of a rehire: shows what the new record will be, then makes it (new ID, old record untouched). */
 export function RehireEnableDialog({
   request,
   notes,
@@ -33,13 +30,7 @@ export function RehireEnableDialog({
   onDone?: (employeeCode?: string) => void;
 }) {
   const qc = useQueryClient();
-  const [choice, setChoice] = React.useState<"new" | "same">("new");
-
-  React.useEffect(() => {
-    if (request) setChoice("new");
-  }, [request?.id]);
-
-  const candidateId = request?.new_candidate_id || request?.previous_candidate_id || null;
+  const candidateId = request?.previous_candidate_id || null;
 
   const prevQ = useQuery({
     queryKey: ["rehire-enable-prev", candidateId],
@@ -55,6 +46,21 @@ export function RehireEnableDialog({
     },
   });
 
+  const siteQ = useQuery({
+    queryKey: ["rehire-enable-site", request?.id],
+    enabled: !!request,
+    queryFn: async () => {
+      const boss = request!.reports_to_candidate_id ?? request!.requested_by_candidate_id;
+      const [u, f] = await Promise.all([
+        request!.unit_id ? supabase.from("units").select("name,code").eq("id", request!.unit_id).maybeSingle() : null,
+        boss ? supabase.from("candidates").select("full_name,employee_code").eq("id", boss).maybeSingle() : null,
+      ]);
+      const s = u?.data as { name: string; code: string | null } | null | undefined;
+      const o = f?.data as { full_name: string; employee_code: string | null } | null | undefined;
+      return { site: s ? `${s.name}${s.code ? ` (${s.code})` : ""}` : "", officer: o ? `${o.full_name}${o.employee_code ? ` (${o.employee_code})` : ""}` : "" };
+    },
+  });
+
   const previousCode = (prevQ.data?.employee_code ?? "").trim();
 
   const mut = useMutation({
@@ -64,7 +70,6 @@ export function RehireEnableDialog({
         request,
         action: "approve",
         notes,
-        keepEmployeeCode: choice === "same",
       });
     },
     onSuccess: (res) => {
@@ -72,9 +77,10 @@ export function RehireEnableDialog({
         res.employeeCode ? `Enabled · employee ID ${res.employeeCode}` : "Rehire enabled",
       );
       // Rehired employees get a fresh Form VII and ID card with their current ID, site and nominee data.
-      if (candidateId) autoAttachFormVii(candidateId, { force: true });
+      if (res.candidateId) autoAttachFormVii(res.candidateId, { force: true });
       qc.invalidateQueries({ queryKey: ["rehire-pipeline"] });
       qc.invalidateQueries({ queryKey: ["candidates"] });
+      qc.invalidateQueries({ queryKey: ["employee-rehire-links"] });
       onDone?.(res.employeeCode);
       onClose();
     },
@@ -87,50 +93,27 @@ export function RehireEnableDialog({
         <DialogHeader>
           <DialogTitle>Enable {request?.full_name || "employee"}</DialogTitle>
           <DialogDescription>
-            Choose how this returning employee should be identified in payroll and records.
+            They come back with a new employee ID.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-2.5">
-          <button
-            type="button"
-            onClick={() => setChoice("new")}
-            className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
-              choice === "new" ? "border-violet-500 bg-violet-500/5" : "border-border hover:bg-muted/40"
-            }`}
-          >
-            <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-violet-600" />
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold text-foreground">
-                1. Create a new employee record (new employee ID)
-              </span>
-              <span className="block text-xs text-muted-foreground">
-                A fresh EMP number is generated for this new tenure.
-              </span>
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setChoice("same")}
-            disabled={!previousCode}
-            className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors disabled:opacity-50 ${
-              choice === "same" ? "border-violet-500 bg-violet-500/5" : "border-border hover:bg-muted/40"
-            }`}
-          >
-            <IdCard className="mt-0.5 h-4 w-4 shrink-0 text-violet-600" />
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold text-foreground">
-                2. Reactivate the same record (keep employee ID)
-              </span>
-              <span className="block text-xs text-muted-foreground">
-                {previousCode
-                  ? `Reuse ${previousCode} — history and records stay under one ID.`
-                  : "No previous employee ID on record."}
-              </span>
-            </span>
-          </button>
-        </div>
+        <dl className="grid gap-2 rounded-xl border border-border bg-muted/40 p-3 text-sm">
+          {([
+            ["Old employee ID", previousCode || "Not recorded"],
+            ["New employee ID", "Given when you press Enable"],
+            ["New client", siteQ.data?.site || "Not chosen"],
+            ["Field officer", siteQ.data?.officer || "The person who asked"],
+            ["New joining date", request?.joining_date ? fmt(request.joining_date) : "Today"],
+          ] as const).map(([k, v]) => (
+            <div key={k} className="flex items-baseline justify-between gap-3">
+              <dt className="shrink-0 text-muted-foreground">{k}</dt>
+              <dd className="min-w-0 break-words text-right font-medium text-foreground">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-xs text-muted-foreground">
+          A new record starts from the joining date. The old record keeps its ID, attendance, payslips and dues.
+        </p>
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={mut.isPending}>
@@ -141,7 +124,7 @@ export function RehireEnableDialog({
             disabled={mut.isPending}
             className="bg-violet-600 text-white hover:bg-violet-700"
           >
-            {mut.isPending ? "Enabling…" : choice === "same" ? "Enable with same ID" : "Enable with new ID"}
+            {mut.isPending ? "Enabling…" : "Enable with new ID"}
           </Button>
         </DialogFooter>
       </DialogContent>

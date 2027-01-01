@@ -31,7 +31,8 @@ import { BankVerify } from "@/components/BankVerify";
 import { SensitiveInput } from "@/components/SensitiveValue";
 import { Input } from "@/components/ui/input";
 import { useEmployeeVerificationEnabled } from "@/lib/platform-settings";
-import { fetchOldDetails, NO_BANK_REASONS, rehireBankIssue, type RehireBank } from "@/lib/onboarding-followups";
+import { fetchOldDetails, fetchRehireOfficers, NO_BANK_REASONS, rehireBankIssue, type OldDetails, type RehireBank } from "@/lib/onboarding-followups";
+import { todayIST } from "@/lib/contract-renewals";
 import { cn } from "@/lib/utils";
 
 export type ExistingCandidateMatch = {
@@ -74,6 +75,8 @@ export function RehireRequestDialog({
   const [unitId, setUnitId] = useState("");
   const [roleKey, setRoleKey] = useState("");
   const [designationId, setDesignationId] = useState("");
+  const [joiningDate, setJoiningDate] = useState("");
+  const [officerId, setOfficerId] = useState("");
   const [siteChoice, setSiteChoice] = useState<"old" | "new" | null>(null);
   const [bank, setBank] = useState<RehireBank | null>(null);
   const [oldActive, setOldActive] = useState<boolean | null>(null);
@@ -82,7 +85,7 @@ export function RehireRequestDialog({
   const { enabled: verificationEnabled } = useEmployeeVerificationEnabled();
   const oldQ = useQuery({ queryKey: ["rehire", "old", match?.id], enabled: open && !!match?.id, queryFn: () => fetchOldDetails(match!.id) });
 
-  const { isFieldOfficer, unitIds } = useFieldOfficerUnitScope();
+  const { isFieldOfficer, unitIds, candidateId: myId } = useFieldOfficerUnitScope();
 
   // Blacklisted ("Do not rehire") people are shown but cannot be sent for rehire.
   const blockQ = useQuery({
@@ -196,6 +199,8 @@ export function RehireRequestDialog({
     setUnitId("");
     setRoleKey("");
     setDesignationId("");
+    setJoiningDate("");
+    setOfficerId("");
     setSiteChoice(null);
     setBank(null);
     setOldActive(null);
@@ -205,7 +210,10 @@ export function RehireRequestDialog({
 
   useEffect(() => {
     if (!open) reset();
-    else if (confirmed) setStage("docs");
+    else {
+      setJoiningDate((d) => d || todayIST());
+      if (confirmed) setStage("docs");
+    }
   }, [open, confirmed]);
 
   // The old site is offered first when it is still open and in reach; otherwise a new one is chosen.
@@ -226,6 +234,14 @@ export function RehireRequestDialog({
     if (open && unitId && !contractDesigQ.isLoading && !designationId && designationOptions.length === 1) setDesignationId(designationOptions[0].id);
   }, [open, unitId, contractDesigQ.isLoading, designationId, designationOptions]);
 
+  const officersQ = useQuery({ queryKey: ["rehire", "officers", unitId], enabled: open && !!unitId, queryFn: () => fetchRehireOfficers(unitId) });
+  // The new client's field officer is filled in; a field officer who asks is the officer.
+  useEffect(() => {
+    if (!open || !unitId || !officersQ.data) return;
+    const list = officersQ.data;
+    setOfficerId((isFieldOfficer && list.find((o) => o.id === myId)?.id) || list.find((o) => o.at_site)?.id || "");
+  }, [open, unitId, officersQ.data, isFieldOfficer, myId]);
+
   const docSummary = useMemo(() => {
     if (missingCount === 0)
       return "Both the resignation copy and the ID card photo are already on file from the previous exit — just send this for approval.";
@@ -242,6 +258,9 @@ export function RehireRequestDialog({
       if (!siteChoice) throw new Error("Choose the old site or a new site");
       if (!unitId) throw new Error("Select the unit for this rehire");
       if (!roleKey) throw new Error("Select the role for this rehire");
+      if (!joiningDate) throw new Error("Choose the new joining date");
+      if (oldQ.data?.left_on && joiningDate <= oldQ.data.left_on) throw new Error("The new joining date must be after the day they left");
+      if (!officerId && (officersQ.data ?? []).length > 0) throw new Error("Choose the field officer");
       if (!designationId && designationOptions.length > 0)
         throw new Error("Select the designation from this unit's contract");
       if (!existingResignation && !resignation) throw new Error("Resignation copy is required");
@@ -262,6 +281,8 @@ export function RehireRequestDialog({
         unitId,
         roleKey,
         designationId: designationId || null,
+        joiningDate,
+        reportsToId: officerId || null,
         resignationUrl,
         idCardUrl,
         notes,
@@ -311,14 +332,18 @@ export function RehireRequestDialog({
           </p>
         )}
 
+        {match && match.status === "inactive" && stage === "confirm" && <OldJob d={oldQ.data} loading={oldQ.isLoading} code={match.employee_code} />}
+
         {stage === "docs" && !blockReason && (
           <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
+            <OldJob d={oldQ.data} loading={oldQ.isLoading} code={match?.employee_code} />
+            <p className="text-sm text-foreground">A <span className="font-semibold">new employee ID</span> is given when the rehire is approved. The old record stays as it is.</p>
             <p className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
               {docSummary}
             </p>
 
             <div className="grid gap-2">
-              <p className="text-sm font-medium">Old site: <span className="font-semibold">{oldQ.isLoading ? "Loading…" : oldSite || "not recorded"}</span></p>
+              <p className="text-sm font-medium">Where will they work now?</p>
               {oldReachable ? (
                 <div className="grid grid-cols-2 gap-2" role="group" aria-label="Site">
                   <Choice on={siteChoice === "old"} onClick={() => chooseSite("old")}>Same old site</Choice>
@@ -389,6 +414,24 @@ export function RehireRequestDialog({
                     This unit has no active contract designations — HR can set one at enablement.
                   </p>
                 )}
+              </div>
+
+              <div>
+                <Label htmlFor="rehire-joining">New joining date<span className="text-rose-500"> *</span></Label>
+                <Input id="rehire-joining" type="date" className="mt-1 h-11" value={joiningDate} min={oldQ.data?.left_on ?? undefined} onChange={(e) => setJoiningDate(e.target.value)} />
+              </div>
+              <div>
+                <Label>Field officer<span className="text-rose-500"> *</span></Label>
+                <Select value={officerId} onValueChange={setOfficerId} disabled={!unitId}>
+                  <SelectTrigger className="mt-1" aria-label="Field officer">
+                    <SelectValue placeholder={!unitId ? "Select a unit first" : officersQ.isLoading ? "Loading…" : "Select field officer"} />
+                  </SelectTrigger>
+                  <SelectContent className="z-[160]">
+                    {(officersQ.data ?? []).map((o) => (
+                      <SelectItem key={o.id} value={o.id}>{o.full_name}{o.employee_code ? ` (${o.employee_code})` : ""}{o.at_site ? " · this client" : ""}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
             </div>}
@@ -470,6 +513,32 @@ export function RehireRequestDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+const day = (v?: string | null) => (v ? new Date(`${v}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "");
+
+/** Who the person was with us, so nobody is added as a stranger. */
+function OldJob({ d, loading, code }: { d?: OldDetails; loading: boolean; code?: string | null }) {
+  if (loading) return <div className="h-32 animate-pulse rounded-xl bg-muted" />;
+  const rows: [string, string][] = [
+    ["Old employee ID", d?.employee_code || code || "Not recorded"],
+    ["Last client", d?.site || "Not recorded"],
+    ["Designation", d?.designation || "Not recorded"],
+    ["Field officer", d?.field_officer || "Not recorded"],
+    ["Worked", d?.joined_on || d?.left_on ? `${day(d?.joined_on) || "?"} to ${day(d?.left_on) || "?"}` : "Not recorded"],
+  ];
+  if (d?.reason) rows.push(["Left because", d.reason]);
+  if (Number(d?.uniform_pieces) > 0) rows.push(["Uniform not returned", `${Number(d?.uniform_pieces)} ${Number(d?.uniform_pieces) === 1 ? "piece" : "pieces"}`]);
+  return (
+    <dl data-testid="rehire-old-job" className="grid gap-1.5 rounded-xl border border-border bg-muted/40 px-3 py-2.5 text-sm">
+      {rows.map(([k, v]) => (
+        <div key={k} className="flex items-baseline justify-between gap-3">
+          <dt className="shrink-0 text-muted-foreground">{k}</dt>
+          <dd className="min-w-0 break-words text-right font-medium text-foreground">{v}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

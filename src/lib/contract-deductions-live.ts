@@ -22,6 +22,7 @@ import { fetchAttendanceEntriesForPeriod } from "@/lib/attendance-fetch";
 import { fetchAttendedCandidateIds } from "@/lib/period-roster";
 import { dropDaysAfterLeaving } from "@/lib/attendance-roster-eligibility";
 import { resolveLwf, type LwfRow } from "@/lib/lwf-lookup";
+import { fetchLwfSites, keepLwfOnce } from "@/lib/lwf-once";
 import {
   applyEpfBreakdownToWageComputation,
   applyEsiToWageComputation,
@@ -282,6 +283,7 @@ export async function fetchLiveContractDeductions(args: {
     }
   }
 
+  const lwfSites = await fetchLwfSites(roster.map((c) => String(c.id)), end);
   const rows: LiveDeductionRow[] = [];
   for (const c of roster) {
     const did = c.designation_id ? String(c.designation_id) : "";
@@ -315,7 +317,8 @@ export async function fetchLiveContractDeductions(args: {
     Object.assign(wages, applyLwfToWageComputation(wages, { employee: lwfEmployee, employer: lwfEmployer, applies: lwfApplies }));
     Object.assign(wages, applyEpfBreakdownToWageComputation(wages, { epfCapEnabled }));
     const g = guardCounts.get(c.id);
-    if (g) applyGuardMonthLimits(wages, resource, { share: g.regular > 0 ? totals.pDays / g.regular : 0, isMain: g.mainUnitId === unitId });
+    if (g) applyGuardMonthLimits(wages, resource, { share: g.regular > 0 ? totals.pDays / g.regular : 0, isMain: g.mainUnitId === unitId, lwfDecided: lwfSites.has(c.id) });
+    Object.assign(wages, keepLwfOnce(wages, lwfSites.get(c.id), unitId).wages);
 
     const lines = (mergeByCanonicalName(wages.deductions) as LiveDeductionLine[])
       .map((l) => ({ name: l.name, amount: Math.round((Number(l.amount) || 0) * 100) / 100 }))

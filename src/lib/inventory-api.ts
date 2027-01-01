@@ -121,6 +121,10 @@ export type HandoverStart = {
   request_id?: string | null;
 };
 export const startHandover = (p: HandoverStart) => rpc<string>("inv_guard_handover_start", { _p: p });
+/** What the guard pays when he gives something back (the same rule makes the deduction). */
+export type ExchangePreview = { charged: boolean; new_value: number; old_value: number; pays: number };
+export const exchangePreview = (guardId: string, give: QtyLine[], back: (QtyLine & { reason: string })[]) =>
+  rpc<ExchangePreview>("inv_exchange_preview", { _guard: guardId, _give: give, _back: back });
 export type VerifyResult = { ok: boolean; error?: string; attempts_left?: number; already?: boolean; given?: string; returned?: string };
 export const verifyHandover = (batchId: string, code: string) =>
   rpc<VerifyResult>("inv_guard_handover_verify", { _batch_id: batchId, _code: code });

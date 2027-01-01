@@ -14,8 +14,9 @@ describe("assertRowSaved", () => {
 
 describe("rehire flow", () => {
   const src = readFileSync("src/lib/workflows.ts", "utf8");
-  it("checks the employee was really enabled before finishing the request", () => {
-    expect(src.indexOf("assertRowSaved(enabled")).toBeGreaterThan(0);
+  it("makes the new record and closes the request in one database step, never in separate writes", () => {
+    expect(src).toContain('rpc("rehire_enable"');
+    expect(src).not.toMatch(/from\("candidate(s|_units|_designations)"[^)]*\)\s*\.(insert|update|delete)/);
   });
   it("leaves approver notices to the database (no second notice from the page)", () => {
     expect(src).not.toContain('"rehire_request_pending"');

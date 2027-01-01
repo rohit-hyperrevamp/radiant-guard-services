@@ -49,6 +49,7 @@ import {
   wageShortfall,
 } from "@/lib/payroll-calc";
 import { resolveLwf, type LwfRow } from "@/lib/lwf-lookup";
+import { fetchLwfSites, keepLwfOnce, LWF_LINE_RE, type LwfSites } from "@/lib/lwf-once";
 import { employerCostOnly, managementFeeOf } from "@/lib/contract-billing-addons";
 import { fetchAttendanceEntriesForPeriod } from "@/lib/attendance-fetch";
 import { fetchOtherSitePtTotals, fetchPtAllocations, ptForSite } from "@/lib/pt-cross-site";
@@ -141,6 +142,8 @@ export type PayrollUnitSource = {
   employeeWages: AnyRow[];
   otherSitePt: Map<string, { gross: number; pt: number }>;
   ptAllocated: Map<string, number>;
+  /** People at two or more clients this month: the one client that takes their LWF. */
+  lwfSites: Map<string, LwfSites>;
   /** Duties at every site of this month (bulk), for contracts that count a guard's duties over all sites. */
   dutyFeed?: DutyFeed;
 };
@@ -292,6 +295,7 @@ export function prefetchPayrollUnit(unitId: string, start: string, end: string) 
     secondary,
     rosterSuperset,
     otherSitePt: quiet(rosterSuperset.then((ids) => fetchOtherSitePtTotals(ids, unitId, end))),
+    lwfSites: quiet(rosterSuperset.then((ids) => fetchLwfSites(ids, end))),
     designations: quiet(getReference<AnyRow>("designations")),
     codes: quiet(getReference<AnyRow>("attendanceCodes").then((rows) => rows.filter((r) => r.enabled === true).map(pickCols(["code", "counts_as_present", "is_paid", "day_value"])))),
     pdbs: quiet(getReference<AnyRow>("payrollDayBases").then((rows) => rows.map(pickCols(["id", "method", "fixed_days", "weekly_off_day", "included_weekdays", "enabled", "weekly_off_top_up"])))),
@@ -401,6 +405,9 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       guardEntries.set(id, countedEntries(entries.filter((e) => e.candidate_id === id), g, unitId));
     }
   }
+
+  // LWF is paid once per person per month: the other clients he works at charge none.
+  const lwfSites = src ? src.lwfSites : await pre!.lwfSites;
 
   let resources: Record<string, unknown>[] = [];
   if (src) resources = contractId ? src.resources : [];
@@ -616,6 +623,8 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       if (clientSkips(d)) continue;
       if (isRecoverable(d)) {
         if (!countsAtThisSite(d, homeHere)) continue;
+        const lwfSite = LWF_LINE_RE.test(d.deduction_name) && d.deduction_date >= start ? lwfSites.get(d.candidate_id)?.employee : null;
+        if (lwfSite && lwfSite !== unitId) continue;
         const due = recoveryDue(d as unknown as RecoverableDeduction, recoveredElsewhere.get(d.id) ?? 0, partsElsewhere.get(d.id) ?? 0);
         if (due) dueRecoveriesByCandidate.set(d.candidate_id, [...(dueRecoveriesByCandidate.get(d.candidate_id) ?? []), due]);
         continue;
@@ -1142,10 +1151,16 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
     if (wages && guardCount && contractResource) {
       const codeMap = new Map(((codes ?? []) as DutyCode[]).map((x) => [String(x.code).trim(), x]));
       const here = lineEntries.filter((e) => (e as { source?: string }).source !== WEEKLY_OFF_CREDIT).reduce((n, e) => n + presentValue(String(e.code ?? ""), codeMap), 0);
-      const notes = applyGuardMonthLimits(wages, contractResource, { share: guardCount.regular > 0 ? here / guardCount.regular : 0, isMain: guardCount.mainUnitId === unitId });
+      const notes = applyGuardMonthLimits(wages, contractResource, { share: guardCount.regular > 0 ? here / guardCount.regular : 0, isMain: guardCount.mainUnitId === unitId, lwfDecided: lwfSites.has(c.id) });
       calculationIssues.push(...notes.map((detail) => ({ kind: "monthly_cap" as const, side: "deductions" as const, component: "All sites together", detail, blocking: false })));
     }
 
+
+    if (wages) {
+      const once = keepLwfOnce(wages, lwfSites.get(c.id), unitId);
+      if (once.notes.length) Object.assign(wages, once.wages);
+      calculationIssues.push(...once.notes.map((detail) => ({ kind: "monthly_cap" as const, side: "deductions" as const, component: "LWF", detail, blocking: false })));
+    }
 
     // Collapse variants like "HRA 5%" / "HRA 15%" into a single "HRA"
     // entry so columns and breakdowns are de-duplicated everywhere
@@ -1550,7 +1565,7 @@ export async function computePayrollUnitsTotals(
   const ownSiteIds = new Set((ownSites ?? []).map((u) => s(u.id)));
 
   // Roster per site (the page's rule), then the people-wide reads in batches.
-  type Prepared = { unitId: string; start: string; end: string; src: Omit<PayrollUnitSource, "employeeWages" | "otherSitePt" | "ptAllocated">; rosterIds: string[] };
+  type Prepared = { unitId: string; start: string; end: string; src: Omit<PayrollUnitSource, "employeeWages" | "otherSitePt" | "ptAllocated" | "lwfSites">; rosterIds: string[] };
   const prepared: Prepared[] = [];
   const hydrate = <T extends ContractResourceLike>(list: T[]) => hydrateFormulasWith(list, masters);
   for (const [unitId, p] of periods) {
@@ -1630,6 +1645,8 @@ export async function computePayrollUnitsTotals(
     }
   }
 
+  const lwfByMonth = new Map(await Promise.all(months.map(async (m) => [m, await fetchLwfSites(prepared.filter((x) => x.end.startsWith(m)).flatMap((x) => x.src.entries.map((e) => s(e.candidate_id))), `${m}-01`, db)] as const)));
+
   const PT_RE = PT_COMPONENT_RE;
   const queue = [...prepared];
   const worker = async () => {
@@ -1680,7 +1697,7 @@ export async function computePayrollUnitsTotals(
         esiRoundUp, woAsPresent: Boolean(flags?.wo_as_present), unitPh, phConfig, ptSlabs, pincodeRanges, lwfRows,
         // Same rule as the payroll page: a site that is not billed (Radiant's own offices) pays from each person's salary.
         isBillable: !ownSiteIds.has(x.unitId) && !flags?.is_internal,
-      }, { ...x.src, employeeWages: x.rosterIds.flatMap((id) => wagesByCand.get(id) ?? []), otherSitePt, ptAllocated, dutyFeed: dutyFeeds.get(month) });
+      }, { ...x.src, employeeWages: x.rosterIds.flatMap((id) => wagesByCand.get(id) ?? []), otherSitePt, ptAllocated, lwfSites: lwfByMonth.get(month) ?? new Map(), dutyFeed: dutyFeeds.get(month) });
       const isBlocked = rows.some((r) => r.calculationIssues.some((i) => i.blocking));
       opts?.onRows?.(x.unitId, rows, isBlocked ? payrollBlockedReason(rows.flatMap((r) => r.calculationIssues.filter((i) => i.blocking))) : null);
       if (!isBlocked) out.set(x.unitId, payrollUnitTotals(rows));

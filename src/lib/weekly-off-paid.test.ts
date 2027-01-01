@@ -24,7 +24,7 @@ const pay = async ({ role = {}, revisions = [], whole = false, worked, second }:
     entries: [...entries("guard", "g1", worked), ...(second ? entries("sup", "g2") : [])], codes, periodContract: { id: "c1", is_internal: false },
     resources: [{ id: "r1", designation_id: "guard", ot_basis: "components", ot_multiplier: 1, ...card, ...role }, ...(second ? [{ id: "r2", designation_id: "sup", ot_basis: "components", ot_multiplier: 1, ...card, ...second }] : [])],
     rateRevisions: revisions, additions: [], deductions: [], priorAttendance: async () => [], addTypes: [], pdbs: [{ id: "d30", method: "actual_days" }], hydrate: () => { throw new Error("no"); },
-    postingShifts: [], employeeWages: [], otherSitePt: new Map(), ptAllocated: new Map(),
+    postingShifts: [], employeeWages: [], otherSitePt: new Map(), ptAllocated: new Map(), lwfSites: new Map(),
   } as unknown as PayrollUnitSource;
   const rows = await computePayrollUnitRows({ unitId: "u1", start: days[0]!, end: days[29]!, periodDates: days, ptState: null, ptPincode: null, epfCapEnabled: true, esiRoundUp: false, woAsPresent: whole, unitPh: null, phConfig: null, ptSlabs: [], pincodeRanges: [], lwfRows: [] }, src);
   return rows.map((r) => [r.totals.tDays, r.wages?.earnedGross]);

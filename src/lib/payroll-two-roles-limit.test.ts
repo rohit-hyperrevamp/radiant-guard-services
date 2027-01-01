@@ -19,7 +19,7 @@ async function pay(roles: Role[]) {
     periodContract: { id: "c", is_internal: false },
     resources: roles.map((r, i) => withSalaryCopyOfBilling({ id: `r${i}`, designation_id: `role${i}`, shift_hours: 8, components: [{ name: "Basic", amount: r.basic }], benefits: [], deductions: r.deductions ?? [], employer_contributions: r.employer ?? [], payroll_day_base_id: "d26", ot_basis: "components", ot_multiplier: 1 })),
     additions: [], deductions: [], priorAttendance: async () => [], addTypes: [], pdbs: [{ id: "d26", method: "fixed_days", fixed_days: 26 }],
-    hydrate: (x: unknown) => x, postingShifts: [], employeeWages: [], otherSitePt: new Map(), ptAllocated: new Map(),
+    hydrate: (x: unknown) => x, postingShifts: [], employeeWages: [], otherSitePt: new Map(), ptAllocated: new Map(), lwfSites: new Map(),
   } as unknown as PayrollUnitSource;
   const rows = await computeRows(input, src);
   const sum = (side: "deductions" | "employerContributions", re: RegExp) =>

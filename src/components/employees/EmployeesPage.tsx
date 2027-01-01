@@ -119,7 +119,7 @@ import { prepareUpload, withUploadRetry } from "@/lib/robust-upload";
 import { RehireApprovalsCard, useRehireByCandidate } from "@/components/RehirePipelineCard";
 import { RehireEnableDialog } from "@/components/RehireEnableDialog";
 import { RehireReviewDialog } from "@/components/RehireReviewDialog";
-import { type RehireRequest } from "@/lib/workflows";
+import { fetchRehireMatch, type RehireRequest } from "@/lib/workflows";
 import { fetchWorkflowByKey, fetchWorkflowSteps, REHIRE_WORKFLOW_KEY } from "@/lib/workflows";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { oneRead } from "@/lib/one-read";
@@ -1224,7 +1224,6 @@ type ReactivationResult = {
   full_name: string;
   status: string;
   reusedExisting?: boolean;
-  mode?: "reuse" | "new";
   sourceId?: string;
 };
 
@@ -2387,6 +2386,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     setOffboardTargetRaw(c);
   };
   const [offboardReasonId, setOffboardReasonId] = useState<string>("");
+  const [comebackMatch, setComebackMatch] = useState<ExistingCandidateMatch | null>(null);
   const [reactivateTarget, setReactivateTarget] = useState<CandidateListItem | null>(null);
 
   const offboardReasonsQuery = useQuery({
@@ -3271,13 +3271,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
   });
 
   const reactivateMut = useMutation({
-    mutationFn: async ({
-      candidate,
-      mode,
-    }: {
-      candidate: CandidateListItem;
-      mode: "reuse" | "new";
-    }) => {
+    mutationFn: async ({ candidate }: { candidate: CandidateListItem }) => {
       // Fetch fresh source row so we don't act on stale cache (e.g. no_hire just toggled)
       const { data: src, error: fetchErr } = await supabase
         .from("candidates" as never)
@@ -3326,30 +3320,12 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
           full_name: string;
           status: string;
         };
-        if (mode === "reuse") {
-          // A pending/active record already exists — surface it instead of creating a duplicate.
-          return { ...existing, reusedExisting: true, mode } as ReactivationResult;
-        }
-        // mode === "new": user explicitly wants a fresh employee ID.
-        if (existing.status === "active") {
-          throw new Error(
-            "This person already has an active employee record. Offboard it first before creating a new one.",
-          );
-        }
-        // Supersede the previous pending reactivation so the mobile unique index frees up.
-        const { error: supersedeErr } = await supabase
-          .from("candidates" as never)
-          .delete()
-          .eq("id", existing.id);
-        if (supersedeErr) {
-          throw new Error(
-            getMutationErrorMessage(supersedeErr, "Could not clear previous pending reactivation"),
-          );
-        }
+        // A pending/active record already exists — surface it instead of creating a duplicate.
+        return { ...existing, reusedExisting: true } as ReactivationResult;
       }
 
-      if (mode === "reuse") {
-        // Update the existing (inactive) record in place — keep the same employee_code / id.
+      {
+        // Switched off by mistake: the same record comes back on. A person who left and came back goes through the rehire form.
         const patch: Record<string, unknown> = {
           status: newStatus,
           is_enabled: canDirectActivate,
@@ -3377,97 +3353,11 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
           before: { status: "inactive", employee_code: candidate.employee_code },
           after: { status: rec.status, employee_code: rec.employee_code, mode: "reuse" },
         });
-        return { ...rec, mode } as ReactivationResult;
+        return rec;
       }
-
-      // mode === "new": clone into a fresh record (new employee_code will be generated on approval)
-      const stripped: Record<string, unknown> = { ...source };
-      [
-        "id",
-        "created_at",
-        "updated_at",
-        "employee_code",
-        "candidate_code",
-        "approved_at",
-        "approved_by",
-        "rejected_at",
-        "rejection_reason",
-      ].forEach((k) => delete stripped[k]);
-
-      stripped.status = newStatus;
-      stripped.is_enabled = canDirectActivate;
-      stripped.no_hire = false;
-      stripped.offboarding_reason_id = null;
-      stripped.offboarded_at = null;
-      stripped.application_date = today;
-      stripped.preferred_joining_date = today;
-      stripped.employee_code = "";
-      stripped.candidate_code = "";
-      stripped.created_by = currentUserId ?? source.created_by ?? null;
-
-      const { data: inserted, error: insertErr } = await supabase
-        .from("candidates" as never)
-        .insert(stripped as unknown as never)
-        .select("id,employee_code,full_name,status")
-        .single();
-      if (insertErr) {
-        const message = getMutationErrorMessage(insertErr, "Reactivation failed");
-        if (
-          message.includes("candidates_mobile_unique") ||
-          message.toLowerCase().includes("duplicate key")
-        ) {
-          throw new Error(
-            "This phone number is already used by another active employee or pending onboarding record.",
-          );
-        }
-        throw new Error(message);
-      }
-      const newRec = inserted as unknown as ReactivationResult;
-
-      const { data: units } = await supabase
-        .from("candidate_units" as never)
-        .select("unit_id,is_primary,sort_order")
-        .eq("candidate_id", candidate.id);
-      const unitsArr =
-        (units as unknown as
-          | { unit_id: string; is_primary: boolean; sort_order: number }[]
-          | null) ?? [];
-      if (unitsArr.length > 0) {
-        const { error: unitsErr } = await supabase.from("candidate_units" as never).insert(
-          unitsArr.map((u) => ({
-            candidate_id: newRec.id,
-            unit_id: u.unit_id,
-            is_primary: u.is_primary,
-            sort_order: u.sort_order,
-          })) as unknown as never,
-        );
-        if (unitsErr)
-          throw new Error(
-            getMutationErrorMessage(
-              unitsErr,
-              "Reactivation created the employee record but failed to copy client assignments.",
-            ),
-          );
-      }
-
-      await logActivity({
-        module: "Employees",
-        action: "reactivate",
-        entityType: "candidate",
-        entityId: newRec.id,
-        entityLabel: newRec.full_name || newRec.employee_code,
-        before: { source_id: candidate.id, source_employee_code: candidate.employee_code },
-        after: {
-          new_employee_code: newRec.employee_code,
-          joining_date: today,
-          status: newRec.status,
-          mode: "new",
-        },
-      });
-      return { ...newRec, mode, sourceId: candidate.id } as ReactivationResult;
     },
     onSuccess: (rec) => {
-      const reuseLabel = rec.mode === "reuse" ? " (same employee ID)" : " (new employee ID)";
+      const reuseLabel = " (same employee ID)";
       if (rec.reusedExisting) {
         toast.success(
           `Reactivation is already pending HR/Admin approval for ${rec.full_name || rec.employee_code}`,
@@ -5580,7 +5470,10 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
         }}
       />
 
-      {/* Reactivation chooser: reuse the archived record vs create a fresh one */}
+      <RehireRequestDialog confirmed open={!!comebackMatch} match={comebackMatch} onOpenChange={(o) => !o && setComebackMatch(null)}
+        onSubmitted={() => { qc.invalidateQueries({ queryKey: ["rehire-pipeline"] }); qc.invalidateQueries({ queryKey: QK }); }} />
+
+      {/* Left and came back = rehire (new ID); switched off by mistake = the same record again */}
       <Dialog open={!!reactivateTarget} onOpenChange={(o) => !o && setReactivateTarget(null)}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
@@ -5614,13 +5507,13 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                 if (!reactivateTarget) return;
                 const target = reactivateTarget;
                 setReactivateTarget(null);
-                reactivateMut.mutate({ candidate: target, mode: "new" });
+                void fetchRehireMatch(target.id).then(setComebackMatch).catch((e) => toast.error(errorText(e, "Could not open the rehire form")));
               }}
             >
-              <div className="font-semibold text-foreground">1. Create a new employee record</div>
+              <div className="font-semibold text-foreground">1. They left and came back (rehire)</div>
               <div className="mt-1 text-xs text-muted-foreground">
-                A brand-new employee ID will be generated. All KYC/documents are copied over; the
-                original record ({reactivateTarget?.employee_code || "—"}) stays archived for audit.
+                New employee ID, new joining date, client and field officer. Details and documents are copied; the old
+                record ({reactivateTarget?.employee_code || "—"}) stays as it is.
               </div>
             </button>
             <button
@@ -5636,14 +5529,13 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
                 if (!reactivateTarget) return;
                 const target = reactivateTarget;
                 setReactivateTarget(null);
-                reactivateMut.mutate({ candidate: target, mode: "reuse" });
+                reactivateMut.mutate({ candidate: target });
               }}
             >
-              <div className="font-semibold text-foreground">2. Reactivate the same record</div>
+              <div className="font-semibold text-foreground">2. Switched off by mistake</div>
               <div className="mt-1 text-xs text-muted-foreground">
-                Keeps the existing employee ID{" "}
+                They never left. The same record is switched on again with ID{" "}
                 <span className="font-mono">{reactivateTarget?.employee_code || "—"}</span>.
-                Reactivates the same profile while retaining offboarding history.
               </div>
             </button>
           </div>
