@@ -107,7 +107,7 @@ export function NightSavedRoutes() {
       <div className="flex flex-wrap items-center gap-2">
         {d.can_edit && <Button className="h-11 rounded-full" onClick={() => setEdit({})}><Plus className="mr-1.5 h-4 w-4" /> New route</Button>}
         <Input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a route or a client" aria-label="Find a route or a client" className="h-11 min-w-56 flex-1 rounded-full sm:max-w-sm" />
-        <span className="text-sm text-muted-foreground">{d.saved.length} routes · {d.saved.reduce((n, v) => n + v.sites.length, 0)} sites</span>
+        <span className="text-sm text-muted-foreground">{d.saved.length} {d.saved.length === 1 ? "route" : "routes"} · {d.saved.reduce((n, v) => n + v.sites.length, 0)} sites</span>
       </div>
       <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
         {shown.map((v) => { const next = d.nights.find((n) => n.saved_id === v.id && n.status !== "closed"); return (

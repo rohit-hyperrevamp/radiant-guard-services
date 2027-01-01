@@ -158,7 +158,7 @@ function IdCardsPage() {
                 </td>
                 <td data-label="Designation">{r.designation ?? "—"}</td>
                 <td data-label="Site"><span className="block max-w-[15rem] truncate" title={r.site ?? undefined}>{r.site || "—"}</span></td>
-                <td data-label="Card"><CardStatus r={r} /></td>
+                <td data-label="Card" data-m3-line={tab === "waiting" || undefined}><CardStatus r={r} /></td>
                 <td data-label="Action" className="text-right">
                   <span className="inline-flex items-center gap-1">
                     {tab === "waiting"

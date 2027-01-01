@@ -49,7 +49,9 @@ export function SmartListLayout() {
         const shell = table.parentElement;
         if (!shell) return;
         if (!observed.has(shell)) { observed.add(shell); resize.observe(shell); }
-        const headings = Array.from(header.cells).map((cell) => cell.textContent?.trim() || "Details");
+        // On phones a last column without a title that holds the row's buttons is the actions column too.
+        const lastHasButtons = phone && Array.from(body.rows).some((row) => row.cells.length === header.cells.length && row.cells[row.cells.length - 1]?.querySelector("button, a"));
+        const headings = Array.from(header.cells).map((cell, index) => cell.textContent?.trim() || (lastHasButtons && index === header.cells.length - 1 ? "Actions" : "Details"));
         if (Array.from(header.cells).some((cell) => cell.colSpan > 1)) return;
         // Only record lists with row actions participate. Analytics matrices
         // and plain report tables must keep their original presentation.
@@ -121,7 +123,9 @@ export function SmartListLayout() {
           // first detail. Every other column goes to the opened row, so nothing is out of reach.
           const line = headings.findIndex((label, index) => index !== headlineIndex && index !== statusIndex && MONEY.test(label));
           const first = visibleFields.find((index) => index !== headlineIndex && index !== statusIndex);
-          const key = line >= 0 ? line : first;
+          // A list may name its own line (`data-m3-line` on the cell), e.g. what is missing on an ID card.
+          const own = headings.findIndex((_, index) => bodyRows.some((row) => row.cells[index]?.hasAttribute("data-m3-line")));
+          const key = own >= 0 ? own : line >= 0 ? line : first;
           visible.clear();
           headings.forEach((_, index) => {
             if (isActionCol(index) || index === headlineIndex || index === statusIndex || index === key) visible.add(index);
