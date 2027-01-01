@@ -30,7 +30,7 @@ export function VisitTravelScreen({ siteName, detail, note, start, pos, to, atSi
       <div className="max-h-[70dvh] space-y-3 overflow-y-auto rounded-t-3xl bg-card px-4 pt-4 shadow-[0_-8px_24px_rgb(0_0_0/0.12)]" style={{ paddingBottom: "calc(var(--safe-bottom) + 1rem)" }}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            {urgent && <span className="mb-1 inline-block rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-semibold text-white">Sent by your manager</span>}
+            {urgent && <span className="mb-1 inline-block rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-semibold text-white">You were asked to go here</span>}
             <h2 className="break-words text-lg font-semibold leading-tight">{siteName}</h2>
             <p className="mt-0.5 break-words text-sm text-muted-foreground">{detail}</p>
             {note && <p className="mt-1 line-clamp-2 break-words text-sm">“{note}”</p>}

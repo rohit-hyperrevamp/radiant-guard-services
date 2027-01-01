@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deploymentState, deploymentWhen, moveWeek, overviewCards, weekLabel, needText, shiftOfStart, shiftTimes, visitAskedState } from "@/lib/deployments";
+import { deploymentState, deploymentWhen, moveWeek, overviewCards, weekLabel, dutyOver, needText, shiftOfStart, shiftTimes, visitAskedState } from "@/lib/deployments";
 import { ringKindOf } from "@/lib/phone-ring";
 
 const n = (total: number, live = 0) => ({ total, live, present: live, absent: total - live, leave: 0, unmarked: 0 });
@@ -42,6 +42,12 @@ describe("control room request", () => {
     expect(shiftTimes(12)).toEqual([{ label: "Day", start: "08:00", end: "20:00" }, { label: "Night", start: "20:00", end: "08:00" }]);
     expect(shiftTimes(8)[2]).toEqual({ label: "Night", start: "23:00", end: "07:00" });
     expect(["20:00", "07:00", "10:00", "15:00", "02:00"].map(shiftOfStart)).toEqual(["night", "morning", "general", "evening", "night"]);
+  });
+  it("knows a duty that is already over today", () => {
+    expect(dutyOver("2027-01-01", "07:00", "15:00", "2027-01-01", "20:30")).toBe(true);
+    expect(dutyOver("2027-01-02", "07:00", "15:00", "2027-01-01", "20:30")).toBe(false);
+    expect(dutyOver("2027-01-01", "20:00", "08:00", "2027-01-01", "20:30")).toBe(false);
+    expect(dutyOver("2027-01-01", "15:00", "23:00", "2027-01-01", "20:30")).toBe(false);
   });
   it("says where an urgent visit stands", () => {
     expect(visitAskedState({ grp: "open", status: "pending" }).label).toBe("Waiting for answer");

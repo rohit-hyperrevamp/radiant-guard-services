@@ -66,6 +66,7 @@ SELECT tt.chk('leadership does not send','ERR: You cannot send%',tt.req('{}','vi
 SELECT tt.chk('role must be on the contract','ERR: Choose a role%',tt.req('{"lines":[{"designation_id":"00000000-0000-4000-8000-000000000001","hours":8,"qty":1}]}'));
 SELECT tt.chk('number needed','ERR: Enter how many%',tt.req('{"lines":[]}'));
 SELECT tt.chk('times needed','ERR: Enter the duty time%',tt.req('{"end":""}'));
+SELECT tt.chk('already over today','ERR: This duty time is already over%',tt.req('{"start":"00:00","end":"00:01"}'));
 SELECT tt.chk('new place needs a location','ERR: The new place needs%',tt.req('{"place":{"name":"Wedding hall"}}'));
 SELECT tt.chk('place outside India','ERR: The new place needs%',tt.req('{"place":{"name":"Wedding hall","lat":1,"lng":1}}'));
 -- Sent for a new place, accepted: a separate temporary client.
@@ -124,6 +125,7 @@ SELECT tt.chk('HR head adds: ready at once','%"waiting": false%',tt.act('nobody'
 SELECT tt.chk('control room sees both people','2',tt.act('manager2',$q$SELECT jsonb_array_length(deployment_list('open')->'rows'->0->'people')$q$));
 SELECT tt.chk('done','done',tt.act('fo',$q$SELECT deployment_done('{a}',2)->>'status'$q$));
 SELECT tt.chk('sheet stays with the officer','true',tt.act('fo',$q$SELECT '{t}'::uuid = ANY(current_user_unit_ids())$q$));
+SELECT tt.chk('temporary client asks for no weekly meeting','0|false',tt.act('fo',$q$SELECT meetings||'|'||due FROM my_client_meetings(current_user_candidate_id()) WHERE unit_id='{t}'$q$));
 -- Own site, accepted, then cancelled with nobody there: the empty temporary client is switched off.
 SELECT tt.chk('own site request','true',tt.req());
 SELECT tt.put('a',tt.see($q$SELECT id::text FROM deployment_alerts WHERE status='sent'$q$));

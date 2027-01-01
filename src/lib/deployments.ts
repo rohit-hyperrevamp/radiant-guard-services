@@ -152,6 +152,8 @@ export function shiftTimes(hours: number): Array<{ label: string; start: string;
   const hh = (h: number) => `${String(((h % 24) + 24) % 24).padStart(2, "0")}:00`;
   return list.map(([label, h]) => ({ label, start: hh(h), end: hh(h + hours) }));
 }
+/** Today's duty that has already ended (an overnight duty has not). `now` = "HH:MM" in India. */
+export const dutyOver = (from: string, start: string, end: string, today: string, now: string) => from === today && end > start && end.slice(0, 5) <= now;
 /** The duty name saved with our own guard's duty. */
 export const shiftOfStart = (start: string): "morning" | "general" | "evening" | "night" => {
   const h = Number(start.slice(0, 2));

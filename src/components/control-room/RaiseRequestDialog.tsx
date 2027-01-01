@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { DAY_STATE_LABEL, DEPLOYMENTS, fetchControlClient, requestDeployment, shiftTimes, VISITS_ASKED, type ClientPerson, type DeployLine, type Deployment } from "@/lib/deployments";
+import { DAY_STATE_LABEL, DEPLOYMENTS, dutyOver, fetchControlClient, requestDeployment, shiftTimes, VISITS_ASKED, type ClientPerson, type DeployLine, type Deployment } from "@/lib/deployments";
 import { createFieldVisitRequest } from "@/lib/field-visit-requests";
 import { errorText } from "@/lib/form-copy";
 import { mapUrl, placeFromText, type LatLng } from "@/lib/map-link";
@@ -76,6 +76,7 @@ function RequestForm({ start, onClose }: { start: RequestStart; onClose: () => v
   const text = message.trim();
   const missing = !c ? "Choose the client" : !kind ? "Choose what is needed" : kind === "deploy" && !people ? "Choose how many people"
     : kind === "deploy" && (!from || from < today || to < from) ? "Check the dates" : kind === "deploy" && (!time.start || !time.end) ? "Choose the duty time"
+    : kind === "deploy" && dutyOver(from, time.start, time.end, today, new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })) ? "This duty time is already over today. Change the first day or the time"
     : kind === "deploy" && away && !place.name.trim() ? "Write the name of the place" : kind === "deploy" && away && !point ? "Add the map location" : text.length < 3 ? (kind === "urgent" ? "Choose or write the reason" : "Write a message") : !person ? "Choose who should go" : "";
 
   const send = useMutation({

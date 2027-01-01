@@ -1220,7 +1220,7 @@ function TravelCard({ plan, unit, onOpen }: { plan: VisitPlan; unit: FoUnit | nu
   return (
     <section className="space-y-3 rounded-[var(--r-card)] bg-card p-4 shadow-sm sm:p-5" aria-label={`Going to ${unit?.unit_name ?? "the site"}`}>
       <div>
-        <div className="text-[13px] font-semibold text-accent">{plan.request_id ? "Sent by your manager" : "On the way"}</div>
+        <div className="text-[13px] font-semibold text-accent">{plan.request_id ? "You were asked to go here" : "On the way"}</div>
         <h2 className="mt-1 text-lg font-medium leading-tight text-foreground">Going to {unit?.unit_name ?? "the site"}</h2>
         <p className="mt-0.5 text-[13px] text-muted-foreground">{[unit?.customer_name, visitPurposeLabel(plan.purpose), `since ${clockIST(plan.created_at)}`].filter(Boolean).join(" · ")}</p>
       </div>
