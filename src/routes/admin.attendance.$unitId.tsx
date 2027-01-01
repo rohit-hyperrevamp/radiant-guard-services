@@ -3499,7 +3499,7 @@ function MusterRollPage() {
   const undoRef = useRef<(steps: UndoStep[]) => Promise<void>>(async () => undefined);
   undoRef.current = async (steps) => {
     if (blockedByUpload()) return;
-    if (!undoStillFits(steps, (key, date) => savedEntryMap.get(`${key}|${date}`))) {
+    if (!undoStillFits(steps, (key, date) => entryMap.get(`${key}|${date}`))) {
       toast.error("These days were changed again, so nothing was undone.");
       return;
     }
@@ -4489,6 +4489,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                                 />
                               ) : null}
                               <EmployeeSitesPopover
+                                sheet={guardDutySheets.get(mr.candidateId)}
                                 candidateId={mr.candidateId}
                                 unitId={unitId}
                                 month={pinMonth}

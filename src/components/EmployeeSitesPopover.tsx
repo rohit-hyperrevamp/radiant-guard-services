@@ -5,6 +5,7 @@ import { ExternalLink, MapPin } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import type { DutySheet } from "@/lib/employee-duty-sheet";
 
 type SiteRow = {
   unit_id: string;
@@ -36,6 +37,7 @@ export function EmployeeSitesPopover({
   unitId,
   month,
   fullName,
+  sheet,
   children,
 }: {
   candidateId: string;
@@ -43,6 +45,8 @@ export function EmployeeSitesPopover({
   /** First day of the attendance month (YYYY-MM-01, month of the period end). */
   month: string;
   fullName: string;
+  /** Counted together over all his clients: days and wording then follow the salary. */
+  sheet?: DutySheet;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -61,7 +65,11 @@ export function EmployeeSitesPopover({
     },
   });
 
-  const rows = data ?? [];
+  const together = sheet?.together ? sheet : undefined;
+  const rows = (data ?? []).map((r) => {
+    const s = together?.sites.find((x) => x.unitId === r.unit_id);
+    return s ? { ...r, present_days: s.regular, ed_days: s.overtime } : r;
+  });
   const regular = rows.find((r) => r.is_regular);
   const monthLabel = new Date(`${month}T00:00:00`).toLocaleDateString("en-GB", {
     month: "long",
@@ -142,7 +150,7 @@ export function EmployeeSitesPopover({
                           r.is_regular ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground",
                         )}
                       >
-                        {r.is_regular ? (r.is_pinned ? "Regular · set by admin" : "Regular") : "Reliever (R)"}
+                        {r.is_regular ? (r.is_pinned ? "Regular · set by admin" : "Regular") : together ? "Also works here" : "Reliever (R)"}
                       </span>
                     </div>
                     <div className="truncate text-[11px] text-muted-foreground" title={r.unit_name ?? ""}>
@@ -164,7 +172,9 @@ export function EmployeeSitesPopover({
             </ul>
             <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
               {regular
-                ? regular.is_pinned
+                ? together
+                  ? `${regular.unit_code} has the most days. Duties at all these clients count together: regular until ${together.base == null ? "the month's number" : fmtDays(together.base)} is full, then OT.`
+                  : regular.is_pinned
                   ? `${regular.unit_code} was chosen as the regular site by a Super Admin. Other sites count as reliever (Extra Duty only).`
                   : `The site with the most days worked (${regular.unit_code}) is the regular site. Other sites count as reliever (Extra Duty only).`
                 : "No regular site yet — all entries this month are reliever / Extra Duty."}
