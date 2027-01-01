@@ -649,7 +649,7 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
     handledActionRef.current = search.action;
   }, [search.action, openVisit, canRecord]);
 
-  const nextSeq = (visits[visits.length - 1]?.visit_seq ?? 0) + 1;
+  const nextSeq = Math.max(0, ...visits.filter((v) => v.visit_date === effectiveDate).map((v) => v.visit_seq)) + 1;
   const prevPoint = visits.length > 0
     ? { lat: visits[visits.length - 1].check_out_lat, lng: visits[visits.length - 1].check_out_lng }
     : null;

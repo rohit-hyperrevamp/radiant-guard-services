@@ -49,7 +49,7 @@ import {
   wageShortfall,
 } from "@/lib/payroll-calc";
 import { resolveLwf, type LwfRow } from "@/lib/lwf-lookup";
-import { fetchLwfSites, keepLwfOnce, LWF_LINE_RE, type LwfSites } from "@/lib/lwf-once";
+import { fetchLwfSites, keepLwfOnce, LWF_LINE_RE, lwfTakenElsewhere, type LwfSites } from "@/lib/lwf-once";
 import { employerCostOnly, managementFeeOf } from "@/lib/contract-billing-addons";
 import { fetchAttendanceEntriesForPeriod } from "@/lib/attendance-fetch";
 import { fetchOtherSitePtTotals, fetchPtAllocations, ptForSite } from "@/lib/pt-cross-site";
@@ -144,6 +144,8 @@ export type PayrollUnitSource = {
   ptAllocated: Map<string, number>;
   /** People at two or more clients this month: the one client that takes their LWF. */
   lwfSites: Map<string, LwfSites>;
+  /** Typed LWF entries of earlier months that another client took (bulk). */
+  lwfElsewhere?: Set<string>;
   /** Duties at every site of this month (bulk), for contracts that count a guard's duties over all sites. */
   dutyFeed?: DutyFeed;
 };
@@ -618,10 +620,12 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
       : await fetchRecoveryHistory(recoverableIds);
     const recoveredElsewhere = recoveredOutside(recoveryHistory, unitId, start);
     const partsElsewhere = recoveredPartsOutside(recoveryHistory, unitId, start);
+    const lwfElsewhere = src ? src.lwfElsewhere ?? new Set<string>() : await lwfTakenElsewhere(dedRows, unitId, start, end);
     for (const d of dedRows) {
       if (isPayrollReconciliationItem(d)) continue;
       if (clientSkips(d)) continue;
       if (isRecoverable(d)) {
+        if (lwfElsewhere.has(d.id)) continue;
         if (!countsAtThisSite(d, homeHere)) continue;
         const lwfSite = LWF_LINE_RE.test(d.deduction_name) && d.deduction_date >= start ? lwfSites.get(d.candidate_id)?.employee : null;
         if (lwfSite && lwfSite !== unitId) continue;
@@ -1691,6 +1695,7 @@ export async function computePayrollUnitsTotals(
       };
       const phMap = unitPh.enabled ? holidayMapForDates(periodDates, holidays, clientHolidays, x.unitId) : new Map();
       const phConfig = unitPh.enabled && phMap.size > 0 ? { dates: Array.from(phMap.keys()) as string[], multiplier: unitPh.multiplier } : null;
+      const lwfElsewhere = await lwfTakenElsewhere(x.src.deductions as never, x.unitId, x.start, x.end, db);
       const rows = await computePayrollUnitRows({
         unitId: x.unitId, start: x.start, end: x.end, periodDates,
         ptState: (u?.pt_state as string | null) || ((u?.billing_state as string | null) ?? null),
@@ -1699,7 +1704,7 @@ export async function computePayrollUnitsTotals(
         esiRoundUp, woAsPresent: Boolean(flags?.wo_as_present), unitPh, phConfig, ptSlabs, pincodeRanges, lwfRows,
         // Same rule as the payroll page: a site that is not billed (Radiant's own offices) pays from each person's salary.
         isBillable: !ownSiteIds.has(x.unitId) && !flags?.is_internal,
-      }, { ...x.src, employeeWages: x.rosterIds.flatMap((id) => wagesByCand.get(id) ?? []), otherSitePt, ptAllocated, lwfSites: lwfByMonth.get(month) ?? new Map(), dutyFeed: dutyFeeds.get(month) });
+      }, { ...x.src, employeeWages: x.rosterIds.flatMap((id) => wagesByCand.get(id) ?? []), otherSitePt, ptAllocated, lwfSites: lwfByMonth.get(month) ?? new Map(), lwfElsewhere, dutyFeed: dutyFeeds.get(month) });
       const isBlocked = rows.some((r) => r.calculationIssues.some((i) => i.blocking));
       opts?.onRows?.(x.unitId, rows, isBlocked ? payrollBlockedReason(rows.flatMap((r) => r.calculationIssues.filter((i) => i.blocking))) : null);
       if (!isBlocked) out.set(x.unitId, payrollUnitTotals(rows));

@@ -875,6 +875,7 @@ html[data-mobile-app] [data-period-controls] {
   gap: 8px !important;
 }
 html[data-mobile-app] [data-period-controls] > :first-child { flex: 1 0 100%; width: 100%; }
+html[data-mobile-app] [data-period-controls] > [role="tablist"]:first-child { flex: 0 1 auto; width: auto; margin-right: auto; }
 html[data-mobile-app] [data-period-controls] > [data-month-picker] { order: 1; flex: 1 1 236px; white-space: nowrap; width: auto; max-width: none !important; justify-content: space-between; }
 html[data-mobile-app] [data-period-controls] > [role="combobox"]:not(:first-child) { flex: 1 1 60%; }
 html[data-mobile-app] [data-period-controls] > [data-slot="button"] { order: 2; min-width: 44px; height: 44px; padding-inline: 12px; }

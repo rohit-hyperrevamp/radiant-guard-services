@@ -29,6 +29,8 @@ CREATE FUNCTION tt.add(_who text,_name text,_mobile text,_days text,_from text D
  SELECT tt.act(_who, format($q$SELECT create_temporary_employee(_full_name=>%L,_mobile=>%L,_photo_url=>'p',_unit_id=>'{u}',_designation_id=>'{d}',_start_date=>'{today}'::date+%s,
   _kind=>'temporary',_days=>%s,_address=>'12 Sample Road, Pune',_request_key=>gen_random_uuid()%s)$q$,_name,_mobile,_from,_days,_more)) $f$;
 
+-- One approval here; the two approvals of a control room request are tested in control-room-requests.
+UPDATE workflow_steps SET is_active=false WHERE step_order=2 AND workflow_id=(SELECT id FROM workflow_definitions WHERE key='temporary_joining');
 -- The request.
 SELECT tt.chk('days are needed','ERR: %number of days%',tt.add('fo','Temp A','9876005501','NULL'));
 SELECT tt.chk('not longer than 3 months','ERR: %3 months%',tt.add('fo','Temp A','9876005501','93'));

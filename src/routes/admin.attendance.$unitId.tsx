@@ -3499,7 +3499,7 @@ function MusterRollPage() {
   const undoRef = useRef<(steps: UndoStep[]) => Promise<void>>(async () => undefined);
   undoRef.current = async (steps) => {
     if (blockedByUpload()) return;
-    if (!undoStillFits(steps, (key, date) => entryMap.get(`${key}|${date}`))) {
+    if (!undoStillFits(steps, (key, date) => savedEntryMap.get(`${key}|${date}`))) {
       toast.error("These days were changed again, so nothing was undone.");
       return;
     }
@@ -3557,7 +3557,8 @@ function MusterRollPage() {
         const rows = dates.map((d) => ({
           entry_date: d,
           code,
-          ot_hours: entryMap.get(`${row.key}|${d}`)?.ot_hours ?? 0,
+          // The saved mark, not the counted view: a P shown as OT must not leave that OT behind on a corrected day.
+          ot_hours: savedEntryMap.get(`${row.key}|${d}`)?.ot_hours ?? 0,
         }));
         const write = prepareEntryWrite(row.candidateId, row.designationId, rows, {
           variant: row.variant,
@@ -3566,7 +3567,7 @@ function MusterRollPage() {
           writes.push(write);
           touched.push(row.candidateId);
           for (const c of write.capped)
-            marks.push({ rowKey: row.key, date: c.entry_date, before: entryMap.get(`${row.key}|${c.entry_date}`), asked: { code: c.code, ot_hours: c.ot_hours } });
+            marks.push({ rowKey: row.key, date: c.entry_date, before: savedEntryMap.get(`${row.key}|${c.entry_date}`), asked: { code: c.code, ot_hours: c.ot_hours } });
         }
       }
       const { count: applied, saved } = await saveEntryWrites(writes);
@@ -3690,7 +3691,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           writes.push(write);
           touched.push(row.candidateId);
           for (const c of write.capped)
-            marks.push({ rowKey: row.key, date: c.entry_date, before: entryMap.get(`${row.key}|${c.entry_date}`), asked: { code: c.code, ot_hours: c.ot_hours } });
+            marks.push({ rowKey: row.key, date: c.entry_date, before: savedEntryMap.get(`${row.key}|${c.entry_date}`), asked: { code: c.code, ot_hours: c.ot_hours } });
         }
         count += dates.length;
       }

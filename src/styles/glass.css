@@ -142,6 +142,8 @@ nav[data-bottom-nav][data-m3-nav][data-glass="dock"] {
   overflow: hidden !important;
   transition: transform 0.38s var(--spring), opacity 0.2s ease !important;
 }
+/* Labels stay readable when a dark card passes under the dock. */
+nav[data-bottom-nav][data-m3-nav][data-glass="dock"] { background: color-mix(in oklab, var(--frame) 90%, transparent) !important; }
 nav[data-glass="dock"] > div {
   height: 100% !important;
   max-width: none !important;

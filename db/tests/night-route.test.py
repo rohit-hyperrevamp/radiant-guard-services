@@ -146,7 +146,7 @@ SELECT tt.chk('shuffle keeps hand-made and left-over','7',tt.see($q$SELECT count
 -- Most sites in one night: new ones wait, left-over ones stay. Then nobody answers: all of it moves one more night.
 UPDATE night_route_settings SET stops_per_officer=4;
 DELETE FROM night_routes WHERE candidate_id=tt.fill('{fo}')::uuid AND route_date>tt.fill('{today}')::date+1;
-UPDATE night_routes SET status='sent',ends_at=now()-interval '1 minute' WHERE id=tt.fill('{r2}')::uuid;
+UPDATE night_routes SET status='sent',sent_at=now(),ends_at=now()-interval '1 minute' WHERE id=tt.fill('{r2}')::uuid;
 SELECT night_routes_tick();
 SELECT tt.chk('not answered: moves on, in order','Night site 11,Night site 12,Night site 9,Night site 1,Night site 2,Night site 3,Night site 4',tt.see($q$SELECT string_agg(split_part(x->>'site',' — ',2),',') FROM night_routes r, jsonb_array_elements(_night_json(r.id)->'stops') x WHERE r.candidate_id='{fo}' AND r.route_date='{today}'::date+2$q$));
 DELETE FROM night_routes WHERE candidate_id<>tt.fill('{fo}')::uuid;

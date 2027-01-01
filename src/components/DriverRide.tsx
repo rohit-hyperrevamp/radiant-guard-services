@@ -15,8 +15,10 @@ import { errorMessage } from "@/lib/form-copy";
 export type Ride = TripSteps & { id: string; passengers?: string | null; trip_date: string; from_location: string; to_location: string; purpose: string; start_time: string | null; status: string; vehicle_id: string | null };
 
 /** The ride that matters now: in transit, else accepted today, else the first one waiting for an answer. */
-export function rideNow<T extends Ride>(trips: T[], today: string): T | null {
-  return trips.find((t) => t.status === "started") ?? trips.find((t) => t.status === "accepted" && t.trip_date === today) ?? null;
+export function rideNow<T extends Ride>(trips: T[], today: string, now = Date.now()): T | null {
+  // A ride accepted before midnight and not started yet stays for 12 hours after its start time.
+  const late = (t: T) => t.trip_date < today && !!t.start_time && Date.parse(`${t.trip_date}T${t.start_time.slice(0, 5)}:00+05:30`) > now - 12 * 3_600_000;
+  return trips.find((t) => t.status === "started") ?? trips.find((t) => t.status === "accepted" && t.trip_date === today) ?? trips.find((t) => t.status === "accepted" && late(t)) ?? null;
 }
 const STEP_LABEL: Record<RideStep, string> = { reached: "I have reached", waiting: "I am waiting", return: "Start return", complete: "Complete ride" };
 const STAGE_HEAD = (t: Ride) => (t.return_at ? "On the way back" : t.waiting_at ? "Waiting there" : t.reached_at ? "Reached" : "In transit with");

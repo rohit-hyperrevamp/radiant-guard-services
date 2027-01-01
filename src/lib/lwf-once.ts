@@ -25,6 +25,32 @@ export async function fetchLwfSites(candidateIds: string[], periodEnd: string, d
   return out;
 }
 
+/** The salary month (YYYY-MM) a dated entry belongs to, for a period that ends on the day of `periodEnd`. */
+export function salaryMonthOf(date: string, periodEnd: string): string {
+  const end = new Date(`${periodEnd}T00:00:00Z`);
+  const lastOfMonth = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1, 0)).getUTCDate() === end.getUTCDate();
+  const d = new Date(`${date}T00:00:00Z`);
+  if (!lastOfMonth && d.getUTCDate() > end.getUTCDate()) d.setUTCMonth(d.getUTCMonth() + 1, 1);
+  return d.toISOString().slice(0, 7);
+}
+
+type TypedLwf = { id: string; candidate_id: string; deduction_name: string; deduction_date: string };
+/** Typed LWF entries of an earlier month that another client already took that month: never carried into a later salary. */
+export async function lwfTakenElsewhere(rows: TypedLwf[], unitId: string, start: string, end: string, db: typeof supabase = supabase): Promise<Set<string>> {
+  const byMonth = new Map<string, TypedLwf[]>();
+  for (const r of rows) {
+    if (!LWF_LINE_RE.test(r.deduction_name) || r.deduction_date >= start) continue;
+    const m = salaryMonthOf(r.deduction_date, end);
+    byMonth.set(m, [...(byMonth.get(m) ?? []), r]);
+  }
+  const out = new Set<string>();
+  await Promise.all([...byMonth].map(async ([m, list]) => {
+    const sites = await fetchLwfSites(list.map((r) => r.candidate_id), `${m}-01`, db);
+    for (const r of list) { const site = sites.get(r.candidate_id)?.employee; if (site && site !== unitId) out.add(r.id); }
+  }));
+  return out;
+}
+
 const cents = (n: number) => Math.round(n * 100) / 100;
 
 /** Takes LWF off a payslip when another client takes it this month. Arrears of an earlier month stay. */

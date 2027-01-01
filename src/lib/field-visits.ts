@@ -178,6 +178,14 @@ export async function fetchVisitsInRange(
   return (data ?? []) as unknown as FieldVisit[];
 }
 
+/** The day's visits; on the running day also a visit from before midnight that is not finished (12 hours, as `_visit_still_on`). */
+export function stillOnFilter(day: string, now = new Date()): string {
+  if (day !== indiaDate(now)) return `visit_date.eq.${day}`;
+  const before = new Date(`${day}T00:00:00Z`);
+  before.setUTCDate(before.getUTCDate() - 1);
+  return `visit_date.eq.${day},and(visit_date.eq.${before.toISOString().slice(0, 10)},check_out_at.is.null,check_in_at.gt.${new Date(now.getTime() - 12 * 3_600_000).toISOString()})`;
+}
+
 export async function fetchTodayVisits(
   candidateId: string,
   date?: string,
@@ -186,7 +194,8 @@ export async function fetchTodayVisits(
     .from("field_visits" as never)
     .select("*")
     .eq("candidate_id", candidateId)
-    .eq("visit_date", date ?? today())
+    .or(stillOnFilter(date ?? today()))
+    .order("visit_date", { ascending: true })
     .order("visit_seq", { ascending: true });
   if (error) throw error;
   return (data ?? []) as unknown as FieldVisit[];

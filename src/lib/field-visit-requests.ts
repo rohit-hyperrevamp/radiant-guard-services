@@ -50,11 +50,9 @@ export async function createFieldVisitRequest(input: {
   return row;
 }
 
-export async function cancelFieldVisitRequest(id: string): Promise<void> {
-  const { error } = await supabase
-    .from("field_visit_requests" as never)
-    .update({ status: "cancelled" } as never)
-    .eq("id", id);
+/** Takes back a visit nobody has reached yet; the database tells the officer. */
+export async function cancelFieldVisitRequest(id: string, reason: string): Promise<void> {
+  const { error } = await supabase.rpc("visit_request_cancel" as never, { _id: id, _reason: reason } as never);
   if (error) throw error;
 }
 

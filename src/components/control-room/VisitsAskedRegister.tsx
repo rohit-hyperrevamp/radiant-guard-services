@@ -1,10 +1,13 @@
 import { useDeferredValue, useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { CharterPagination } from "@/components/CharterPagination";
 import { ClientVisitsDialog } from "@/components/control-room/ClientVisitsDialog";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { cancelFieldVisitRequest } from "@/lib/field-visit-requests";
 import { fetchVisitsAsked, visitAskedState, VISITS_ASKED, type ClientVisitRow, type VisitAsked } from "@/lib/deployments";
 import { pollMs } from "@/lib/device-perf";
 import { errorText } from "@/lib/form-copy";
@@ -24,10 +27,17 @@ export function VisitsAskedRegister({ canSend, onAgain }: { canSend: boolean; on
   const [proof, setProof] = useState<VisitAsked | null>(null);
   const s = useDeferredValue(search.trim());
   const q = useQuery({ queryKey: [VISITS_ASKED, show, s, page], placeholderData: keepPreviousData, refetchInterval: () => pollMs(20_000), queryFn: () => fetchVisitsAsked(show, s, page) });
+  const qc = useQueryClient();
+  const [why, setWhy] = useState<string | null>(null); // the cancel box is open
+  const cancel = useMutation({
+    mutationFn: (v: VisitAsked) => cancelFieldVisitRequest(v.id, why ?? ""),
+    onSuccess: () => { toast.success("Visit cancelled. The officer is told."); setWhy(null); setOne(null); void qc.invalidateQueries({ queryKey: [VISITS_ASKED] }); },
+    onError: (e) => { toast.error(errorText(e, "Could not cancel. Try again.")); void qc.invalidateQueries({ queryKey: [VISITS_ASKED] }); },
+  });
   const c = q.data?.counts;
   const total = c?.[show as keyof typeof c] ?? 0;
   const again = (v: VisitAsked) => canSend && (v.grp === "refused" || (v.grp === "open" && !!v.no_answer_at));
-  const facts: Array<[string, string | undefined]> = one ? [["Sent to", [one.name, one.code].filter(Boolean).join(" · ")], ["Reason", one.reason], ["Sent", `${at(one.created_at)}${one.asked_by ? ` by ${one.asked_by}` : ""}`], ["Accepted", at(one.answered_at)], ["Reached", at(one.reached_at)], ["Finished", at(one.done_at)], ["Why refused", one.decline_reason]] : [];
+  const facts: Array<[string, string | undefined]> = one ? [["Sent to", [one.name, one.code].filter(Boolean).join(" · ")], ["Reason", one.reason], ["Sent", `${at(one.created_at)}${one.asked_by ? ` by ${one.asked_by}` : ""}`], ["Accepted", at(one.answered_at)], ["Reached", at(one.reached_at)], ["Finished", at(one.done_at)], [one.grp === "cancelled" ? "Why cancelled" : "Why refused", one.decline_reason]] : [];
   return (
     <>
       <RegisterCard title="Visits asked" subtitle={c ? `${c.open} open, ${c.done} done` : "Loading…"}
@@ -52,12 +62,14 @@ export function VisitsAskedRegister({ canSend, onAgain }: { canSend: boolean; on
         </table>
         <CharterPagination page={page - 1} pageCount={Math.max(1, Math.ceil(total / 25))} total={total} pageSize={25} onPageChange={(p) => setPage(p + 1)} noun="visits" />
       </RegisterCard>
-      <Dialog open={!!one} onOpenChange={(o) => { if (!o) setOne(null); }}>
+      <Dialog open={!!one} onOpenChange={(o) => { if (!o) { setOne(null); setWhy(null); } }}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader><DialogTitle className="break-words pr-8">{one?.site}</DialogTitle><DialogDescription>{one?.unit_code}</DialogDescription></DialogHeader>
           {one && <div className="grid gap-4"><span><Chip v={one} /></span>
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">{facts.filter(([, v]) => v).map(([k, v]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="whitespace-pre-line break-words">{v}</dd></div>)}</dl>
-            <div className="flex flex-wrap justify-end gap-2">{one.mobile && <Button asChild variant="outline" className="h-11 rounded-full"><a href={`tel:${one.mobile}`}>Call {one.name.split(" ")[0]}</a></Button>}
+            {why !== null && <div className="grid gap-2"><label className="grid gap-1.5 text-sm">Why is it cancelled?<Textarea autoFocus rows={2} value={why} onChange={(e) => setWhy(e.target.value)} /></label>
+              <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" className="h-11 rounded-full" disabled={cancel.isPending} onClick={() => setWhy(null)}>Keep the visit</Button><Button variant="destructive" className="h-11 rounded-full" disabled={!why.trim() || cancel.isPending} onClick={() => cancel.mutate(one)}>{cancel.isPending ? "Cancelling…" : "Cancel visit"}</Button></div></div>}
+            <div className={cn("flex flex-wrap justify-end gap-2", why !== null && "hidden")}>{canSend && one.grp === "open" && !one.reached_at && <Button variant="outline" className="h-11 rounded-full text-destructive" onClick={() => setWhy("")}>Cancel visit</Button>}{one.mobile && <Button asChild variant="outline" className="h-11 rounded-full"><a href={`tel:${one.mobile}`}>Call {one.name.split(" ")[0]}</a></Button>}
               {one.grp === "done" && <Button className="h-11 rounded-full" onClick={() => { setProof(one); setOne(null); }}>See proof</Button>}
               {again(one) && <Button className="h-11 rounded-full" onClick={() => { onAgain(one); setOne(null); }}>Send to someone else</Button>}</div></div>}
         </DialogContent>

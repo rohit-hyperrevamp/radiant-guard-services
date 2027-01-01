@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { indiaDate } from "@/lib/work-location";
-import type { FieldVisit, VisitPlan } from "@/lib/field-visits";
+import { stillOnFilter, type FieldVisit, type VisitPlan } from "@/lib/field-visits";
 
 /**
  * Client visit flow (owner 31-Dec, `20261231240000_visit_flow.sql`): one visit is live at a time, others can wait
@@ -39,7 +39,7 @@ export async function fetchHeldVisits(candidateId: string): Promise<HeldVisit[]>
   const day = indiaDate();
   const [plans, visits] = await Promise.all([
     supabase.from("field_visit_plans" as never).select("*").eq("candidate_id", candidateId).eq("plan_date", day).eq("status", "on_hold").order("created_at"),
-    supabase.from("field_visits" as never).select("*").eq("candidate_id", candidateId).eq("visit_date", day).is("check_out_at", null).not("hold_at" as never, "is", null).order("check_in_at"),
+    supabase.from("field_visits" as never).select("*").eq("candidate_id", candidateId).or(stillOnFilter(day)).is("check_out_at", null).not("hold_at" as never, "is", null).order("check_in_at"),
   ]);
   if (plans.error) throw plans.error;
   if (visits.error) throw visits.error;

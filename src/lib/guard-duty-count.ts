@@ -147,8 +147,10 @@ export function countGuardDuties(feed: DutyFeed, codeList: DutyCode[], opts: { a
       bySite.set(x.r.unitId, s);
     }
     if (!bySite.size) continue;
+    // A client with only hand-chosen OT carries no once-a-month charges, so it is never the main one while another can be.
+    const canBeMain = new Set(items.filter((x) => x.can > 0).map((x) => x.r.unitId));
     const order = [...bySite].sort(([ua, a], [ub, b]) =>
-      b.duty - a.duty || Number(b.regularHere) - Number(a.regularHere) || (a.first < b.first ? -1 : a.first > b.first ? 1 : ua < ub ? -1 : 1)).map(([u]) => u);
+      Number(canBeMain.has(ub)) - Number(canBeMain.has(ua)) || b.duty - a.duty || Number(b.regularHere) - Number(a.regularHere) || (a.first < b.first ? -1 : a.first > b.first ? 1 : ua < ub ? -1 : 1)).map(([u]) => u);
     const locked = new Map<string, number>();
     for (const u of order) {
       const p = paidOf.get(`${candidateId}|${u}`);
