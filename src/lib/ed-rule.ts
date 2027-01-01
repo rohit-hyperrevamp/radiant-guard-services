@@ -37,7 +37,7 @@ export function withContractEdRule<T extends EdResource>(
     otFormula: contract.otFormula ?? null,
     otHourlyRate: contract.otHourlyRate ?? null,
     otHourlyEsic: contract.otHourlyEsic ?? null,
-    otRateHours: contract.otRateHours ?? null,
+    ...(contract.otRateHours ? { otRateHours: contract.otRateHours } : {}),
     otShiftHours: contract.otShiftHours ?? employee.otShiftHours ?? null,
     components: employee.components.map((c) => {
       const on = (c.allowanceId && byId.get(String(c.allowanceId))) ?? byName.get(norm(c.name));
