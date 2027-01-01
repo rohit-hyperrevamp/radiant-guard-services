@@ -68,10 +68,14 @@ export const startImpersonation = createServerFn({ method: "POST" })
     const phone = String(target.mobile ?? "").replace(/\D/g, "").slice(-10);
     if (phone.length !== 10) throw new Error("This employee has no valid mobile number.");
     const targetRole = String(target.role_key ?? "");
-    if (phone === superAdminPhone() || targetRole === "super_admin") {
+    // The session belongs to the phone number, so every working record with that number counts.
+    const { data: same, error: sErr } = await supabaseAdmin.from("candidates").select("role_key").eq("mobile", target.mobile).neq("status", "inactive");
+    if (sErr) throw new Error("Could not check this person's role. Try again.");
+    const roles = new Set([targetRole, ...(same ?? []).map((r) => String(r.role_key ?? ""))]);
+    if (phone === superAdminPhone() || roles.has("super_admin")) {
       throw new Error("You cannot view as another Super Admin.");
     }
-    if (level !== "super" && PRIVILEGED_ROLES.has(targetRole)) {
+    if (level !== "super" && [...roles].some((r) => PRIVILEGED_ROLES.has(r))) {
       throw new Error("Only the Super Admin can view as an Admin or Leadership account.");
     }
     const eligible = await supabaseAdmin.rpc("can_phone_login", { _mobile: phone });

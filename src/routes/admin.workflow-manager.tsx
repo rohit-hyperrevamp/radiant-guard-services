@@ -234,7 +234,8 @@ function WorkflowManagerPage() {
     mutationFn: async (step: WorkflowStep) => {
       await deleteWorkflowStep(step.id);
       const rest = steps.filter((s) => s.id !== step.id).map((s) => s.id);
-      if (rest.length > 0) await reorderWorkflowSteps(rest);
+      // A later step with requests waiting keeps its number; a gap between numbers does no harm.
+      if (rest.length > 0) await reorderWorkflowSteps(rest).catch(() => undefined);
       void logActivity({
         module: MODULE,
         action: "delete",

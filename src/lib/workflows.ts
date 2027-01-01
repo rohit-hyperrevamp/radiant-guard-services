@@ -237,23 +237,8 @@ export async function deleteWorkflowStep(id: string) {
 
 /** Re-writes step_order for the given ordered list of step ids. */
 export async function reorderWorkflowSteps(orderedIds: string[]) {
-  // Two-phase to dodge the (workflow_id, step_order) unique constraint.
-  for (let i = 0; i < orderedIds.length; i++) {
-    mustChange(
-      await supabase
-        .from("workflow_steps")
-        .update({ step_order: -(i + 1) })
-        .eq("id", orderedIds[i])
-        .select("id"),
-    );
-  }
-  for (let i = 0; i < orderedIds.length; i++) {
-    const { error } = await supabase
-      .from("workflow_steps")
-      .update({ step_order: i + 1 })
-      .eq("id", orderedIds[i]);
-    if (error) throw error;
-  }
+  const { error } = await supabase.rpc("workflow_steps_reorder" as never, { _ids: orderedIds } as never);
+  if (error) throw error;
 }
 
 // --------------------------------- notifications ---------------------------

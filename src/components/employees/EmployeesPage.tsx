@@ -3224,6 +3224,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
     onError: (e) => toast.error(errorText(e, "Failed to assign role")),
   });
 
+  const endSessionsOf = useServerFn(endOffboardedSessions);
   const toggleEnabledMut = useMutation({
     mutationFn: async ({
       candidate,
@@ -3267,6 +3268,8 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       void qc.invalidateQueries({ queryKey: DOCUMENT_FOLLOWUP_QK });
       void qc.invalidateQueries({ queryKey: QK, refetchType: "none" });
       void qc.invalidateQueries({ queryKey: [...QK, "inactive-count"] });
+      // Switched off: whoever is still signed in with this number is signed out.
+      if (!vars.enabled) void endSessionsOf({ data: { candidateId: vars.candidate.id } }).catch(() => undefined);
     },
     onError: (e) => toast.error(errorText(e, "Toggle failed")),
   });
@@ -6626,6 +6629,8 @@ function CandidateWizard({
    * Wage sheets, keyed by unit id (non-billable employees use their home unit).
    * A person mapped to several units gets one wage sheet per unit.
    */
+  const [wagesLoaded, setWagesLoaded] = useState(false);
+  const loadedWages = useRef<Record<string, ContractResource | null>>({});
   const [wagesByUnit, setWagesByUnit] = useState<Record<string, ContractResource | null>>({});
   const [activeWageUnit, setActiveWageUnit] = useState<string>("");
 
@@ -6645,18 +6650,21 @@ function CandidateWizard({
   useEffect(() => {
     let cancelled = false;
     const cid = editing?.id;
+    setWagesLoaded(!cid);
+    loadedWages.current = {};
     if (!cid) {
       setWagesByUnit({});
       return;
     }
     void (async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("employee_wages" as never)
         .select(
           "id,unit_id,shift_hours,payroll_day_base_id,components,benefits,deductions,employer_contributions",
         )
         .eq("candidate_id", cid);
-      if (cancelled) return;
+      // Not read: the saved sheet stays as it is (syncEmployeeWages does nothing).
+      if (cancelled || error) return;
       const next: Record<string, ContractResource | null> = {};
       for (const row of (data ?? []) as unknown as Array<Record<string, unknown>>) {
         // Older wage rows could have a null unit_id. Attach those to the
@@ -6677,7 +6685,9 @@ function CandidateWizard({
             (row.employer_contributions as ContractResource["employerContributions"]) ?? [],
         } as ContractResource;
       }
+      loadedWages.current = next;
       setWagesByUnit(next);
+      setWagesLoaded(true);
     })();
     return () => {
       cancelled = true;
@@ -6688,8 +6698,9 @@ function CandidateWizard({
   const setActiveWage = (next: ContractResource | null) =>
     setWagesByUnit((m) => ({ ...m, [activeWageUnit]: next }));
 
-  /** Persist one wage sheet per mapped unit. */
+  /** Save the salary sheet: one per person (the database allows one), kept on the person's own office. */
   const syncEmployeeWages = async (candidateId: string) => {
+    if (!wagesLoaded) return;
     const rows = wageUnitIds
       .map((unitId) => {
         const w = wagesByUnit[unitId];
@@ -6708,24 +6719,25 @@ function CandidateWizard({
           gross: (w.components ?? []).reduce((sum, c) => sum + (Number(c.amount) || 0), 0),
         };
       })
-      .filter(Boolean);
+      .filter((row) => row !== null)
+      // The office that already has the sheet first; the database keeps one sheet per person.
+      .sort((a, b) => Number(!!loadedWages.current[b.unit_id]) - Number(!!loadedWages.current[a.unit_id]))
+      .slice(0, 1);
     // Do not rely on PostgREST's ON CONFLICT schema cache. Some deployed
     // databases were still serving the earlier constraint metadata, causing
     // a valid wage sheet to abort the whole employee save. Resolve each row
     // explicitly and update/insert by its primary key instead.
     const { data: savedRows, error: savedRowsError } = await supabase
       .from("employee_wages" as never)
-      .select("id,unit_id")
+      .select("id,unit_id,designation_id,department_id")
       .eq("candidate_id", candidateId);
     if (savedRowsError) throw new Error(`Wage sheet save failed: ${savedRowsError.message}`);
-    const existingRows = (savedRows ?? []) as Array<{ id: string; unit_id: string | null }>;
+    const existingRows = (savedRows ?? []) as Array<{ id: string; unit_id: string | null; designation_id: string | null; department_id: string | null }>;
     for (const row of rows) {
-      if (!row) continue;
-      const existing =
-        existingRows.find((saved) => saved.unit_id === row.unit_id) ??
-        (existingRows.length === 1 && existingRows[0].unit_id === null
-          ? existingRows[0]
-          : undefined);
+      const existing = existingRows.find((saved) => saved.unit_id === row.unit_id) ?? existingRows[0];
+      // Nothing changed in the sheet: leave it, so someone who may not change salaries can still save the rest of the form.
+      if (existing && existing.unit_id === row.unit_id && (existing.designation_id ?? null) === (row.designation_id || null) && (existing.department_id ?? null) === (row.department_id || null)
+        && JSON.stringify(wagesByUnit[row.unit_id]) === JSON.stringify(loadedWages.current[row.unit_id])) continue;
       if (existing) {
         const { error } = await supabase
           .from("employee_wages" as never)
@@ -6738,15 +6750,16 @@ function CandidateWizard({
       }
     }
 
-    // Remove sheets explicitly crossed out and sheets for units no longer
-    // assigned to the person.
-    const retainedUnits = new Set(rows.map((row) => row?.unit_id).filter(Boolean));
-    const staleIds = existingRows
-      .filter((row) => !row.unit_id || !retainedUnits.has(row.unit_id))
-      .filter(
-        (row) => !rows.some((saved) => saved && existingRows.length === 1 && row.unit_id === null),
-      )
-      .map((row) => row.id);
+    if (rows.length > 0) return;
+    const office = wageUnitIds[0];
+    // Only a sheet crossed out on this form goes; after a move to another office the same sheet moves along.
+    const crossedOut = (row: { unit_id: string | null }) => { const key = row.unit_id ?? editing?.unit_id ?? homeUnitId; return !!key && key in wagesByUnit && !wagesByUnit[key]; };
+    const staleIds = existingRows.filter(crossedOut).map((row) => row.id);
+    const moved = office && staleIds.length === 0 ? existingRows.find((row) => row.unit_id !== office) : undefined;
+    if (moved) {
+      const { error } = await supabase.from("employee_wages" as never).update({ unit_id: office } as never).eq("id", moved.id);
+      if (error) throw new Error(`Wage sheet save failed: ${error.message}`);
+    }
     if (staleIds.length > 0) {
       const { error: cleanupError } = await supabase
         .from("employee_wages" as never)
