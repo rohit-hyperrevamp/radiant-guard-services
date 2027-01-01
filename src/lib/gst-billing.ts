@@ -73,3 +73,16 @@ export function resolveGstBillingBranch(
     isDefault: true,
   };
 }
+
+/** Radiant's printed addresses: the company's own for its main GST number, the branch's for another state's number. */
+export function supplierAddresses(
+  branch: { gstin?: string | null; registeredAddress?: string | null; corporateAddress?: string | null } | null | undefined,
+  org: { company_gstin?: string | null; registered_address?: string | null; corporate_address?: string | null } | null | undefined,
+): { registeredAddress: string; corporateAddress: string } {
+  const own = !branch?.gstin || branch.gstin === org?.company_gstin;
+  const pick = (ours?: string | null, theirs?: string | null) => (own ? ours || theirs : theirs || ours) || "";
+  return {
+    registeredAddress: pick(org?.registered_address, branch?.registeredAddress),
+    corporateAddress: pick(org?.corporate_address, branch?.corporateAddress),
+  };
+}

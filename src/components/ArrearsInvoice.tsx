@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { TaxInvoiceSheet, type TaxInvoiceData } from "@/components/TaxInvoiceSheet";
 import { InvoicePaymentsCard } from "@/components/InvoicePayments";
 import { useOrgSettings } from "@/lib/org-settings";
-import { resolveGstBillingBranch, useGstBillingBranches } from "@/lib/gst-billing";
+import { supplierAddresses, resolveGstBillingBranch, useGstBillingBranches } from "@/lib/gst-billing";
 import { useCurrentGstOption } from "@/lib/contract-gst";
 import { invoiceDateLabel, isIntraStateSupply } from "@/lib/gst-tax";
 import { gstinStateCode } from "@/lib/gstin";
@@ -112,8 +112,8 @@ export function ArrearsInvoiceDialog({ invoiceId, onClose }: { invoiceId: string
     periodLabel: inv.lines.length ? `${dmy(inv.lines[0].period_start)} To ${dmy(inv.lines[inv.lines.length - 1].period_end)}` : "",
     banner: inv.lines.length > 0 && inv.lines.every((l) => fixes.includes(l.id)) ? "Attendance correction" : "Arrears — rate revision",
     company: {
-      name: sup.org?.company_name ?? "", registeredAddress: sup.branch?.registeredAddress ?? sup.org?.registered_address ?? "",
-      corporateAddress: sup.branch?.corporateAddress ?? sup.org?.corporate_address ?? "", gstin: sup.branch?.gstin ?? sup.org?.company_gstin ?? "",
+      name: sup.org?.company_name ?? "", ...supplierAddresses(sup.branch, sup.org),
+      gstin: sup.branch?.gstin ?? sup.org?.company_gstin ?? "",
       stateName: sup.companyState, stateCode: sup.branch?.stateCode ?? sup.org?.company_state_code ?? "", cin: sup.org?.cin ?? "", pan: sup.org?.pan ?? "",
       email: sup.org?.email ?? "", phone: sup.org?.phone ?? "", bankName: sup.org?.bank_name ?? "", bankAccountNo: sup.org?.bank_account_no ?? "",
       bankBranch: sup.org?.bank_branch ?? "", bankIfsc: sup.org?.bank_ifsc ?? "", supplierType: sup.org?.supplier_type ?? "",

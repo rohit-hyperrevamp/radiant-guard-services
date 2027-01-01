@@ -31,7 +31,7 @@ import { BundleDocuments } from "@/components/BundleDocuments";
 import { computeDashboardUnitFinance, type DashboardUnitFinance } from "@/lib/dashboard-finance";
 import { loadPeriodGstOptions } from "@/lib/contract-gst";
 import { finalInvoiceGrandTotal, finalInvoiceTax, invoiceCompanyState, invoiceDateLabel, isIntraStateSupply, istDateISO, sharedGstOption, taxSplit } from "@/lib/gst-tax";
-import { loadGstBillingBranches, resolveGstBillingBranch } from "@/lib/gst-billing";
+import { supplierAddresses, loadGstBillingBranches, resolveGstBillingBranch } from "@/lib/gst-billing";
 import { useOrgSettings } from "@/lib/org-settings";
 import { fmtMoney } from "@/lib/contract-finance";
 import { INVOICE_SYNC_TOLERANCE } from "@/lib/finance-totals";
@@ -764,7 +764,7 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
       invoiceNumber: mode !== "issued" ? "DRAFT (number given on Generate)" : invoiceNo ?? "", invoiceDate: invoiceDateLabel(issuedDate),
       periodLabel: built.lines.length ? `${dmy(built.lines[0].periodStart)} To ${dmy(built.lines[0].periodEnd)}` : "",
       company: {
-        name: org.company_name ?? "", registeredAddress: s?.registeredAddress ?? org.registered_address ?? "", corporateAddress: s?.corporateAddress ?? org.corporate_address ?? "",
+        name: org.company_name ?? "", ...supplierAddresses(s, org),
         gstin: s?.gstin ?? org.company_gstin ?? "", stateName: s?.stateName ?? org.company_state ?? "", stateCode: s?.stateCode ?? org.company_state_code ?? "",
         cin: org.cin ?? "", pan: org.pan ?? "", email: org.email ?? "", phone: org.phone ?? "", bankName: org.bank_name ?? "", bankAccountNo: org.bank_account_no ?? "",
         bankBranch: org.bank_branch ?? "", bankIfsc: org.bank_ifsc ?? "", supplierType: org.supplier_type ?? "", msmeUdyamNo: org.msme_udyam_no ?? "",

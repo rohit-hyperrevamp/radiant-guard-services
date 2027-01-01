@@ -58,7 +58,7 @@ import { isPlacedAsOrdinaryLine, refreshBillingAddOns } from "@/lib/contract-bil
 import { resolvePayrollDayCount } from "@/lib/payroll-days";
 import { useOrgSettings } from "@/lib/org-settings";
 import { finalInvoiceGrandTotal, invoiceDateLabel, isIntraStateSupply } from "@/lib/gst-tax";
-import { resolveGstBillingBranch, taxSplit, useGstBillingBranches } from "@/lib/gst-billing";
+import { supplierAddresses, resolveGstBillingBranch, taxSplit, useGstBillingBranches } from "@/lib/gst-billing";
 import { logActivity } from "@/lib/activity-log";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { PERIOD_STATUS_QK } from "@/lib/period-status";
@@ -711,8 +711,7 @@ function PayrollUnitPage() {
       periodLabel: `${start.split("-").reverse().join("-")} To ${end.split("-").reverse().join("-")}`,
       company: {
         name: orgSettings?.company_name ?? "",
-        registeredAddress: supplierBranch?.registeredAddress ?? orgSettings?.registered_address ?? "",
-        corporateAddress: supplierBranch?.corporateAddress ?? orgSettings?.corporate_address ?? "",
+        ...supplierAddresses(supplierBranch, orgSettings),
         gstin: supplierBranch?.gstin ?? orgSettings?.company_gstin ?? "",
         stateName: COMPANY_STATE,
         stateCode: supplierBranch?.stateCode ?? orgSettings?.company_state_code ?? "",

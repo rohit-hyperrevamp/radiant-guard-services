@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { TaxInvoicePage, type TaxInvoiceData } from "./TaxInvoiceSheet";
+import { TaxInvoicePage, tidyAddress, type TaxInvoiceData } from "./TaxInvoiceSheet";
 
 const data = (extra: Partial<TaxInvoiceData> = {}): TaxInvoiceData => ({
   invoiceNumber: "MH-DEC26-27-0001", invoiceDate: "31-Dec-26", periodLabel: "01-12-2026 To 31-12-2026",
@@ -29,5 +29,9 @@ describe("printed tax invoice", () => {
     expect(text(data({ cgst: 0, sgst: 0, igst: 41229.17, igstRate: 18 }))).toMatch(/Integrated GST @ 18%/);
     const none = text(data({ gstEnabled: false, cgst: 0, sgst: 0 }));
     expect(none).not.toMatch(/GST @|Maharashtra CGST|Tax Amount|Tax Invoice/);
+  });
+  it("prints each part of the address once", () => {
+    expect(tidyAddress(["Gate 1", "MIDC, , Taluka Shirur, Dist Pune 412209", "Pune, Pune, 412209"])).toEqual(["Gate 1", "MIDC, Taluka Shirur, Dist Pune 412209"]);
+    expect(tidyAddress(["Plot 9", "", "Roha, Raigad, 402109"])).toEqual(["Plot 9", "Roha, Raigad, 402109"]);
   });
 });

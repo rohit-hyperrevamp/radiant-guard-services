@@ -1,4 +1,5 @@
-import { useRef, type CSSProperties } from "react";
+import { useCallback, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { escapeHtml, printDocument } from "@/lib/print-document";
@@ -111,6 +112,17 @@ const col = (extra?: CSSProperties): CSSProperties => ({ borderLeft: LINE, paddi
 const box = (extra?: CSSProperties): CSSProperties => ({ border: LINE, padding: "1px 4px", verticalAlign: "top", ...extra });
 /** The registered name in full, as on the GST certificate. */
 const legalName = (name: string) => name.replace(/\bpvt\.?\s*ltd\.?\s*$/i, "Private Limited");
+/** Stored addresses often repeat the city or carry empty commas: each part once, and no city line when the address already says it. */
+export function tidyAddress(lines: string[]): string[] {
+  const seen: string[] = [];
+  return lines.map((line, i) => line.split(",").map((p) => p.trim()).filter((p) => {
+    const k = p.toLowerCase();
+    const last = i > 0 && i === lines.length - 1;
+    if (!k || seen.includes(k) || (last && seen.some((s) => ` ${s} `.includes(` ${k} `)))) return false;
+    seen.push(k);
+    return true;
+  }).join(", ")).filter(Boolean);
+}
 /** "(-)0.12" the way the accounts team's invoices print a reduction. */
 const signed = (v: number) => (v < 0 ? `(-)${n2(-v)}` : n2(v));
 /** Room kept empty under the lines so a short invoice still fills its page. */
@@ -195,7 +207,7 @@ export function TaxInvoicePage({ data }: { data: TaxInvoiceData }) {
           <span style={{ width: 45, flexShrink: 0 }}>Party :</span>
           <div>
             <div style={bold}>{data.party.name}</div>
-            {data.party.addressLines.filter(Boolean).map((l) => <div key={l}>{l}</div>)}
+            {tidyAddress(data.party.addressLines).map((l) => <div key={l}>{l}</div>)}
           </div>
         </div>
         <div style={{ display: "flex" }}><span style={{ width: 88 }}>GSTIN/UIN</span><span>: &nbsp;{data.party.gstin || "—"}</span></div>
@@ -318,6 +330,11 @@ export function TaxInvoicePage({ data }: { data: TaxInvoiceData }) {
 
 export function TaxInvoiceSheet({ data }: { data: TaxInvoiceData }) {
   const sheetRef = useRef<HTMLDivElement>(null);
+  // Its own shadow root: the app's table and dark-mode styles must never reach the document.
+  const [root, setRoot] = useState<ShadowRoot | null>(null);
+  const host = useCallback((el: HTMLDivElement | null) => {
+    if (el) setRoot(el.shadowRoot ?? el.attachShadow({ mode: "open" }));
+  }, []);
 
   const print = () => {
     const html = sheetRef.current?.innerHTML;
@@ -338,9 +355,8 @@ export function TaxInvoiceSheet({ data }: { data: TaxInvoiceData }) {
       </div>
       {/* White paper in light and dark mode alike: this is the document itself. */}
       <div className="overflow-x-auto rounded-xl border border-border/60 bg-white p-4 sm:p-6">
-        <div ref={sheetRef} className="mx-auto w-max">
-          <TaxInvoicePage data={data} />
-        </div>
+        <div ref={host} className="mx-auto w-max" />
+        {root ? createPortal(<><style>{TAX_INVOICE_PRINT_CSS}</style><div ref={sheetRef}><TaxInvoicePage data={data} /></div></>, root) : null}
       </div>
     </div>
   );
