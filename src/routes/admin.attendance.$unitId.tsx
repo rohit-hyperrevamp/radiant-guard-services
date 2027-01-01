@@ -328,6 +328,16 @@ type UploadPage = {
  * payroll cut-off exactly. Dates are always taken from the real calendar, so
  * 30/31-day months and leap-year February stay exact.
  */
+/**
+ * Someone whose main client is elsewhere is saved here as a reliever posting even when added as Regular. Until the first
+ * mark the sheet shows that ONE line the way it was added, not a regular and a reliever line side by side.
+ */
+function addedAsRegular(lines: UnitLine[], extraRows: ReadonlySet<string>, candidateId: string, l: UnitLine): boolean {
+  if (!l.is_reliever) return false;
+  const regularPosted = lines.some((x) => !x.is_reliever && x.designation_id === l.designation_id && (x.shift_hours ?? 0) === (l.shift_hours ?? 0));
+  return !regularPosted && extraRows.has(rowKey(candidateId, l.designation_id ?? null, lineVariant(l.shift_hours, false)));
+}
+
 function buildPeriodCells(
   year: number,
   monthIdx: number,
@@ -1212,6 +1222,8 @@ function MusterRollPage() {
     [expectedById, markedIds, manualRosterIds, removedNames],
   );
   const periodRosterIds = useMemo(() => new Set([...markedIds, ...manualRosterIds, ...suggestedIds]), [markedIds, manualRosterIds, suggestedIds]);
+  /** Nobody has marked this person yet (listed or just added): open days stay blank, not a red A. */
+  const notStarted = (candidateId: string) => takesNames && !markedIds.has(candidateId);
   /** Light grey WO: every Sunday of the calendar without a mark. */
   const greyOff = (row: { key: string; emp: { doj?: string | null } }, date: string) => takesNames && isGreySunday(date, row.emp.doj, (d) => entryMap.get(`${row.key}|${d}`)?.code);
   // Back-office people (Field Officer, HR, managers…) with attendance saved on a
@@ -2548,7 +2560,9 @@ function MusterRollPage() {
             sameShape.find((e) => !!e.is_reliever === !!l.is_reliever) ?? sameShape[0];
           const variant = preferred
             ? lineVariant(savedShift(preferred), preferred.is_reliever)
-            : lineVariant(l.shift_hours, l.is_reliever);
+            : addedAsRegular(lines, extraRows, emp.id, l)
+              ? lineVariant(l.shift_hours, false)
+              : lineVariant(l.shift_hours, l.is_reliever);
           pushRow(lineDesig, variant, true, l.id);
         }
       } else if (assigned && savedLines.length === 0) {
@@ -3992,7 +4006,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             ? entry.code
             : Number(entry?.ot_hours) > 0
               ? ""
-              : !isFuture && !beforeDoj && !greyOff(mr, cell.date)
+              : !isFuture && !beforeDoj && !notStarted(mr.candidateId) && !greyOff(mr, cell.date)
                 ? "A"
                 : "";
         const hrs = Math.round((Number(entry?.ot_hours) || 0) * rowShift * 100) / 100;
@@ -4552,7 +4566,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                                 ? // Extra-duty-only day (reliever / monthly cap): the hours show in the ED row; no
                                   // invented code here — "ED" is not an attendance code and it is not an absence.
                                   ""
-                                : !isFuture && !beforeDoj && !suggestedIds.has(mr.candidateId) && !greyOff(mr, date)
+                                : !isFuture && !beforeDoj && !notStarted(mr.candidateId) && !greyOff(mr, date)
                                   ? "A"
                                   : "";
                         const usualOff = !displayCode && !mr.vacant && !edOnlyLine && !(Number(entry?.ot_hours) > 0) && greyOff(mr, date);
