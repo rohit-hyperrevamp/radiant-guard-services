@@ -4849,7 +4849,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                   const r2 = (n: number) => Math.round(n * 100) / 100;
                   return (
                     <tr className="bg-slate-100 font-bold">
-                      <td className="border border-slate-400 p-1 text-right" colSpan={5 + dayCount}>
+                      <td className="border border-slate-400 p-1 text-right" colSpan={6 + dayCount}>
                         Grand Total
                       </td>
                       <td className="border border-slate-400 p-1">{r2(grand.pDays)}</td>
@@ -4864,7 +4864,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             {inCompare && rows.length > 0 ? (
               <tfoot>
                 <tr className="bg-slate-100 font-semibold">
-                  <td className="border border-slate-400 p-1 text-right" colSpan={5}>Day total (P + ED)</td>
+                  <td className="border border-slate-400 p-1 text-right" colSpan={6}>Day total (P + ED)</td>
                   {periodCells.map((c) => {
                     const sum = rows.reduce((n, mr) => {
                       const en = entryMap.get(`${mr.key}|${c.date}`);
