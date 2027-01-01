@@ -13,7 +13,7 @@ import { useCurrentPermissions } from "@/lib/rbac";
 import { toast } from "sonner";
 import { downloadCsv } from "@/lib/csv-export";
 import { errorText } from "@/lib/form-copy";
-import { archiveSearch, monthName, recordLines, RECORD_KINDS } from "@/lib/pages-archive";
+import { archiveSearch, contractRoles, monthName, recordLines, RECORD_KINDS } from "@/lib/pages-archive";
 import { useMobileApp } from "@/components/mobile/mobile-app";
 import { cn } from "@/lib/utils";
 
@@ -258,8 +258,18 @@ function OldRecords() {
           {open?.record && (
             <>
               <DialogHeader><DialogTitle>{open.record.name || open.record.title}</DialogTitle><DialogDescription>{kind?.label} · from Pages Payroll</DialogDescription></DialogHeader>
+              {contractRoles(open.record.details).map((c, i) => (
+                <section key={i} className="rounded-[var(--r-card)] border border-border p-4">
+                  <h3 className="mb-3 font-semibold">{c.role}{c.people ? <span className="font-normal text-muted-foreground"> · {c.people} {c.people === 1 ? "person" : "people"}</span> : null}</h3>
+                  <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+                    <Lines title="Monthly rate" list={c.earnings} total={c.total || undefined} />
+                    {c.costs.length ? <Lines title="Employer cost" list={c.costs} /> : null}
+                  </div>
+                  {c.facts.length ? <p className="mt-3 text-sm text-muted-foreground">{c.facts.map((f) => `${f.label}: ${f.value}`).join(" · ")}</p> : null}
+                </section>
+              ))}
               <dl className="divide-y divide-border text-sm">
-                {recordLines(open.record.details).map((l, i) => (
+                {recordLines(kind?.key === "contract" ? { ...open.record.details, rate: undefined } : open.record.details).map((l, i) => (
                   <div key={i} className="grid gap-x-4 py-2 sm:grid-cols-[14rem_1fr]"><dt className="text-muted-foreground">{l.label}</dt><dd className="min-w-0 break-words">{l.value}</dd></div>
                 ))}
               </dl>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { archiveSearch, monthName, recordLines, RECORD_KINDS } from "./pages-archive";
+import { contractRoles, archiveSearch, monthName, recordLines, RECORD_KINDS } from "./pages-archive";
 
 describe("old records from Pages", () => {
   it("shows a record as plain lines, without internal numbers", () => {
@@ -17,4 +17,14 @@ describe("old records from Pages", () => {
     expect(archiveSearch(" a,b (c)% ")).toBe("a b c");
     expect(new Set(RECORD_KINDS.map((k) => k.key)).size).toBe(RECORD_KINDS.length);
   });
+});
+
+describe("old contract rates", () => {
+  it("shows each role exactly as saved", () => {
+    const [r] = contractRoles({ rate: [{ role: "Security Guard", people: 2, grand_total: "15670.50", working_days: "end-month-minus-4", billing_working_days: "end-month", fixed_earning_components: { Basic: 10021, DA: 4134, HRA: "707.75", Bonus: 0 }, fixed_cost_to_company_components: { "EPF Employer Contribution": "1401.00" } }] });
+    expect(r).toMatchObject({ role: "Security Guard", people: 2, total: 15670.5, costs: [{ name: "EPF Employer Contribution", amount: 1401 }] });
+    expect(r.earnings.map((e) => e.amount)).toEqual([10021, 4134, 707.75]);
+    expect(r.facts.map((f) => f.value)).toEqual(["Days of the month minus 4", "Days of the month"]);
+  });
+  it("a contract without rates shows none", () => { expect(contractRoles({ status: { label: "Active" } })).toEqual([]); expect(contractRoles(null)).toEqual([]); });
 });
