@@ -43,6 +43,7 @@ export function StopLine({ s, n, onOpen, children }: { s: NightStop; n: number; 
         <span className="block break-words text-[15px] font-medium">{n}. {s.site}</span>
         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
           {s.urgent && <b className="rounded-full bg-destructive px-2 py-0.5 text-[11px] text-white">Urgent</b>}
+          {s.carried_from && s.status === "pending" && <b className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[11px] text-amber-800 dark:text-amber-200">Left from {new Date(`${s.carried_from}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}</b>}
           {s.urgent && s.urgent_reason ? s.urgent_reason : s.why}
           {s.places.length > 1 && <span>{s.proofs.length} of {s.places.length} locations</span>}
           {s.done_at && <span>{istTimeLabel(s.done_at)}</span>}

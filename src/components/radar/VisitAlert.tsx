@@ -12,6 +12,8 @@ import { useDutyLanguage } from "@/lib/duty-language";
 import type { FieldVisitRequestPriority } from "@/lib/field-visit-requests";
 import { errorText } from "@/lib/form-copy";
 import { readImpersonation } from "@/lib/impersonation";
+import { MY_NIGHT } from "@/lib/night-route";
+import { useMyNightRoute } from "@/components/night/NightRouteAlert";
 import { useMyWorkday } from "@/lib/my-workday";
 import { onRing, PHONE_RING_EVENT, useSnooze } from "@/lib/phone-ring";
 import { getCurrentPosition } from "@/lib/self-attendance";
@@ -42,6 +44,7 @@ export function VisitAlert({ manager = false }: { manager?: boolean }) {
       return (data ?? []) as unknown as NewVisit[];
     },
   });
+  const night = useMyNightRoute();
   const clear = later.clear;
   useEffect(() => onRing((k) => { if (k === "visit") { clear(); void qc.invalidateQueries({ queryKey: KEY }); } }), [qc, clear]);
   const visit = (q.data ?? []).find((v) => !later.snoozed(v.id));
@@ -60,6 +63,7 @@ export function VisitAlert({ manager = false }: { manager?: boolean }) {
       qc.setQueryData<NewVisit[]>([...KEY, me], (l) => (l ?? []).filter((v) => v.id !== a.visit.id));
       setDeclining(false);
       if (!a.accept) { void qc.invalidateQueries({ queryKey: ["fo-fs-requests"] }); toast.success(t("visitDeclined")); }
+      else if (res.night) { void qc.invalidateQueries({ queryKey: MY_NIGHT }); void navigate({ to: "/admin/field-sense/night-route" as never }); }
       else if (res.held) setHeld({ site: siteOf(a.visit), old: res.held });
       else { if (res.waiting) toast.success(t("visitWaits")); go(); }
     },
@@ -87,9 +91,10 @@ export function VisitAlert({ manager = false }: { manager?: boolean }) {
     </RingScreen>
   );
   if (!visit) return null;
+  const onNight = night.data?.status === "accepted" && night.data.stops.some((s) => s.request_id === visit.id);
   const busy = answer.isPending;
   return (
-    <RingScreen key={visit.id} id={visit.id} title={t(visit.priority === "emergency" ? "visitUrgentTitle" : "visitNewTitle")} note={t("visitNewNote")} icon={MapPinned}
+    <RingScreen key={visit.id} id={visit.id} title={t(visit.priority === "emergency" ? "visitUrgentTitle" : "visitNewTitle")} note={t(onNight ? "visitNightNote" : "visitNewNote")} icon={MapPinned}
       actions={declining ? (
         <VisitReason choices={[t("visitWhyFar"), t("visitWhyBusy"), t("visitWhyEmergency")]} required busy={busy} back={t("back")} submit={t("decline")}
           onBack={() => setDeclining(false)} onSubmit={(reason) => answer.mutate({ visit, accept: false, reason })} />

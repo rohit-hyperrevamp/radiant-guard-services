@@ -30,7 +30,7 @@ export function NightRouteAlert() {
     mutationFn: (a: { id: string; accept: boolean; reason?: string }) => answerNightRoute(a.id, a.accept, a.reason),
     onSuccess: (_d, a) => {
       setDeclining(false);
-      toast.success(a.accept ? "Accepted. Here is your list." : "Declined. Your manager has been told.");
+      toast.success(a.accept ? "Accepted. Here is your list." : "Declined. The control room has been told.");
       void qc.invalidateQueries({ queryKey: MY_NIGHT });
       if (a.accept) open();
     },
@@ -39,7 +39,8 @@ export function NightRouteAlert() {
   const r = q.data;
   if (!r || readImpersonation()) return null;
   if (r.status === "accepted") {
-    const s = r.stops.find((x) => x.urgent && x.status === "pending" && !seen.includes(x.id) && !x.mine);
+    // A visit asked by the control room rings with its own screen (VisitAlert).
+    const s = r.stops.find((x) => x.urgent && x.status === "pending" && !seen.includes(x.id) && !x.mine && !x.request_id);
     if (!s) return null;
     const ok = () => { const next = [...seen, s.id].slice(-50); setSeen(next); try { localStorage.setItem("radiant.night.urgent", JSON.stringify(next)); } catch { /* shown again next time */ } open(); };
     return (
@@ -54,7 +55,7 @@ export function NightRouteAlert() {
   if (r.status !== "sent" || later.snoozed(r.id)) return null;
   const busy = answer.isPending;
   return (
-    <RingScreen id={r.id} title="Night route is assigned to you" note={`${istTimeLabel(r.starts_at)} to ${istTimeLabel(r.ends_at)} · ${r.stops.length} sites`} icon={MoonStar}
+    <RingScreen id={r.id} title="Night route is assigned to you" note={`${r.route_name ? `${r.route_name} · ` : ""}${istTimeLabel(r.starts_at)} to ${istTimeLabel(r.ends_at)} · ${r.stops.length} sites`} icon={MoonStar}
       actions={declining ? (
         <VisitReason choices={DECLINE_REASONS} required busy={busy} back="Back" submit="Decline" onBack={() => setDeclining(false)} onSubmit={(reason) => answer.mutate({ id: r.id, accept: false, reason })} />
       ) : (

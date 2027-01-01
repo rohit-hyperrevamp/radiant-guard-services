@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { metresAway, moveItem, placesLeft } from "./night-route";
+import { metresAway, moveItem, nightsFrom, placesLeft } from "./night-route";
 import { ringKindOf } from "./phone-ring";
 
 const site = { site: "Mall", lat: 18.5, lng: 73.8, radius_m: 300, proofs: [], places: [] };
@@ -23,4 +23,7 @@ it("moves a site up and down and stops at the ends", () => {
 });
 it("the night route rings with its own screen", () => {
   expect(ringKindOf("/admin/field-sense/night-route?night=1302db28-1eca-46e1-8658-d7f141fe3e54")).toBe("night");
+});
+it("lists the next nights across a month end", () => {
+  expect(nightsFrom("2027-01-30", 4)).toEqual(["2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02"]);
 });

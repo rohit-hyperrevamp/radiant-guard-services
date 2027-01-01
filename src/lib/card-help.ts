@@ -822,9 +822,9 @@ export const PAGE_HELP: Record<string, CardHelp> = {
   "/admin/field-sense/night-route": {
     title: "Night route",
     shows: "The sites each field officer checks tonight, who accepted, and what is done.",
-    from: "Made by itself every evening: officers get each other's sites, the least visited first.",
+    from: "Routes made by the control room. Each officer gets random nights every week. Sites not checked come first on that officer's next night.",
     covers: "The night you choose.",
-    fix: "Change the list before you approve it. After that the officer sees every change at once.",
+    fix: "The control room can change the officer, the route or the sites at any time. The officer sees it at once.",
   },
   "/admin/field-sense/presence-checks": {
     title: "Presence checks",

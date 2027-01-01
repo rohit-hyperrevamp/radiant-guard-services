@@ -7,7 +7,7 @@ import type { FieldVisit, VisitPlan } from "@/lib/field-visits";
  * "on hold". Every change goes through the database functions, which also tell the managers.
  */
 export type HeldVisit = { kind: "plan" | "visit"; id: string; unit_id: string; note: string | null };
-export type VisitAnswer = { plan_id: string | null; waiting: boolean; held: { kind: "plan" | "visit"; id: string; site: string } | null };
+export type VisitAnswer = { plan_id: string | null; waiting: boolean; held: { kind: "plan" | "visit"; id: string; site: string } | null; night?: string };
 
 /** The visit the officer is on now: checked in, not finished and not on hold. */
 export const isOpenVisit = (v: Pick<FieldVisit, "check_out_at" | "hold_at">) => !v.check_out_at && !v.hold_at;

@@ -52,6 +52,7 @@ export const DUTY_WORDS = {
   // ---- Client visit sent by a manager (field officers) ----
   visitUrgentTitle: { en: "Urgent client visit", hi: "ज़रूरी क्लाइंट विज़िट" },
   visitNewTitle: { en: "New client visit", hi: "नई क्लाइंट विज़िट" },
+  visitNightNote: { en: "Go here first. Your other night sites move below.", hi: "पहले यहाँ जाएँ। रात की बाकी साइटें इसके बाद हैं।" },
   visitNewNote: { en: "You are asked to go here.", hi: "आपको यहाँ जाना है।" },
   visitAccept: { en: "Accept and go", hi: "मंज़ूर है, जा रहे हैं" },
   visitDeclined: { en: "Declined. The sender has been told.", hi: "मना किया। भेजने वाले को बता दिया।" },

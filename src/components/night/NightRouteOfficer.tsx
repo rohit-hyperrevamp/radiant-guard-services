@@ -7,6 +7,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Textarea } from "@/components/ui/textarea";
 import { NightHistory, SiteSearch, StopLine, StopPreview } from "@/components/night/NightParts";
 import { useMyNightRoute } from "@/components/night/NightRouteAlert";
+import { SignaturePad } from "@/components/SignaturePad";
+import { Input } from "@/components/ui/input";
 import { VisitReason } from "@/components/radar/VisitReason";
 import { captureVisitPhoto } from "@/lib/attendance-selfie";
 import { uploadVisitProof } from "@/lib/field-visits";
@@ -59,7 +61,7 @@ export function NightRouteOfficer({ candidateId, name }: { candidateId: string; 
   const refresh = () => { void qc.invalidateQueries({ queryKey: MY_NIGHT }); void qc.invalidateQueries({ queryKey: ["night-history"] }); };
   const finish = useMutation({
     mutationFn: (reason?: string) => finishNightRoute(r!.id, reason),
-    onSuccess: () => { setEnding(false); refresh(); toast.success("Night route finished. Your manager has been told."); },
+    onSuccess: () => { setEnding(false); refresh(); toast.success("Night route finished. The control room has been told."); },
     onError: (e) => toast.error(errorText(e, "Could not save. Try again.")),
   });
   const next = r?.stops.find((s) => s.status === "pending") ?? null;
@@ -67,7 +69,7 @@ export function NightRouteOfficer({ candidateId, name }: { candidateId: string; 
   return (
     <div className="mx-auto w-full max-w-2xl space-y-4">
       {q.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : !r ? (
-        <section className="rounded-[var(--r-card)] bg-card p-5"><h2 className="text-lg font-semibold">No night route now</h2><p className="mt-1 text-sm text-muted-foreground">When your manager assigns one, your phone rings and the sites show here. The night route is from 11 PM to 6 AM.</p></section>
+        <section className="rounded-[var(--r-card)] bg-card p-5"><h2 className="text-lg font-semibold">No night route now</h2><p className="mt-1 text-sm text-muted-foreground">When the control room gives you one, your phone rings and the sites show here. The night route is from 11 PM to 6 AM.</p></section>
       ) : r.reason_needed ? (
         <section className="space-y-3 rounded-[var(--r-card)] border border-destructive/40 bg-card p-5">
           <h2 className="text-lg font-semibold">Why were some sites not checked?</h2>
@@ -80,7 +82,7 @@ export function NightRouteOfficer({ candidateId, name }: { candidateId: string; 
         <>
           <section className="space-y-3 rounded-[var(--r-card)] bg-card p-4 sm:p-5">
             <div className="flex items-start justify-between gap-3">
-              <div><h2 className="text-lg font-semibold">{started ? "Night route is running" : `Starts at ${istTimeLabel(r.starts_at)}`}</h2><p className="text-sm text-muted-foreground">Until {istTimeLabel(r.ends_at)}</p></div>
+              <div><h2 className="text-lg font-semibold">{started ? "Night route is running" : `Starts at ${istTimeLabel(r.starts_at)}`}</h2><p className="text-sm text-muted-foreground">{r.route_name ? `${r.route_name} · ` : ""}until {istTimeLabel(r.ends_at)}</p></div>
               <span className="rounded-full bg-secondary px-3 py-1 text-sm font-semibold tabular-nums">{p!.done} of {p!.all}</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-secondary"><div className="h-full bg-success" style={{ width: `${p!.all ? (p!.done / p!.all) * 100 : 0}%` }} /></div>
@@ -101,7 +103,7 @@ export function NightRouteOfficer({ candidateId, name }: { candidateId: string; 
           )}
           <section className="rounded-[var(--r-card)] bg-card p-4 sm:p-5">
             <h3 className="mb-2 text-base font-semibold">All sites tonight</h3>
-            <ul className="space-y-2">{r.stops.map((s, i) => <StopLine key={s.id} s={s} n={i + 1} onOpen={s.status === "done" ? () => setLook(s) : started ? () => setDoing(s) : undefined} />)}</ul>
+            <ul className="space-y-2">{r.stops.map((s, i) => <StopLine key={s.id} s={s} n={i + 1} onOpen={s.status === "done" ? () => setLook(s) : started && !(next?.request_id && !s.request_id) ? () => setDoing(s) : undefined} />)}</ul>
             <div className="mt-3 grid grid-cols-2 gap-2">
               <Button variant="outline" className="h-11 rounded-full" onClick={() => setUrgent(true)}><Siren className="mr-1.5 h-4 w-4" /> Urgent site</Button>
               <Button variant="outline" className="h-11 rounded-full" disabled={finish.isPending} onClick={() => (next ? setEnding(true) : finish.mutate(undefined))}>Finish route</Button>
@@ -114,7 +116,7 @@ export function NightRouteOfficer({ candidateId, name }: { candidateId: string; 
       {look && <StopPreview stop={look} onClose={() => setLook(null)} />}
       {ending && (
         <Dialog open onOpenChange={(o) => !o && setEnding(false)}><DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>Finish without all sites?</DialogTitle><DialogDescription>{p!.all - p!.done} sites are left. They move to the next night. Tell your manager why.</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>Finish without all sites?</DialogTitle><DialogDescription>{p!.all - p!.done} sites are left. They come first on your next night. Tell why.</DialogDescription></DialogHeader>
           <VisitReason choices={UNFINISHED_REASONS} required busy={finish.isPending} back="Keep going" submit="Finish" onBack={() => setEnding(false)} onSubmit={(x) => finish.mutate(x)} />
         </DialogContent></Dialog>
       )}
@@ -133,6 +135,10 @@ function ProofDialog({ stop, candidateId, name, pos, onClose, onSaved }: { stop:
   const [photo, setPhoto] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [taking, setTaking] = useState(false);
+  // Asked by the control room: the client signs at the last place.
+  const signed = !!stop.request_id && left.length <= 1;
+  const [met, setMet] = useState("");
+  const [sign, setSign] = useState("");
   const take = async () => {
     if (!pos || !place) return;
     setTaking(true);
@@ -143,12 +149,13 @@ function ProofDialog({ stop, candidateId, name, pos, onClose, onSaved }: { stop:
     mutationFn: async () => {
       const at = await getCurrentPosition();
       const path = await uploadVisitProof({ candidateId, visitId: stop.id, kind: "client", dataUrl: photo! });
-      return sendNightProof({ stop: stop.id, place: place!.id, photo: path, feedback: text.trim(), lat: at.lat, lng: at.lng, accuracy: at.accuracy ?? null });
+      const signPath = signed ? await uploadVisitProof({ candidateId, visitId: stop.id, kind: "signature", dataUrl: sign }) : null;
+      return sendNightProof({ stop: stop.id, place: place!.id, photo: path, feedback: text.trim(), lat: at.lat, lng: at.lng, accuracy: at.accuracy ?? null, sign: signPath, met: signed ? met : undefined });
     },
     onSuccess: (x) => { setPhoto(null); setText(""); setPicked(null); toast.success(x.done ? "Site complete" : `Saved. ${x.left} more ${x.left === 1 ? "location" : "locations"} at this site.`); onSaved(x.done); },
     onError: (e) => toast.error(errorText(e, "Could not save. Try again.")),
   });
-  const need = [away !== 0 && "be at the place", !photo && "photo", !text.trim() && "feedback"].filter(Boolean);
+  const need = [away !== 0 && "be at the place", !photo && "photo", !text.trim() && "feedback", signed && !met.trim() && "name of the person you met", signed && !sign && "their sign"].filter(Boolean);
   return (
     <Dialog open onOpenChange={(o) => !o && !save.isPending && onClose()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
@@ -161,6 +168,7 @@ function ProofDialog({ stop, candidateId, name, pos, onClose, onSaved }: { stop:
           <div><p className="mb-2 text-sm font-semibold">Feedback</p>
             <div className="mb-2 flex flex-wrap gap-2">{FEEDBACK_CHOICES.map((c) => <button key={c} type="button" aria-pressed={text === c} onClick={() => setText(c)} className={cn("min-h-10 rounded-full border px-3 text-sm", text === c ? "border-accent bg-accent text-white" : "border-border")}>{c}</button>)}</div>
             <Textarea aria-label="Feedback" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Or write it yourself" className="text-base" /></div>
+          {signed && <div className="space-y-3"><label className="block text-sm font-semibold">Who did you meet?<Input value={met} onChange={(e) => setMet(e.target.value)} placeholder="Name" className="mt-1 text-base font-normal" /></label><div><p className="mb-1 text-sm font-semibold">Their sign</p><SignaturePad value={sign} onChange={setSign} height={150} /></div></div>}
           {need.length > 0 && <p className="text-sm text-muted-foreground">Still needed: {need.join(", ")}</p>}
         </div>
         <DialogFooter><Button variant="ghost" disabled={save.isPending} onClick={onClose}>Not yet</Button><Button data-no-confirm="true" disabled={need.length > 0 || save.isPending} onClick={() => save.mutate()}>{save.isPending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}{left.length > 1 ? "Save this location" : "Complete site"}</Button></DialogFooter>
