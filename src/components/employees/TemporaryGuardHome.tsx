@@ -1,18 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, LogOut, MapPin, Phone, ShieldCheck } from "lucide-react";
+import { CalendarClock, Clock, LogOut, MapPin, Navigation, Phone, ShieldCheck } from "lucide-react";
 import { MarkAttendanceCard } from "@/components/MarkAttendanceCard";
 import { DutyLanguageSwitch } from "@/components/duty/DutyLanguageSwitch";
 import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { useDutyLanguage } from "@/lib/duty-language";
+import { startLabel } from "@/lib/control-room";
 import { fetchMyTemporaryDuty } from "@/lib/temporary-access";
+import { navigationUrl } from "@/lib/visit-flow";
 
 const WORDS = {
-  en: { temp: "Temporary duty", site: "Your site", hours: "hours a day", from: "From", to: "Last day", left: (n: number) => (n === 1 ? "Last day today" : `${n} days left`),
+  en: { temp: "Temporary duty", site: "Your site", hours: "hours a day", time: "Duty time", go: "Get directions", from: "From", to: "Last day", left: (n: number) => (n === 1 ? "Last day today" : `${n} days left`),
     soon: (d: string) => `Your duty starts on ${d}.`, night: "Your days are over. End your duty with the photo if it is still open.",
     over: "Your duty days are over", thanks: "Thank you for your work. Call your field officer for more duty.", call: "Call field officer", logout: "Log out", error: "Could not load your duty. Check the internet and try again.", retry: "Try again" },
-  hi: { temp: "अस्थायी ड्यूटी", site: "आपकी साइट", hours: "घंटे रोज़", from: "शुरू", to: "आखिरी दिन", left: (n: number) => (n === 1 ? "आज आखिरी दिन" : `${n} दिन बाकी`),
+  hi: { temp: "अस्थायी ड्यूटी", site: "आपकी साइट", hours: "घंटे रोज़", time: "ड्यूटी का समय", go: "रास्ता देखें", from: "शुरू", to: "आखिरी दिन", left: (n: number) => (n === 1 ? "आज आखिरी दिन" : `${n} दिन बाकी`),
     soon: (d: string) => `आपकी ड्यूटी ${d} से शुरू होगी।`, night: "आपके दिन पूरे हो गए। ड्यूटी चालू है तो फोटो लेकर बंद करें।",
     over: "आपकी ड्यूटी के दिन पूरे हो गए", thanks: "आपके काम के लिए धन्यवाद। और ड्यूटी के लिए फील्ड ऑफिसर को कॉल करें।", call: "फील्ड ऑफिसर को कॉल करें", logout: "लॉग आउट", error: "ड्यूटी नहीं खुली। इंटरनेट देखकर फिर कोशिश करें।", retry: "फिर कोशिश करें" },
 };
@@ -61,6 +63,8 @@ export function TemporaryGuardHome({ candidateId, name, allowedUnits }: {
           {d.state === "on" && <span className="shrink-0 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">{w.left(d.days_left ?? 1)}</span>}
         </div>
         {d.address && <p className="mt-2 flex items-start gap-1.5 text-sm text-muted-foreground"><MapPin className="mt-0.5 h-4 w-4 shrink-0" /> {d.address}</p>}
+        {d.start_time && <p className="mt-3 flex items-center gap-2 rounded-2xl bg-accent/10 p-3 text-base font-semibold"><Clock className="h-5 w-5 shrink-0 text-accent" /><span>{w.time}: {startLabel(d.start_time)}{d.end_time ? ` – ${startLabel(d.end_time)}` : ""}</span></p>}
+        {(d.lat != null || d.address) && <Button asChild variant="outline" className="mt-3 h-12 w-full"><a target="_blank" rel="noreferrer" href={navigationUrl({ latitude: d.lat ?? null, longitude: d.lng ?? null, unit_name: d.site ?? "", address: d.address })}><Navigation /> {w.go}</a></Button>}
         <dl className="mt-4 grid grid-cols-2 gap-2 text-sm">
           <div className="rounded-2xl bg-muted/60 p-3"><dt className="text-xs text-muted-foreground">{w.from}</dt><dd className="mt-0.5 font-semibold tabular-nums">{day(d.starts_on)}</dd></div>
           <div className="rounded-2xl bg-muted/60 p-3"><dt className="text-xs text-muted-foreground">{w.to}</dt><dd className="mt-0.5 font-semibold tabular-nums">{day(d.ends_on)}</dd></div>

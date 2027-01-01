@@ -24,8 +24,8 @@ const siteOf = (v: NewVisit) => [v.units?.customers?.name, v.units?.name].filter
 /** Opens the waiting visit request again ("Answer" on My visits). */
 export const openVisitRequests = () => window.dispatchEvent(new CustomEvent(PHONE_RING_EVENT, { detail: "visit" }));
 
-/** Field officers: a manager sends them to a client. Full screen, rings on phones, Accept or Decline. */
-export function VisitAlert() {
+/** Field officers and operations managers: a manager or the control room sends them to a client. Full screen, rings on phones, Accept or Decline. */
+export function VisitAlert({ manager = false }: { manager?: boolean }) {
   const me = useMyWorkday().data?.candidate_id;
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -48,7 +48,7 @@ export function VisitAlert() {
   const go = () => {
     setHeld(null);
     for (const key of ["fo-fs-plan", "fo-fs-visits", "fo-fs-held", "fo-fs-requests", "fo-dashboard-visits-v2"]) void qc.invalidateQueries({ queryKey: [key] });
-    void navigate({ to: "/admin/field-sense", search: { action: `go-${Date.now()}` } as never });
+    void navigate({ to: "/admin/field-sense", search: { action: `go-${Date.now()}`, ...(manager ? { my: "1" } : {}) } as never });
   };
   const answer = useMutation({
     mutationFn: async (a: { visit: NewVisit; accept: boolean; reason?: string }) => {
@@ -99,7 +99,8 @@ export function VisitAlert() {
             {busy && <Loader2 className="h-5 w-5 animate-spin" />}{t("visitAccept")}
           </Button>
           <Button size="lg" variant="outline" data-no-confirm="true" className="h-14 w-full rounded-full text-lg" disabled={busy} onClick={() => setDeclining(true)}>{t("decline")}</Button>
-          <Button variant="ghost" className="h-11 rounded-full" disabled={busy} onClick={() => later.snooze(visit.id)}>{t("notNow")}</Button>
+          {/* Urgent: must be answered. */}
+          {visit.priority !== "emergency" && <Button variant="ghost" className="h-11 rounded-full" disabled={busy} onClick={() => later.snooze(visit.id)}>{t("notNow")}</Button>}
           <DutyLanguageSwitch className="mx-auto" />
         </>
       )}>

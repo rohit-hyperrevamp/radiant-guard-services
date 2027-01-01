@@ -39,6 +39,7 @@ export type TemporaryDuty = {
   employee_code: string; full_name: string; starts_on: string | null; ends_on: string | null;
   state: "on" | "upcoming" | "last_night" | "ended"; days_left: number | null;
   site: string | null; address: string | null; role: string | null; shift_hours: number | null;
+  lat?: number | null; lng?: number | null; /** "20:00", from the control room's request. */ start_time?: string | null; end_time?: string | null;
   officer: { name: string; mobile: string | null } | null;
 };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

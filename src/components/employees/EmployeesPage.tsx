@@ -2264,17 +2264,17 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
   const advanceJoinerStep = async (c: { id: string; full_name?: string | null; employee_code?: string | null; onboarding_details?: unknown }) => {
     const st = joinerState(c.id);
     if (!st) return false;
-    // A temporary guard has one approval: it gives the TEMP ID and opens the app for the chosen days.
+    // A temporary guard: the last approval gives the TEMP ID and opens the app for the chosen days.
     const temp = temporaryRequest(c);
     if (temp) {
       if (!(await confirmAction({
         title: `Accept ${c.full_name || "this guard"} for ${temp.days} ${temp.days === 1 ? "day" : "days"}?`,
-        description: `Gets a TEMP ID and the app from ${formatDate(temp.startsOn)} to ${formatDate(temp.endsOn)}. The app closes by itself after that.`,
+        description: st.is_last ? `Gets a TEMP ID and the app from ${formatDate(temp.startsOn)} to ${formatDate(temp.endsOn)}. The app closes by itself after that.` : "It then goes to the next approver. The app opens after the last approval.",
         confirmText: "Yes, accept", cancelText: "Go back",
       }))) return true;
       const { error } = await supabase.rpc("approval_decide" as never, { _id: st.request_id, _decision: "approve", _note: "" } as never);
       if (error) { toast.error(error.message); return true; }
-      toast.success(`${c.full_name || "Guard"} accepted. The field officer is told.`);
+      toast.success(`${c.full_name || "Guard"} ${st.is_last ? "accepted. The field officer is told." : "accepted. Sent to the next approver."}`);
       for (const queryKey of [["joiner-approval-states"], QK, TEMPORARY_QK, QK_CANDIDATE_UNITS]) void qc.invalidateQueries({ queryKey });
       return true;
     }

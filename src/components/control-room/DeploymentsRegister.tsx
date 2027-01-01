@@ -4,12 +4,12 @@ import { Loader2, Phone, Send, Siren, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { CharterPagination } from "@/components/CharterPagination";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
-import { SendDeploymentDialog } from "@/components/control-room/SendDeploymentDialog";
+import { RaiseRequestDialog, type RequestStart } from "@/components/control-room/RaiseRequestDialog";
 import { useMobileApp } from "@/components/mobile/mobile-app";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { cancelDeployment, DEPLOYMENTS, deploymentState, deploymentWhen, fetchDeployments, type Deployment, type DeploymentShow } from "@/lib/deployments";
+import { cancelDeployment, DEPLOYMENTS, deploymentState, deploymentWhen, fetchDeployments, needText, type Deployment, type DeploymentShow } from "@/lib/deployments";
 import { pollMs } from "@/lib/device-perf";
 import { errorText } from "@/lib/form-copy";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -35,33 +35,33 @@ export function DeploymentsRegister({ openId, onOpenId, canSend }: { openId?: st
   const [show, setShow] = useState<DeploymentShow>("open");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [send, setSend] = useState<{ open: boolean; again: Deployment | null }>({ open: false, again: null });
+  const [send, setSend] = useState<RequestStart | null>(null);
   const [stop, setStop] = useState<Deployment | null>(null);
   const q = useDeployments(show, useDeferredValue(search.trim()), page);
   const one = useQuery({ queryKey: [DEPLOYMENTS, "one", openId], enabled: !!openId, refetchInterval: 20_000, queryFn: () => fetchDeployments("all", "", 1, openId) });
   const c = q.data?.counts;
   const total = c?.[show] ?? 0;
   const change = (fn: () => void) => { fn(); setPage(1); };
-  const again = (d: Deployment) => { onOpenId(null); setSend({ open: true, again: d }); };
+  const again = (d: Deployment) => { onOpenId(null); setSend({ kind: "deploy", again: d }); };
   const canAgain = (d: Deployment) => canSend && !d.sent_again && (d.status === "declined" || (d.status === "sent" && !!d.no_answer_at));
   return (
     <>
       {/* On phones a card's actions fold into "⋯"; the main button stays in the page. */}
-      {phone && canSend && <Button size="lg" className="mb-3 h-12 w-full rounded-full" onClick={() => setSend({ open: true, again: null })}><Siren className="h-5 w-5" />Send alert</Button>}
+      {phone && canSend && <Button size="lg" className="mb-3 h-12 w-full rounded-full" onClick={() => setSend({ kind: "deploy" })}><Siren className="h-5 w-5" />Send alert</Button>}
       <RegisterCard title="Temporary deployments" subtitle={c ? `${c.waiting} waiting for an answer, ${c.accepted} accepted, ${c.done_today} done today` : "Loading…"}
-        actions={canSend && !phone ? <Button className="h-10 rounded-full" onClick={() => setSend({ open: true, again: null })}><Siren className="h-4 w-4" />Send alert</Button> : undefined}
+        actions={canSend && !phone ? <Button className="h-10 rounded-full" onClick={() => setSend({ kind: "deploy" })}><Siren className="h-4 w-4" />Send alert</Button> : undefined}
         tabs={<RegisterTabs label="Deployments" value={show} onChange={(v) => change(() => setShow(v as DeploymentShow))} items={[
           { value: "open", label: "Open", count: c?.open }, { value: "declined", label: "Refused", count: c?.declined }, { value: "done", label: "Done", count: c?.done }, { value: "cancelled", label: "Cancelled", count: c?.cancelled }, { value: "all", label: "All", count: c?.all }]} />}
         search={<RegisterSearch value={search} onChange={(v) => change(() => setSearch(v))} placeholder="Search person, client or CLI code" />} count={`${total.toLocaleString("en-IN")} ${total === 1 ? "alert" : "alerts"}`}>
         <table className="ios-table w-full text-sm">
           <thead className="text-left text-[12px] text-muted-foreground"><tr className="border-b border-border">
-            {["Client", "Sent to", "Guards", "When", "Status", "Reply"].map((h) => <th key={h} className="px-5 py-3.5 font-medium">{h}</th>)}<th className="px-5 py-3.5" data-col="actions" /></tr></thead>
+            {["Client", "Sent to", "Needed", "When", "Status", "Reply"].map((h) => <th key={h} className="px-5 py-3.5 font-medium">{h}</th>)}<th className="px-5 py-3.5" data-col="actions" /></tr></thead>
           <tbody className="divide-y divide-border">
             {(q.data?.rows ?? []).map((d) => (
               <tr key={d.id} className="cursor-pointer hover:bg-secondary/70" onClick={() => onOpenId(d.id)}>
-                <td className="px-5 py-3" data-label="Client"><RegisterNameCell name={d.site} secondary={d.unit_code} /></td>
+                <td className="px-5 py-3" data-label="Client"><RegisterNameCell name={d.place ? `${d.site}, ${d.place}` : d.site} secondary={d.unit_code} /></td>
                 <td className="px-5 py-3" data-label="Sent to">{d.name} <span className="text-muted-foreground">{d.code}</span></td>
-                <td className="px-5 py-3 tabular-nums" data-label="Guards">{d.people_needed}</td>
+                <td className="px-5 py-3 " data-label="Needed"><span className="block truncate" title={needText(d)}>{needText(d)}</span></td>
                 <td className="px-5 py-3" data-label="When">{deploymentWhen(d)}</td>
                 <td className="px-5 py-3" data-label="Status"><DeploymentChip d={d} /></td>
                 <td className="px-5 py-3" data-label="Reply"><span className="block truncate" title={d.reply ?? d.done_note}>{d.reply ?? d.done_note ?? <span className="text-muted-foreground">None</span>}</span></td>
@@ -79,7 +79,7 @@ export function DeploymentsRegister({ openId, onOpenId, canSend }: { openId?: st
         <CharterPagination page={page - 1} pageCount={Math.max(1, Math.ceil(total / 25))} total={total} pageSize={25} onPageChange={(p) => setPage(p + 1)} noun="alerts" />
       </RegisterCard>
       <DeploymentView d={openId ? one.data?.rows[0] ?? null : null} loading={!!openId && one.isLoading} failed={!!openId && one.isSuccess && !one.data.rows.length} onClose={() => onOpenId(null)} canSend={canSend} again={canAgain} onAgain={again} onStop={setStop} />
-      <SendDeploymentDialog open={send.open} again={send.again} onOpenChange={(open) => setSend((s) => ({ ...s, open }))} />
+      <RaiseRequestDialog start={send} onClose={() => setSend(null)} />
       <StopDialog d={stop} onClose={() => setStop(null)} />
     </>
   );
@@ -87,8 +87,8 @@ export function DeploymentsRegister({ openId, onOpenId, canSend }: { openId?: st
 
 function DeploymentView({ d, loading, failed, onClose, canSend, again, onAgain, onStop }: { d: Deployment | null; loading: boolean; failed: boolean; onClose: () => void; canSend: boolean; again: (d: Deployment) => boolean; onAgain: (d: Deployment) => void; onStop: (d: Deployment) => void }) {
   const facts: Array<[string, string | undefined]> = d ? [
-    ["Area", [d.district, d.state].filter(Boolean).join(", ")], ["Guards needed", String(d.people_needed)], ["When", deploymentWhen(d)], ["Client asked by", ASKED[d.asked_by]], ["Sent by", `${d.sent_by}, ${at(d.created_at)}`],
-    ["Answered", at(d.responded_at)], ["Reply", d.reply], ["Rang", d.status === "sent" ? `${d.rings} of 4 times` : undefined], ["Done", d.done_at ? `${at(d.done_at)}, ${d.placed} of ${d.people_needed} placed` : undefined], ["Cancelled", at(d.cancelled_at)], ["Note", d.done_note]] : [];
+    ["Area", [d.district, d.state].filter(Boolean).join(", ")], ["Needed", needText(d)], ["Place", d.place ? [d.place, d.address].filter(Boolean).join(", ") : "The client's own site"], ["When", deploymentWhen(d)], ["Client asked by", ASKED[d.asked_by]], ["Sent by", `${d.sent_by}, ${at(d.created_at)}`],
+    ["Answered", at(d.responded_at)], ["Reply", d.reply], ["Billed as", d.temp_code ? `${d.temp_code}, separate temporary client` : undefined], ["Rang", d.status === "sent" ? `${d.rings} of 4 times` : undefined], ["Done", d.done_at ? `${at(d.done_at)}, ${d.placed} of ${d.people_needed} placed` : undefined], ["Cancelled", at(d.cancelled_at)], ["Note", d.done_note]] : [];
   return (
     <Dialog open={!!d || loading || failed} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">

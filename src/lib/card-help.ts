@@ -805,6 +805,13 @@ export const PAGE_HELP: Record<string, CardHelp> = {
     covers: "Today for people. The week you choose for client visits, Monday to Sunday.",
     fix: "\"Not marked\" means nobody marked the guard today. Ask the field officer to mark the sheet.",
   },
+  "/admin/field-sense/clients": {
+    title: "Client requests",
+    shows: "One client: field officers, operations managers, guards and who is on duty. Below, every visit that was asked for.",
+    from: "The client's record, today's duty and the answers from the phones.",
+    covers: "All active clients with a code. Visits: newest first.",
+    fix: "No field officer shown? Assign one to the client. A role is missing? The contracts team adds it to the contract.",
+  },
   "/admin/field-sense/deployments": {
     title: "Temporary deployments",
     shows: "Alerts the control room sent to people, their answer, and the guards placed.",

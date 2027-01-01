@@ -7,12 +7,12 @@ import { RingScreen } from "@/components/RingScreen";
 import { DutyLanguageSwitch } from "@/components/duty/DutyLanguageSwitch";
 import { VisitReason } from "@/components/radar/VisitReason";
 import { Button } from "@/components/ui/button";
-import { answerDeployment, deploymentWhen, fetchMyDeployments, guardsWord, MY_DEPLOYMENTS, type Deployment } from "@/lib/deployments";
+import { answerDeployment, deploymentWhen, fetchMyDeployments, MY_DEPLOYMENTS, needText, type Deployment } from "@/lib/deployments";
 import { useDutyLanguage } from "@/lib/duty-language";
 import { errorText } from "@/lib/form-copy";
 import { readImpersonation } from "@/lib/impersonation";
 import { useMyWorkday } from "@/lib/my-workday";
-import { onRing, useSnooze } from "@/lib/phone-ring";
+import { onRing } from "@/lib/phone-ring";
 
 export function useMyDeployments() {
   const me = useMyWorkday().data?.candidate_id;
@@ -26,25 +26,24 @@ export function DeploymentFacts({ d }: { d: Deployment }) {
     <>
       <p className="break-words text-lg font-semibold">{d.site}</p>
       <p className="text-sm text-muted-foreground">{[d.unit_code, d.district, d.state].filter(Boolean).join(" · ")}</p>
+      {d.place && <p className="mt-1 break-words text-base font-semibold">{t("deployPlace")}: {d.place}</p>}
       {d.address && <p className="mt-1 line-clamp-3 break-words text-sm text-muted-foreground">{d.address}</p>}
-      <p className="mt-2 text-base font-semibold text-accent">{t("deployNeed").replace("{n}", guardsWord(d.people_needed))} · {deploymentWhen(d)}</p>
+      <p className="mt-2 text-base font-semibold text-accent">{t("deployNeed").replace("{n}", needText(d))} · {deploymentWhen(d)}</p>
       <p className="mt-2 whitespace-pre-line break-words text-base">“{d.message}”</p>
       <p className="mt-2 text-sm text-muted-foreground">{t("deployFrom")}: {d.sent_by}</p>
     </>
   );
 }
 
-/** Anybody the control room sends to a client: full screen, rings on phones, Accept or refuse with a reason. */
+/** Anybody the control room sends to a client: full screen, rings on phones, cannot be put away: Accept, or refuse with a reason. */
 export function DeploymentAlert() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { t } = useDutyLanguage();
-  const later = useSnooze();
   const [refusing, setRefusing] = useState(false);
   const q = useMyDeployments();
-  const clear = later.clear;
-  useEffect(() => onRing((k) => { if (k === "duty") { clear(); void qc.invalidateQueries({ queryKey: [MY_DEPLOYMENTS] }); } }), [qc, clear]);
-  const d = (q.data ?? []).find((x) => x.status === "sent" && !later.snoozed(x.id));
+  useEffect(() => onRing((k) => { if (k === "duty") { void qc.invalidateQueries({ queryKey: [MY_DEPLOYMENTS] }); } }), [qc]);
+  const d = (q.data ?? []).find((x) => x.status === "sent");
   const answer = useMutation({
     mutationFn: (a: { id: string; accept: boolean; reason?: string }) => answerDeployment(a.id, a.accept, a.reason),
     onSuccess: (_, a) => {
@@ -68,7 +67,6 @@ export function DeploymentAlert() {
             {busy && <Loader2 className="h-5 w-5 animate-spin" />}{t("deployAccept")}
           </Button>
           <Button size="lg" variant="outline" data-no-confirm="true" className="h-14 w-full rounded-full text-lg" disabled={busy} onClick={() => setRefusing(true)}>{t("deployRefuse")}</Button>
-          <Button variant="ghost" className="h-11 rounded-full" disabled={busy} onClick={() => later.snooze(d.id)}>{t("notNow")}</Button>
           <DutyLanguageSwitch className="mx-auto" />
         </>
       )}>

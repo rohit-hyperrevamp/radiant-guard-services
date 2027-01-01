@@ -314,7 +314,7 @@ export const RBAC_MODULES: ModuleDef[] = [
       { key: "reports",         label: "Reports",         path: "/admin/field-sense/reports",  icon: FileText },
       // Switches (no page of their own). On = the person signs in to the full map, sees everyone on duty and gets the short menu.
       { key: "control_room",    label: "Control room: opens on the full map, sees everyone on duty", path: "", icon: MapPin },
-      { key: "deployments",     label: "Temporary deployments (View = see, Edit = send alerts)", path: "/admin/field-sense/deployments", icon: Siren },
+      { key: "deployments",     label: "Client requests & temporary deployments (View = see, Edit = send)", path: "/admin/field-sense/deployments", icon: Siren },
       { key: "show_drivers",    label: "Show drivers on the control room map", path: "", icon: Car },
     ],
   },

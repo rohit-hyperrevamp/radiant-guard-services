@@ -33,7 +33,7 @@ SELECT tt.chk('choose client 1 again','planned',tt.act('fo',$q$SELECT status FRO
 SELECT tt.chk('officer cannot send','ERR: Only a manager%',tt.act('fo',$q$SELECT visit_request_send('{fo}','{u2}','emergency','x')$q$));
 SELECT tt.chk('driver cannot send','ERR: Only a manager%',tt.act('driver',$q$SELECT visit_request_send('{fo}','{u2}','emergency','x')$q$));
 SELECT tt.chk('reason needed','ERR: Add a short reason%',tt.act('manager',$q$SELECT visit_request_send('{fo}','{u2}','emergency',' ')$q$));
-SELECT tt.chk('only field officers','ERR: Choose an active field officer',tt.act('manager',$q$SELECT visit_request_send('{driver}','{u2}','emergency','x')$q$));
+SELECT tt.chk('only field officers','ERR: Choose an active field officer or operations manager',tt.act('manager',$q$SELECT visit_request_send('{driver}','{u2}','emergency','x')$q$));
 SELECT tt.chk('operations manager sends','pending',tt.act('manager',$q$SELECT status FROM visit_request_send('{fo}','{u2}','emergency','Guard missing')$q$));
 SELECT tt.chk('sent again: one open','pending',tt.act('manager',$q$SELECT status FROM visit_request_send('{fo}','{u2}','emergency','Guard missing at gate','client_meeting')$q$));
 SELECT tt.chk('only one waits','1',tt.see($q$SELECT count(*)::text FROM field_visit_requests WHERE candidate_id='{fo}' AND status='pending'$q$));

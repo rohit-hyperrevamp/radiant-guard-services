@@ -8,6 +8,7 @@ import { AttendanceTodayCard } from "@/components/AttendanceTodayCard";
 import { ControlCharts } from "@/components/control-room/ControlCharts";
 import { NEGATIVE, SlitRing } from "@/components/viz/Viz";
 import { useCurrentPermissions } from "@/lib/rbac";
+import { ClientSearch } from "@/components/control-room/ClientSearch";
 import { ClientVisitsRegister } from "@/components/control-room/ClientVisitsRegister";
 import { DeploymentsCard } from "@/components/control-room/DeploymentsRegister";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -35,11 +36,13 @@ export function ControlDashboard() {
   const q = useQuery({ queryKey: ["control-overview"], enabled: ready, staleTime: 30_000, refetchInterval: () => pollMs(60_000), queryFn: fetchOverview });
   const cards = overviewCards(q.data);
   // Only whoever Access Control names sees their own team here (the control room manager).
-  const { canExplicit } = useCurrentPermissions();
+  const { canExplicit, canSub, isSuperAdmin } = useCurrentPermissions();
+  const maySend = isSuperAdmin || (canExplicit("field_sense", "deployments") && canSub("field_sense", "deployments", "edit"));
   // One clear line instead of a page of empty graphs for someone without this access.
   if (q.error && !q.data) return <p role="alert" className="rounded-2xl bg-card p-4 text-sm text-destructive">{errorText(q.error, "The numbers could not load.")}</p>;
   return (
     <div className="space-y-4">
+        {maySend && <ClientSearch placeholder="A client called? Search the client" onPick={(s) => void navigate({ to: "/admin/field-sense/clients", search: { unit: s.id } as never })} />}
         <div className={cn("grid grid-cols-1 gap-3 md:grid-cols-2", cards.length === 3 ? "xl:grid-cols-3" : "xl:grid-cols-4")}>
           {(q.isLoading ? [] : cards).map((c) => {
             const Icon = ICON[c.kind]!;

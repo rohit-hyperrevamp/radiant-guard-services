@@ -234,6 +234,7 @@ const CONTROL_DASHBOARD = "/admin/field-sense/control-dashboard";
 
 const fieldSenseToolChildren: LeafItem[] = [
   { to: CONTROL_DASHBOARD, label: "Control Room", icon: LayoutDashboard, sub: "deployments" },
+  { to: "/admin/field-sense/clients", label: "Client Requests", icon: Building2, sub: "deployments" },
   { to: "/admin/field-sense/deployments", label: "Deployments", icon: Siren, sub: "deployments" },
   { to: "/admin/field-sense/team", label: "Day Patrol", icon: Users, sub: "day_patrol" },
   { to: "/admin/field-sense/night-route", label: "Night Route", icon: MoonStar, sub: "day_patrol" },
@@ -1154,6 +1155,7 @@ function AdminLayout() {
       {isReady && user && !permsLoading ? <NotificationSlideIn /> : null}
       {isReady && user && !permsLoading ? <><DeploymentAlert /><DutyAlert /></> : null}
       {isFieldOfficer && isReady && user && !permsLoading ? <><VisitAlert /><NightRouteAlert /></> : null}
+      {roleKey === "operations_manager" && isReady && user && !permsLoading ? <VisitAlert manager /> : null}
       {mobileApp && isReady && user && !permsLoading ? <><TaskAlert /><DriverVehicleAlert /></> : null}
       {isReady && user && isFieldOfficer ? <TravelRecorder /> : null}
       {isReady && user && !permsLoading ? <FirstLoginCode /> : null}

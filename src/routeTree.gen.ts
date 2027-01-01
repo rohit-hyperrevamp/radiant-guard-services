@@ -111,6 +111,7 @@ import { Route as AdminCustomersStateManagerRouteImport } from './routes/admin.c
 import { Route as AdminCustomersUnitManagerRouteImport } from './routes/admin.customers.unit-manager'
 import { Route as AdminFieldSenseIndexRouteImport } from './routes/admin.field-sense.index'
 import { Route as AdminFieldSenseAttendanceRulesRouteImport } from './routes/admin.field-sense.attendance-rules'
+import { Route as AdminFieldSenseClientsRouteImport } from './routes/admin.field-sense.clients'
 import { Route as AdminFieldSenseControlDashboardRouteImport } from './routes/admin.field-sense.control-dashboard'
 import { Route as AdminFieldSenseDeploymentsRouteImport } from './routes/admin.field-sense.deployments'
 import { Route as AdminFieldSenseExpensesRouteImport } from './routes/admin.field-sense.expenses'
@@ -715,6 +716,11 @@ const AdminFieldSenseAttendanceRulesRoute =
     path: '/field-sense/attendance-rules',
     getParentRoute: () => AdminRoute,
   } as any)
+const AdminFieldSenseClientsRoute = AdminFieldSenseClientsRouteImport.update({
+  id: '/field-sense/clients',
+  path: '/field-sense/clients',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminFieldSenseControlDashboardRoute =
   AdminFieldSenseControlDashboardRouteImport.update({
     id: '/field-sense/control-dashboard',
@@ -1211,6 +1217,7 @@ export interface FileRoutesByFullPath {
   '/admin/customers/state-manager': typeof AdminCustomersStateManagerRoute
   '/admin/customers/unit-manager': typeof AdminCustomersUnitManagerRoute
   '/admin/field-sense/attendance-rules': typeof AdminFieldSenseAttendanceRulesRoute
+  '/admin/field-sense/clients': typeof AdminFieldSenseClientsRoute
   '/admin/field-sense/control-dashboard': typeof AdminFieldSenseControlDashboardRoute
   '/admin/field-sense/deployments': typeof AdminFieldSenseDeploymentsRoute
   '/admin/field-sense/expenses': typeof AdminFieldSenseExpensesRoute
@@ -1382,6 +1389,7 @@ export interface FileRoutesByTo {
   '/admin/customers/state-manager': typeof AdminCustomersStateManagerRoute
   '/admin/customers/unit-manager': typeof AdminCustomersUnitManagerRoute
   '/admin/field-sense/attendance-rules': typeof AdminFieldSenseAttendanceRulesRoute
+  '/admin/field-sense/clients': typeof AdminFieldSenseClientsRoute
   '/admin/field-sense/control-dashboard': typeof AdminFieldSenseControlDashboardRoute
   '/admin/field-sense/deployments': typeof AdminFieldSenseDeploymentsRoute
   '/admin/field-sense/expenses': typeof AdminFieldSenseExpensesRoute
@@ -1559,6 +1567,7 @@ export interface FileRoutesById {
   '/admin/customers/state-manager': typeof AdminCustomersStateManagerRoute
   '/admin/customers/unit-manager': typeof AdminCustomersUnitManagerRoute
   '/admin/field-sense/attendance-rules': typeof AdminFieldSenseAttendanceRulesRoute
+  '/admin/field-sense/clients': typeof AdminFieldSenseClientsRoute
   '/admin/field-sense/control-dashboard': typeof AdminFieldSenseControlDashboardRoute
   '/admin/field-sense/deployments': typeof AdminFieldSenseDeploymentsRoute
   '/admin/field-sense/expenses': typeof AdminFieldSenseExpensesRoute
@@ -1738,6 +1747,7 @@ export interface FileRouteTypes {
     | '/admin/customers/state-manager'
     | '/admin/customers/unit-manager'
     | '/admin/field-sense/attendance-rules'
+    | '/admin/field-sense/clients'
     | '/admin/field-sense/control-dashboard'
     | '/admin/field-sense/deployments'
     | '/admin/field-sense/expenses'
@@ -1909,6 +1919,7 @@ export interface FileRouteTypes {
     | '/admin/customers/state-manager'
     | '/admin/customers/unit-manager'
     | '/admin/field-sense/attendance-rules'
+    | '/admin/field-sense/clients'
     | '/admin/field-sense/control-dashboard'
     | '/admin/field-sense/deployments'
     | '/admin/field-sense/expenses'
@@ -2085,6 +2096,7 @@ export interface FileRouteTypes {
     | '/admin/customers/state-manager'
     | '/admin/customers/unit-manager'
     | '/admin/field-sense/attendance-rules'
+    | '/admin/field-sense/clients'
     | '/admin/field-sense/control-dashboard'
     | '/admin/field-sense/deployments'
     | '/admin/field-sense/expenses'
@@ -2902,6 +2914,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminFieldSenseAttendanceRulesRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/field-sense/clients': {
+      id: '/admin/field-sense/clients'
+      path: '/field-sense/clients'
+      fullPath: '/admin/field-sense/clients'
+      preLoaderRoute: typeof AdminFieldSenseClientsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/field-sense/control-dashboard': {
       id: '/admin/field-sense/control-dashboard'
       path: '/field-sense/control-dashboard'
@@ -3711,6 +3730,7 @@ interface AdminRouteChildren {
   AdminContractsBulkRateRevisionRoute: typeof AdminContractsBulkRateRevisionRoute
   AdminContractsClientContractsRoute: typeof AdminContractsClientContractsRoute
   AdminFieldSenseAttendanceRulesRoute: typeof AdminFieldSenseAttendanceRulesRoute
+  AdminFieldSenseClientsRoute: typeof AdminFieldSenseClientsRoute
   AdminFieldSenseControlDashboardRoute: typeof AdminFieldSenseControlDashboardRoute
   AdminFieldSenseDeploymentsRoute: typeof AdminFieldSenseDeploymentsRoute
   AdminFieldSenseExpensesRoute: typeof AdminFieldSenseExpensesRoute
@@ -3808,6 +3828,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminContractsBulkRateRevisionRoute: AdminContractsBulkRateRevisionRoute,
   AdminContractsClientContractsRoute: AdminContractsClientContractsRoute,
   AdminFieldSenseAttendanceRulesRoute: AdminFieldSenseAttendanceRulesRoute,
+  AdminFieldSenseClientsRoute: AdminFieldSenseClientsRoute,
   AdminFieldSenseControlDashboardRoute: AdminFieldSenseControlDashboardRoute,
   AdminFieldSenseDeploymentsRoute: AdminFieldSenseDeploymentsRoute,
   AdminFieldSenseExpensesRoute: AdminFieldSenseExpensesRoute,

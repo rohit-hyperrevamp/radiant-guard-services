@@ -64,6 +64,7 @@ export function AddPersonDialog({
   units,
   temporaryReady,
   sheet,
+  request,
   onCreated,
 }: {
   open: boolean;
@@ -75,6 +76,8 @@ export function AddPersonDialog({
   /** False = only regular people can be added here (internal staff, or the database is not ready). */
   temporaryReady: boolean;
   sheet?: SheetPlace;
+  /** A control room request: always a temporary guard; role, first day and days are filled, and can be changed. */
+  request?: { designationId: string; hours: number; startDate: string; days: number };
   onCreated?: (person: CreatedPerson) => void;
 }) {
   const [step, setStep] = useState<Step>("check");
@@ -112,9 +115,9 @@ export function AddPersonDialog({
     requestKey.current = crypto.randomUUID();
     saved.current = new Map();
     setAddress("");
-    setStartDate(todayInIndia());
-    setDays(null);
-    setOtherDays(false);
+    setStartDate(request?.startDate ?? todayInIndia());
+    setDays(request?.days ?? null);
+    setOtherDays(!!request && !TEMPORARY_PERIODS.some((p) => p.days === request.days));
     setCards({ front: null, back: null });
     setStep("check");
     setNoAadhaar(false);
@@ -123,7 +126,7 @@ export function AddPersonDialog({
     setName(sheet?.name ?? "");
     setKind("temporary");
     setUnitId(sheet?.unitId ?? (units?.length === 1 ? units[0]!.id : ""));
-    setDesignationId(sheet?.designationId ?? "");
+    setDesignationId(sheet?.designationId ?? request?.designationId ?? "");
     setPhoto(null);
     setCheckError(null);
     setResult(null);
@@ -170,6 +173,7 @@ export function AddPersonDialog({
   };
   /** After "not in our records": choose the type, or straight to the form when there is no choice. */
   const next = () => {
+    if (request) return choose("temporary");
     if (temporaryReady) return setStep("choose");
     goRegular();
   };
@@ -221,7 +225,7 @@ export function AddPersonDialog({
       const [url, front, back] = [await upload(photo), await upload(cards.front), await upload(cards.back)];
       const person = await createTemporaryEmployee({
         fullName: name, mobile, aadhaar, photoUrl: url, unitId, designationId,
-        shiftHours: sheet && designationId === sheet.designationId ? sheet.shiftHours : null, reliever: sheet?.reliever, startDate: sheet ? sheet.startDate : startDate,
+        shiftHours: sheet && designationId === sheet.designationId ? sheet.shiftHours : request && designationId === request.designationId ? request.hours : null, reliever: sheet?.reliever, startDate: sheet ? sheet.startDate : startDate,
         ...(sheet ? {} : { days, address, aadhaarFront: front, aadhaarBack: back }),
         kind, fromAttendance: !!sheet, sheetCode: sheet?.sheetCode, requestKey: requestKey.current,
       });
@@ -273,7 +277,7 @@ export function AddPersonDialog({
               {step === "check" ? "First we check if this person is already in our records."
                 : step === "choose" ? "How is this person joining?"
                 : step === "details" ? (kind === "temporary" ? "Only the basics. The guard can send the rest from the app." : "Save what you know. The rest goes to the To complete list.")
-                : made?.waiting ? "Recruitment has the request now." : "Attendance can be marked for them now."}
+                : made?.waiting ? "The request is waiting for approval." : "Attendance can be marked for them now."}
               {sheet?.note ? ` ${sheet.note}` : ""}
             </DialogDescription>
           </DialogHeader>
@@ -457,7 +461,7 @@ export function AddPersonDialog({
                 </>
               )}
               <DialogFooter className="gap-2 sm:justify-between">
-                <Button type="button" variant="ghost" className="h-11" disabled={saving} onClick={() => setStep(person?.sent_back ? "check" : "choose")}><ArrowLeft /> Back</Button>
+                <Button type="button" variant="ghost" className="h-11" disabled={saving} onClick={() => setStep(person?.sent_back || request ? "check" : "choose")}><ArrowLeft /> Back</Button>
                 <Button type="submit" className="h-11" disabled={saving}>
                   {saving && <Loader2 className="animate-spin" />}
                   {saving ? (sheet ? "Saving…" : "Sending…") : sheet ? "Create and put on sheet" : "Send request"}
@@ -470,9 +474,9 @@ export function AddPersonDialog({
             <div className="grid gap-4">
               <div className="flex items-center gap-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4">
                 <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <div className="min-w-0"><p className="truncate font-semibold">{made.full_name}</p><p className="text-sm">{made.waiting ? "Waiting for Recruitment" : `Temporary ID ${made.employee_code}`}</p></div>
+                <div className="min-w-0"><p className="truncate font-semibold">{made.full_name}</p><p className="text-sm">{made.waiting ? "Waiting for approval" : `Temporary ID ${made.employee_code}`}</p></div>
               </div>
-              <p className="text-sm text-muted-foreground">{made.waiting ? "You get a message when Recruitment accepts it. " : ""}{made.waiting ? "Then the guard" : "The guard"} opens the Radiant app and logs in with this mobile number. It shows only the duty, the start and end photos and the documents, and closes by itself after the last day.</p>
+              <p className="text-sm text-muted-foreground">{made.waiting ? "You get a message when it is approved. " : ""}{made.waiting ? "Then the guard" : "The guard"} opens the Radiant app and logs in with this mobile number. It shows only the duty, the start and end photos and the documents, and closes by itself after the last day.</p>
               <DialogFooter><Button type="button" className="h-11" onClick={() => onOpenChange(false)}>Done</Button></DialogFooter>
             </div>
           )}
