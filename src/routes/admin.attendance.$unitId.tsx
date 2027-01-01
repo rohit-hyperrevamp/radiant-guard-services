@@ -5094,7 +5094,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
           <Button
             variant="outline"
             onClick={handleExportAttendance}
-            disabled={isLoading || musterRows.length === 0}
+            disabled={isLoading}
             title="Export or print — PDF with the proof sheet, PDF, Excel or Print"
             className={cn("h-10 min-w-0 shrink-0 rounded-full max-sm:order-3 sm:col-span-1 sm:rounded-xl", editable ? "col-span-3" : "col-span-6", phone && !toolsOpen && "hidden")}
           >
@@ -6082,7 +6082,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         </div>
       ) : null}
       {blankOpen && (
-        <BlankMusterDialog open={blankOpen} onOpenChange={setBlankOpen} unitId={unitId} client={principalEmployer} address={principalAddress || ""} provider={SERVICE_PROVIDER} periods={blankPeriods} removed={removedNames} />
+        <BlankMusterDialog open={blankOpen} onOpenChange={setBlankOpen} unitId={unitId} client={[unit?.name || unit?.customer_name, unit?.code].filter(Boolean).join(" - ")} address={principalAddress || ""} provider={SERVICE_PROVIDER} periods={blankPeriods} removed={removedNames} />
       )}
 
       {selectionBars}

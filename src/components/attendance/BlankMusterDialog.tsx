@@ -60,13 +60,15 @@ export function BlankMusterDialog(p: {
     const { data: role } = data.designation_id ? await supabase.from("designations").select("name").eq("id", data.designation_id).maybeSingle() : { data: null };
     setAdded((c) => [...c, { candidate_id: data.id, employee_code: data.employee_code, full_name: data.full_name, doj: data.preferred_joining_date, designation_id: data.designation_id, designation_name: role?.name ?? null, shift_hours: 0, listed: true, days_here: 0, days_main: 0, main_code: null, weekly_off: null }]);
   };
-  const print = () =>
+  const print = () => {
+    p.onOpenChange(false);
     void printDocument("Blank attendance sheet", () =>
       blankMusterHtml({
         client: p.client, address: p.address, provider: p.provider, month: period.label, period: period.period, dates: period.dates, emptyRows: empty,
         people: chosen.map((x) => ({ code: x.employee_code ?? "", name: x.full_name ?? "", post: `${x.designation_name ?? ""}${x.shift_hours ? ` (${x.shift_hours}h)` : ""}`, doj: x.doj, weeklyOff: offOf(x) })),
       }),
     );
+  };
 
   const line = (x: ExpectedPerson) => (
     <li key={x.candidate_id} className="flex min-h-12 items-center gap-3 border-b border-border/60 py-1.5 last:border-0">
