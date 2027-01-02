@@ -1,3 +1,4 @@
+import { OldRecordsButton } from "@/components/OldRecordsButton";
 import { useDeferredValue, useEffect, useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { Download } from "lucide-react";
@@ -47,7 +48,11 @@ export function OldRegister({ what, year, monthIdx, startDay }: { what: "attenda
         {cash.map(([k, l]) => <PageStat key={k} label={l} value={v(`₹${money(sum(k))}`)} />)}
       </PageInsights>
       <RegisterCard title={what === "attendance" ? "Attendance Charter" : what === "payroll" ? "Payroll Charter" : "Invoice Charter"} subtitle={isPending ? "Loading clients…" : `${list.length.toLocaleString("en-IN")} clients · ${title}`}
-        actions={canExport(what) ? <Button variant="outline" size="sm" disabled={!list.length} onClick={() => downloadCsv(`${what}_${title.replace(" ", "_")}`, list as unknown as Record<string, unknown>[], [["code", "Client ID"], ["name", "Client"], ["org", "Organisation"], ["state", "State"], ["start", "From"], ["end", "To"], ["people", "People"], ["duties", "Duties"], ...cash].map(([key, header]) => ({ key, header })))}><Download className="mr-1.5 h-4 w-4" />Export</Button> : undefined}
+        actions={<>
+          <OldRecordsButton month={`${year}-${String(monthIdx + 1).padStart(2, "0")}`} label={what === "attendance" ? "Duty approvals" : what === "payroll" ? "Registers and sheets" : "Old invoices"}
+            kinds={what === "attendance" ? ["duty_approval", "duty_agreed"] : what === "payroll" ? ["register_file", "deduction_recovery", "challan", "extra_duty", "salary_payment"] : ["invoice"]} />
+          {canExport(what) ? <Button variant="outline" size="sm" disabled={!list.length} onClick={() => downloadCsv(`${what}_${title.replace(" ", "_")}`, list as unknown as Record<string, unknown>[], [["code", "Client ID"], ["name", "Client"], ["org", "Organisation"], ["state", "State"], ["start", "From"], ["end", "To"], ["people", "People"], ["duties", "Duties"], ...cash].map(([key, header]) => ({ key, header })))}><Download className="mr-1.5 h-4 w-4" />Export</Button> : null}
+        </>}
         filters={<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <LabeledMultiSelectFilter label="Organization" selected={org} onChange={setOrg} options={orgs.map((o) => ({ value: o, label: o }))} allLabel={`All organizations (${orgs.length})`} />
           <LabeledMultiSelectFilter label="State" selected={state} onChange={setState} options={states.map((o) => ({ value: o, label: o }))} allLabel={`All states (${states.length})`} />

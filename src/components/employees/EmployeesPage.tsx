@@ -4818,7 +4818,7 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
               : "Everyone joining or coming back — add, approve step by step, and track who it is waiting on."
             : "Everyone who works with Radiant. Switch between active and inactive, and filter."
         }
-        actions={pageMode === "joiners" ? <OldRecordsButton label="Old candidates" kinds={["candidate"]} /> : <OldRecordsButton label="Old exits" kinds={["exit", "employee", "document", "field_officer", "office_user", "letter_template"]} />}
+        actions={pageMode === "joiners" ? <OldRecordsButton label="Old candidates" kinds={["candidate"]} /> : <OldRecordsButton label="Old exits" kinds={["exit", "employee", "document", "bank_check", "field_officer", "office_user", "letter_template"]} />}
         kpis={
           <>
             {(tab === "employee"

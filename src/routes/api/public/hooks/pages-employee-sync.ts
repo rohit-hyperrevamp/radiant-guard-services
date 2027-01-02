@@ -12,6 +12,7 @@ import {
   type PagesEmployee,
   type PagesExit,
 } from "@/lib/pages-employee-sync";
+import { monthName } from "@/lib/pages-archive";
 import { countAnswer, PAGES_LISTS, type PagesCount } from "@/lib/pages-review";
 import { cleanRecord, copyRow, fileKind, nextCursor, pageOf, safePagesPath, type CopySpec } from "@/lib/pages-copy";
 import { fillOnlyPatch, profileFromPages } from "@/lib/pages-employee-profile";
@@ -455,7 +456,7 @@ async function runCopyJobs(get: PagesClient, admin: any, userId: string, budgetM
       if (!safePagesPath(spec.path)) throw new Error("address not allowed");
       if (spec.what === "file") {
         const file_path = await saveFile(get, db, spec.path, `${spec.kind}/${job.id.replace(/[^a-z0-9_-]+/gi, "_")}`, Math.max(20_000, left() - 15_000));
-        const { error: e } = await db.from("pages_record_archive").upsert({ kind: spec.kind, module: spec.module ?? "payroll", source_id: spec.offset, name: spec.title, title: spec.title, record_date: `${spec.month}-01`, details: { month: spec.month }, file_path }, { onConflict: "kind,source_id" });
+        const { error: e } = await db.from("pages_record_archive").upsert({ kind: spec.kind, module: spec.module ?? "payroll", source_id: spec.offset, name: spec.title, title: `${spec.title}, ${monthName(spec.month ?? "")}`, record_date: `${spec.month}-01`, details: { month: spec.month }, file_path }, { onConflict: "kind,source_id" });
         if (e) throw new Error(e.message);
         return void (await mark(job.id, { saved: 1, total: 1, problem: null, done_at: new Date().toISOString() }));
       }

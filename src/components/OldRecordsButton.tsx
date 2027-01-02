@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { downloadCsv } from "@/lib/csv-export";
 import { errorText } from "@/lib/form-copy";
-import { archiveSearch, contractRoles, oldRecordKinds, recordLines } from "@/lib/pages-archive";
+import { archiveSearch, contractRoles, monthName, nextMonth, oldRecordKinds, recordLines } from "@/lib/pages-archive";
 import { useCurrentPermissions } from "@/lib/rbac";
 
 export type OldRecord = {
@@ -23,17 +23,18 @@ const inr = (n: unknown) => Number(n || 0).toLocaleString("en-IN", { minimumFrac
 const day = (d: string | null) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "");
 
 /** One-page reader of an old list; the database decides who may read which kind. */
-function oldRecordsQuery(kind: string, q: string, from: number, to: number, count: boolean) {
+function oldRecordsQuery(kind: string, q: string, month: string, from: number, to: number, count: boolean) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let qb = (supabase.from as any)("pages_record_archive")
     .select("id,kind,employee_code,client_code,name,record_date,title,amount,status,details,file_path", count ? { count: "exact" } : undefined)
     .eq("kind", kind).order("record_date", { ascending: false, nullsFirst: false }).order("id");
+  if (month) qb = qb.gte("record_date", `${month}-01`).lt("record_date", nextMonth(month));
   for (const w of archiveSearch(q).split(" ").filter(Boolean)) qb = qb.or(["name", "employee_code", "client_code", "title", "status"].map((c) => `${c}.ilike.%${w}%`).join(","));
   return qb.range(from, to);
 }
 
 /** The old lists that belong to this page, in a window on the page itself. Hidden when the person may see none of them. */
-export function OldRecordsButton({ kinds, label = "Old records" }: { kinds: string[]; label?: string }) {
+export function OldRecordsButton({ kinds, label = "Old records", month }: { kinds: string[]; label?: string; /** Opens on this month, "2024-05"; the person can switch to all months. */ month?: string }) {
   const { can, canExplicit, canSub, isSuperAdmin } = useCurrentPermissions();
   const [open, setOpen] = useState(false);
   const mine = oldRecordKinds(kinds, (module) => isSuperAdmin || (module === "inventory_cost" ? canExplicit("inventory", "view_costs") : module === "inventory" ? canSub("inventory", "stock_report") : can(module)));
@@ -43,26 +44,27 @@ export function OldRecordsButton({ kinds, label = "Old records" }: { kinds: stri
       <Button type="button" variant="outline" className="rounded-full" onClick={() => setOpen(true)}><Archive className="h-4 w-4" />{label}</Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[92vh] max-w-4xl overflow-y-auto sm:max-w-4xl">
-          {open && <OldRecordsList kinds={mine} title={label} />}
+          {open && <OldRecordsList kinds={mine} title={label} month={month} />}
         </DialogContent>
       </Dialog>
     </>
   );
 }
 
-function OldRecordsList({ kinds, title }: { kinds: ReturnType<typeof oldRecordKinds>; title: string }) {
+function OldRecordsList({ kinds, title, month }: { kinds: ReturnType<typeof oldRecordKinds>; title: string; month?: string }) {
   const { canExport } = useCurrentPermissions();
   const [key, setKey] = useState(kinds[0].key);
   const [q, setQ] = useState("");
+  const [only, setOnly] = useState(month ?? "");
   const [page, setPage] = useState(0);
   const [row, setRow] = useState<OldRecord | null>(null);
   const [exporting, setExporting] = useState(false);
   const term = useDeferredValue(q);
   const kind = kinds.find((k) => k.key === key) ?? kinds[0];
   const { data, error, isFetching, refetch } = useQuery({
-    queryKey: ["old-records", kind.key, term, page],
+    queryKey: ["old-records", kind.key, term, only, page],
     queryFn: async () => {
-      const r = await oldRecordsQuery(kind.key, term, page * PAGE, page * PAGE + PAGE - 1, true);
+      const r = await oldRecordsQuery(kind.key, term, only, page * PAGE, page * PAGE + PAGE - 1, true);
       if (r.error) throw r.error;
       return { rows: (r.data ?? []) as OldRecord[], count: (r.count ?? 0) as number };
     },
@@ -74,7 +76,7 @@ function OldRecordsList({ kinds, title }: { kinds: ReturnType<typeof oldRecordKi
     try {
       const all: OldRecord[] = [];
       for (let from = 0; ; from += 1000) {
-        const r = await oldRecordsQuery(kind.key, term, from, from + 999, false);
+        const r = await oldRecordsQuery(kind.key, term, only, from, from + 999, false);
         if (r.error) throw r.error;
         all.push(...((r.data ?? []) as OldRecord[]));
         if ((r.data ?? []).length < 1000) break;
@@ -104,6 +106,12 @@ function OldRecordsList({ kinds, title }: { kinds: ReturnType<typeof oldRecordKi
           <Select value={kind.key} onValueChange={(v) => { setKey(v); setPage(0); }}>
             <SelectTrigger className="h-10 w-full rounded-full sm:w-64" aria-label="Kind of record"><SelectValue /></SelectTrigger>
             <SelectContent>{kinds.map((k) => <SelectItem key={k.key} value={k.key}>{k.label}</SelectItem>)}</SelectContent>
+          </Select>
+        )}
+        {month && (
+          <Select value={only || "all"} onValueChange={(v) => { setOnly(v === "all" ? "" : v); setPage(0); }}>
+            <SelectTrigger className="h-10 w-full rounded-full sm:w-40" aria-label="Month"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value={month}>{monthName(month)}</SelectItem><SelectItem value="all">All months</SelectItem></SelectContent>
           </Select>
         )}
         <div className="min-w-0 flex-1"><RegisterSearch value={q} onChange={(v) => { setQ(v); setPage(0); }} placeholder="Search name or ID" /></div>

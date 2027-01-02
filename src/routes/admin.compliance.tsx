@@ -1,3 +1,4 @@
+import { OldRecordsButton } from "@/components/OldRecordsButton";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
@@ -228,6 +229,7 @@ function CompliancePage() {
         crumbs={[{ label: "Compliance" }]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <OldRecordsButton label="Old compliance sheets" kinds={["register_file", "challan", "tax_slab", "labour_fund_rule", "esic_code"]} />
             <MonthYearPicker value={ym} onChange={setYm} />
             {section === "tools" && showExceptions && (
               <Button

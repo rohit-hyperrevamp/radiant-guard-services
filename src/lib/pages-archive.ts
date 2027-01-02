@@ -6,6 +6,12 @@ export const monthName = (key: string) => {
   return `${ARCHIVE_MONTHS[m - 1] ?? ""} ${y}`;
 };
 
+/** First day of the month after "2024-12". */
+export const nextMonth = (key: string) => {
+  const [y, m] = key.split("-").map(Number);
+  return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
+};
+
 /** What kinds of old record there are, in the order of the picker. Each follows the access of its own area (database rule). */
 export const RECORD_KINDS: { key: string; label: string; module: "employees" | "payroll" | "contracts" | "inventory" | "inventory_cost" | "invoice" }[] = [
   { key: "contract", label: "Client contracts", module: "contracts" },
