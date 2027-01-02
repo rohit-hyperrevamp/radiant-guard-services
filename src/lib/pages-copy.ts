@@ -24,6 +24,8 @@ export type CopySpec = {
   drop?: string[];
   /** The list is asked through its search form (only Pages' "paginated" lists, which never save anything). */
   search?: boolean;
+  /** Where the copy stands; written by the copier. */
+  cursor?: Cursor;
 };
 
 const NEVER = /generate|create|delete|destroy|remove|approve|reject|send|sync|upload|import|duplicate|logout|\.\.|\/\//i;
@@ -95,31 +97,26 @@ export function pageOf(j: unknown): { rows: unknown[]; last: number; total: numb
   return { rows, last: Number(box?.last_page ?? 1), total: Number(box?.total ?? rows.length) };
 }
 
+/** Where a list stands: how many records are behind us and how many are asked at once. */
+export type Cursor = { offset: number; size: number };
+
 /**
- * One part of a list. A single broken record makes Pages refuse the whole part, so a refused part is
- * asked again in halves until only the broken record is left out. `broken` holds their places in the list.
+ * The next step through a list. A single broken record makes Pages refuse the whole part it lies in, so a refused
+ * part is asked again at half the size until only the broken record is left out; after that the parts grow again.
+ * Every step is saved, so a stopped run never starts a hard part from the beginning. null = give up on the list.
  */
-export async function readPart(ask: (per: number, page: number) => Promise<unknown>, per: number, page: number): Promise<{ rows: unknown[]; last: number; total: number; broken: number[] }> {
-  const inner = async (size: number, no: number): Promise<{ rows: unknown[]; total: number; broken: number[] }> => {
-    try {
-      const p = pageOf(await ask(size, no));
-      return { rows: p.rows, total: p.total, broken: [] };
-    } catch (e) {
-      if (!/\(500\)/.test(String((e as Error)?.message ?? e))) throw e;
-      if (size === 1) return { rows: [], total: 0, broken: [no] };
-      const a = await inner(size / 2, no * 2 - 1);
-      const b = await inner(size / 2, no * 2);
-      return { rows: [...a.rows, ...b.rows], total: Math.max(a.total, b.total), broken: [...a.broken, ...b.broken] };
-    }
-  };
-  if (per & (per - 1)) {
-    const p = pageOf(await ask(per, page));
-    return { ...p, broken: [] };
+export function nextCursor(c: Cursor, per: number, ok: boolean): (Cursor & { broken?: number }) | null {
+  if (ok) {
+    let { size } = c;
+    const offset = c.offset + size;
+    while (size < per && offset % (size * 2) === 0) size *= 2;
+    return { offset, size };
   }
-  const r = await inner(per, page);
-  // Everything refused, down to single records: Pages itself is not answering.
-  if (r.broken.length === per && per > 1) throw new Error("Pages refused the whole part");
-  return { ...r, last: Math.max(1, Math.ceil(r.total / per)) };
+  if (c.size === 1) {
+    const grown = nextCursor(c, per, true)!;
+    return { ...grown, broken: c.offset + 1 };
+  }
+  return c.size % 2 ? null : { offset: c.offset, size: c.size / 2 };
 }
 
 /** What a downloaded file really is, by its first bytes; null = not a file (an error page or nothing). */

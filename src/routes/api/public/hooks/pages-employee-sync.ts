@@ -13,7 +13,7 @@ import {
   type PagesExit,
 } from "@/lib/pages-employee-sync";
 import { countAnswer, PAGES_LISTS, type PagesCount } from "@/lib/pages-review";
-import { cleanRecord, copyRow, fileKind, readPart, safePagesPath, type CopySpec } from "@/lib/pages-copy";
+import { cleanRecord, copyRow, fileKind, nextCursor, pageOf, safePagesPath, type CopySpec } from "@/lib/pages-copy";
 import { fillOnlyPatch, profileFromPages } from "@/lib/pages-employee-profile";
 
 // Nightly Pages Payroll -> Radiant employee sync (pg_cron, day end). Pages is only READ.
@@ -395,6 +395,21 @@ async function countPagesLists(get: PagesClient, userId: string, from: number, b
   return { lists: PAGES_LISTS.length, from, done: counts.length, counts };
 }
 
+/**
+ * Answers the caller at once and carries on with the work afterwards. The database sends all its web calls through one
+ * queue, so a call that keeps it waiting for minutes holds up every alert behind it. Without a host that can carry on, it waits.
+ */
+async function answerThenWork(work: Promise<unknown>): Promise<Response> {
+  const host = (globalThis as Record<symbol, any>)[Symbol.for("@vercel/request-context")]?.get?.();
+  const safe = work.catch((e) => ({ error: errorText(e) }));
+  if (typeof host?.waitUntil === "function") {
+    host.waitUntil(safe);
+    return Response.json({ started: true }, { status: 202 });
+  }
+  const r = (await safe) as { error?: string };
+  return Response.json(r, { status: r?.error ? 500 : 200 });
+}
+
 const REGISTERS = "pages-registers";
 
 /** One file of Pages into the private register store; answers where it lies. Some reports come as a link to the file. */
@@ -444,14 +459,27 @@ async function runCopyJobs(get: PagesClient, admin: any, userId: string, budgetM
         if (e) throw new Error(e.message);
         return void (await mark(job.id, { saved: 1, total: 1, problem: null, done_at: new Date().toISOString() }));
       }
-      for (let last = page; page <= last && left() > 15_000; page++) {
-        const join = spec.path.includes("?") ? "&" : "?";
-        const part = await readPart((per, no) => spec.search && /\/paginated$/.test(spec.path)
-          ? get(`${spec.path}/${per}`, { page: no, per_page: per, paginate: true, searchQuery: "", user_id: Number(userId) })
-          : get(`${spec.path}${join}per_page=${per}&page=${no}&paginate=true&user_id=${userId}`), spec.per ?? 500, page);
-        if (part.broken.length) missing = [...missing, ...part.broken.map((n) => ({ broken_in_pages: n }))].slice(0, 5000);
-        last = part.last;
-        const rows = part.rows.map((r, i) => copyRow(spec, r, (page - 1) * (spec.per ?? 500) + i)).filter((r) => r != null) as any[];
+      const per = spec.per ?? 500;
+      const join = spec.path.includes("?") ? "&" : "?";
+      let cur = spec.cursor ?? { offset: (page - 1) * per, size: per };
+      while (left() > 30_000) {
+        const no = cur.offset / cur.size + 1;
+        let part: ReturnType<typeof pageOf>;
+        try {
+          part = pageOf(await (spec.search && /\/paginated$/.test(spec.path)
+            ? get(`${spec.path}/${cur.size}`, { page: no, per_page: cur.size, paginate: true, searchQuery: "", user_id: Number(userId) })
+            : get(`${spec.path}${join}per_page=${cur.size}&page=${no}&paginate=true&user_id=${userId}`)));
+        } catch (e) {
+          const next = /\(500\)/.test(errorText(e)) ? nextCursor(cur, per, false) : null;
+          // Two hundred broken records on end: Pages itself is not answering.
+          if (!next || missing.filter((m: any) => m.broken_in_pages > cur.offset - 200).length >= 200) throw e;
+          if (next.broken) missing = [...missing, { broken_in_pages: next.broken }].slice(0, 5000);
+          cur = { offset: next.offset, size: next.size };
+          await mark(job.id, { spec: { ...spec, cursor: cur }, missing, problem: `broken record near ${cur.offset + 1}` });
+          continue;
+        }
+        const at = cur.offset;
+        const rows = part.rows.map((r, i) => copyRow(spec, r, at + i)).filter((r) => r != null) as any[];
         skipped += part.rows.length - rows.length;
         if (spec.what === "check") {
           for (let i = 0; i < rows.length; i += 200) {
@@ -465,7 +493,7 @@ async function runCopyJobs(get: PagesClient, admin: any, userId: string, budgetM
         } else {
           const lines: any[] = [];
           for (const [i, r] of part.rows.entries()) {
-            const row = copyRow(spec, r, (page - 1) * (spec.per ?? 500) + i);
+            const row = copyRow(spec, r, at + i);
             if (!row) continue;
             const url = spec.at?.file?.map((p) => p.split(".").reduce<any>((o, k) => o?.[k], r)).find((v) => typeof v === "string" && /^https:/.test(v));
             lines.push(url ? { ...row, file_path: await saveFile(get, db, url, `${spec.kind}/${row.source_id}`, 60_000) } : row);
@@ -476,7 +504,12 @@ async function runCopyJobs(get: PagesClient, admin: any, userId: string, budgetM
           }
         }
         saved += rows.length;
-        await mark(job.id, { next_page: page + 1, last_page: last, total: part.total, saved, skipped, missing, problem: null, tries: 0, ...(page >= last ? { done_at: new Date().toISOString() } : {}) });
+        cur = nextCursor(cur, per, true)!;
+        page = Math.floor(cur.offset / per) + 1;
+        const total = Math.max(part.total, Number(job.total ?? 0));
+        const over = cur.offset >= total;
+        await mark(job.id, { spec: { ...spec, cursor: cur }, next_page: page, last_page: Math.ceil(total / per), total, saved, skipped, missing, problem: null, tries: 0, ...(over ? { done_at: new Date().toISOString() } : {}) });
+        if (over) break;
       }
     } catch (e) {
       await mark(job.id, { tries: Number(job.tries) + 1, problem: errorText(e).slice(0, 400) });
@@ -520,7 +553,7 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
               throw new Error("Pages sign-in not configured (PAGES_EMAIL / PAGES_PASSWORD)");
             const get = await signIn(email, password);
             if (mode === "count") return Response.json(await countPagesLists(get, process.env["PAGES_USER_ID"] ?? "38217", from, 180_000));
-            if (mode === "copy") return Response.json(await runCopyJobs(get, supabaseAdmin as any, process.env["PAGES_USER_ID"] ?? "38217", 200_000));
+            if (mode === "copy") return answerThenWork(runCopyJobs(get, supabaseAdmin as any, process.env["PAGES_USER_ID"] ?? "38217", 200_000));
             if (mode === "probe") {
               // What one address answers, with every hidden detail taken out: to set up a copy job.
               if (!safePagesPath(path)) return Response.json({ error: "address not allowed" }, { status: 400 });
@@ -530,15 +563,16 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
               const json = buf[0] === 0x7b || buf[0] === 0x5b ? cleanRecord(JSON.parse(new TextDecoder().decode(buf))) : null;
               return Response.json({ status: res.status, ms: Date.now() - began, bytes: buf.length, type: res.headers.get("content-type"), file: fileKind(buf), body: json ? JSON.stringify(json).slice(0, 4000) : null });
             }
-            if (mode === "old") return Response.json(await copyOldPeople(get, supabaseAdmin as any, 200_000));
-            const result = await copyProfilesAndFiles(get, supabaseAdmin as any, 200_000);
-            // Everyone in Radiant is done: carry on with the people only Pages knows.
-            if (!result.employees) {
-              const old = await copyOldPeople(get, supabaseAdmin as any, 200_000);
-              // And when those are done too, whatever is still open of the old lists and registers.
-              return Response.json(old.old_people || old.left ? old : await runCopyJobs(get, supabaseAdmin as any, process.env["PAGES_USER_ID"] ?? "38217", 190_000));
-            }
-            return Response.json(result);
+            if (mode === "old") return answerThenWork(copyOldPeople(get, supabaseAdmin as any, 200_000));
+            return answerThenWork(
+              (async () => {
+                const result = await copyProfilesAndFiles(get, supabaseAdmin as any, 200_000);
+                if (result.employees) return result;
+                // Everyone in Radiant is done: carry on with the people only Pages knows, then with what is open of the old lists.
+                const old = await copyOldPeople(get, supabaseAdmin as any, 200_000);
+                return old.old_people || old.left ? old : runCopyJobs(get, supabaseAdmin as any, process.env["PAGES_USER_ID"] ?? "38217", 190_000);
+              })(),
+            );
           } catch (e) {
             return Response.json({ error: errorText(e) }, { status: 500 });
           }
