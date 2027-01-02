@@ -1,5 +1,6 @@
 import { fetchAllPages } from "@/lib/supabase-batch";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { changedFields, clashMessage } from "./changed-fields";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { useAuth } from "@/lib/auth";
@@ -990,10 +991,19 @@ export function useUnits({ load = true }: { load?: boolean } = {}) {
   });
 
   const updateMut = useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: Omit<Unit, "id"> }) => {
+    mutationFn: async ({ id, data, opened }: { id: string; data: Omit<Unit, "id">; opened: Omit<Unit, "id"> }) => {
+      const { data: current, error: readError } = await supabase.from("units").select("*").eq("id", id).maybeSingle();
+      if (readError) throw readError;
+      if (!current) throw new Error("This client could not be read. Please try again.");
+      const { id: _id, ...now } = rowToUnit(current as unknown as UnitRow);
+      void _id;
+      // Only what was changed in the form: newer changes by others (status, GST, payroll window …) stay.
+      const { patch, clashes } = changedFields(unitToRow(opened), unitToRow(data), unitToRow(now));
+      if (clashes.length) throw new Error(clashMessage(clashes));
+      if (!Object.keys(patch).length) return;
       const { data: updated, error } = await supabase
         .from("units")
-        .update(unitToRow(data) as never)
+        .update(patch as never)
         .eq("id", id)
         .select("id")
         .maybeSingle();
@@ -1039,9 +1049,9 @@ export function useUnits({ load = true }: { load?: boolean } = {}) {
     }
   };
 
-  const updateUnit = async (id: string, data: Omit<Unit, "id">): Promise<Result> => {
+  const updateUnit = async (id: string, data: Omit<Unit, "id">, opened: Omit<Unit, "id">): Promise<Result> => {
     try {
-      await updateMut.mutateAsync({ id, data });
+      await updateMut.mutateAsync({ id, data, opened });
       return { ok: true };
     } catch (e) {
       return { ok: false, error: friendlyDbError(e, "unit") };

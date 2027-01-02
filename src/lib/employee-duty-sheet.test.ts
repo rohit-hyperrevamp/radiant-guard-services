@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { buildDutySheets, markAsPaid } from "./employee-duty-sheet";
+import { describe, expect, it } from "vitest";
+import { buildDutySheets, markAsPaid, markWithNewOt, otKeptWithNewCode } from "./employee-duty-sheet";
 import type { DutyFeed, DutyRow } from "./guard-duty-count";
 const codes = [{ code: "P", counts_as_present: true, day_value: 1 }, { code: "WO", counts_as_present: false, day_value: 0 }];
 const day = (i: number) => new Date(Date.UTC(2026, 10, 21 + i)).toISOString().slice(0, 10);
@@ -34,4 +34,25 @@ it("leaves a mark alone when the option is off or the mark is newer than the cou
   expect(markAsPaid(mark(16), off, "B")).toEqual(mark(16));
   expect(markAsPaid(mark(16), undefined, "B")).toEqual(mark(16));
   expect(markAsPaid(mark(16, { ot_hours: 2 }), on, "B")).toMatchObject({ code: "", ot_hours: 2 });
+});
+
+describe("writing over a day the sheet shows as counted", () => {
+  const savedOt = { code: "", ot_hours: 1 }, shownP = { code: "P", ot_hours: 0 };
+  const savedP = { code: "P", ot_hours: 0 }, shownOt = { code: "", ot_hours: 1 };
+  it("a duty stored as OT but shown as P does not stay behind A, Clear or P", () => {
+    expect(otKeptWithNewCode(savedOt, shownP)).toBe(0);
+  });
+  it("a saved P shown as OT leaves nothing behind; real OT marked on the sheet stays", () => {
+    expect(otKeptWithNewCode(savedP, shownOt)).toBe(0);
+    expect(otKeptWithNewCode({ code: "P", ot_hours: 1 }, { code: "P", ot_hours: 1 })).toBe(1);
+    expect(otKeptWithNewCode(savedOt, savedOt)).toBe(1);
+    expect(otKeptWithNewCode(undefined, undefined)).toBe(0);
+  });
+  it("changing OT keeps the saved P", () => {
+    expect(markWithNewOt(savedP, shownOt, 1)).toEqual({ code: "P", ot_hours: 0 });
+    expect(markWithNewOt(savedP, shownOt, 2)).toEqual({ code: "P", ot_hours: 1 });
+    expect(markWithNewOt(savedP, savedP, 1)).toEqual({ code: "P", ot_hours: 1 });
+    expect(markWithNewOt(savedOt, shownP, 1)).toEqual({ code: "P", ot_hours: 1 });
+    expect(markWithNewOt(undefined, undefined, 0.5)).toEqual({ code: "", ot_hours: 0.5 });
+  });
 });

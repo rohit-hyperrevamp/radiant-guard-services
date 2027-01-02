@@ -270,12 +270,13 @@ function FieldOfficerDashboard() {
     initialDataUpdatedAt: 0,
     queryFn: async (): Promise<FoBase> => {
       // Rehires can leave two live rows on one mobile — pick ours, never throw.
-      const { data: meRows } = await supabase
+      const { data: meRows, error: meRowsError } = await supabase
         .from("candidates")
         .select("id,unit_id,status,is_enabled,approved_at,created_at,updated_at")
         .eq("mobile", phone)
         .neq("status", "inactive")
         .limit(10);
+      if (meRowsError) throw meRowsError;
       const meRow = pickSelfEmployee(
         (meRows ?? []) as Array<{ id: string; unit_id: string | null; status: string | null }>,
       );
@@ -294,6 +295,7 @@ function FieldOfficerDashboard() {
           .eq("candidate_id", meId),
         supabase.from("candidate_units").select("unit_id,is_primary").eq("candidate_id", meId),
       ]);
+      for (const r of [resolvedUnitsRes, scopeRes, cuRes]) if ("error" in r && r.error) throw r.error;
       const scopeRows = (scopeRes.data ?? []) as Array<{ scope_id: string; scope_type: string }>;
       const scopeCustomerIds = scopeRows
         .filter((r) => r.scope_type === "customer")
@@ -309,23 +311,25 @@ function FieldOfficerDashboard() {
       for (const r of legacyUnits) unitIdSet.add(r.unit_id);
       for (const r of scopeRows) if (r.scope_type === "unit") unitIdSet.add(r.scope_id);
       if (scopeCustomerIds.length) {
-        const { data: orgUnits } = await supabase
+        const { data: orgUnits, error: orgUnitsError } = await supabase
           .from("units")
           .select("id")
           .eq("status", "active")
           .in("customer_id", scopeCustomerIds)
           .eq("is_billable", true);
+        if (orgUnitsError) throw orgUnitsError;
         for (const r of (orgUnits ?? []) as Array<{ id: string }>) unitIdSet.add(r.id);
       }
       unitIdSet.delete(RADIANT_BILLING_UNIT_ID);
       if (!unitIdSet.size) return base;
 
       // Single scoped read: only my units, with everything the card needs.
-      const { data: unitRowsRaw } = await supabase
+      const { data: unitRowsRaw, error: unitRowsRawError } = await supabase
         .from("units")
         .select("id,code,name,customer_id,branch_id,is_billable")
         .eq("status", "active")
         .in("id", Array.from(unitIdSet));
+      if (unitRowsRawError) throw unitRowsRawError;
       const unitRows = (
         (unitRowsRaw ?? []) as Array<{
           id: string;
@@ -342,10 +346,11 @@ function FieldOfficerDashboard() {
       ) as string[];
       const custMap = new Map<string, string>();
       if (customerIds.length) {
-        const { data: custs } = await supabase
+        const { data: custs, error: custsError } = await supabase
           .from("customers")
           .select("id,name")
           .in("id", customerIds);
+        if (custsError) throw custsError;
         for (const c of (custs ?? []) as Array<{ id: string; name: string }>)
           custMap.set(c.id, c.name);
       }
@@ -421,11 +426,9 @@ function FieldOfficerDashboard() {
       // be included even when their primary unit points elsewhere.
       const guardExtraUnits = new Map<string, Set<string>>();
       if (unitIds.length) {
-        const { data: cuGuards } = await supabase
-          .from("candidate_units")
-          .select("candidate_id,unit_id")
-          .in("unit_id", unitIds);
-        for (const r of (cuGuards ?? []) as Array<{ candidate_id: string; unit_id: string }>) {
+        const cuGuards = await fetchInChunks<{ candidate_id: string; unit_id: string }>(unitIds, (chunk, from, to) =>
+          supabase.from("candidate_units").select("id,candidate_id,unit_id").in("unit_id", chunk).order("id").range(from, to));
+        for (const r of cuGuards) {
           const gs = guardExtraUnits.get(r.candidate_id) ?? new Set<string>();
           gs.add(r.unit_id);
           guardExtraUnits.set(r.candidate_id, gs);
@@ -433,34 +436,21 @@ function FieldOfficerDashboard() {
       }
       const extraGuardIds = Array.from(guardExtraUnits.keys());
 
-      const teamFilters: string[] = [];
-      if (unitIds.length) teamFilters.push(`unit_id.in.(${unitIds.join(",")})`);
-      if (extraGuardIds.length) teamFilters.push(`id.in.(${extraGuardIds.join(",")})`);
-
-      // Paged: a large team must not stop at PostgREST's 1,000-row cap.
-      const guardList = teamFilters.length
-        ? await fetchAllPages<{
-            id: string;
-            full_name: string;
-            employee_code: string | null;
-            designation_id: string | null;
-            unit_id: string | null;
-            created_at: string | null;
-          }>((from, to) =>
-            supabase
-              .from("candidates")
-              .select(
-                "id,full_name,employee_code,designation_id,unit_id,role_key,status,is_enabled,created_at",
-              )
-              .in("role_key", ["guard", "security_guard"])
-              .eq("status", "active")
-              .eq("is_enabled", true)
-              .or(teamFilters.join(","))
-              .order("full_name", { ascending: true })
-              .order("id", { ascending: true })
-              .range(from, to),
-          )
-        : [];
+      // Paged and in small groups of ids: a large team must not stop at 1,000 rows or make an address too long to send.
+      type TeamGuard = { id: string; full_name: string; employee_code: string | null; designation_id: string | null; unit_id: string | null; created_at: string | null };
+      const teamBy = (column: "unit_id" | "id", ids: string[]) =>
+        fetchInChunks<TeamGuard>(ids, (chunk, from, to) =>
+          supabase
+            .from("candidates")
+            .select("id,full_name,employee_code,designation_id,unit_id,role_key,status,is_enabled,created_at")
+            .in("role_key", ["guard", "security_guard"])
+            .eq("status", "active")
+            .eq("is_enabled", true)
+            .in(column, chunk)
+            .order("id")
+            .range(from, to));
+      const [atUnits, posted] = await Promise.all([teamBy("unit_id", unitIds), teamBy("id", extraGuardIds)]);
+      const guardList = [...new Map([...atUnits, ...posted].map((g) => [g.id, g])).values()].sort((a, b) => (a.full_name ?? "").localeCompare(b.full_name ?? ""));
 
       // Co-field-officers on my units — scoped by unit / branch / customer ids only.
       const coFoByUnit: Record<string, CoFo[]> = {};
@@ -479,12 +469,14 @@ function FieldOfficerDashboard() {
             .eq("role_key", "field_officer")
             .in("status", ["active", "approved"])
             .eq("is_enabled", true),
-          supabase.from("candidate_units").select("candidate_id,unit_id").in("unit_id", unitIds),
+          fetchInChunks<{ candidate_id: string; unit_id: string }>(unitIds, (chunk, from, to) =>
+            supabase.from("candidate_units").select("id,candidate_id,unit_id").in("unit_id", chunk).order("id").range(from, to)).then((data) => ({ data, error: null })),
           supabase
             .from("employee_scope_assignments")
             .select("candidate_id,scope_id,scope_type")
             .in("scope_id", scopeIds),
         ]);
+        for (const r of [foRes, foCuRes, foEsaRes]) if ("error" in r && r.error) throw r.error;
         const fos = (
           (foRes.data ?? []) as Array<{
             id: string;
@@ -544,6 +536,7 @@ function FieldOfficerDashboard() {
           : Promise.resolve({ data: [] as Array<{ id: string; name: string }> }),
         supabase.from("attendance_codes").select("code,counts_as_present"),
       ]);
+      for (const r of [mineRes, desigsRes, codesRes]) if ("error" in r && r.error) throw r.error;
       const desigMap = new Map(
         ((desigsRes.data ?? []) as Array<{ id: string; name: string }>).map((d) => [d.id, d.name]),
       );
@@ -652,18 +645,20 @@ function FieldOfficerDashboard() {
             UNASSIGNED;
           demandsByUnit[uid] = (demandsByUnit[uid] ?? 0) + 1;
         }
-      } catch {
-        /* ignore */
+      } catch (e) {
+        // Shown as "could not load", never as zero.
+        throw e instanceof Error ? e : new Error(errorText(e, "Stock could not be read"));
       }
 
       let myStockQty = 0;
       let myStockSkus = 0;
       try {
-        const { data: myBal } = await supabase
+        const { data: myBal, error: myBalError } = await supabase
           .from("inv_stock_balances" as never)
           .select("item_id,size_value,qty")
           .eq("location_type", "field_officer")
           .eq("location_id", meId);
+        if (myBalError) throw myBalError;
         for (const b of (myBal ?? []) as Array<{ qty: number }>) {
           const q = Number(b.qty) || 0;
           if (q > 0) {
@@ -672,18 +667,17 @@ function FieldOfficerDashboard() {
           }
         }
         if (guardIds.length) {
-          const { data: bal } = await supabase
-            .from("inv_stock_balances" as never)
-            .select("location_type,location_id,qty")
-            .in("location_type", ["guard", "security_guard", "field_officer"])
-            .in("location_id", [meId, ...guardIds]);
-          for (const b of (bal ?? []) as Array<{ location_id: string; qty: number }>) {
+          const bal = await fetchInChunks<{ location_id: string; qty: number }>([meId, ...guardIds], (chunk, from, to) =>
+            supabase.from("inv_stock_balances" as never).select("id,location_type,location_id,qty")
+              .in("location_type", ["guard", "security_guard", "field_officer"]).in("location_id", chunk).order("id").range(from, to));
+          for (const b of bal) {
             const uid = guardIdToUnit.get(b.location_id) ?? UNASSIGNED;
             if (b.qty > 0) inventoryByUnit[uid] = (inventoryByUnit[uid] ?? 0) + 1;
           }
         }
-      } catch {
-        /* ignore */
+      } catch (e) {
+        // Shown as "could not load", never as zero.
+        throw e instanceof Error ? e : new Error(errorText(e, "Stock could not be read"));
       }
 
       const guardsTotal = new Set(guardList.map((g) => g.id)).size;
@@ -856,6 +850,12 @@ function FieldOfficerDashboard() {
   return (
     <DashboardShell rightExtras={<FoPeopleInsights />} fixedRightRail>
       <div className="space-y-3 sm:space-y-4">
+        {(baseQ.isError || statsQ.isError) && (
+          <p role="alert" className="rounded-2xl border border-border bg-card p-3 text-sm text-muted-foreground">
+            Your clients and team could not be refreshed, so the numbers below may be old.{" "}
+            <button type="button" className="font-medium text-accent" onClick={() => { void baseQ.refetch(); void statsQ.refetch(); }}>Try again</button>
+          </p>
+        )}
         <SecondaryDutyCard />
         <SiteAttendanceShortcuts />
         <FieldShortcuts
@@ -1769,8 +1769,11 @@ function ManageGuardUnitsDialog({
         supabase.from("candidates").select("unit_id").eq("id", guard.id).maybeSingle(),
       ]);
       if (cancel) return;
-      if (error) {
-        toast.error(error.message || "Failed to load client mappings");
+      if (error || candRes.error) {
+        // Never offer a guess to save: closed until the real clients are read.
+        toast.error("This guard's clients could not be read. Please open it again.");
+        onClose();
+        return;
       }
       const rows = (data ?? []) as Array<{
         unit_id: string;
@@ -1827,10 +1830,7 @@ function ManageGuardUnitsDialog({
     if (!ok) return;
     setSaving(true);
     try {
-      const { error } = await supabase
-        .from("candidate_units")
-        .delete()
-        .eq("candidate_id", guard.id);
+      const { error } = await supabase.rpc("save_employee_postings" as never, { _candidate: guard.id, _lines: [], _removed: [...initial] } as never);
       if (error) throw error;
       const { error: homeErr } = await supabase
         .from("candidates")
@@ -1838,7 +1838,7 @@ function ManageGuardUnitsDialog({
         .eq("id", guard.id);
       if (homeErr && !homeErr.message.toLowerCase().includes("row-level security")) throw homeErr;
       toast.success(`${guard.full_name} removed from all clients`);
-      await qc.invalidateQueries({ queryKey: ["field-officer-dashboard-v4"] });
+      await Promise.all(["fo-base-v1", "fo-stats-v1"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
       await qc.invalidateQueries({ queryKey: ["my-reportees"] });
       await qc.invalidateQueries({ queryKey: ["admin", "unmapped-guards"] });
       onClose();
@@ -1892,63 +1892,14 @@ function ManageGuardUnitsDialog({
     }
     setSaving(true);
     try {
-      if (toAdd.length) {
-        const rows = toAdd.map((unit_id) => ({
-          candidate_id: guard.id,
-          unit_id,
-          is_primary: false,
-          designation_id: desigByUnit[unit_id] ?? null,
-        }));
-        const { data: inserted, error } = await supabase
-          .from("candidate_units")
-          .insert(rows)
-          .select("unit_id");
-        if (error) throw error;
-        if ((inserted ?? []).length !== rows.length) {
-          throw new Error("You don't have permission to map this guard to one of those clients.");
-        }
-      }
-      if (toRemove.length) {
-        const { data: removed, error } = await supabase
-          .from("candidate_units")
-          .delete()
-          .eq("candidate_id", guard.id)
-          .in("unit_id", toRemove)
-          .select("unit_id");
-        if (error) throw error;
-        if ((removed ?? []).length === 0) {
-          throw new Error("Could not remove the unticked unit(s) — you may not have permission.");
-        }
-      }
-      if (primaryChanged) {
-        // The DB trigger enforces a single primary, so set the new one first and
-        // then clear any stragglers.
-        const { data: promoted, error: setErr } = await supabase
-          .from("candidate_units")
-          .update({ is_primary: true })
-          .eq("candidate_id", guard.id)
-          .eq("unit_id", primaryId)
-          .select("unit_id");
-        if (setErr) throw setErr;
-        if ((promoted ?? []).length === 0) {
-          throw new Error("Could not set the primary client — you may not have permission.");
-        }
-        const { error: clearErr } = await supabase
-          .from("candidate_units")
-          .update({ is_primary: false })
-          .eq("candidate_id", guard.id)
-          .neq("unit_id", primaryId);
-        if (clearErr) throw clearErr;
-      }
-
-      for (const unitId of desigChanged) {
-        const { error: dErr } = await supabase
-          .from("candidate_units")
-          .update({ designation_id: desigByUnit[unitId] ?? null })
-          .eq("candidate_id", guard.id)
-          .eq("unit_id", unitId);
-        if (dErr) throw dErr;
-      }
+      // All together or not at all; duty hours and second lines at a client nobody touched stay as they are.
+      const order = [primaryId, ...[...selected].filter((u) => u !== primaryId)];
+      const { error } = await supabase.rpc("save_employee_postings" as never, {
+        _candidate: guard.id,
+        _lines: order.map((unit_id) => ({ unit_id, designation_id: desigByUnit[unit_id] ?? null, changed: toAdd.includes(unit_id) || desigChanged.includes(unit_id) })),
+        _removed: toRemove,
+      } as never);
+      if (error) throw error;
 
       // Keep the legacy home unit in sync so rosters, attendance and dashboards
       // follow the primary unit. The candidate's master designation mirrors the
@@ -1965,7 +1916,7 @@ function ManageGuardUnitsDialog({
         if (r.sent) toast.success(`Work order emailed to ${r.to}`);
         else toast.warning(`Work order not sent — ${r.reason}`);
       }
-      await qc.invalidateQueries({ queryKey: ["field-officer-dashboard-v4"] });
+      await Promise.all(["fo-base-v1", "fo-stats-v1"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
       await qc.invalidateQueries({ queryKey: ["my-reportees"] });
       await qc.invalidateQueries({ queryKey: ["admin", "unmapped-guards"] });
       onClose();

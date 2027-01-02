@@ -309,6 +309,7 @@ function AddPerson({ unitId, roles, onAdd, onClose }: { unitId: string; roles: M
             <SelectTrigger className="h-11"><SelectValue placeholder="Role on the contract" /></SelectTrigger>
             <SelectContent>{(rolesQ.data ?? []).map((r) => <SelectItem key={r} value={r}>{roles.get(r.split("|")[0]) ?? "Role"} · {r.split("|")[1]} hrs</SelectItem>)}</SelectContent>
           </Select>
+          {rolesQ.isError ? <button type="button" className="text-left text-xs text-destructive" onClick={() => void rolesQ.refetch()}>The roles could not be read. Try again</button> : null}
         </FormField>
         <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button data-no-confirm="true" disabled={!id || !role || busy} onClick={() => void add()}>Add</Button></DialogFooter>
       </DialogContent>

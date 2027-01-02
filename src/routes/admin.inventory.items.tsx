@@ -5,7 +5,7 @@ import { deleteInventoryProduct, productDeleteFailure } from "@/lib/inventory-pr
 import { createFileRoute } from "@tanstack/react-router";
 import { RecordViewButton } from "@/components/RecordViewButton";
 import { ScrollingText } from "@/components/ScrollingText";
-import { useDeferredValue, useCallback, useMemo, useState } from "react";
+import { useDeferredValue, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Edit2, Plus, Search, Trash2, PackageOpen, History, PackagePlus } from "lucide-react";
 import { adjustStock, itemCostList, productName, useCanViewCosts } from "@/lib/inventory-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -199,10 +199,16 @@ function ItemsPage() {
   });
   const groups = useMemo(() => Array.from(new Set(items.map((i) => i.item_group.trim()).filter(Boolean))).sort(), [items]);
 
+  /** Product already created in this "Add product" window: a retry after the sizes failed updates it. */
+  const addedIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (addOpen) addedIdRef.current = null;
+  }, [addOpen]);
   const addMut = useMutation({
     mutationFn: async (p: Payload): Promise<string> => {
       if (!p.name.trim()) throw new Error("Name is required");
-      const { data: seq } = await supabase.rpc("nextval" as never, { sequence_name: "inv_item_code_seq" } as never);
+      const { data: seq, error: seqError } = await supabase.rpc("nextval" as never, { sequence_name: "inv_item_code_seq" } as never);
+      if (seqError) throw seqError;
       const n = Number(seq ?? 0);
       const code = `ITM-${String(n || items.length + 1).padStart(3, "0")}`;
       const { data, error } = await supabase.from("inv_items" as never).insert({ ...toRow(p), item_code: code } as never).select("id").single();
@@ -355,7 +361,7 @@ function ItemsPage() {
         </div>
       </RegisterCard>
 
-      <ItemFormDialog open={addOpen} onOpenChange={setAddOpen} title="Add product" categories={categories} groups={groups} canCosts={canCosts} onSubmit={async (p) => { try { const id = await addMut.mutateAsync(p); void notifySaved({ title: "Saved", description: "Product added" }); return { error: null, id }; } catch (e) { return { error: errorText(e, "Failed") }; } }} />
+      <ItemFormDialog open={addOpen} onOpenChange={setAddOpen} title="Add product" categories={categories} groups={groups} canCosts={canCosts} onSubmit={async (p) => { try { const made = addedIdRef.current; if (made) await updateMut.mutateAsync({ id: made, p }); const id = made ?? (await addMut.mutateAsync(p)); addedIdRef.current = id; void notifySaved({ title: "Saved", description: "Product added" }); return { error: null, id }; } catch (e) { return { error: errorText(e, "Failed") }; } }} />
       <ItemFormDialog open={!!editing} initial={editing} initialCost={editing ? costMap.get(editing.id) ?? null : null} onOpenChange={(o) => !o && setEditing(null)} title="Edit product" categories={categories} groups={groups} canCosts={canCosts} onSubmit={async (p) => { if (!editing) return { error: null }; try { await updateMut.mutateAsync({ id: editing.id, p }); void notifySaved({ title: "Saved", description: "Updated" }); return { error: null, id: editing.id }; } catch (e) { return { error: errorText(e, "Failed") }; } }} />
 
       <AlertDialog open={!!deleting} onOpenChange={(o) => { if (!o && !deleteMut.isPending && !toggleMut.isPending) { setDeleting(null); setDeleteFailure(null); } }}>

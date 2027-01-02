@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Lock, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
+import { formatDate } from "@/lib/format";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs } from "@/components/RegisterCard";
@@ -147,7 +148,7 @@ function MoneyInner() {
     <div className="space-y-4">
       <PageHeader
         title="Money"
-        description={`${PERIOD_LABEL[period]} · ${from} to ${to}`}
+        description={`${PERIOD_LABEL[period]} · ${formatDate(from)} to ${formatDate(to)}`}
         crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
         kpis={
           <>
@@ -382,7 +383,7 @@ function AddCostForm({ branches, onSaved }: { branches: { id: string; name: stri
   return (
     <section className="min-w-0 rounded-[var(--r-card)] bg-card p-4 sm:p-5">
       <h2 className="text-base font-medium">Add transport / other cost</h2>
-      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[150px_150px_140px_1fr_200px_auto] lg:items-end">
+      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 sm:items-end md:grid-cols-3 xl:grid-cols-[150px_150px_140px_minmax(0,1fr)_200px_auto]">
         <div className="grid gap-1">
           <Label htmlFor="cost-date" className="text-xs text-muted-foreground">Date</Label>
           <Input id="cost-date" type="date" className="h-10" value={date} onChange={(e) => setDate(e.target.value)} />

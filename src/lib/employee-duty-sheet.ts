@@ -84,3 +84,25 @@ export function markAsPaid<E extends SavedMark>(saved: E, sheet: DutySheet | und
   if (!c || (c.newCode === c.code && Math.abs(c.newOt - c.ot) < 1e-6)) return saved;
   return { ...saved, code: c.newCode, ot_hours: c.newOt };
 }
+
+type MarkValue = { code?: string | null; ot_hours?: number | string | null } | null | undefined;
+const otOf = (m: MarkValue) => Number(m?.ot_hours) || 0;
+
+/**
+ * OT that stays on a day when its CODE is changed. The sheet shows the day as the salary counts it, which can
+ * differ from the row that is saved: a duty stored as OT only but shown as P must not survive as OT behind the
+ * new code; a saved P shown as OT carries no OT of its own.
+ */
+export function otKeptWithNewCode(saved: MarkValue, shown: MarkValue): number {
+  const storedAsOt = !String(saved?.code ?? "").trim() && !!String(shown?.code ?? "").trim();
+  return otOf(storedAsOt ? shown : saved);
+}
+
+/** The row to save when a day's OT is set to `ot` (what the person sees): a saved code is never lost. */
+export function markWithNewOt(saved: MarkValue, shown: MarkValue, ot: number): { code: string; ot_hours: number } {
+  const savedCode = String(saved?.code ?? "");
+  if (!savedCode.trim()) return { code: String(shown?.code ?? ""), ot_hours: ot };
+  // The part of the saved code the count shows as OT is already inside the code.
+  const counted = Math.max(0, otOf(shown) - otOf(saved));
+  return { code: savedCode, ot_hours: Math.max(0, r4(ot - counted)) };
+}

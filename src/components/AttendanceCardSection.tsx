@@ -47,6 +47,15 @@ export const attendanceCardQueryKey = (unitId: string, periodStart: string, peri
   periodEnd,
 ];
 
+/** The same file may back another site's card (split scans): it goes only when a real count says nobody uses it. */
+async function removeUnusedCardFile(path: string) {
+  const { count, error } = await db
+    .from("attendance_card_copies")
+    .select("id", { count: "exact", head: true })
+    .eq("storage_path", path);
+  if (!error && count === 0) await supabase.storage.from(BUCKET).remove([path]);
+}
+
 /**
  * Keep the scanned / uploaded sheet as this period's attendance card, replacing whatever card was
  * there (a rescan swaps the file). New files are stored and linked first; the previous card rows are
@@ -64,7 +73,9 @@ export async function replaceAttendanceCard(params: {
   keepOld?: boolean;
 }) {
   const { unitId, periodStart, periodEnd, label } = params;
-  const files = params.files.filter((f) => f.size > 0 && f.size <= MAX_BYTES);
+  const tooBig = params.files.find((f) => f.size > MAX_BYTES);
+  if (tooBig) throw new Error(`${tooBig.name} is larger than 20 MB`);
+  const files = params.files.filter((f) => f.size > 0);
   if (!files.length) throw new Error("No file to keep (empty or larger than 20 MB)");
   const { data: old, error: oldErr } = await db
     .from("attendance_card_copies")
@@ -102,21 +113,16 @@ export async function replaceAttendanceCard(params: {
   }
   const oldRows = (params.keepOld ? [] : (old ?? [])) as { id: string; storage_path: string }[];
   if (oldRows.length) {
-    await db
+    const gone = await db
       .from("attendance_card_copies")
       .delete()
-      .in(
-        "id",
-        oldRows.map((r) => r.id),
+      .in("id", oldRows.map((r) => r.id))
+      .select("id");
+    if (gone.error || (gone.data?.length ?? 0) < oldRows.length)
+      throw new Error(
+        "The new card is attached, but the old one could not be removed (it may be the proof of a correction). Both are shown on the sheet",
       );
-    for (const r of oldRows) {
-      // The same file may back another site's card (split scans); keep it while still referenced.
-      const { count } = await db
-        .from("attendance_card_copies")
-        .select("id", { count: "exact", head: true })
-        .eq("storage_path", r.storage_path);
-      if (!count) await supabase.storage.from(BUCKET).remove([r.storage_path]);
-    }
+    for (const r of oldRows) await removeUnusedCardFile(r.storage_path);
   }
 }
 
@@ -146,13 +152,14 @@ export async function loadAttendanceProofFiles(
   for (const c of (cards ?? []) as { storage_path: string; file_name: string }[])
     await grab(BUCKET, c.storage_path, c.file_name, mimeFor(c.storage_path));
   if (out.length) return out;
-  const { data: legacy } = await db
+  const { data: legacy, error: legacyErr } = await db
     .from("attendance_uploads")
     .select("path,file_name,mime,created_at")
     .eq("unit_id", unitId)
     .eq("period_start", periodStart)
     .order("created_at", { ascending: true })
     .limit(20);
+  if (legacyErr) throw legacyErr;
   for (const r of (legacy ?? []) as { path: string; file_name: string; mime: string | null }[])
     await grab(LEGACY_BUCKET, r.path, r.file_name, r.mime ?? mimeFor(r.path));
   return out;
@@ -286,12 +293,7 @@ export function AttendanceCardSection({
       const del = await db.from("attendance_card_copies").delete().eq("id", r.id).select("id");
       if (del.error) throw del.error;
       if (!del.data?.length) throw new Error("You don't have permission to remove this file");
-      // The same file may back another site's card (split scans); keep it if still referenced.
-      const { count } = await db
-        .from("attendance_card_copies")
-        .select("id", { count: "exact", head: true })
-        .eq("storage_path", r.storage_path);
-      if (!count) await supabase.storage.from(BUCKET).remove([r.storage_path]);
+      await removeUnusedCardFile(r.storage_path);
       toast.success("Attendance file removed");
       await qc.invalidateQueries({ queryKey: qk });
     } catch (e) {
@@ -313,7 +315,7 @@ export function AttendanceCardSection({
         .eq("period_start", periodStart)
         .order("created_at", { ascending: false })
         .limit(20);
-      if (error) return [];
+      if (error) throw error;
       return (data ?? []) as { id: string; path: string; file_name: string; mime: string | null }[];
     },
   });
@@ -636,7 +638,7 @@ export function InvoiceAttendanceCard({
         .eq("period_start", periodStart)
         .order("created_at", { ascending: false })
         .limit(20);
-      if (error) return [];
+      if (error) throw error;
       return (data ?? []) as { id: string; path: string; file_name: string; mime: string | null }[];
     },
   });
@@ -657,6 +659,11 @@ export function InvoiceAttendanceCard({
       </div>
       {loading ? (
         <p className="text-sm text-muted-foreground">Loading attendance card…</p>
+      ) : files.length === 0 && (q.isError || legacyQ.isError) ? (
+        <p className="rounded-lg border border-dashed border-border bg-background px-3 py-2.5 text-sm text-muted-foreground">
+          The attendance card could not be read.{" "}
+          <button type="button" className="font-medium text-accent" onClick={() => { void q.refetch(); void legacyQ.refetch(); }}>Try again</button>
+        </p>
       ) : files.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border bg-background px-3 py-2.5 text-sm text-muted-foreground">
           No attendance card is attached to this period yet.

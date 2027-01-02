@@ -1,7 +1,7 @@
 import { dateRangeLabel } from "@/lib/date-range-label";
 import { FittedDocument } from "@/components/FittedDocument";
 import { TaxInvoiceSheet, type TaxInvoiceData } from "@/components/TaxInvoiceSheet";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -218,9 +218,15 @@ export function FinalInvoiceDialog({
     if (open && reservedDate) setInvoiceDate(reservedDate.slice(0, 10));
   }, [open, reservedDate]);
 
+  const madeRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (open) madeRef.current = new Set();
+  }, [open]);
   const submit = async () => {
     setBusy(true);
     const issued: string[] = [];
+    // Already made before an earlier break in this window: a retry goes on with the rest.
+    const todo = groups.filter((g) => !madeRef.current.has(g.key));
     try {
       if (mixedStates)
         throw new Error("Invoices cannot span multiple states. Select sites from one state only.");
@@ -228,7 +234,7 @@ export function FinalInvoiceDialog({
         loadPeriodGstOptions(targets),
         loadGstBillingBranches(),
       ]);
-      for (const g of groups) {
+      for (const g of todo) {
         const series = resolveSeries(g.billingState);
         if (!series)
           throw new Error(`No invoice number series set up for ${g.billingState ?? "this state"}`);
@@ -268,6 +274,7 @@ export function FinalInvoiceDialog({
           partLabel: g.partLabel,
         });
         issued.push(result.invoice_no);
+        madeRef.current.add(g.key);
         void logActivity({
           module: "Invoicing",
           action: "create",
@@ -283,10 +290,6 @@ export function FinalInvoiceDialog({
           },
         });
       }
-      await qc.invalidateQueries({ queryKey: [FINAL_INVOICE_QK] });
-      await qc.invalidateQueries({ queryKey: ["invoice-number-series"] });
-      await qc.invalidateQueries({ queryKey: ["invoice-number-registry"] });
-      await qc.invalidateQueries({ queryKey: ["period-status-v1"] });
       toast.success(
         issued.length === 1
           ? `Final invoice ${issued[0]} generated`
@@ -295,8 +298,11 @@ export function FinalInvoiceDialog({
       onOpenChange(false);
       onDone?.();
     } catch (e) {
-      toast.error(errorText(e, "Could not generate the final invoice"));
+      const why = errorText(e, "Could not generate the final invoice");
+      toast.error(issued.length ? `${issued.join(", ")} generated. The next one was not made: ${why}. Press Generate again for the rest.` : why, issued.length ? { duration: 15_000 } : undefined);
     } finally {
+      for (const key of [FINAL_INVOICE_QK, "invoice-number-series", "invoice-number-registry", "period-status-v1"])
+        void qc.invalidateQueries({ queryKey: [key] });
       setBusy(false);
     }
   };

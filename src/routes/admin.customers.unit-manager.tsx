@@ -522,9 +522,9 @@ function UnitManagerPage() {
         onOpenChange={setFormOpen}
         editing={editing}
         units={units}
-        onSubmit={async (data) => {
+        onSubmit={async (data, opened) => {
           if (!canEditClients) return { error: "You do not have permission to change clients", id: null };
-          const r = editing ? await updateUnit(editing.id, data) : await addUnit(data);
+          const r = editing ? await updateUnit(editing.id, data, opened ?? editing) : await addUnit(data);
           if (!r.ok) return { error: r.error, id: null };
           void logActivity({ module: "Clients", action: editing ? "update" : "create", entityType: "units", entityId: editing?.id, entityLabel: String((data as Record<string, unknown>).code ?? (data as Record<string, unknown>).name ?? ""), details: data as Record<string, unknown> });
           void notifySaved({ title: "Saved", description: editing ? "Client updated" : "Client added" });

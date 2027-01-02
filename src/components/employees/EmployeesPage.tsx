@@ -102,6 +102,7 @@ import { downloadCsv, csvJoin, csvDate, csvYesNo, csvStatus } from "@/lib/csv-ex
 import { SignDocumentDialog } from "@/components/SignDocumentDialog";
 import type { DocType } from "@/lib/company-documents";
 import { toast } from "sonner";
+import { changedFields, clashMessage } from "@/lib/changed-fields";
 import { supabase } from "@/integrations/supabase/client";
 import { useFileViewer } from "@/components/FileViewer";
 import { useCurrentPermissions } from "@/lib/rbac";
@@ -3293,7 +3294,6 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
       const canDirectActivate =
         isSuperAdmin || ["admin", "super_admin", "hr", "leadership"].includes(roleKey ?? "");
       const newStatus = canDirectActivate ? "active" : "pending";
-      const today = todayIST();
       const sourceMobile = typeof source.mobile === "string" ? source.mobile.trim() : "";
 
       // Check if a non-inactive record already exists for this mobile (pending reactivation
@@ -3324,7 +3324,10 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
           full_name: string;
           status: string;
         };
-        // A pending/active record already exists — surface it instead of creating a duplicate.
+        // The mobile belongs to somebody who works here now: nothing was switched on.
+        if (existing.status !== "pending")
+          throw new Error(`This mobile number is used by ${existing.full_name} (${existing.employee_code || "no ID yet"}). Change it on that profile first, then switch this person on.`);
+        // A pending record already exists — surface it instead of creating a duplicate.
         return { ...existing, reusedExisting: true } as ReactivationResult;
       }
 
@@ -3338,7 +3341,6 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
           offboarded_at: null,
           rejection_reason: "",
           rejected_at: null,
-          preferred_joining_date: today,
         };
         const { data: updated, error: updateErr } = await supabase
           .from("candidates" as never)
@@ -6371,10 +6373,12 @@ function CandidateWizard({
   useEffect(() => {
     if (!isEmployeeMode) return;
     if (nonBillableUnits.length === 0) return;
+    // A saved person keeps the site they have, also when it is not one of our offices.
+    if (editing?.unit_id) return;
     if (!nonBillableUnits.some((u) => u.id === homeUnitId)) {
       setHomeUnitId(pickDefaultHomeUnit(nonBillableUnits));
     }
-  }, [isEmployeeMode, nonBillableUnits, homeUnitId]);
+  }, [isEmployeeMode, nonBillableUnits, homeUnitId, editing?.unit_id]);
 
   // Home Unit is the actual unit assignment for an internal employee. Keep
   // the shared assignment model in sync so validation, candidate_units,
@@ -6382,6 +6386,8 @@ function CandidateWizard({
   useEffect(() => {
     if (!isEmployeeMode || !homeUnitId) return;
     setForm((current) => {
+      // Client postings of a saved office person stay on the form, so saving never removes them.
+      if (editing && current.unit_ids.includes(homeUnitId)) return current;
       if (
         current.unit_ids.length === 1 &&
         current.unit_ids[0] === homeUnitId &&
@@ -6391,7 +6397,7 @@ function CandidateWizard({
       }
       return { ...current, unit_id: homeUnitId, unit_ids: [homeUnitId] };
     });
-  }, [isEmployeeMode, homeUnitId]);
+  }, [isEmployeeMode, homeUnitId, editing]);
   const isEditingEmployeeProfile =
     !!editing &&
     (editing.status === "approved" || editing.status === "active" || editing.status === "inactive");
@@ -6571,6 +6577,8 @@ function CandidateWizard({
   // Tracks whether the person actually edited something in this session, so the
   // close prompt only appears when there is real unsaved work.
   const dirtyRef = useRef(false);
+  /** The row after the last save from this form, so a second save compares with that and not with the first opening. */
+  const savedRowRef = useRef<{ from: unknown; row: Record<string, unknown> } | null>(null);
   const markDirty = () => {
     dirtyRef.current = true;
   };
@@ -6662,14 +6670,17 @@ function CandidateWizard({
    * A person mapped to several units gets one wage sheet per unit.
    */
   const [wagesLoaded, setWagesLoaded] = useState(false);
+  const [wagesFailed, setWagesFailed] = useState(false);
+  const [wagesTry, setWagesTry] = useState(0);
   const loadedWages = useRef<Record<string, ContractResource | null>>({});
   const [wagesByUnit, setWagesByUnit] = useState<Record<string, ContractResource | null>>({});
   const [activeWageUnit, setActiveWageUnit] = useState<string>("");
 
   /** Units the Wages section renders a sheet for. */
   const wageUnitIds = useMemo(() => {
+    if (isEmployeeMode && homeUnitId) return [homeUnitId];
     return form.unit_ids.filter(Boolean);
-  }, [form.unit_ids]);
+  }, [form.unit_ids, isEmployeeMode, homeUnitId]);
 
   useEffect(() => {
     if (wageUnitIds.length === 0) {
@@ -6683,6 +6694,7 @@ function CandidateWizard({
     let cancelled = false;
     const cid = editing?.id;
     setWagesLoaded(!cid);
+    setWagesFailed(false);
     loadedWages.current = {};
     if (!cid) {
       setWagesByUnit({});
@@ -6696,7 +6708,8 @@ function CandidateWizard({
         )
         .eq("candidate_id", cid);
       // Not read: the saved sheet stays as it is (syncEmployeeWages does nothing).
-      if (cancelled || error) return;
+      if (cancelled) return;
+      if (error) return setWagesFailed(true);
       const next: Record<string, ContractResource | null> = {};
       for (const row of (data ?? []) as unknown as Array<Record<string, unknown>>) {
         // Older wage rows could have a null unit_id. Attach those to the
@@ -6724,7 +6737,7 @@ function CandidateWizard({
     return () => {
       cancelled = true;
     };
-  }, [editing?.id, editing?.unit_id, homeUnitId]);
+  }, [editing?.id, editing?.unit_id, homeUnitId, wagesTry]);
 
   const activeWage = activeWageUnit ? (wagesByUnit[activeWageUnit] ?? null) : null;
   const setActiveWage = (next: ContractResource | null) =>
@@ -6980,7 +6993,8 @@ function CandidateWizard({
     void _candidateCode;
     const mirroredPrimary = unit_ids[0] ?? null;
     // Non-billable employees are billed against their home unit, not a client unit.
-    const billingUnitId = isEmployeeMode && homeUnitId ? homeUnitId : mirroredPrimary;
+    const sitesUntouched = !!editing?.unit_id && (!!savedPostingsRef.current && savedPostingsRef.current === postingsKey(form.unit_ids, form.unit_designations ?? {}));
+    const billingUnitId = sitesUntouched ? editing.unit_id : isEmployeeMode && homeUnitId ? homeUnitId : mirroredPrimary;
     const basePayload = form.same_as_permanent
       ? {
           ...rest,
@@ -7157,19 +7171,26 @@ function CandidateWizard({
       const patched = isResubmit
         ? { ...(payload as Record<string, unknown>), rejection_reason: "", rejected_at: null }
         : (payload as Record<string, unknown>);
-      const { data: before } = await supabase
+      const { data: before, error: beforeError } = await supabase
         .from("candidates" as never)
         .select("*")
         .eq("id", editing.id)
-        .maybeSingle();
-      const { data: saved, error } = await supabase
-        .from("candidates" as never)
-        .update(patched as never)
-        .eq("id", editing.id)
-        .select("id,role_key")
         .single();
+      if (beforeError) throw beforeError;
+      // Only what was changed in this form is written: an exit, a document or a nightly update made meanwhile stays.
+      const { patch, clashes } = changedFields((savedRowRef.current?.from === editing ? savedRowRef.current.row : editing) as unknown as Record<string, unknown>, patched, before as unknown as Record<string, unknown>);
+      if (clashes.length) throw new Error(clashMessage(clashes));
+      const { data: saved, error } = Object.keys(patch).length
+        ? await supabase
+            .from("candidates" as never)
+            .update(patch as never)
+            .eq("id", editing.id)
+            .select("id,role_key")
+            .single()
+        : { data: before, error: null };
       if (error) throw error;
-      const requestedRole = (patched as { role_key?: unknown }).role_key;
+      savedRowRef.current = { from: editing, row: { ...(before as unknown as Record<string, unknown>), ...patch } };
+      const requestedRole = (patch as { role_key?: unknown }).role_key;
       const savedRole = (saved as unknown as { role_key?: string } | null)?.role_key;
       if (typeof requestedRole === "string" && savedRole !== requestedRole) {
         throw new Error(`Role was not saved. Expected ${requestedRole}, but found ${savedRole ?? "none"}.`);
@@ -7184,7 +7205,7 @@ function CandidateWizard({
         entityId: editing.id,
         entityLabel: payload.full_name,
         before: (before as unknown as Record<string, unknown>) ?? null,
-        after: { ...(patched as Record<string, unknown>), unit_ids: form.unit_ids },
+        after: { ...patch, unit_ids: form.unit_ids },
       });
       if (["active", "approved", "inactive"].includes(status)) {
         const { ensureFormViiForCandidate, ensureIdCardForCandidate } =
@@ -7246,6 +7267,10 @@ function CandidateWizard({
     // employees only). Payroll home unit lives on candidates.unit_id and is
     // never written here — scope rows are operational access only.
     const cidForBranch = editing?.id ?? createdCandidateId;
+    // Wage sheets belong to non-billable employees only; billable guards are
+    // paid via contract resources, so never touch employee_wages for them.
+    if (cidForBranch && mode === "employee") await syncEmployeeWages(cidForBranch);
+    let mappingNote = "";
     if (isEmployeeMode && cidForBranch) {
       // Write only what changed: access nobody touched is never removed.
       const keyOf = (m: OperationalMapping) => `${m.scope_type}:${m.scope_id}`;
@@ -7263,8 +7288,9 @@ function CandidateWizard({
               scope_label: m.scope_label,
             })) as never,
         );
-        if (esaErr) throw new Error(`The work mapping was not saved: ${esaErr.message}`);
-        mappingsReadRef.current = [...before, ...added];
+        // Who may give this access is decided in the database; the person's own details are saved already.
+        if (esaErr) mappingNote = /row-level security|permission/i.test(esaErr.message) ? "only an admin can change which clients this person works on" : esaErr.code === "23505" ? "this person already has one of these clients" : esaErr.message;
+        else mappingsReadRef.current = [...before, ...added];
       }
       for (const type of ["unit", "customer"] as const) {
         const gone = before.filter((m) => m.scope_type === type && !wantedKeys.has(keyOf(m))).map((m) => m.scope_id);
@@ -7276,16 +7302,14 @@ function CandidateWizard({
           .eq("scope_type", type)
           .in("scope_id", gone)
           .select("id");
-        if (goneErr) throw new Error(`The work mapping was not saved: ${goneErr.message}`);
-        if (!(cut as unknown[] | null)?.length) throw new Error("You do not have permission to remove this work mapping");
+        if (goneErr) mappingNote = goneErr.message;
+        else if (!(cut as unknown[] | null)?.length) mappingNote = "only an admin can change which clients this person works on";
       }
-      mappingsReadRef.current = wanted;
+      if (!mappingNote) mappingsReadRef.current = wanted;
     }
-    // Wage sheets belong to non-billable employees only; billable guards are
-    // paid via contract resources, so never touch employee_wages for them.
-    if (cidForBranch && mode === "employee") await syncEmployeeWages(cidForBranch);
 
     toast.success(successMsg);
+    if (mappingNote) toast.warning(`The work mapping was not saved: ${mappingNote}.`, { duration: 12_000 });
     const idForCache = editing?.id ?? createdCandidateId;
     if (idForCache) {
       const patch = { ...(payload as unknown as Record<string, unknown>), id: idForCache };
@@ -9511,11 +9535,17 @@ function CandidateWizard({
                             </div>
                           ) : (
                             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-input bg-muted/20 p-3">
-                              <p className="text-xs text-muted-foreground">No wages added.</p>
+                              <p className="text-xs text-muted-foreground">
+                                {wagesLoaded ? "No wages added." : wagesFailed ? "The saved wages could not be read." : "Reading the saved wages…"}
+                              </p>
+                              {wagesFailed ? (
+                                <Button type="button" variant="outline" size="sm" onClick={() => setWagesTry((n) => n + 1)}>Try again</Button>
+                              ) : null}
                               <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
+                                disabled={!wagesLoaded}
                                 onClick={() =>
                                   setActiveWage({
                                     ...EMPTY_WAGE,
@@ -9677,7 +9707,10 @@ function CandidateWizard({
                 {canReview && (
                   <>
                     <Button
-                      onClick={() => onApprove?.()}
+                      onClick={() => {
+                        if (dirtyRef.current) return void toast.error("Save your changes first, then approve.");
+                        onApprove?.();
+                      }}
                       disabled={isApproving || submitting || savingDraft || !!uploading}
                       className="h-11 flex-1 bg-emerald-600 text-white hover:bg-emerald-700 sm:h-10 sm:flex-none"
                       title="Approve & assign Employee ID"
@@ -10188,14 +10221,19 @@ function OffboardingDialog({
         .eq("location_id", target.id)
         .gt("qty", 0);
       if (error) throw error;
-      return (
-        (data as unknown as Array<{
-          item_id: string;
-          size_value: string;
-          qty: number;
-          inv_items: { name: string; unit: string } | null;
-        }>) ?? []
-      );
+      const rows = (data ?? []) as unknown as Array<{
+        item_id: string;
+        size_value: string;
+        qty: number;
+        inv_items: { name: string; unit: string } | null;
+      }>;
+      if (rows.length || target.role_key === "field_officer") return rows;
+      // Someone without stock access sees no balances: ask what this person holds before saying "nothing".
+      const { data: held, error: heldError } = await supabase.rpc("inv_person_holdings" as never, { _person: target.id } as never);
+      if (heldError) throw heldError;
+      return ((held ?? []) as unknown as Array<{ item_id: string; item_name: string; size_value: string; qty: number }>).map((h) => ({
+        item_id: h.item_id, size_value: h.size_value, qty: h.qty, inv_items: { name: h.item_name, unit: "pcs" },
+      }));
     },
   });
 
@@ -10503,6 +10541,11 @@ function OffboardingDialog({
               <p className="rounded-md border border-dashed border-border bg-muted/20 p-3 text-xs text-muted-foreground">
                 Loading issued inventory…
               </p>
+            ) : balancesQ.isError ? (
+              <p className="rounded-md border border-dashed border-border bg-muted/20 p-3 text-xs text-muted-foreground">
+                The uniform this person holds could not be read.{" "}
+                <button type="button" className="font-medium text-accent" onClick={() => void balancesQ.refetch()}>Try again</button>
+              </p>
             ) : invReturns.length === 0 ? (
               <p className="rounded-md border border-dashed border-border bg-muted/20 p-3 text-xs text-muted-foreground">
                 No inventory items are currently held by this employee. If they left items behind,
@@ -10681,6 +10724,7 @@ function OffboardingDialog({
               !reasonId ||
               !dateOfOffboarding ||
               isSubmitting ||
+              !balancesQ.isSuccess ||
               (invReturns.some((r) => r.qty_returned > 0) && !returnDestKey)
             }
             onClick={async () => {

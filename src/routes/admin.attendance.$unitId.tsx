@@ -28,7 +28,7 @@ import {
 import { UnitDesignationSelect } from "@/components/UnitDesignationSelect";
 import { EmployeeSitesPopover } from "@/components/EmployeeSitesPopover";
 import { GuardDutyChip, useGuardDutySheets } from "@/components/attendance/GuardDutyChip";
-import { markAsPaid } from "@/lib/employee-duty-sheet";
+import { markAsPaid, markWithNewOt, otKeptWithNewCode } from "@/lib/employee-duty-sheet";
 import { nameCheckMessage, namesFromSheetRows, toCheck } from "@/lib/attendance-name-scan";
 import { MoveAttendanceBox } from "@/components/MoveAttendanceBox";
 import { NameMismatchFlag } from "@/components/NameMismatchFlag";
@@ -1564,16 +1564,6 @@ function MusterRollPage() {
   const sendToPayroll = useMutation({
     // quiet = the page only catches up a sheet approved earlier: no notices, no message, nobody "sent" it now.
     mutationFn: async ({ quiet }: { quiet: boolean }) => {
-      if (!quiet && verifyReportRef.current?.issues.length &&
-        !(await confirmAction({
-          title: "Have you checked the flagged cells?",
-          description: "The last upload flagged possible errors. Compare those cells with the client's sheet before you submit.",
-          confirmText: "Yes, submit",
-          cancelText: "Go back",
-          tone: "warning",
-        }))) {
-        throw new Error("Submission cancelled — please verify the flagged attendance first.");
-      }
       const { data: auth } = await supabase.auth.getUser();
       const uid = auth?.user?.id ?? null;
       const ts = new Date().toISOString();
@@ -2905,7 +2895,7 @@ function MusterRollPage() {
     const v = parseVariant(mr.variant);
     const ok = await confirm({
       title: "Delete this line?",
-      description: `${mr.emp.full_name} — ${mr.designationName}${v.shift ? ` ${v.shift}h` : ""}${v.reliever ? " (R)" : ""}. Its attendance for ${periodStart} → ${periodEnd} will be deleted.`,
+      description: `${mr.emp.full_name} — ${mr.designationName}${v.shift ? ` ${v.shift}h` : ""}${v.reliever ? " (R)" : ""}. Its attendance for ${formatDate(periodStart)} to ${formatDate(periodEnd)} will be deleted.`,
       confirmText: "Delete",
       destructive: true,
     } as never);
@@ -3227,9 +3217,13 @@ function MusterRollPage() {
           }),
         );
 
+  const keepingCardRef = useRef(false);
+  const [keepingCard, setKeepingCard] = useState(false);
   /** "Attach as card only": keep the file as this period's attendance card without filling the muster. */
   const keepScanAsCard = async () => {
-    if (blockedByUpload()) return false;
+    if (blockedByUpload() || keepingCardRef.current) return false;
+    keepingCardRef.current = true;
+    setKeepingCard(true);
     try {
       const files = await cardFilesOf(scanSourceRef.current, uploadImages, useCleaned, unit?.code ?? "attendance")();
       if (!files.length) return false;
@@ -3239,6 +3233,9 @@ function MusterRollPage() {
     } catch (e) {
       toast.warning(`The scanned sheet could not be saved as the attendance card: ${errorText(e, "try again")}`);
       return false;
+    } finally {
+      keepingCardRef.current = false;
+      setKeepingCard(false);
     }
   };
 
@@ -3565,8 +3562,7 @@ function MusterRollPage() {
         const rows = dates.map((d) => ({
           entry_date: d,
           code,
-          // The saved mark, not the counted view: a P shown as OT must not leave that OT behind on a corrected day.
-          ot_hours: savedEntryMap.get(`${row.key}|${d}`)?.ot_hours ?? 0,
+          ot_hours: otKeptWithNewCode(savedEntryMap.get(`${row.key}|${d}`), entryMap.get(`${row.key}|${d}`)),
         }));
         const write = prepareEntryWrite(row.candidateId, row.designationId, rows, {
           variant: row.variant,
@@ -3601,6 +3597,7 @@ function MusterRollPage() {
       // The write may still have reached the database (e.g. a read-back
       // mismatch): show what is actually saved for these people.
       refreshEntriesForCandidates(touched);
+      phoneSaveFailed.current = true;
       if (phone) setDaySave({ state: "error", text: "" });
       toast.error(saveErrorMessage(e));
       return false;
@@ -3691,8 +3688,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
 
         const rows = dates.map((d) => ({
           entry_date: d,
-          code: entryMap.get(`${row.key}|${d}`)?.code ?? "",
-          ot_hours: otDays,
+          ...markWithNewOt(savedEntryMap.get(`${row.key}|${d}`), entryMap.get(`${row.key}|${d}`), otDays),
         }));
         const write = prepareEntryWrite(row.candidateId, row.designationId, rows, { variant: row.variant });
         if (write) {
@@ -3723,6 +3719,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       return true;
     } catch (e) {
       refreshEntriesForCandidates(touched);
+      phoneSaveFailed.current = true;
       if (phone) setDaySave({ state: "error", text: "" });
       toast.error(saveErrorMessage(e));
       return false;
@@ -3789,7 +3786,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       cur.notCounted = roundDutyDays(cur.notCounted - d.days);
     }
     return out;
-  }, [contractDesignations, entries, periodCells, codeMap]);
+  }, [contractDesignations, entries, periodCells, codeMap, unitPhDayValue]);
 
   /**
    * "!" on a row (owner 23-Dec): why the rules moved this guard's duties — the same calculations payroll
@@ -3856,7 +3853,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       if (!(out.get(k) ?? []).some((x) => x.startsWith("OT marked"))) add(k, "OT marked on the sheet stays OT — paid and billed as OT, never counted as a regular duty.");
     }
     return out;
-  }, [contractDesignations, entries, periodCells, codeMap]);
+  }, [contractDesignations, entries, periodCells, codeMap, unitPhDayValue]);
 
   const computeTotalsForRow = (rk: string, edOnlyLine = false, joiningDate?: string | null) => {
     const [candidateId, rowDesignation, rowVariant] = rk.split("|");
@@ -3982,16 +3979,27 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       });
     return { dates, rows };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [musterRows, periodCells, entryMap, phExcluded]);
+  }, [musterRows, periodCells, entryMap, phExcluded, holidayByDate, phDayOff, codeMap, woAsPresent, woRules, sundayCreditByRow, unitPhDayValue, phEnabled, phMultiplier]);
 
   const phoneTotals = useMemo(() => new Map(compareSheet.rows.map((r) => [r.key, r])), [compareSheet]);
 
   // Compare view edits (owner 23-Dec): the same saves as the main sheet, one cell at a time.
   const compareEditable = editable && !invoiceLock;
-  const compareSetCode = async (rowKey: string, date: string, code: string) => {
-    await applyCodeToCells([`${rowKey}|${date}`], code);
+  // One save after another, each reading the sheet as the one before left it: a quick P then OT keeps the P.
+  const compareSaves = useRef<Promise<unknown>>(Promise.resolve());
+  const compareInTurn = async (run: () => Promise<unknown>): Promise<void> => {
+    const job = compareSaves.current.then(async () => {
+      await run();
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    compareSaves.current = job.catch(() => undefined);
+    await job;
   };
-  const compareSetEd = async (rowKey: string, date: string, edDays: number) => {
+  const compareSetCode = async (rowKey: string, date: string, code: string) => {
+    await compareInTurn(() => latestApply.current([`${rowKey}|${date}`], code));
+  };
+  const compareSetEd = (rowKey: string, date: string, edDays: number) => compareInTurn(() => latestCompareEd.current(rowKey, date, edDays));
+  const saveCompareEd = async (rowKey: string, date: string, edDays: number) => {
     const row = findRow(rowKey);
     if (!row) return;
     const touched = [row.candidateId];
@@ -3999,7 +4007,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       const write = prepareEntryWrite(
         row.candidateId,
         row.designationId,
-        [{ entry_date: date, code: entryMap.get(`${row.key}|${date}`)?.code ?? "", ot_hours: roundDutyDays(edDays) }],
+        [{ entry_date: date, ...markWithNewOt(savedEntryMap.get(`${row.key}|${date}`), entryMap.get(`${row.key}|${date}`), roundDutyDays(edDays)) }],
         { variant: row.variant },
       );
       if (!write) return;
@@ -4011,6 +4019,9 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       toast.error(saveErrorMessage(e));
     }
   };
+
+  const latestCompareEd = useRef(saveCompareEd);
+  latestCompareEd.current = saveCompareEd;
 
   const [blankOpen, setBlankOpen] = useState(false);
   const blankPeriods = useMemo(() => {
@@ -4194,9 +4205,31 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
   latestApply.current = applyCodeToCells;
   const latestOt = useRef(applyOtToSelection);
   latestOt.current = applyOtToSelection;
+  const phoneSaveFailed = useRef(false);
+  /** Waits for the taps still being saved; false (and a message) when the last one did not reach the database. */
+  const phoneMarksSaved = async () => {
+    await phoneSaves.current;
+    if (!phoneSaveFailed.current) return true;
+    toast.error("The last mark was not saved. Please mark that day again before you send.");
+    return false;
+  };
+  /** Names and marks have really been read: an unread sheet must not look like a finished one. */
+  const marksReady = entriesLoaded && Boolean(rosterMapped);
+  const approveSheet = async () => {
+    if (verifyReportRef.current?.issues.length &&
+      !(await confirmAction({
+        title: "Have you checked the flagged cells?",
+        description: "The last upload flagged possible errors. Compare those cells with the client's sheet before you approve.",
+        confirmText: "Yes, approve",
+        cancelText: "Go back",
+        tone: "warning",
+      }))) return;
+    transitionSheet.mutate({ status: "approved" });
+  };
   const inTurn = (run: () => Promise<unknown>) => {
     setDaySave({ state: "saving", text: "" });
     const job = phoneSaves.current.then(async () => {
+      phoneSaveFailed.current = false;
       await run();
       // Let the saved marks reach the page before the next one reads them.
       await new Promise((r) => setTimeout(r, 30));
@@ -4971,6 +5004,9 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
       periods.push({ start: dates.start, end: dates.end, year: at.year, monthIdx: at.monthIdx, note: back === 0 ? "now" : undefined });
     }
     const send = async () => {
+      if (!marksReady) return;
+      // Marks tapped a moment ago must be saved before the sheet locks.
+      if (!(await phoneMarksSaved())) return;
       const blank = periodCells
         .filter((c) => c.date <= todayStr)
         .reduce((n, c) => n + musterRows.filter((r) => {
@@ -4987,7 +5023,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         ].filter(Boolean).join(" "),
         confirmText: "Send",
       } as never);
-      if (ok) transitionSheet.mutate({ status: "submitted" });
+      if (ok && (await phoneMarksSaved())) transitionSheet.mutate({ status: "submitted" });
     };
     return (
       <PhoneSheetHead
@@ -5000,7 +5036,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
         onToday={todayStr < periodStart || todayStr > periodEnd ? () => showPeriod(running.year, running.monthIdx, running) : undefined}
         scan={editable && canUpload ? { onClick: () => setUploadOpen(true) } : undefined}
         onPreview={() => setPreviewOpen(true)}
-        submit={(status === "draft" || status === "rejected") && canSubmit ? { onClick: () => void send(), busy: transitionSheet.isPending, ready: periodEnd <= todayStr } : undefined}
+        submit={(status === "draft" || status === "rejected") && canSubmit ? { onClick: () => void send(), busy: transitionSheet.isPending || !marksReady, ready: periodEnd <= todayStr } : undefined}
       />
     );
   })();
@@ -5425,6 +5461,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                 type="button"
                 variant="outline"
                 title="Keep this file as the attendance card without filling the muster"
+                disabled={keepingCard}
                 onClick={async () => {
                   if (await keepScanAsCard()) {
                     setUploadOpen(false);
@@ -5432,7 +5469,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                   }
                 }}
               >
-                Attach as card only
+                {keepingCard ? "Attaching…" : "Attach as card only"}
               </Button>
             ) : null}
             {!processingOcr && <Button
@@ -5538,7 +5575,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
             <Button
               size="sm"
               onClick={() => transitionSheet.mutate({ status: "submitted" })}
-              disabled={transitionSheet.isPending}
+              disabled={transitionSheet.isPending || !marksReady}
             >
               <Send className="mr-1.5 h-4 w-4" /> Submit for Approval
             </Button>
@@ -5548,7 +5585,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               <Button
                 size="sm"
                 className="bg-emerald-600 hover:bg-emerald-700"
-                onClick={() => transitionSheet.mutate({ status: "approved" })}
+                onClick={() => void approveSheet()}
                 disabled={transitionSheet.isPending}
               >
                 <CheckCircle2 className="mr-1.5 h-4 w-4" /> Approve

@@ -47,6 +47,7 @@ export const Route = createFileRoute("/admin/hr/recruitment/candidates/$recId")(
   component: CandidatePage,
 });
 
+const STAGE_MOVED = "This person has moved to another stage meanwhile. The page is refreshed: please look at it again.";
 const ACTIVE_FOR_SCHEDULE = ["new", "screening", "round_1", "round_2", "round_3"];
 
 function CandidatePage() {
@@ -77,6 +78,7 @@ function CandidatePage() {
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   if (q.isLoading) return <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
+  if (q.isError) return <div className="p-6 text-sm text-muted-foreground">This candidate could not be read. <button type="button" className="font-medium text-accent" onClick={() => void q.refetch()}>Try again</button></div>;
   if (!c) return <div className="p-6 text-sm text-muted-foreground">Candidate not found or you don't have access.</div>;
 
   const opening = (oq.data ?? []).find((o) => o.id === c.opening_id);
@@ -99,7 +101,9 @@ function CandidatePage() {
   const missing = missingEmployeeDetails(c.employee_details);
 
   async function setStage(stage: string, extra: Partial<RecCandidate> = {}) {
-    const { error } = await recDb.from("rec_candidates").update({ stage, ...extra }).eq("id", c!.id);
+    const { data: moved, error: moveError } = await recDb.from("rec_candidates").update({ stage, ...extra }).eq("id", c!.id).eq("stage", c!.stage).select("id");
+    const error = moveError ?? (moved?.length ? null : new Error(STAGE_MOVED));
+    if (error && !moveError) void qc.invalidateQueries({ queryKey: ["rec"] });
     if (error) return toast.error(error.message);
     void logActivity({ module: REC_MODULE, action: "stage_change", entityType: "rec_candidates", entityId: c!.id, entityLabel: c!.code, details: { from: c!.stage, to: stage } });
     await refresh();
@@ -127,8 +131,8 @@ function CandidatePage() {
             {pendingForOthers && pendingForOthers.response !== "declined" && (
               <Button variant="outline" onClick={() => setResched(pendingForOthers)}><CalendarClock />Reschedule round {pendingForOthers.round_no}</Button>
             )}
-            {isRecruiter && c.stage === "on_hold" && <Button variant="outline" onClick={() => setStage(c.rounds_cleared ? `round_${Math.min(3, c.rounds_cleared + 1)}` : "screening")}><UserCheck />Resume hiring</Button>}
-            {isRecruiter && !closed && (
+            {canEditCandidate && c.stage === "on_hold" && <Button variant="outline" onClick={() => setStage(c.rounds_cleared ? `round_${Math.min(3, c.rounds_cleared + 1)}` : "screening")}><UserCheck />Resume hiring</Button>}
+            {canEditCandidate && !closed && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild><Button variant="outline" aria-label="More candidate actions"><MoreHorizontal />More</Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-60">
@@ -152,9 +156,9 @@ function CandidatePage() {
             {/* The result belongs beside the step: phones fold the header's buttons away. */}
             {current && <Button size="sm" onClick={() => setResult({ i: current, d: "approved" })}><Check className="mr-1 h-4 w-4" />Approve round {current.round_no}</Button>}
             {current && <Button size="sm" variant="destructive" onClick={() => setResult({ i: current, d: "rejected" })}><X className="mr-1 h-4 w-4" />Reject</Button>}
-            {isRecruiter && canSchedule && <Button size="sm" onClick={() => setSchedule(true)}><CalendarPlus className="mr-1 h-4 w-4" />Schedule round {nextRound}</Button>}
+            {canEditCandidate && canSchedule && <Button size="sm" onClick={() => setSchedule(true)}><CalendarPlus className="mr-1 h-4 w-4" />Schedule round {nextRound}</Button>}
             {canEditCandidate && c.stage === "hr_approved" && missing.length > 0 && <Button size="sm" onClick={() => setDetailsOpen(true)}><FileText className="mr-1 h-4 w-4" />Fill employee details</Button>}
-            {isRecruiter && c.stage === "hr_approved" && missing.length === 0 && <Button size="sm" onClick={() => setOfferOpen(true)}><Send className="mr-1 h-4 w-4" />Send for approval</Button>}
+            {canEditCandidate && c.stage === "hr_approved" && missing.length === 0 && <Button size="sm" onClick={() => setOfferOpen(true)}><Send className="mr-1 h-4 w-4" />Send for approval</Button>}
             <span className="text-xs text-muted-foreground">Round {Math.min(c.rounds_cleared, c.total_rounds)} of {c.total_rounds} approved</span>
           </div>
         </div>
@@ -201,7 +205,7 @@ function CandidatePage() {
           {c.lost_reason && <p className="rounded-lg bg-destructive/10 p-2 text-sm text-destructive">{c.lost_reason}</p>}
           <div className="flex flex-wrap gap-2">
             {c.resume_path && <Button size="sm" variant="outline" onClick={() => openResume(c.resume_path).catch((e) => toast.error(e.message))}><FileText className="mr-1 h-4 w-4" />{c.resume_name || "Resume"}</Button>}
-            {isRecruiter && (
+            {canEditCandidate && (
               <label className="inline-flex cursor-pointer items-center rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted">
                 <Upload className="mr-1 h-4 w-4" />{c.resume_path ? "Replace resume" : "Upload resume"}
                 <input type="file" className="hidden" accept=".pdf,.doc,.docx,image/*" onChange={(e) => e.target.files?.[0] && onResume(e.target.files[0])} />
@@ -227,8 +231,8 @@ function CandidatePage() {
                   {i.status === "scheduled" && (isRecruiter || i.interviewer_id === meQ.data) && (
                     <div className="flex shrink-0 gap-2">
                       <Button size="sm" variant="outline" onClick={() => setResched(i)}><CalendarClock className="mr-1 h-4 w-4" />Reschedule</Button>
-                      {isRecruiter && <Button size="sm" variant={i.response === "declined" ? "default" : "outline"} onClick={() => setReassign(i)}><UserCog className="mr-1 h-4 w-4" />Reassign</Button>}
-                      {isRecruiter && <Button size="sm" variant="ghost" onClick={() => setCancelI(i)}>Cancel</Button>}
+                      {canEditCandidate && <Button size="sm" variant={i.response === "declined" ? "default" : "outline"} onClick={() => setReassign(i)}><UserCog className="mr-1 h-4 w-4" />Reassign</Button>}
+                      {canEditCandidate && <Button size="sm" variant="ghost" onClick={() => setCancelI(i)}>Cancel</Button>}
                     </div>
                   )}
                 </li>
@@ -238,7 +242,7 @@ function CandidatePage() {
         </section>
       </div>
 
-      {isRecruiter && <CandidateDocumentsSection candidate={c} />}
+      {canEditCandidate && <CandidateDocumentsSection candidate={c} />}
 
       {(c.stage === "hr_approved" || c.stage === "pending_onboarding" || c.stage === "onboarded") && (
         <section className="space-y-3 rounded-xl border border-border bg-card p-4">
@@ -248,7 +252,7 @@ function CandidatePage() {
               {canEditCandidate && c.stage !== "onboarded" && missing.length === 0 && <Button size="sm" variant="outline" onClick={() => setDetailsOpen(true)}><FileText className="mr-1 h-4 w-4" />Edit employee details</Button>}
             </div>
           </div>
-          {isRecruiter && c.stage === "hr_approved" && (
+          {canEditCandidate && c.stage === "hr_approved" && (
             <p className="text-sm text-muted-foreground">
               {missing.length
                 ? `All rounds approved. Fill the employee details first (missing: ${missing.join(", ")}), then send the offer for approval.`
@@ -407,8 +411,9 @@ function CloseDialog({ candidate, as, onClose }: { candidate: RecCandidate; as: 
     if (!form.check()) return;
     setFailed(null);
     setBusy(true);
-    const { error } = await recDb.from("rec_candidates").update({ stage: as, lost_reason: reason.trim() }).eq("id", candidate.id);
+    const { data: closed, error } = await recDb.from("rec_candidates").update({ stage: as, lost_reason: reason.trim() }).eq("id", candidate.id).eq("stage", candidate.stage).select("id");
     if (error) { setBusy(false); return setFailed(errorText(error, "Could not save")); }
+    if (!closed?.length) { setBusy(false); void qc.invalidateQueries({ queryKey: ["rec"] }); return setFailed(STAGE_MOVED); }
     await recDb.from("rec_interviews").update({ status: "cancelled" }).eq("candidate_id", candidate.id).eq("status", "scheduled");
     void logActivity({ module: REC_MODULE, action: as === "rejected" ? "reject" : "withdraw", entityType: "rec_candidates", entityId: candidate.id, entityLabel: candidate.code, details: { reason } });
     await qc.invalidateQueries({ queryKey: ["rec"] });

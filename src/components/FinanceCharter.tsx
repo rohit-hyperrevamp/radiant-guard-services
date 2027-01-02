@@ -12,7 +12,7 @@ import { computePayrollUnitsTotals, type PayrollUnitTotals } from "@/lib/payroll
 import { readRegisterSavedTotals, requestFinanceRecompute } from "@/lib/finance-summary-read";
 import { financeSummaryAmount, invoiceSyncGap, registerMoney } from "@/lib/finance-totals";
 import { getFinanceSharedContext, type FinanceSharedContext } from "@/lib/finance-shared-context";
-import { createPool } from "@/lib/supabase-batch";
+import { createPool, fetchInChunks } from "@/lib/supabase-batch";
 import { getReference } from "@/lib/reference-data";
 import { type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useSessionState } from "@/lib/use-session-state";
@@ -61,7 +61,7 @@ import { FinalInvoiceDialog, type FinalInvoiceTarget } from "@/components/FinalI
 import { SelectedSitesInvoicePreview } from "@/components/InvoiceBundlesView";
 import { EXCLUDE, isSplit, loadOrgInvoiceSplit, type InvoiceItemKey, type InvoiceSplit } from "@/lib/invoice-split";
 import { Checkbox } from "@/components/ui/checkbox";
-import { loadPeriodGstOptions } from "@/lib/contract-gst";
+import { loadPeriodExperienceMonths, loadPeriodGstOptions, onIncrementRate } from "@/lib/contract-gst";
 import { supabaseSessionReady } from "@/lib/supabase-ready";
 import { invoiceQueryFreshness } from "@/lib/invoice-query-freshness";
 import { invoiceEdFormulaRate, invoiceDayFormulaRate } from "@/lib/invoice-duty-rates";
@@ -921,17 +921,33 @@ export function FinanceCharter({
   // invoice part, valued exactly as the invoice page values that part.
   const [preparingFinal, setPreparingFinal] = useState(false);
   const [finalTargets, setFinalTargets] = useState<FinalInvoiceTarget[]>([]);
+  /** Files carry the sheet's real dates and the issued numbers: never made before both are read. */
+  const filesReady = periodsReady && finalsQ.isSuccess && !finalsQ.isPlaceholderData;
   const openFinal = async () => {
     setPreparingFinal(true);
     try {
-      const engine = await engineData(selectedTargets.map((t) => t.unitId));
+      const unitIdsPicked = selectedTargets.map((t) => t.unitId);
+      const [engine, owed] = await Promise.all([
+        engineData(unitIdsPicked),
+        fetchInChunks<{ unit_id: string; period_end: string; deferrals: Array<{ invoice_period_end?: string }> | null }>(unitIdsPicked, (chunk, a, b) =>
+          supabase.from("contract_rate_arrears" as never).select("unit_id, period_end, deferrals").eq("status", "pending").in("unit_id", chunk).order("id").range(a, b)),
+      ]);
+      // The same two checks as the site's own invoice page and the bulk page.
+      for (const t of selectedTargets) {
+        const noRate = engine.get(t.unitId)?.unbilled ?? [];
+        if (noRate.length)
+          throw new Error(`${t.unitLabel}: ${noRate.map((u) => `${u.name} (${u.designation})`).slice(0, 3).join(", ")}${noRate.length > 3 ? ` and ${noRate.length - 3} more` : ""} have duties without a contract rate and would bill ₹0. Fix the role or the rate first.`);
+        if (owed.some((a) => a.unit_id === t.unitId && a.period_end < t.periodStart && !(a.deferrals ?? []).some((d) => d.invoice_period_end === t.periodEnd)))
+          throw new Error(`${t.unitLabel} has arrears of earlier months waiting. Add them, or skip them with a reason, on the site's invoice page first.`);
+      }
       const out: FinalInvoiceTarget[] = [];
       for (const t of selectedTargets) {
         const parts = engine.get(t.unitId)?.parts ?? [];
         // Split contracts: one final invoice per part, each at that part's own invoice-page value.
         if (parts.length <= 1) { out.push(t); continue; }
         for (const p of parts) {
-          if (p.taxable <= 0) continue;
+          // A part that already has its number (only the other one was reopened) is not made again.
+          if (p.taxable <= 0 || finalsQ.data?.get(unitPeriodKey(t.unitId, t.periodStart, t.periodEnd, p.key))) continue;
           out.push({ ...t, partKey: p.key, partLabel: p.label, taxableValue: p.taxable });
         }
       }
@@ -1119,11 +1135,12 @@ export function FinanceCharter({
       const sep = new Set<string>();
       const allIds = targets.map((u) => u.id);
       for (let i = 0; i < allIds.length; i += 150) {
-        const { data } = await supabase
+        const { data, error } = await supabase
           .from("units")
           .select("id" as never)
           .in("id", allIds.slice(i, i + 150))
           .eq("separate_mis" as never, true as never);
+        if (error) return void toast.error(errorText(error, "The sites could not be read. Please try again."));
         for (const r of (data ?? []) as unknown as Array<{ id: string }>) sep.add(r.id);
       }
       targets = targets.filter((u) => !sep.has(u.id));
@@ -1168,10 +1185,11 @@ export function FinanceCharter({
         new Set(unitRows.map((u) => String(u.customer_id ?? "")).filter(Boolean)),
       );
       const { template, unitValues } = await loadSharedMisTemplate(customerIds, ids);
-      const gstOptions = await loadPeriodGstOptions(targets.map((u) => {
+      const misPeriods = targets.map((u) => {
         const p = allPeriodsByUnit.get(u.id) ?? payrollPeriodForMonth(year, monthIdx);
         return { unitId: u.id, periodStart: p.start, periodEnd: p.end };
-      }));
+      });
+      const [gstOptions, incrementMonths] = await Promise.all([loadPeriodGstOptions(misPeriods), loadPeriodExperienceMonths(misPeriods)]);
       const sourceRows: MisSourceRow[] = [];
       let serial = 1;
       const sgCountedUnits = new Set<string>();
@@ -1227,9 +1245,7 @@ export function FinanceCharter({
           const candidate = { employee_code: line.employeeCode, full_name: line.name };
 
           const doj = String(line.joiningDate ?? "").slice(0, 10);
-          const incrementCutoff = new Date(period.start);
-          incrementCutoff.setFullYear(incrementCutoff.getFullYear() - 1);
-          const hasIncrement = !!doj && new Date(doj) <= incrementCutoff;
+          const hasIncrement = onIncrementRate(doj, period.start, incrementMonths.get(u.id));
           const [jy, jm, jd] = doj.split("-");
           sourceRows.push({
             unitId: u.id,
@@ -1474,7 +1490,7 @@ export function FinanceCharter({
                 variant="outline"
                 size="sm"
                 className="shrink-0"
-                disabled={tallyBusy}
+                disabled={tallyBusy || !filesReady}
                 onClick={() => void exportTallyCombined()}
               >
                 <Download className="h-4 w-4" /> {tallyBusy ? "Preparing…" : <><span className="sm:hidden">Tally</span><span className="hidden sm:inline">Download Tally · no invoice no.</span></>}
@@ -1485,7 +1501,7 @@ export function FinanceCharter({
                 variant="outline"
                 size="sm"
                 className="shrink-0"
-                disabled={misBusy}
+                disabled={misBusy || !filesReady}
                 onClick={() => void exportMisCombined()}
               >
                 <Receipt className="mr-1.5 h-4 w-4" /> {misBusy ? "Preparing…" : selectedTargets.length > 0 ? `MIS Format (${selectedTargets.length})` : "MIS Format"}

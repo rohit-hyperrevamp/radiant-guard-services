@@ -181,15 +181,18 @@ function OpeningDialog({ opening, onClose, masters }: { opening: RecOpening | nu
       if (id) {
         const { error } = await recDb.from("rec_openings").update(row).eq("id", id);
         if (error) throw error;
-        const { error: de } = await recDb.from("rec_opening_rounds").delete().eq("opening_id", id);
-        if (de) throw de;
       } else {
         const { data, error } = await recDb.from("rec_openings").insert(row).select("id").single();
         if (error) throw error;
         id = data.id;
       }
-      const { error: re } = await recDb.from("rec_opening_rounds").insert(rounds.map((r, i) => ({ opening_id: id, round_no: i + 1, name: r.name.trim(), default_interviewer_id: r.default_interviewer_id || null })));
+      const { error: re } = await recDb.from("rec_opening_rounds").upsert(rounds.map((r, i) => ({ opening_id: id, round_no: i + 1, name: r.name.trim(), default_interviewer_id: r.default_interviewer_id || null })), { onConflict: "opening_id,round_no" });
       if (re) throw re;
+      // Rounds taken off go last, so the opening is never left without rounds.
+      if (opening && initialRounds.length > rounds.length) {
+        const { error: de } = await recDb.from("rec_opening_rounds").delete().eq("opening_id", id).gt("round_no", rounds.length);
+        if (de) throw de;
+      }
       void logActivity({ module: REC_MODULE, action: opening ? "update" : "create", entityType: "rec_openings", entityId: id, entityLabel: row.title, details: { rounds: rounds.length } });
       await qc.invalidateQueries({ queryKey: ["rec"] });
       toast.success("Opening saved");

@@ -180,7 +180,8 @@ export async function fetchCandidate(id: string) {
     recDb.from("rec_events").select("*").eq("candidate_id", id).order("created_at", { ascending: false }).limit(200),
     recDb.from("rec_onboarding_requests").select("*").eq("candidate_id", id).order("created_at", { ascending: false }),
   ]);
-  if (c.error) throw c.error;
+  const failed = c.error ?? i.error ?? e.error ?? o.error;
+  if (failed) throw failed;
   return {
     candidate: c.data as RecCandidate | null,
     interviews: (i.data ?? []) as RecInterview[],

@@ -48,6 +48,7 @@ import {
 import { resolveLwf } from "@/lib/lwf-lookup";
 import { writeXlsx } from "@/lib/csv-export";
 import { buildMisSheet, loadMisDisabledCustomerIds, loadMisTemplateForCustomer, loadMisUnitValues } from "@/lib/mis-template";
+import { loadPeriodExperienceMonths, onIncrementRate } from "@/lib/contract-gst";
 import { misBillingLine, misExtraChargeRow } from "@/lib/mis-billing";
 import { DOUBLE_SHIFT_LINE_KIND, exactDayRateFor, invoiceDutyBillingLines, splitInvoiceDuties } from "@/lib/invoice-duty-rates";
 import { gstinStateCode } from "@/lib/gstin";
@@ -854,6 +855,7 @@ function PayrollUnitPage() {
     const template = await loadMisTemplateForCustomer(unit?.customer_id ?? null);
     const unitValues = template ? await loadMisUnitValues(template.id, [unitId]) : undefined;
 
+    const incrementMonths = (await loadPeriodExperienceMonths([{ unitId, periodStart: start, periodEnd: end }])).get(unitId);
     const billable = rows.filter((r) => r.wages && r.resource);
     const sourceRows = billable.map((r, i) => {
       const m = invoiceMathFor(r);
@@ -882,9 +884,8 @@ function PayrollUnitPage() {
       const totalBilling = line.totalBilling;
       const { cgst, sgst, igst } = line;
       // Annexure sheets split duties between staff on the starting rate and
-      // staff who have completed a year of service (incremented rate).
-      const joined = String(r.joiningDate ?? "").slice(0, 10);
-      const hasIncrement = !!joined && new Date(joined) <= new Date(new Date(start).setFullYear(new Date(start).getFullYear() - 1));
+      // staff who have completed the contract's service limit (incremented rate).
+      const hasIncrement = onIncrementRate(r.joiningDate, start, incrementMonths);
       return {
         unitId,
         values: {

@@ -52,9 +52,9 @@ export function ClientRecordDialog({ unitId, open, onOpenChange }: { unitId: str
           onOpenChange={(o) => setEditing(o)}
           editing={unit}
           units={units}
-          onSubmit={async (data) => {
+          onSubmit={async (data, opened) => {
             if (!canEdit) return { error: "You do not have permission to change clients", id: null };
-            const r = await updateUnit(unit.id, data);
+            const r = await updateUnit(unit.id, data, opened ?? unit);
             if (!r.ok) return { error: r.error, id: null };
             void logActivity({ module: "Clients", action: "update", entityType: "units", entityId: unit.id, entityLabel: unit.code, details: data as Record<string, unknown> });
             void notifySaved({ title: "Saved", description: "Client updated" });

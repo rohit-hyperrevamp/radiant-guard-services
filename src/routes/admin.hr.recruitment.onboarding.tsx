@@ -124,7 +124,8 @@ function OnboardingQueue() {
         ]}
       />
       {q.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
-      {!q.isLoading && pageRows.length === 0 && <p className="text-sm text-muted-foreground">No requests.</p>}
+      {q.isError && <p className="text-sm text-muted-foreground">The offers could not be read. <button type="button" className="font-medium text-accent" onClick={() => void q.refetch()}>Try again</button></p>}
+      {!q.isLoading && !q.isError && pageRows.length === 0 && <p className="text-sm text-muted-foreground">No requests.</p>}
       <div className="space-y-3">
         {pageRows.map((r) => {
           const c = r.rec_candidates; const o = r.offer ?? {};

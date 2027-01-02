@@ -374,7 +374,7 @@ function CustomerUnitsDialog({
   customer: Customer | null;
   onOpenChange: (o: boolean) => void;
 }) {
-  const { units: allUnits, updateUnit } = useUnits();
+  const { units: allUnits, setUnitStatus } = useUnits();
   const foScope = useOperationalUnitScope();
   const units = useMemo(
     () => (foScope.isScoped ? allUnits.filter((u) => foScope.unitIds.has(u.id)) : allUnits),
@@ -410,9 +410,7 @@ function CustomerUnitsDialog({
 
   const toggleStatus = async (u: Unit) => {
     const next = u.status === "active" ? "inactive" : "active";
-    const { id: _id, ...rest } = u;
-    void _id;
-    const r = await updateUnit(u.id, { ...rest, status: next });
+    const r = await setUnitStatus(u.id, next, u.code);
     if (r.ok) toast.success(`${u.code} marked ${next}`);
     else toast.error(r.error);
   };

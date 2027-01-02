@@ -169,7 +169,7 @@ export function UnitFormDialog({
   onOpenChange: (o: boolean) => void;
   editing: Unit | null;
   units: Unit[];
-  onSubmit: (data: Omit<Unit, "id">) => Promise<{ error: string | null; id: string | null }>;
+  onSubmit: (data: Omit<Unit, "id">, opened: Omit<Unit, "id"> | null) => Promise<{ error: string | null; id: string | null }>;
   /** Filling a new client from a sales deal: organisation and status are fixed (approval switches the site on). */
   dealSetup?: boolean;
   /** Deal setup only: the contract charges GST, so the client's GSTIN is required. */
@@ -222,6 +222,8 @@ export function UnitFormDialog({
   const [isSaving, setIsSaving] = useState(false);
   const [stepKey, setStepKey] = useState("organization");
   const openedUnitRef = useRef<string | null>(null);
+  /** The client as it was when the form opened: only differences from this are saved. */
+  const openedFormRef = useRef<Omit<Unit, "id"> | null>(null);
 
   useEffect(() => {
     if (!open) {
@@ -234,8 +236,10 @@ export function UnitFormDialog({
     if (editing) {
       const { id: _ignored, ...rest } = editing;
       void _ignored;
+      openedFormRef.current = rest;
       setForm(rest);
     } else {
+      openedFormRef.current = null;
       setForm(emptyUnit(nextUnitCode(units)));
     }
     setError(null);
@@ -520,12 +524,14 @@ export function UnitFormDialog({
       const msg = "Enter the uniform fee (₹) — uniform is not included in this unit's contract.";
       setError(msg);
       toast.error(msg);
+      // Take the person to the box that is still empty.
+      setStepKey("inclusions");
       return;
     }
 
     setIsSaving(true);
     try {
-      const result = await onSubmit(payload);
+      const result = await onSubmit(payload, openedFormRef.current);
       if (result.error) {
         console.error("[Clients] save failed:", result.error);
         const message = plainDbError(result.error, "client");
@@ -536,7 +542,10 @@ export function UnitFormDialog({
       if (!editing) draft.clear();
       if (result.id && clientAttributes.length > 0) {
         try {
-          await saveClientAttributeValues(clientAttributes, result.id, clientAttrValues);
+          const saved = editing ? clientAttrValuesQuery.data : {};
+          const changed = saved ? clientAttributes.filter((a) => (clientAttrValues[a.columnId] ?? "").trim() !== (saved[a.columnId] ?? "").trim()) : [];
+          await saveClientAttributeValues(changed, result.id, clientAttrValues);
+          if (changed.length) await qc.invalidateQueries({ queryKey: ["unit-form", "client-attribute-values", result.id] });
         } catch (cause) {
           toast.error(
             `Client saved, but the extra attributes could not be stored: ${errorText(cause, "unknown error")}`,

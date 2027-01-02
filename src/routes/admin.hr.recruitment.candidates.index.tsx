@@ -2,7 +2,7 @@ import { errorText } from "@/lib/form-copy";
 import { FormFooter } from "@/components/FormFooter";
 import { FormField, useFormErrors } from "@/components/FormField";
 import { matchesSearch } from "@/lib/search-match";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Plus, Search, Users } from "lucide-react";
@@ -138,7 +138,8 @@ function CandidatesPage() {
           </thead>
           <tbody className="divide-y divide-border">
             {cq.isLoading && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">Loading…</td></tr>}
-            {!cq.isLoading && pageRows.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">No candidates.</td></tr>}
+            {cq.isError && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">The candidates could not be read. <button type="button" className="font-medium text-accent" onClick={() => void cq.refetch()}>Try again</button></td></tr>}
+            {!cq.isLoading && !cq.isError && pageRows.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">No candidates.</td></tr>}
             {pageRows.map((c) => (
               <tr key={c.id} role="link" tabIndex={0} className="cursor-pointer hover:bg-muted/30" onClick={() => navigate({ to: "/admin/hr/recruitment/candidates/$recId", params: { recId: c.id } })} onKeyDown={(e) => { if (e.key === "Enter") navigate({ to: "/admin/hr/recruitment/candidates/$recId", params: { recId: c.id } }); }}>
                 <td className="p-3">
@@ -174,6 +175,7 @@ function AddCandidateDialog({ open, onOpenChange, openings }: { open: boolean; o
   const [f, setF] = useState(blank);
   const [file, setFile] = useState<File | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const addedRef = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
   const openOnes = openings.filter((o) => o.status === "open");
@@ -194,14 +196,19 @@ function AddCandidateDialog({ open, onOpenChange, openings }: { open: boolean; o
     try {
       const op = openings.find((o) => o.id === openingId);
       const total = Math.max(1, Math.min(3, op?.rec_opening_rounds?.length || 1));
-      const { data, error } = await recDb.from("rec_candidates").insert({
+      const row = {
         full_name: f.full_name.trim(), mobile: f.mobile, email: f.email.trim(), current_location: f.current_location.trim(),
         experience_years: Number(f.experience_years || 0), current_ctc: Number(f.current_ctc || 0), expected_ctc: Number(f.expected_ctc || 0),
         notice_days: Number(f.notice_days || 0), source: f.source, referred_by: f.referred_by.trim(), opening_id: openingId,
         notes: f.notes, total_rounds: total,
-      }).select("id,code").single();
+      };
+      // A retry after the resume failed goes on with the person already added.
+      const table = recDb.from("rec_candidates");
+      const { data, error } = await (addedRef.current ? table.update(row).eq("id", addedRef.current) : table.insert(row)).select("id,code").single();
       if (error) throw error;
+      addedRef.current = data.id;
       if (file) await uploadResume(data.id, file);
+      addedRef.current = null;
       void logActivity({ module: REC_MODULE, action: "create", entityType: "rec_candidates", entityId: data.id, entityLabel: `${data.code} ${f.full_name}` });
       await qc.invalidateQueries({ queryKey: ["rec"] });
       toast.success(`${data.code} added`);
