@@ -45,6 +45,10 @@ export const RECORD_KINDS: { key: string; label: string; module: "employees" | "
   { key: "visit_form", label: "Client visit forms", module: "payroll" },
 ];
 
+/** The old lists one page offers, in the order asked, without the ones this person may not see. */
+export const oldRecordKinds = (keys: string[], allowed: (module: (typeof RECORD_KINDS)[number]["module"]) => boolean) =>
+  keys.flatMap((key) => RECORD_KINDS.filter((k) => k.key === key && allowed(k.module)));
+
 const HIDE = /(^|_)id$|_formatted$|^key$|_at$|^properties$/;
 const words = (k: string) => {
   const s = k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_|]/g, " ").trim().toLowerCase();

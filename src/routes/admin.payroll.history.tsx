@@ -13,10 +13,10 @@ import { useCurrentPermissions } from "@/lib/rbac";
 import { toast } from "sonner";
 import { downloadCsv } from "@/lib/csv-export";
 import { errorText } from "@/lib/form-copy";
-import { archiveSearch, contractRoles, monthName, recordLines, RECORD_KINDS } from "@/lib/pages-archive";
+import { archiveSearch, monthName, RECORD_KINDS } from "@/lib/pages-archive";
 import { useMobileApp } from "@/components/mobile/mobile-app";
 import { cn } from "@/lib/utils";
-import { openFileInViewer } from "@/components/FileViewer";
+import { Lines, OldRecordDetail, type OldRecord } from "@/components/OldRecordsButton";
 
 export const Route = createFileRoute("/admin/payroll/history")({
   head: () => ({
@@ -43,10 +43,6 @@ type Payslip = {
 type Attendance = {
   id: number; client_code: string | null; client_name: string | null; employee_code: string | null; employee_name: string | null;
   designation_name: string | null; shift_name: string | null; days: Record<string, string>; duty: number; ot: number; ot_hours: number; reliever: number; total: number;
-};
-type OldRecord = {
-  id: number; kind: string; employee_code: string | null; client_code: string | null; name: string | null; record_date: string | null;
-  title: string | null; amount: number | null; status: string | null; details: Record<string, unknown>; file_path: string | null;
 };
 
 const PAGE = 100;
@@ -256,51 +252,11 @@ function OldRecords() {
         <DialogContent className="max-w-2xl sm:max-w-2xl">
           {open?.payslip && <PayslipView r={open.payslip} month={period} />}
           {open?.attendance && <AttendanceView r={open.attendance} month={period} />}
-          {open?.record && (
-            <>
-              <DialogHeader><DialogTitle>{open.record.name || open.record.title}</DialogTitle><DialogDescription>{kind?.label} · from Pages Payroll</DialogDescription></DialogHeader>
-              {open.record.file_path && <OpenFile path={open.record.file_path} name={open.record.title || open.record.name || "Document"} />}
-              {contractRoles(open.record.details).map((c, i) => (
-                <section key={i} className="rounded-[var(--r-card)] border border-border p-4">
-                  <h3 className="mb-3 font-semibold">{c.role}{c.people ? <span className="font-normal text-muted-foreground"> · {c.people} {c.people === 1 ? "person" : "people"}</span> : null}</h3>
-                  <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
-                    <Lines title="Monthly rate" list={c.earnings} total={c.total || undefined} />
-                    {c.costs.length ? <Lines title="Employer cost" list={c.costs} /> : null}
-                  </div>
-                  {c.facts.length ? <p className="mt-3 text-sm text-muted-foreground">{c.facts.map((f) => `${f.label}: ${f.value}`).join(" · ")}</p> : null}
-                </section>
-              ))}
-              <dl className="divide-y divide-border text-sm">
-                {recordLines(kind?.key === "contract" ? { ...open.record.details, rate: undefined } : open.record.details).map((l, i) => (
-                  <div key={i} className="grid gap-x-4 py-2 sm:grid-cols-[14rem_1fr]"><dt className="text-muted-foreground">{l.label}</dt><dd className="min-w-0 whitespace-pre-line break-words">{l.value}</dd></div>
-                ))}
-              </dl>
-            </>
-          )}
+          {open?.record && <OldRecordDetail record={open.record} kindLabel={kind?.label} />}
         </DialogContent>
       </Dialog>
     </div>
   );
-}
-
-/** The copied file, opened through a five-minute link. */
-function OpenFile({ path, name }: { path: string; name: string }) {
-  const [busy, setBusy] = useState(false);
-  const show = async () => {
-    setBusy(true);
-    try {
-      const at = path.indexOf("/");
-      const { data, error } = await supabase.storage.from(path.slice(0, at)).createSignedUrl(path.slice(at + 1), 300);
-      if (error) throw error;
-      const file = `${name}.${path.split(".").pop()}`;
-      if (!openFileInViewer({ url: data.signedUrl, name: file })) window.open(data.signedUrl, "_blank", "noopener");
-    } catch (e) {
-      toast.error(errorText(e, "The file did not open. Try again."));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return <Button className="w-fit rounded-full" disabled={busy} onClick={() => void show()}>{busy ? "Opening" : "View file"}</Button>;
 }
 
 function PhoneRow({ title, sub, right, small, onOpen }: { title: string | null; sub: string; right: string; small: string; onOpen: () => void }) {
@@ -317,18 +273,6 @@ function Row({ children, onOpen }: { children: ReactNode; onOpen: () => void }) 
   return <tr tabIndex={0} className="cursor-pointer" onClick={onOpen} onKeyDown={(e) => { if (e.key === "Enter") onOpen(); }}>{children}</tr>;
 }
 const Num = ({ l, v, strong }: { l: string; v: number; strong?: boolean }) => <td data-label={l} className={cn("text-right tabular-nums", strong && "font-medium")}>{inr(v)}</td>;
-
-function Lines({ title, list, total, totalLabel = "Total" }: { title: string; list: Line[] | null | undefined; total?: number; totalLabel?: string }) {
-  const shown = (list ?? []).filter((x) => x.amount);
-  if (!shown.length && !total) return null;
-  return (
-    <div>
-      <h3 className="mb-1.5 text-sm font-medium">{title}</h3>
-      {shown.map((x, i) => <div key={i} className="flex justify-between gap-3 py-0.5 text-sm"><span className="min-w-0 break-words text-muted-foreground">{x.name}</span><span className="tabular-nums">{inr(x.amount)}</span></div>)}
-      {total != null && <div className="mt-1.5 flex justify-between border-t border-border pt-1.5 text-sm font-medium"><span>{totalLabel}</span><span className="tabular-nums">{inr(total)}</span></div>}
-    </div>
-  );
-}
 
 function PayslipView({ r, month }: { r: Payslip; month: string }) {
   const b = r.bill, p = r.rates;

@@ -1,3 +1,4 @@
+import { OldRecordsButton } from "@/components/OldRecordsButton";
 import { createFileRoute } from "@tanstack/react-router";
 import { Lock } from "lucide-react";
 import { PageHeader, PageStat } from "@/components/PageHeader";
@@ -37,6 +38,7 @@ function OwedToUsPage() {
     <div className="space-y-4">
       <PageHeader
         tabs={<PayrollTabs />}
+        actions={<OldRecordsButton label="Old deductions" kinds={["deduction", "salary_month", "extra_duty", "salary_payment"]} />}
         title="Penalties & recoveries"
         description="What employees owe Radiant — uniform, advances, loans, fines and fees — and how much payroll has recovered."
         crumbs={crumbs}

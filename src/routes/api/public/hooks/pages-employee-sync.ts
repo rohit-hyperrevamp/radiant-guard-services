@@ -12,6 +12,7 @@ import {
   type PagesEmployee,
   type PagesExit,
 } from "@/lib/pages-employee-sync";
+import { countAnswer, PAGES_LISTS, type PagesCount } from "@/lib/pages-review";
 import { fillOnlyPatch, profileFromPages } from "@/lib/pages-employee-profile";
 
 // Nightly Pages Payroll -> Radiant employee sync (pg_cron, day end). Pages is only READ.
@@ -41,7 +42,8 @@ class Jar {
   }
 }
 
-type PagesClient = (path: string) => Promise<any>;
+/** `search` is given only for the lists Pages shows through a search form (its "paginated" addresses). */
+type PagesClient = (path: string, search?: Record<string, unknown>) => Promise<any>;
 
 async function signIn(email: string, password: string): Promise<PagesClient> {
   const jar = new Jar();
@@ -81,7 +83,7 @@ async function signIn(email: string, password: string): Promise<PagesClient> {
   // Pages allows 100 API requests a minute: keep ≥ 650 ms between calls, wait out a 429.
   let lastCall = 0;
   const pause = (ms: number) => new Promise((res) => setTimeout(res, ms));
-  return async (path: string) => {
+  return async (path: string, search?: Record<string, unknown>) => {
     for (let attempt = 0; ; attempt++) {
       // Reserve the next slot first so parallel callers never fire together.
       const now = Date.now();
@@ -89,7 +91,10 @@ async function signIn(email: string, password: string): Promise<PagesClient> {
       lastCall = at;
       if (at > now) await pause(at - now);
       const r = await fetch(`${BASE}${path}`, {
+        signal: AbortSignal.timeout(60_000),
+        ...(search ? { method: "POST", body: JSON.stringify(search) } : {}),
         headers: {
+          ...(search ? { "Content-Type": "application/json" } : {}),
           ...common,
           Referer: `${BASE}/dashboard`,
           Cookie: jar.header(),
@@ -361,6 +366,30 @@ async function copyOldPeople(get: PagesClient, admin: any, budgetMs: number) {
   return { old_people: people, files, problems: problems.slice(0, 30), left: (todo ?? []).length - people };
 }
 
+/** Counts every list Pages has (src/lib/pages-review.ts). Reads only; nothing is stored. */
+async function countPagesLists(get: PagesClient, userId: string, from: number, budgetMs: number) {
+  const started = Date.now();
+  const todo = PAGES_LISTS.slice(from);
+  const counts: PagesCount[] = [];
+  await pool(todo.map((list) => list), 8, async (list) => {
+    if (Date.now() - started > budgetMs) return;
+    const path = `/api/${list}`;
+    const search = { page: 1, per_page: 1, paginate: true, searchQuery: "", user_id: Number(userId) };
+    try {
+      counts.push(countAnswer(list, await get(`${path}?per_page=1&page=1&paginate=true&user_id=${userId}`)));
+    } catch (e) {
+      // Only the "paginated" lists are also asked as a search form: there a POST never saves anything.
+      if (!/paginated/.test(list) || !/\((404|405|500)\)/.test(errorText(e))) return void counts.push({ list, total: null, fields: [], error: errorText(e).slice(0, 140) });
+      try {
+        counts.push(countAnswer(list, await get(`${path}/1`, search)));
+      } catch (x) {
+        counts.push({ list, total: null, fields: [], error: errorText(x).slice(0, 140) });
+      }
+    }
+  });
+  return { lists: PAGES_LISTS.length, from, done: counts.length, counts };
+}
+
 export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
   server: {
     handlers: {
@@ -377,10 +406,12 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
         if (!key || !k) return new Response("Unauthorized", { status: 401 });
         let dryRun = false;
         let mode = "employees";
+        let from = 0;
         try {
-          const body = (await request.json()) as { dryRun?: boolean; mode?: string };
+          const body = (await request.json()) as { dryRun?: boolean; mode?: string; from?: number };
           dryRun = !!body?.dryRun;
-          if (body?.mode === "files" || body?.mode === "old") mode = body.mode;
+          if (body?.mode === "files" || body?.mode === "old" || body?.mode === "count") mode = body.mode;
+          from = Math.max(0, Number(body?.from) || 0);
         } catch {
           /* empty body */
         }
@@ -391,6 +422,7 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
             if (!email || !password)
               throw new Error("Pages sign-in not configured (PAGES_EMAIL / PAGES_PASSWORD)");
             const get = await signIn(email, password);
+            if (mode === "count") return Response.json(await countPagesLists(get, process.env["PAGES_USER_ID"] ?? "38217", from, 180_000));
             if (mode === "old") return Response.json(await copyOldPeople(get, supabaseAdmin as any, 200_000));
             const result = await copyProfilesAndFiles(get, supabaseAdmin as any, 200_000);
             // Everyone in Radiant is done: carry on with the people only Pages knows.

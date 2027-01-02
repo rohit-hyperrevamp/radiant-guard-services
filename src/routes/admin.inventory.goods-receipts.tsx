@@ -3,6 +3,7 @@
 // never here. Second tab: stock sent back to vendors (inv_vendor_returns) with
 // the one write on this page, "Send damaged stock back to vendor" →
 // inv_return_to_vendor (server checks permission, stock and idempotency).
+import { OldRecordsButton } from "@/components/OldRecordsButton";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { FileText, PackageX, Plus, Trash2, Undo2 } from "lucide-react";
@@ -186,6 +187,7 @@ function DeliveriesPage() {
     <div className="space-y-4">
       <PageHeader
         title="Deliveries"
+        actions={<OldRecordsButton label="Old deliveries" kinds={["delivery_challan"]} />}
         crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
         primaryAction={canReturn ? { label: "Send damaged stock back to vendor", icon: Undo2, onClick: () => openReturn(null) } : undefined}
         kpis={

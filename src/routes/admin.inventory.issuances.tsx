@@ -1,3 +1,4 @@
+import { OldRecordsButton } from "@/components/OldRecordsButton";
 import { todayIST } from "@/lib/contract-renewals";
 import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -272,6 +273,7 @@ function GiveToGuardPage() {
     <div className="space-y-4">
       <PageHeader
         title="Give to guard"
+        actions={<OldRecordsButton label="Old uniform lists" kinds={["uniform_issue", "manager_issue", "product_return"]} />}
         description="Give uniform, take back old pieces — the guard confirms with his code."
         crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }, { label: "Give to guard" }]}
         kpis={

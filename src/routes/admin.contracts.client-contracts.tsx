@@ -1,3 +1,4 @@
+import { OldRecordsButton } from "@/components/OldRecordsButton";
 import { LeadFromTag } from "@/components/sales/LeadFromTag";
 import { fmtDate } from "@/lib/crm";
 import { dutyLimitLabel } from "@/lib/duty-limit";
@@ -562,6 +563,7 @@ function ClientContractsPage() {
         className="mb-0 sm:mb-0"
         actions={
           <>
+            <OldRecordsButton label="Old contracts" kinds={["contract", "client", "organization", "client_contact", "client_document", "branch", "service_request"]} />
             {canExportContracts && (
               <Button
                 variant="outline"

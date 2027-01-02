@@ -6,6 +6,7 @@
 // (?id=<po>) shows the plan, every delivery (challan) received against it, what
 // is still to come and — for people with the Money switch only — the money.
 // Prices, totals and rate cards are never read without useCanViewCosts().
+import { OldRecordsButton } from "@/components/OldRecordsButton";
 import { FormField } from "@/components/FormField";
 import { matchesSearch, rankBySearch } from "@/lib/search-match";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -271,6 +272,7 @@ function POPage() {
     <div className="space-y-4">
       <PageHeader
         title="Purchase orders"
+        actions={<OldRecordsButton label="Old purchase orders" kinds={["purchase_order", "vendor"]} />}
         crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
         primaryAction={canEdit ? { label: "New purchase order", icon: Plus, onClick: openNew } : undefined}
         kpis={

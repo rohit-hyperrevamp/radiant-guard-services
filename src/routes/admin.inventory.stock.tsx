@@ -1,3 +1,4 @@
+import { OldRecordsButton } from "@/components/OldRecordsButton";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -234,9 +235,12 @@ function StockPage() {
         crumbs={[{ label: "Uniform Manager", to: "/admin/inventory" }]}
         primaryAction={canEdit ? { label: "Opening stock / count", icon: PackagePlus, onClick: () => { setAdjustFor(null); setAdjustOpen(true); } } : undefined}
         actions={
-          <Button asChild variant="outline" className="rounded-full">
-            <Link to="/admin/inventory/stock-ledger">Who got what</Link>
-          </Button>
+          <>
+            <Button asChild variant="outline" className="rounded-full">
+              <Link to="/admin/inventory/stock-ledger">Who got what</Link>
+            </Button>
+            <OldRecordsButton label="Old stock lists" kinds={["uniform_issue", "manager_issue", "product_return", "product", "purchase_order", "delivery_challan", "vendor"]} />
+          </>
         }
         kpis={
           <>
