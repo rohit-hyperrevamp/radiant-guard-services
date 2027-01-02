@@ -142,6 +142,7 @@ function ProofDialog({ stop, candidateId, name, pos, onClose, onSaved }: { stop:
   const take = async () => {
     if (!pos || !place) return;
     setTaking(true);
+    setPicked(place.id); // the photo belongs to this place, wherever the phone says we are next
     try { const s = await captureVisitPhoto({ name, site: place.name, geo: pos }); if (s) setPhoto(s.dataUrl); } catch (e) { toast.error(errorText(e, "The photo could not be taken")); } finally { setTaking(false); }
   };
   const save = useMutation({

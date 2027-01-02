@@ -459,11 +459,12 @@ export function useSelfPunch({
       readNetworkType(),
     ]);
     if (row.status !== "fulfilled") throw row.reason;
+    // Duty has started; battery and network are extras and must not say it failed.
     await pushTelemetry(row.value.id, {
       geo,
       battery: battery.status === "fulfilled" ? battery.value : null,
       network: network.status === "fulfilled" ? network.value : null,
-    });
+    }).catch(() => undefined);
     return row.value;
   };
 
@@ -576,6 +577,7 @@ export function useSelfPunch({
       refresh();
     },
     onError: (e: unknown) => {
+      refresh(); // the punch may be saved although its answer was lost
       void showPunchError("in", e);
     },
   });
@@ -602,6 +604,7 @@ export function useSelfPunch({
       refresh();
     },
     onError: (e: unknown) => {
+      refresh(); // the punch may be saved although its answer was lost
       void showPunchError("in", e);
     },
   });
@@ -711,6 +714,7 @@ export function useSelfPunch({
       refresh();
     },
     onError: (e: unknown) => {
+      refresh();
       void showPunchError("out", e);
     },
   });

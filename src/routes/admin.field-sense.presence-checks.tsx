@@ -1,7 +1,7 @@
 import { DayProofsDialog } from "@/components/DayProofsDialog";
 import { dateRangeLabel } from "@/lib/date-range-label";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
 import { PageHeader, PageStat } from "@/components/PageHeader";
@@ -142,8 +142,13 @@ function PresenceChecksPage() {
 
   // A notification link (?check=) opens that check directly.
   const listRows = list.data?.rows;
+  const openedFor = useRef<string | null>(null); // once per link: saving the review must not open it again
   useEffect(() => {
-    if (check && listRows?.length === 1 && listRows[0].id === check) setOpen(listRows[0]);
+    if (!check) openedFor.current = null;
+    if (check && openedFor.current !== check && listRows?.length === 1 && listRows[0].id === check) {
+      openedFor.current = check;
+      setOpen(listRows[0]);
+    }
   }, [check, listRows]);
 
   const changeFilter = (fn: () => void) => {

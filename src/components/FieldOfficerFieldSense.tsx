@@ -45,6 +45,7 @@ import {
   readNetworkType,
   verifyFaceForAttendance,
   type Geo,
+  fetchTodayPunch,
 } from "@/lib/self-attendance";
 import {
   cancelPlan,
@@ -343,6 +344,8 @@ export function FieldOfficerFieldSense({ candidateId, viewDate }: { candidateId:
   const punchQ = useQuery({
     queryKey: ["fo-fs-punch", candidateId, effectiveDate],
     queryFn: async () => {
+      // A night duty keeps the day it began: after midnight yesterday's open punch is still the duty.
+      if (!isHistorical) return await fetchTodayPunch(candidateId);
       const { data, error } = await supabase
         .from("self_attendance_punches" as never)
         .select("id, check_in_at, check_in_lat, check_in_lng, check_out_at, check_out_lat, check_out_lng")
@@ -1669,8 +1672,8 @@ function VisitDetailDialog({ visit, unit, onClose }: { visit: FieldVisit | null;
     queryFn: async () => {
       const [photo, sign, points, placeMap] = await Promise.all([signedProofUrl(visit?.client_photo_url ?? null), signedProofUrl(visit?.client_signature_url ?? null), fetchVisitPoints(visit!.id).catch(() => []), fetchPlaces([visit!.unit_id]).catch(() => new Map<string, SitePlace[]>())]);
       const names = new Map((placeMap.get(visit!.unit_id) ?? []).map((p) => [p.id, p.name]));
-      const nameQ = unit ? null : await supabase.from("units").select("unit_name, address").eq("id", visit!.unit_id).maybeSingle();
-      return { photo, sign, points: points.map((p) => ({ place: names.get(p.place_id) ?? "Location", photo: p.photo_path, review: p.review })), fallbackName: (nameQ?.data as { unit_name?: string } | null)?.unit_name ?? null };
+      const nameQ = unit ? null : await supabase.from("units").select("name").eq("id", visit!.unit_id).maybeSingle();
+      return { photo, sign, points: points.map((p) => ({ place: names.get(p.place_id) ?? "Location", photo: p.photo_path, review: p.review })), fallbackName: nameQ?.data?.name ?? null };
     },
   });
   return (

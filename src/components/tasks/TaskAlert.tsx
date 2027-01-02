@@ -39,6 +39,7 @@ export function TaskAlert() {
   useEffect(() => onRing((k) => { if (k === "task") { clear(); void qc.invalidateQueries({ queryKey: KEY }); } }), [qc, clear]);
   const task = (q.data ?? []).find((x) => !later.snoozed(x.id));
   const seen = useMutation({
+    networkMode: "always", // offline: say so, never spin
     mutationFn: async (x: NewTask) => {
       const { error } = await supabase.rpc("task_action" as never, { _task_id: x.id, _action: "acknowledge" } as never);
       if (error) throw error;

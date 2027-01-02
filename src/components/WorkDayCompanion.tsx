@@ -168,7 +168,7 @@ function CompanionInner({ mobile, eligible, candidateId }: { mobile: boolean; el
   // ---- Today's start time: duty assignment, else usual log-in time (owner 16-Dec) ----
   const session = useHasSupabaseSession();
   const startQ = useQuery({
-    queryKey: MY_SHIFT_START_KEY,
+    queryKey: [...MY_SHIFT_START_KEY, istDateOf()], // a new day asks again, also when the app stays open overnight
     enabled: session && eligible && state !== "in" && state !== "done",
     queryFn: fetchMyShiftStart,
     staleTime: 10 * 60_000,
@@ -179,7 +179,11 @@ function CompanionInner({ mobile, eligible, candidateId }: { mobile: boolean; el
   const now = useNow(true, skew, state === "in" || greetingOpen ? 1_000 : 30_000);
   const phase = shiftPhase(now, startAt);
   const notStarted = state !== "in" && state !== "done" && !sp.isLoading;
-  const [soonClosed, setSoonClosed] = useState(false);
+  const dayKey = istDateOf();
+  // Closed for today only.
+  const [soonClosedOn, setSoonClosedOn] = useState("");
+  const soonClosed = soonClosedOn === dayKey;
+  const setSoonClosed = (closed: boolean) => setSoonClosedOn(closed ? istDateOf() : "");
   const showSoon = notStarted && phase === "soon" && !soonClosed && !startQ.data?.cant_come;
   // Full-screen start: at the start time (if known), else the old once-a-day greeting moment.
   const showStart =
@@ -232,7 +236,8 @@ function CompanionInner({ mobile, eligible, candidateId }: { mobile: boolean; el
   // Opens with all its buttons in place: the "reliever has not come" answer is read first (a failed read never holds it back).
   const relieverQ = useMyRelieverWait(stillWorkingDue && !officeEnd);
   const stillWorkingOpen = stillWorkingDue && (!!officeEnd || relieverQ.isFetched || relieverQ.isError || relieverQ.failureCount > 0);
-  const [endSoonClosed, setEndSoonClosed] = useState(false);
+  const [endSoonClosedOn, setEndSoonClosedOn] = useState("");
+  const endSoonClosed = endSoonClosedOn === dayKey;
   const showEndSoon =
     !!officeEnd && state === "in" && !endSoonClosed && endPhase(now, officeEnd) === "soon";
   const endLabel = officeEnd ? istTimeLabel(istTodayAt(now, officeEnd)) : null;
@@ -483,7 +488,7 @@ function CompanionInner({ mobile, eligible, candidateId }: { mobile: boolean; el
         <EndSoonBanner
           minutes={minutesToEnd(now, officeEnd!)}
           endLabel={endLabel ?? ""}
-          onClose={() => setEndSoonClosed(true)}
+          onClose={() => setEndSoonClosedOn(istDateOf())}
         />
       )}
 

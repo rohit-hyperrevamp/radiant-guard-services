@@ -130,7 +130,9 @@ export function RatesEditor({ rows, onChange, sites }: {
             variant="proposal"
             onOpenChange={(o) => { if (!o) setBuilding(null); }}
             initial={building.structure?.resource
-              ? { ...mapContractResourceRow({ ...building.structure.resource, id: undefined } as Record<string, unknown>), id: undefined }
+              ? { ...mapContractResourceRow({ ...building.structure.resource, id: undefined } as Record<string, unknown>), id: undefined,
+                  // People and duty hours are changed on the card: the editor opens with those, not with the ones it was first made with.
+                  quantity: Number(building.quantity) || 1, shiftHours: Number(building.shift_hours) || 8 }
               : building.designation_id
                 ? ({ designationId: building.designation_id, serviceTypeId: "", quantity: Number(building.quantity) || 1, shiftHours: Number(building.shift_hours) || 8,
                      components: defaultComponents() as ContractResource["components"], benefits: [], deductions: [], employerContributions: [], payrollDayBaseId: null, billingDayBaseId: null } as ContractResource)

@@ -45,6 +45,7 @@ export function DeploymentAlert() {
   useEffect(() => onRing((k) => { if (k === "duty") { void qc.invalidateQueries({ queryKey: [MY_DEPLOYMENTS] }); } }), [qc]);
   const d = (q.data ?? []).find((x) => x.status === "sent");
   const answer = useMutation({
+    networkMode: "always", // offline: say so, never spin
     mutationFn: (a: { id: string; accept: boolean; reason?: string }) => answerDeployment(a.id, a.accept, a.reason),
     onSuccess: (_, a) => {
       setRefusing(false);

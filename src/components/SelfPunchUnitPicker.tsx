@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { formatDistance } from "@/lib/self-attendance";
 import type { SelfPunchController } from "@/lib/use-self-punch";
@@ -7,12 +8,20 @@ import { cn } from "@/lib/utils";
 /** "Where are you starting duty?" — shown when a person is mapped to more than one site. */
 export function SelfPunchUnitPicker({ picker }: { picker: SelfPunchController["picker"] }) {
   const { t } = useDutyLanguage();
+  const { open, onClose } = picker;
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
   if (!picker.open) return null;
   const radii = new Set(picker.nearby.map((n) => n.unit.radiusM ?? picker.proximityThresholdM));
   return (
     <div className="modal-scrim fixed inset-0 z-[120] flex items-end justify-center p-3 sm:items-center" onClick={picker.onClose}>
       <div
         role="dialog"
+        data-state="open"
         aria-modal="true"
         aria-label={t("selectUnit")}
         className="w-full max-w-md rounded-2xl border border-border/60 bg-card p-4 shadow-2xl"

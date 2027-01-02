@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
 import { ClipboardList, Clock, Paperclip, Plus, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -308,13 +308,20 @@ function TasksPage() {
     (o) => o.value === "all" || o.value === st || o.count > 0,
   );
   const current = all.find((t) => t.id === openId);
+  // A notice may open a task newer than the list on screen: read the list again once before saying it is gone.
+  const askedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (openId && tasksQ.isSuccess && !all.some((t) => t.id === openId)) {
+    if (openId && tasksQ.isSuccess && !tasksQ.isFetching && !all.some((t) => t.id === openId)) {
+      if (askedFor.current !== openId) {
+        askedFor.current = openId;
+        void tasksQ.refetch();
+        return;
+      }
       toast.error("This task is no longer available to you (it may have been reassigned).");
       closeTask();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openId, tasksQ.isSuccess, all]);
+  }, [openId, tasksQ.isSuccess, tasksQ.isFetching, all]);
   const groupMembers = groupId ? (groupsByKey.get(groupId) ?? []) : [];
 
   const refresh = () => {

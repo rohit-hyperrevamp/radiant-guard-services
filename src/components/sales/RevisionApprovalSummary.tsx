@@ -53,10 +53,12 @@ export function RevisionAskSummary({ payload, reason }: { payload: unknown; reas
 export function RevisionApprovalSummary({ payload, reason }: { payload: unknown; reason: string | null }) {
   const p = (payload ?? {}) as Payload;
   const roles = p.compare ?? [];
-  const [open, setOpen] = useState<string | null>(roles[0]?.role ?? null);
+  const [open, setOpen] = useState(0);
   const monthlyNow = roles.reduce((s, r) => s + r.current * (r.quantity || 0), 0);
   const monthlyNew = roles.reduce((s, r) => s + r.revised * (r.quantity || 0), 0);
-  const role = roles.find((r) => r.role === open) ?? null;
+  // By place in the list: a client may have the same post twice (8-hour and 12-hour duty).
+  const role = roles[open] ?? null;
+  const nameOf = (r: (typeof roles)[number]) => (r.shift_hours ? `${r.role} · ${r.shift_hours}-hour duty` : r.role);
   return (
     <div className="space-y-3">
       <div className="grid gap-2 sm:grid-cols-3">
@@ -92,9 +94,9 @@ export function RevisionApprovalSummary({ payload, reason }: { payload: unknown;
               <tr><th className="py-1 text-left">Designation</th><th className="text-right">People</th><th className="text-right">Current / person</th><th className="text-right">Revised / person</th><th className="text-right">Difference</th></tr>
             </thead>
             <tbody>
-              {roles.map((r) => (
-                <tr key={r.role} className={cn("cursor-pointer border-t border-border hover:bg-muted/40", open === r.role && "bg-primary/5")} onClick={() => setOpen(r.role)}>
-                  <td className="py-1.5 font-medium">{r.role}</td>
+              {roles.map((r, i) => (
+                <tr key={`${r.role}-${i}`} className={cn("cursor-pointer border-t border-border hover:bg-muted/40", open === i && "bg-primary/5")} onClick={() => setOpen(i)}>
+                  <td className="py-1.5 font-medium">{nameOf(r)}</td>
                   <td className="text-right tabular-nums">{r.quantity}</td>
                   <td className="text-right tabular-nums">{rs(r.current)}</td>
                   <td className="text-right font-semibold tabular-nums">{rs(r.revised)}</td>
@@ -105,7 +107,7 @@ export function RevisionApprovalSummary({ payload, reason }: { payload: unknown;
           </table>
           {role?.rows?.length ? (
             <details className="mt-2 rounded-lg border border-border p-2" open>
-              <summary className="cursor-pointer text-sm font-medium">{role.role} — line by line (per person per month)</summary>
+              <summary className="cursor-pointer text-sm font-medium">{nameOf(role)} — line by line (per person per month)</summary>
               <table className="mt-1 w-full text-xs">
                 <thead className="text-muted-foreground"><tr><th className="py-1 text-left">Item</th><th className="text-right">Current</th><th className="text-right">Revised</th><th className="text-right">Difference</th></tr></thead>
                 <tbody>

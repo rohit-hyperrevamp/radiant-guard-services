@@ -71,6 +71,10 @@ export function ContractRatesDialog({ lead, quote, quoteLines, needs, drafts, on
     const o = { ...officeOf(saved.data?.[i]), ...edits[u.id] };
     if (!o.esic_branch_id && edits[u.id]?.esic_branch_id === undefined) o.esic_branch_id = pickEsicBranchId(esic.data ?? [], o.billing_city, o.billing_state) ?? "";
     return o;
+  }).map((o, _i, all) => {
+    // Our office is asked once for every site: a site still blank takes what the box shows.
+    const a = all[0]!;
+    return { ...o, branch_id: o.branch_id || a.branch_id, client_type: o.client_type || a.client_type, hr_executive_id: o.hr_executive_id || a.hr_executive_id, payroll_manager_id: o.payroll_manager_id || a.payroll_manager_id, salary_slip_required: o.salary_slip_required ?? a.salary_slip_required };
   });
   // The people looking after the client are chosen once, for every site of the deal.
   const setOffice = (id: string, p: Partial<Office>) => setEdits((all) => ({ ...all, [id]: { ...all[id], ...p } }));

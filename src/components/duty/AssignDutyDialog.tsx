@@ -117,7 +117,10 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
   const save = useMutation({
     mutationFn: async () => {
       const id = await assignDuty({ candidateId: person!.candidate_id, unitId: site!.unit_id, from, to, shift, start, designationId: role!.designation_id, dutyHours: roles.filter((r) => r.designation_id === role!.designation_id).length > 1 ? role!.shift_hours : undefined, note, replacesId: prefill?.replacesId ?? null, otHours: otLength });
-      if (placeId && places.some((p) => p.id === placeId)) await setDutyPlace(id, placeId);
+      if (placeId && places.some((p) => p.id === placeId)) {
+        // The duty is already sent: a lost location must not look like a failed duty.
+        try { await setDutyPlace(id, placeId); } catch { toast.warning("The duty was sent, but its location could not be saved."); }
+      }
       return id;
     },
     onSuccess: () => {

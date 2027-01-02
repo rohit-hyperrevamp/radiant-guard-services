@@ -104,10 +104,11 @@ function MyTeamPage() {
           .eq("role_key", "field_officer")
           .in("status", ["approved", "active"])
           .order("full_name", { ascending: true }),
-        supabase
+        // Guards log in too: a day's punches pass the 1,000 rows one request gives.
+        fetchAllPages((a, b) => supabase
           .from("self_attendance_punches" as never)
           .select("candidate_id, check_in_at, check_out_at, check_in_lat, check_in_lng, check_out_lat, check_out_lng, last_lat, last_lng, last_seen_at, check_in_photo_path, check_out_photo_path")
-          .eq("punch_date", selectedDate),
+          .eq("punch_date", selectedDate).order("id").range(a, b)),
         supabase
           .from("field_visits" as never)
           .select("candidate_id, unit_id, check_in_at, check_out_at")
@@ -118,12 +119,15 @@ function MyTeamPage() {
           supabase.from("units" as never).select("id, name, client_state").eq("status", "active").order("id").range(a, b)),
       ]);
 
+      // A failed read keeps what is on screen; it must never look like "nobody is on duty".
+      if (foRes.error) throw foRes.error;
+      if (visitsRes.error) throw visitsRes.error;
       const fos = ((foRes.data ?? []) as unknown) as Array<{ id: string; full_name: string; employee_code: string | null }>;
       // Only the field officers' postings, page by page (guards' postings run into thousands of rows).
       const cuRes = fos.length ? await fetchAllPages<{ candidate_id: string; unit_id: string }>((a, b) => supabase
         .from("candidate_units" as never).select("candidate_id, unit_id")
         .in("candidate_id", fos.map((f) => f.id)).order("id").range(a, b)) : [];
-      const punches = ((punchRes.data ?? []) as unknown) as Array<{
+      const punches = (punchRes as unknown) as Array<{
         candidate_id: string;
         check_in_at: string | null;
         check_out_at: string | null;

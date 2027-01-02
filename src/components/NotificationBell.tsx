@@ -242,7 +242,7 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
   const notificationDrawer =
     mobileOpen && typeof document !== "undefined"
       ? createPortal(
-          <div className="fixed inset-0 z-[120]" role="dialog" aria-modal="true" aria-label="Notifications">
+          <div className="fixed inset-0 z-[120]" role="dialog" data-state="open" aria-modal="true" aria-label="Notifications">
             <button
               type="button"
               aria-label="Close notifications"

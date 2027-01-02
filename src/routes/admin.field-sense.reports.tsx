@@ -3,6 +3,7 @@ import { dateRangeLabel } from "@/lib/date-range-label";
 import { createFileRoute } from "@tanstack/react-router";
 import { FieldSenseAdminGuard } from "@/components/FieldSenseAdminGuard";
 import { useMemo, useState } from "react";
+import { fetchAllPages } from "@/lib/supabase-batch";
 import { useQuery } from "@tanstack/react-query";
 import { Download, Star } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -123,16 +124,16 @@ function ReportsPage() {
     queryKey: ["reports-visits", range.start, range.end, activeUnitIds.join(",")],
     enabled: activeUnitIds.length > 0,
     queryFn: async () => {
-      const { data: vRows, error: vErr } = await supabase
+      const visits = await fetchAllPages<VisitRow>((a, b) => supabase
         .from("field_visits" as never)
         .select("id, candidate_id, unit_id, visit_date, visit_seq, check_in_at, check_out_at, customer_rating, visit_notes, client_name")
         .in("unit_id", activeUnitIds)
         .gte("visit_date", range.start)
         .lte("visit_date", range.end)
         .order("visit_date", { ascending: false })
-        .order("check_in_at", { ascending: false });
-      if (vErr) throw vErr;
-      const visits = (vRows ?? []) as unknown as VisitRow[];
+        .order("check_in_at", { ascending: false })
+        .order("id")
+        .range(a, b));
 
       const candIds = Array.from(new Set(visits.map((v) => v.candidate_id)));
       let cands: Candidate[] = [];

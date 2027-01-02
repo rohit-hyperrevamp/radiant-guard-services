@@ -79,6 +79,7 @@ function ApprovalsPage() {
     },
   });
   if (permsLoading || (!isSuperAdmin && allowed.isPending)) return null;
+  if (!isSuperAdmin && allowed.isError) return <div className="flex flex-wrap items-center gap-3 p-6 text-sm text-muted-foreground">Could not read your approvals.<Button size="sm" variant="outline" onClick={() => void allowed.refetch()}>Try again</Button></div>;
   if (!isSuperAdmin && !allowed.data) return <div className="p-6 text-sm text-muted-foreground">Nothing needs your approval, and you have no requests.</div>;
   return <ApprovalsInner />;
 }
@@ -141,9 +142,11 @@ function ApprovalsInner() {
       // candidates has no foreign key to designations, so an embedded designations(name)
       // made the whole query fail and every request showed "Requested by —". departments needs the
       // FK hint: departments.head_candidate_id is a second link and makes a bare embed ambiguous (PGRST201).
-      const { data, error } = await db.from("candidates").select("id,full_name,employee_code,designation_id,departments!candidates_department_id_fkey(name)").in("id", ids.slice(0, 300));
-      if (error) throw error;
-      const rows = (data ?? []) as Array<{ id: string; full_name: string; employee_code: string | null; designation_id: string | null; departments?: { name: string } | null }>;
+      const parts = await Promise.all(Array.from({ length: Math.ceil(ids.length / 200) }, (_, i) =>
+        db.from("candidates").select("id,full_name,employee_code,designation_id,departments!candidates_department_id_fkey(name)").in("id", ids.slice(i * 200, (i + 1) * 200))));
+      const failed = parts.find((p) => p.error);
+      if (failed) throw failed.error;
+      const rows = parts.flatMap((p) => p.data ?? []) as Array<{ id: string; full_name: string; employee_code: string | null; designation_id: string | null; departments?: { name: string } | null }>;
       const desigIds = [...new Set(rows.map((p) => p.designation_id).filter((x): x is string => !!x))];
       const desig = new Map<string, string>();
       if (desigIds.length) {

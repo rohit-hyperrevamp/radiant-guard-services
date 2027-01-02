@@ -27,6 +27,7 @@ export function DriverVehicleAlert() {
   useEffect(() => onRing((k) => { if (k === "duty") { clear(); void qc.invalidateQueries({ queryKey: DRIVER_VEHICLES_KEY }); } }), [qc, clear]);
   const row = q.data?.find((x) => x.driver_id === me && x.status === "pending" && !later.snoozed(x.id));
   const answer = useMutation({
+    networkMode: "always", // offline: say so, never spin
     mutationFn: async (reason: string | null) => {
       const { error } = await supabase.rpc("driver_vehicle_answer" as never, { _id: row!.id, _accept: reason === null, _reason: reason } as never);
       if (error) throw error;

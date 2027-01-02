@@ -174,6 +174,8 @@ function DecimalAmountInput({
 }) {
   const [draft, setDraft] = useState(value === 0 ? "" : String(value));
   const editingRef = useRef(false);
+  /** Something was typed since the box was entered: only then may leaving it change the line (a formula stays a formula). */
+  const typedRef = useRef(false);
 
   useEffect(() => {
     if (!editingRef.current) {
@@ -191,6 +193,7 @@ function DecimalAmountInput({
       onChange={(e) => {
         const next = e.target.value.trim();
         if (!DECIMAL_INPUT_REGEX.test(next)) return;
+        typedRef.current = true;
         setDraft(next);
         if (next === "" || next === ".") {
           onValueChange(0);
@@ -203,10 +206,15 @@ function DecimalAmountInput({
       }}
       onFocus={(e) => {
         editingRef.current = true;
+        typedRef.current = false;
         e.target.select();
       }}
       onBlur={() => {
         editingRef.current = false;
+        if (!typedRef.current) {
+          setDraft(value === 0 ? "" : String(value));
+          return;
+        }
         const next = draft.trim();
         if (next === "" || next === ".") {
           setDraft("");
@@ -1097,8 +1105,12 @@ export function ResourceFormDialog({
     });
   };
 
+  // The form is filled when it opens or when another saved role comes in — never because the page behind it
+  // drew the same role again (a refresh while typing used to put the old amounts back).
+  const initialKey = useMemo(() => JSON.stringify(initial ?? null), [initial]);
   useEffect(() => {
     if (!open) return;
+    setRuleEditKey(null);
     if (initial) {
       // Open with the saved lines exactly as the resource list, the view and invoices use
       // them. Nothing is recalculated until the user changes a line (see `linesEdited`).
@@ -1188,7 +1200,7 @@ export function ResourceFormDialog({
       setResourceBaselineSnapshot(serializeContractResources([{ designationId: "", serviceTypeId: "", quantity: 1, shiftHours: 8, components: nextComponents, payrollDayBaseId: null, billingDayBaseId: null, billingWoPaid: isWages ? undefined : false, salaryWoPaid: isWages ? undefined : false, benefits: [], deductions: [], employerContributions: [], roundOffFinal: false, roundOffTotals: {} }]));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initial, allowanceTypes.length]);
+  }, [open, initialKey, allowanceTypes.length]);
 
   const currentResourceSnapshot = useMemo(
     () =>
@@ -1375,7 +1387,12 @@ export function ResourceFormDialog({
   const resetComponentLine = (target: ResourceComponent) => {
     preserveDialogScroll(() => {
       setComponents((prev) =>
-        prev.map((c) => (c === target ? { ...c, calcType: undefined, contractOverride: false } : c)),
+        prev.map((c) => {
+          if (c !== target) return c;
+          // Back to the master: its formula, not the one this contract kept.
+          const at = findAllowanceForResourceComponent(c, allowanceTypes);
+          return { ...c, calcType: undefined, contractOverride: false, ...(at ? { formulaMode: at.formulaMode ?? null, formulaExpression: at.formulaExpression ?? null, formulaVersion: at.formulaVersion ?? null } : {}) };
+        }),
       );
     });
   };
@@ -1603,7 +1620,7 @@ export function ResourceFormDialog({
   };
 
   const updateBenefitAmount = (target: unknown, amount: number) => {
-    setBenefits((prev) => prev.map((b) => (b === target ? { ...b, amount } : b)));
+    setBenefits((prev) => prev.map((b) => (b === target ? (isComputedLine(b) ? asContractManualAmount(b, amount) : withManualAmount(b, amount)) : b)));
   };
 
   const removeBenefit = (line: unknown) => {
@@ -1957,8 +1974,17 @@ export function ResourceFormDialog({
       toast.error(ot.basis === "hourly" ? "Enter the Salary OT rate per hour" : "Write a valid Salary OT formula");
       return;
     }
-    if (ot && otBasis === "hourly" && !(Number(otHourlyRate) > 0)) {
-      toast.error("Enter the Billing OT rate per hour");
+    // The same checks whether the bill and the salary share one OT or not: a blank rate would pay and bill ₹0.
+    if (!isWages && otBasis === "hourly" && !(Number(otHourlyRate) > 0)) {
+      toast.error(ot ? "Enter the Billing OT rate per hour" : "Enter the OT rate per hour");
+      return;
+    }
+    if (!isWages && otBasis === "formula" && !validateExpression(otFormula ?? "").ok) {
+      toast.error(ot ? "Write a valid Billing OT formula" : "Write a valid OT formula");
+      return;
+    }
+    if ([invoiceEdRateFormula, invoiceDayRateFormula].some((f) => f.trim() && !validateExpression(f).ok)) {
+      toast.error("An invoice rate formula is not valid. Correct it or clear it.");
       return;
     }
     const saved = salarySaved();
@@ -2364,11 +2390,11 @@ export function ResourceFormDialog({
       <td className="px-3 py-2">
         <div className={cn("flex items-center gap-2 text-xs uppercase tracking-wider text-blue-700 dark:text-blue-300", t.strong ? "font-bold" : "font-semibold")}>
           {t.label}
-          <RoundOffToggle
+          {rateOnly ? null : <RoundOffToggle
             on={!!roundTotals[t.roundKey]}
             label={t.label}
             onToggle={() => preserveDialogScroll(() => setRoundTotals((p) => ({ ...p, [t.roundKey]: !p[t.roundKey] })))}
-          />
+          />}
         </div>
       </td>
       <td className={cn("px-3 py-2 text-right tabular-nums text-foreground", t.strong ? "font-bold" : "font-semibold")}>{fmtGrid(t.value)}</td>
@@ -2451,6 +2477,7 @@ export function ResourceFormDialog({
               </Popover>
             </Field>
 
+            {!rateOnly ? (<>
             <Field label="Service Type *">
               <SearchSelect
                 value={serviceTypeId}
@@ -2470,6 +2497,7 @@ export function ResourceFormDialog({
                 onChange={(e) => setQuantity(e.target.value)}
               />
             </Field>
+            </>) : null}
 
             </>)}
             <Field label="Shift Hours *">
@@ -2484,7 +2512,7 @@ export function ResourceFormDialog({
             </Field>
           </div>
 
-          {!isWages && experienceBandLoaded ? (
+          {!isWages && !rateOnly && experienceBandLoaded ? (
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Rate by experience">
                 <Select value={experienceBand || "__none"} onValueChange={(v) => setExperienceBand(v === "__none" ? "" : (v as "regular" | "increment"))}>
@@ -2515,7 +2543,7 @@ export function ResourceFormDialog({
           ) : null}
 
 
-          {!isWages && (
+          {!isWages && !rateOnly && (
           <Field label="Access role">
             <SearchSelect
               value={roleKey || "__none"}
@@ -2592,7 +2620,7 @@ export function ResourceFormDialog({
                     searchPlaceholder="Search billing-days rule…"
                     emptyText="No billing-days rule found."
                   />
-                  <label className="flex items-center gap-2 text-[11px] text-muted-foreground" title="Limit invoice Present duties to Billing Days × contract strength">
+                  {rateOnly ? null : <label className="flex items-center gap-2 text-[11px] text-muted-foreground" title="Limit invoice Present duties to Billing Days × contract strength">
                     Present limit
                     <Switch
                       aria-label="Limit invoice Present duties by Billing Days times contract strength"
@@ -2600,7 +2628,7 @@ export function ResourceFormDialog({
                       disabled={!billingDayBaseId || readOnly}
                       onCheckedChange={setInvoicePresentCap}
                     />
-                  </label>
+                  </label>}
                 </div>
                 {showWo ? <WeeklyOffSwitch side="billing" checked={billingWoPaid} onChange={setBillingWoPaid} whole={contractWoPaid} disabled={readOnly} base={billingDayBases.find((b) => b.id === billingDayBaseId) ?? payrollDayBases.find((b) => b.id === payrollDayBaseId)} /> : null}
                 <StructureProofs resourceId={initial?.id} kind="billing" canEdit={!readOnly} compact />
@@ -3312,7 +3340,8 @@ export function ResourceFormDialog({
                       </p>
                     </div>
                   ) : null}
-                  <div className="w-full space-y-2 rounded-lg border border-border bg-background p-2">
+                  {/* Not dated with a rate: changed on the role itself, so a revised rate does not offer it. */}
+                  {rateOnly ? null : <div className="w-full space-y-2 rounded-lg border border-border bg-background p-2">
                     <div className="text-xs font-semibold text-foreground">Invoice day rate (agreed per-duty rate — invoice only, payroll unchanged)</div>
                     <Input
                       className="h-8 font-mono text-xs"
@@ -3326,7 +3355,7 @@ export function ResourceFormDialog({
                     <p className="text-[11px] text-muted-foreground">
                       Use when the client pays a flat rate per duty (PO / work order). Every duty bills at this rate; pay lines, payroll and the billing divisor stay as they are. Same variables as the Extra Duty formula.
                     </p>
-                  </div>
+                  </div>}
                   <div className="w-full space-y-2 rounded-lg border border-border bg-background p-2">
                     <div className="text-xs font-semibold text-foreground">Invoice Extra Duty rate (invoice only — payroll unchanged)</div>
                     <Input
@@ -3352,7 +3381,7 @@ export function ResourceFormDialog({
                     <p className="text-[11px] text-muted-foreground">
                       Per-duty Extra Duty billing rate. ot_wage = pay lines ticked for Extra Duty; monthly_billing = saved monthly billing; billing_days = this line's billing divisor; round(x, 2) rounds to paise.
                     </p>
-                    <label className="flex cursor-pointer items-center gap-2 text-xs">
+                    {rateOnly ? null : <><label className="flex cursor-pointer items-center gap-2 text-xs">
                       <input type="checkbox" checked={invoiceEdPerHour} onChange={(e) => setInvoiceEdPerHour(e.target.checked)} className="h-4 w-4 accent-accent" />
                       Show this designation's Extra Duty per hour on the invoice
                     </label>
@@ -3361,7 +3390,7 @@ export function ResourceFormDialog({
                       value={invoiceEdLabel}
                       onChange={(e) => setInvoiceEdLabel(e.target.value)}
                       placeholder="Optional Extra Duty line text · {monthly} = monthly rate"
-                    />
+                    /></>}
                   </div>
                   <label className={`${otBasis === "formula" || otBasis === "hourly" || salaryLines?.ot ? "hidden" : "flex"} items-center gap-2 text-xs font-semibold text-muted-foreground`}>
                     Multiplier ×

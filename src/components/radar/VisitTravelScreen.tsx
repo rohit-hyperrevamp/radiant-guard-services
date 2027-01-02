@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, Loader2, MapPin, Navigation } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,9 +16,15 @@ export function VisitTravelScreen({ siteName, detail, note, start, pos, to, atSi
 }) {
   const [road, setRoad] = useState<number | null>(null);
   const [leave, setLeave] = useState<"cancel" | "change" | null>(null);
+  // The phone's Back (sent as Escape) closes the question first, then makes the map small.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key !== "Escape") return; if (leave) setLeave(null); else onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [leave, onClose]);
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={`Going to ${siteName}`} data-visit-travel className="fixed inset-0 z-[80] flex flex-col bg-card p-0! text-foreground">
+    <div role="dialog" data-state="open" aria-modal="true" aria-label={`Going to ${siteName}`} data-visit-travel className="fixed inset-0 z-[80] flex flex-col bg-card p-0! text-foreground">
       <div className="flex shrink-0 items-center bg-card px-2" style={{ paddingTop: "var(--safe-top)" }}>
         <Button type="button" variant="ghost" aria-label="Back, make the map small" onClick={onClose} className="h-12 rounded-full px-3 text-base">
           <ChevronLeft className="mr-1 h-5 w-5" /> Back

@@ -107,7 +107,7 @@ export function MobileFab() {
     ? createPortal(
         <div data-fab-dial data-open={open ? "true" : "false"} aria-hidden={!open}>
           <button type="button" data-fab-scrim tabIndex={-1} aria-label="Close" onClick={() => setOpen(false)} />
-          <ul data-fab-items role="menu" aria-label="Create">
+          <ul data-fab-items role="menu" data-state={open ? "open" : "closed"} aria-label="Create">
             {actions.map((f, i) => (
               <li key={f.id} style={{ ["--d" as string]: `${(actions.length - 1 - i) * 35}ms` }}>
                 <button type="button" role="menuitem" data-no-pill disabled={f.disabled} tabIndex={open ? 0 : -1} onClick={() => run(f)}>

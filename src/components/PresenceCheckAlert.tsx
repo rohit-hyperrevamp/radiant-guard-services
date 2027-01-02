@@ -72,7 +72,17 @@ function PresenceCheckAlertInner({ candidateId, name }: { candidateId: string; n
     };
   }, [qc]);
 
-  const check: OpenPresenceCheck | null = q.data?.[0] ?? null;
+  // Offline the list cannot be read again: a check that ran out must stop ringing by itself. While the list is
+  // fresh the server decides (a phone with a wrong clock must not hide a check).
+  const [, tick] = useState(0);
+  const waitingCount = q.data?.length ?? 0;
+  useEffect(() => {
+    if (!waitingCount) return;
+    const id = window.setInterval(() => tick((n) => n + 1), 20_000);
+    return () => window.clearInterval(id);
+  }, [waitingCount]);
+  const unread = Date.now() - q.dataUpdatedAt > 150_000;
+  const check: OpenPresenceCheck | null = q.data?.find((c) => !unread || !(Date.parse(c.expires_at) <= Date.now())) ?? null;
   const [muted, setMuted] = useState(false);
   // Mandatory: the sound can be stopped for one minute only, then it rings again until answered.
   useEffect(() => {
@@ -110,7 +120,9 @@ function PresenceCheckAlertInner({ candidateId, name }: { candidateId: string; n
         place: photo?.place ?? null,
       });
     },
-    onSuccess: (res) => {
+    onSuccess: (res, c) => {
+      // Answered: it leaves the screen at once, also when the list cannot be read again right now.
+      qc.setQueryData<OpenPresenceCheck[]>(MY_OPEN_PRESENCE_KEY, (l) => l?.filter((x) => x.id !== c.id));
       void presenceRingDone();
       setResult(
         res.status === "passed"

@@ -56,6 +56,8 @@ type Rev = {
   ot_hourly_esic?: number | null;
   ot_esi?: unknown;
   invoice_ed_rate_formula?: string | null;
+  /** Final bill rounding of this rate; null = the role's. */
+  round_off_final?: boolean | null;
 };
 
 type EditorProps = {
@@ -103,6 +105,7 @@ function revToResource(base: ContractResource, r: Rev): ContractResource {
       otHourlyRate: r.ot_hourly_rate ?? null, otHourlyEsic: r.ot_hourly_esic ?? null, otEsi: normalizeOtEsi(r.ot_esi),
     } : {}),
     ...(typeof r.invoice_ed_rate_formula === "string" ? { invoiceEdRateFormula: r.invoice_ed_rate_formula.trim() || null } : {}),
+    ...(typeof r.round_off_final === "boolean" ? { roundOffFinal: r.round_off_final } : {}),
   };
 }
 
@@ -273,7 +276,7 @@ export function ResourceRateRevisions({
         billing_wo_paid: r.billingWoPaid,
         salary_wo_paid: r.salaryWoPaid,
         salary_structure: salaryLinesToJson(r.salaryStructure) ?? {},
-        ...datedOtColumns(r, resource, { ot: !!draft.ot_basis, formula: typeof draft.invoice_ed_rate_formula === "string" }),
+        ...datedOtColumns(r, resource, { ot: !!draft.ot_basis, formula: typeof draft.invoice_ed_rate_formula === "string", round: typeof draft.round_off_final === "boolean" }),
         updated_at: new Date().toISOString(),
       } as never)
       .eq("id", draft.id);
@@ -305,7 +308,8 @@ export function ResourceRateRevisions({
     if (error) return toast.error(error.message);
     void logActivity({ module: "Contract Rate Card", action: "delete", entityType: "contract_rate_revisions", entityId: draft.id, entityLabel: `${label} revised rate` });
     toast.success("Revised rate discarded");
-    void load();
+    await load();
+    onDraftSaved?.();
   }
 
   async function updateUpcoming(id: string, from: string, to: string, r?: ContractResource) {
@@ -324,7 +328,7 @@ export function ResourceRateRevisions({
           billing_wo_paid: r.billingWoPaid,
           salary_wo_paid: r.salaryWoPaid,
           salary_structure: salaryLinesToJson(r.salaryStructure) ?? {},
-          ...datedOtColumns(r, resource, { ot: !!revs.find((x) => x.id === id)?.ot_basis, formula: typeof revs.find((x) => x.id === id)?.invoice_ed_rate_formula === "string" }),
+          ...datedOtColumns(r, resource, { ot: !!revs.find((x) => x.id === id)?.ot_basis, formula: typeof revs.find((x) => x.id === id)?.invoice_ed_rate_formula === "string", round: typeof revs.find((x) => x.id === id)?.round_off_final === "boolean" }),
         }
       : null;
     const { error } = await supabase.rpc("update_scheduled_contract_rate_revision" as never, {

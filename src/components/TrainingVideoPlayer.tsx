@@ -52,6 +52,7 @@ export function TrainingVideoPlayer({
     <div
       className="fixed inset-0 z-[120] flex flex-col bg-black/95 text-white backdrop-blur-sm"
       role="dialog"
+      data-state="open"
       aria-modal="true"
       aria-label={title}
       data-training-video

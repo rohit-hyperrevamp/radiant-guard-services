@@ -112,6 +112,7 @@ function OfficerViewPage() {
           .order("check_in_at"),
         fetchPlansForDate([id], day),
       ]);
+      if (pRes.error) throw pRes.error;
       if (vRes.error) throw vRes.error;
       const visits = (vRes.data ?? []) as unknown as FieldVisit[];
       const unitIds = [

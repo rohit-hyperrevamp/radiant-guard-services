@@ -165,7 +165,7 @@ function CantCome({ firstName, start }: { firstName: string; start: { logIn: () 
   const session = useHasSupabaseSession();
   const [open, setOpen] = useState(false);
   shiftScreens.useReady();
-  const q = useQuery({ queryKey: MY_SHIFT_START_KEY, enabled: session, queryFn: fetchMyShiftStart, staleTime: 10 * 60_000 });
+  const q = useQuery({ queryKey: [...MY_SHIFT_START_KEY, istDateOf()], enabled: session, queryFn: fetchMyShiftStart, staleTime: 10 * 60_000 });
   if (!q.isSuccess) return null;
   if (q.data?.cant_come) return <p className="text-xs font-medium text-muted-foreground">{t("cantComeSent")}</p>;
   return (

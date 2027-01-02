@@ -54,6 +54,7 @@ export function VisitAlert({ manager = false }: { manager?: boolean }) {
     void navigate({ to: "/admin/field-sense", search: { action: `go-${Date.now()}`, ...(manager ? { my: "1" } : {}) } as never });
   };
   const answer = useMutation({
+    networkMode: "always", // offline: say so, never spin
     mutationFn: async (a: { visit: NewVisit; accept: boolean; reason?: string }) => {
       // The start point on the map; the answer never waits long for it.
       const pos = a.accept ? await Promise.race([getCurrentPosition().catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 4_000))]) : null;
@@ -70,6 +71,7 @@ export function VisitAlert({ manager = false }: { manager?: boolean }) {
     onError: (e) => { toast.error(errorText(e, "Could not save. Try again.")); void qc.invalidateQueries({ queryKey: KEY }); },
   });
   const drop = useMutation({
+    networkMode: "always", // offline: say so, never spin
     mutationFn: (h: NonNullable<typeof held>) => changeVisit(h.old.kind, h.old.id, "cancel", `Urgent visit: ${h.site}`),
     onSuccess: go,
     onError: (e) => toast.error(errorText(e, "Could not save. Try again.")),

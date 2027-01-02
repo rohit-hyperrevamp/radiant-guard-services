@@ -473,7 +473,8 @@ export function ClientView({ unitId, initialName, initialContractId, mode = "sal
                       contractWoPaid={(contract as { wo_as_present?: boolean | null } | undefined)?.wo_as_present === true}
                       contractStartDate={cStart}
                       contractEndDate={cEnd}
-                      onPresentChanged={() => qc.invalidateQueries({ queryKey: ["crm", "client", contract?.id] })}
+                      onDraftSaved={refreshRates}
+                      onPresentChanged={refreshRates}
                     />
                   </div>
                 ) : null}

@@ -27,6 +27,7 @@ export function NightRouteAlert() {
   const [seen, setSeen] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("radiant.night.urgent") ?? "[]") as string[]; } catch { return []; } });
   const open = () => void navigate({ to: "/admin/field-sense/night-route" as never });
   const answer = useMutation({
+    networkMode: "always", // offline: say so, never spin
     mutationFn: (a: { id: string; accept: boolean; reason?: string }) => answerNightRoute(a.id, a.accept, a.reason),
     onSuccess: (_d, a) => {
       setDeclining(false);

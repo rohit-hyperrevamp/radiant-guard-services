@@ -25,6 +25,7 @@ export function DutyAlert() {
   useEffect(() => onRing((k) => { if (k === "duty") { setLater([]); void qc.invalidateQueries({ queryKey: MY_DUTIES_KEY }); } }), [qc]);
 
   const answer = useMutation({
+    networkMode: "always", // offline: say so, never spin
     mutationFn: (a: { accept: boolean; reason?: string; note?: string }) => respondDuty(duty!.id, a.accept, a.reason, a.note),
     onSuccess: (_v, a) => {
       if (a.accept && duty) setAccepted({ ...duty, status: "accepted" });

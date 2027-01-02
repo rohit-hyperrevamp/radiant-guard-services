@@ -778,9 +778,10 @@ function syncResourceComponentMasterFields(
     // Per-resource OT selection — keep the resource's own choice.
     includeInOt: component.includeInOt !== false,
 
-    formulaMode: at.formulaMode ?? null,
-    formulaExpression: at.formulaExpression ?? null,
-    formulaVersion: at.formulaVersion ?? null,
+    // A line keeps the formula it was saved with; a master edit reaches contracts only through the dated apply.
+    ...(hasConfiguredFormula(component)
+      ? {}
+      : { formulaMode: at.formulaMode ?? null, formulaExpression: at.formulaExpression ?? null, formulaVersion: at.formulaVersion ?? null }),
   };
 }
 

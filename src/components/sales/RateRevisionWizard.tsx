@@ -8,7 +8,7 @@
 //    (attachments downloaded, email app opened), then records it (crm_rate_revision_send) — the journey moves to
 //    "Did the client accept?".
 import { matchesSearch } from "@/lib/search-match";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   CheckCircle2,
@@ -386,8 +386,15 @@ export function SendToClientWizard({
       _message_id: messageId,
     })) as { data: number | null; error: { message: string } | null };
 
+  // The email went out but saving that failed: trying again only saves it, the client is not emailed twice.
+  const mailed = useRef<{ comparison: string; id: string } | null>(null);
   const send = useMutation({
     mutationFn: async () => {
+      if (mailed.current) {
+        const r = await record(mailed.current.comparison, "radiant", mailed.current.id);
+        if (r.error) throw new Error(`The email was sent, but it could not be recorded. Try again: ${r.error.message}`);
+        return { mode: "radiant" as const, told: r.data ?? 0 };
+      }
       const blob = await rateComparisonPdf({ client, contractCode, effectiveFrom: from, roles });
       const comparison = `rate-revision-files/${revision.id}/comparison-${Date.now()}.pdf`;
       const up = await supabase.storage
@@ -409,8 +416,9 @@ export function SendToClientWizard({
             ],
           },
         });
+        mailed.current = { comparison, id: sent.id };
         const r = await record(comparison, "radiant", sent.id);
-        if (r.error) throw new Error(r.error.message);
+        if (r.error) throw new Error(`The email was sent, but it could not be recorded. Press Send again to record it (no second email). ${r.error.message}`);
         return { mode: "radiant" as const, told: r.data ?? 0 };
       } catch (e) {
         if (/EMAIL_NOT_CONFIGURED|refused the message \[40[13]\]/.test(String((e as Error)?.message ?? ""))) {
