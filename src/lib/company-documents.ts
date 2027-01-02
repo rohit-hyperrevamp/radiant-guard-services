@@ -1,3 +1,4 @@
+import { ID_CARD_LAYOUT_CSS, idCardLayout, idCardLayoutHtml, type IdCardLayout } from "@/lib/id-card-layouts";
 import { supabase } from "@/integrations/supabase/client";
 import { saveFile } from "@/lib/save-file";
 
@@ -456,8 +457,9 @@ export async function fetchCandidateForRender(id: string): Promise<CandidateForR
  * The ID card of one employee: the saved design filled with the record. The photo and the company stamp are
  * baked in, so a rendered card never carries raw placeholders.
  */
-export function idCardBodyFor(templateBody: string, candidate: CandidateForRender): string {
+export function idCardBodyFor(templateBody: string, candidate: CandidateForRender, layout?: IdCardLayout): string {
   const cardSpec = parseIdCardSpec(templateBody);
+  if (cardSpec && layout) cardSpec.layout = layout;
   if (!cardSpec) return renderTemplate(templateBody, buildPlaceholderMap(candidate, isHtmlBody(templateBody)));
   // Values are filled into the parsed card, so a quote in a name cannot break it.
   const values = buildPlaceholderMap(candidate);
@@ -1120,6 +1122,7 @@ export const ID_CARD_CSS = `
 .idcard .row .k { width: 48px; font-weight: 700; flex: 0 0 48px; }
 .idcard .row .c { width: 6px; flex: 0 0 6px; }
 .idcard .row .v { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } /* a long name takes two lines, never cut */
+.idcard .row .v.long { font-size: 7.5px; line-height: 1.2; -webkit-line-clamp: 3; }
 .idcard .contact { margin-top: auto; padding-top: 5px; border-top: 1px solid rgba(0,0,0,.18); text-align: center; }
 .idcard .contact-title { font-weight: 700; font-size: 7.5px; }
 .idcard .contact-block { font-size: 7.5px; font-weight: 700; line-height: 1.3; margin-top: 1px; }
@@ -1140,7 +1143,7 @@ export const ID_CARD_CSS = `
 .idcard .auth .sig-line { border-top: 1px solid #111; width: 66px; margin-left: auto; }
 
 .idcard .auth .auth-label { font-size: 8px; font-weight: 700; margin-top: 1px; }
-`;
+${ID_CARD_LAYOUT_CSS}`;
 
 /** Default editable master template for the employee ID card (single front face). */
 export const DEFAULT_ID_CARD_TEMPLATE = `<div class="idcard-sheet">
@@ -1187,6 +1190,8 @@ export type IdCardField = { label: string; value: string };
 
 export type IdCardSpec = {
   kind: "id_card";
+  /** Which design it prints in; a design saved before there was a choice is the classic one. */
+  layout?: IdCardLayout;
   logoUrl: string;
   frontLogoHeight: number;
   front: {
@@ -1250,6 +1255,7 @@ export function parseIdCardSpec(body: string | null | undefined): IdCardSpec | n
     const legacy = raw.footer ?? raw.back;
     return {
       kind: "id_card",
+      layout: idCardLayout(raw.layout),
       logoUrl: raw.logoUrl || d.logoUrl,
       frontLogoHeight: Number(raw.frontLogoHeight) || d.frontLogoHeight,
       front: {
@@ -1286,9 +1292,8 @@ export function renderIdCardHtml(spec: IdCardSpec): string {
   const rows = spec.front.fields
     .map(
       (f) =>
-        `<div class="row"><span class="k">${esc(f.label)}</span><span class="c">:</span><span class="v">${esc(
-          f.value,
-        )}</span></div>`,
+        `<div class="row"><span class="k">${esc(f.label)}</span><span class="c">:</span><span class="v${
+          f.value.length > 30 ? " long" : ""}">${esc(f.value)}</span></div>`,
     )
     .join("\n          ");
 
@@ -1297,6 +1302,9 @@ export function renderIdCardHtml(spec: IdCardSpec): string {
   const stampSrc = isReal(spec.front.stampUrl)
     ? absoluteAssetUrl(spec.front.stampUrl!)
     : absoluteAssetUrl(COMPANY_STAMP_URL);
+
+  const layout = idCardLayout(spec.layout);
+  if (layout !== "classic") return idCardLayoutHtml(spec, layout, { esc, logo, photo: photoSrc, stamp: stampSrc });
 
   const photo = spec.front.showPhoto
     ? `<div class="photo-wrap">

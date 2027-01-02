@@ -18,6 +18,7 @@ import {
   serializeIdCardSpec,
   type IdCardSpec,
 } from "@/lib/company-documents";
+import { ID_CARD_LAYOUTS } from "@/lib/id-card-layouts";
 import { errorText } from "@/lib/form-copy";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -118,6 +119,17 @@ export function IdCardEditor({
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_auto]">
       <div className="space-y-3">
+        <Section title="Design">
+          <div className="flex flex-wrap gap-1.5">
+            {ID_CARD_LAYOUTS.map((l) => (
+              <Button key={l.key} type="button" size="sm" className="h-8 text-xs" title={l.hint} aria-pressed={(spec.layout ?? "classic") === l.key}
+                variant={(spec.layout ?? "classic") === l.key ? "default" : "outline"} onClick={() => set({ layout: l.key })}>
+                {l.name}
+              </Button>
+            ))}
+          </div>
+        </Section>
+
         <Section title="Logo">
           <div className="flex items-center gap-3">
             <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-white dark:border-transparent">

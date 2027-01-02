@@ -1,10 +1,11 @@
 import { useDeferredValue, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Eye, IdCard, Loader2, Printer, UserPen } from "lucide-react";
+import { CheckCircle2, Eye, IdCard, LayoutTemplate, Loader2, Printer, UserPen } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/PageHeader";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
+import { IdCardDesignDialog } from "@/components/IdCardDesignDialog";
 import { DocumentPreview } from "@/components/DocumentPreview";
 import { EmployeeAvatar } from "@/components/EmployeeAvatar";
 import { Pager } from "@/components/Pager";
@@ -15,7 +16,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { confirmAction } from "@/components/ConfirmProvider";
 import { printDocument } from "@/lib/print-document";
 import { absoluteAssetUrl, COMPANY_STAMP_URL } from "@/lib/company-documents";
-import { buildIdCards, fetchIdCards, ID_CARD_BATCH, ID_CARD_QK, idCardOf, idCardSheetHtml, markIdCardsPrinted, MISSING_LABEL, type IdCardPaper, type IdCardRow, type IdCardTab } from "@/lib/id-card-print";
+import { buildIdCards, fetchDefaultIdCardLayout, fetchIdCards, ID_CARD_BATCH, ID_CARD_QK, idCardOf, idCardSheetHtml, markIdCardsPrinted, MISSING_LABEL, type IdCardPaper, type IdCardRow, type IdCardTab } from "@/lib/id-card-print";
+import { ID_CARD_LAYOUTS, type IdCardLayout } from "@/lib/id-card-layouts";
 import { errorText } from "@/lib/form-copy";
 import { formatDate } from "@/lib/format";
 import { isNativePlatform } from "@/lib/native";
@@ -56,6 +58,11 @@ function IdCardsPage() {
   const [picked, setPicked] = useState<Map<string, IdCardRow>>(new Map());
   const [viewing, setViewing] = useState<IdCardRow | null>(null);
   const [busy, setBusy] = useState(false);
+  const [design, setDesign] = useState<IdCardLayout | null>(null);
+  const [choosingDesign, setChoosingDesign] = useState(false);
+  const usual = useQuery({ queryKey: [...ID_CARD_QK, "design"], queryFn: fetchDefaultIdCardLayout, enabled: session });
+  /** Picked for this visit, else the default everybody prints in. */
+  const layout = design ?? usual.data;
 
   const q = useQuery({
     queryKey: [...ID_CARD_QK, tab, words, page],
@@ -64,7 +71,7 @@ function IdCardsPage() {
     placeholderData: keepPreviousData,
     refetchInterval: () => pollMs(60_000),
   });
-  const card = useQuery({ queryKey: [...ID_CARD_QK, "card", viewing?.id], queryFn: () => idCardOf(viewing!.id), enabled: !!viewing });
+  const card = useQuery({ queryKey: [...ID_CARD_QK, "card", viewing?.id, layout], queryFn: () => idCardOf(viewing!.id, layout), enabled: !!viewing && !usual.isLoading });
   const rows = q.data?.rows ?? [];
   const counts = q.data?.counts;
   const total = counts?.[tab] ?? 0;
@@ -84,7 +91,7 @@ function IdCardsPage() {
     let made: string[] = [], failed: string[] = [];
     try {
       const ok = await printDocument(people.length === 1 ? "ID card" : `${people.length} ID cards`, async (progress) => {
-        const built = await buildIdCards(people, (done) => void progress.step("Loading photos", { done, total: people.length }));
+        const built = await buildIdCards(people, (done) => void progress.step("Loading photos", { done, total: people.length }), layout);
         made = built.cards.map((c) => c.id); failed = built.failed;
         return made.length ? idCardSheetHtml(built.cards.map((c) => c.html), paper) : false;
       });
@@ -129,6 +136,10 @@ function IdCardsPage() {
             </label>
             <span className="text-muted-foreground">{picked.size} selected</span>
             <div className="ml-auto flex flex-wrap items-center gap-2">
+              <Button variant="outline" onClick={() => setChoosingDesign(true)}>
+                <LayoutTemplate className="h-4 w-4" />
+                {`Design: ${ID_CARD_LAYOUTS.find((l) => l.key === layout)?.name ?? "…"}`}
+              </Button>
               <Select value={paper} onValueChange={(v) => setPaper(v as IdCardPaper)}>
                 <SelectTrigger className="h-9 w-[220px]" aria-label="Paper"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -179,6 +190,11 @@ function IdCardsPage() {
         {total > PAGE && <Pager page={page} pageCount={Math.ceil(total / PAGE)} from={page * PAGE + 1} to={Math.min(total, (page + 1) * PAGE)} total={total} onPage={setPage} />}
       </RegisterCard>
 
+      {choosingDesign && usual.data && (
+        <IdCardDesignDialog person={[...picked.values()][0] ?? rows[0]} current={layout ?? usual.data} usual={usual.data}
+          onUse={setDesign} onClose={() => setChoosingDesign(false)} />
+      )}
+
       <Dialog open={!!viewing} onOpenChange={(o) => !o && setViewing(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
@@ -187,6 +203,7 @@ function IdCardsPage() {
           </DialogHeader>
           {card.data ? <div className="flex justify-center"><DocumentPreview body={card.data} companySignatureUrl={absoluteAssetUrl(COMPANY_STAMP_URL)} /></div>
             : <p className="py-16 text-center text-sm text-muted-foreground">{card.error ? errorText(card.error, "The card did not open") : "Loading…"}</p>}
+          {canPrint && viewing && <Button variant="outline" onClick={() => setChoosingDesign(true)}><LayoutTemplate className="h-4 w-4" />Change design</Button>}
           {canPrint && viewing && <Button disabled={busy || !card.data} onClick={() => { const r = viewing; setViewing(null); void print([r]); }}><Printer className="h-4 w-4" />{viewing.tab === "printed" ? "Print again" : "Print"}</Button>}
         </DialogContent>
       </Dialog>
