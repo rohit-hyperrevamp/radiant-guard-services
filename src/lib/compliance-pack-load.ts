@@ -332,6 +332,16 @@ export async function loadLeaveYear(client: ComplianceClient, current: MonthSlip
   // A payslip's own duties are what was paid, so they stand before counted marks.
   const paid = new Map<string, { days: number; paid: number }>();
   const put = (id: string, month: number, days: number, amount: number) => { const k = `${id}|${month}`, p = paid.get(k) ?? { days: 0, paid: 0 }; paid.set(k, { days: p.days + days, paid: p.paid + amount }); };
+  const old = new Set(archive.map((r) => num(r.period_month)));
+  const runs = (await fetchAllPages<{ id: string; period_end: string; payroll_status: string | null }>((a, b) => supabase.from("payroll_runs").select("id, period_end, payroll_status").eq("unit_id", client.id).gte("period_end", `${year}-01-01`).lt("period_end", `${client.end.slice(0, 7)}-01`).order("id").range(a, b)))
+    .filter((r) => payrollRunIsProcessed(r.payroll_status) && !old.has(Number(r.period_end.slice(5, 7))));
+  if (runs.length) {
+    const monthOf = new Map(runs.map((r) => [r.id, Number(r.period_end.slice(5, 7))]));
+    const snaps = await fetchInChunks<Row>(runs.map((r) => r.id), (c, a, b) => supabase.from("payroll_run_snapshots" as never).select("payroll_run_id, candidate_id, version, paid_days, ed_days, earnings, additions").in("payroll_run_id", c).order("id").range(a, b) as never);
+    const latest = new Map<string, number>();
+    for (const s of snaps) latest.set(text(s.payroll_run_id), Math.max(latest.get(text(s.payroll_run_id)) ?? 0, num(s.version)));
+    for (const s of snaps) if (num(s.version) === latest.get(text(s.payroll_run_id))) put(text(s.candidate_id), monthOf.get(text(s.payroll_run_id))!, num(s.paid_days) - num(s.ed_days), leavePay(payslipEarnings(s.earnings, s.additions)));
+  }
   for (const r of archive) put(text(r.candidate_id), num(r.period_month), num(r.duty), leavePay(named(r.earnings)));
   for (const s of current) put(s.pay.candidateId, last, s.pay.paidDays - s.pay.edDays, leavePay(s.pay.earnings));
   for (const [k, v] of paid) { const [id, month] = k.split("|"), row = out.get(id)?.[Number(month) - 1]; if (row) Object.assign(row, v); }

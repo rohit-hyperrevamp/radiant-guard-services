@@ -78,7 +78,7 @@ export function DeploymentsRegister({ openId, onOpenId, canSend }: { openId?: st
         </table>
         <CharterPagination page={page - 1} pageCount={Math.max(1, Math.ceil(total / 25))} total={total} pageSize={25} onPageChange={(p) => setPage(p + 1)} noun="alerts" />
       </RegisterCard>
-      <DeploymentView d={openId ? one.data?.rows[0] ?? null : null} loading={!!openId && one.isLoading} failed={!!openId && one.isSuccess && !one.data.rows.length} onClose={() => onOpenId(null)} canSend={canSend} again={canAgain} onAgain={again} onStop={setStop} />
+      <DeploymentView d={openId ? one.data?.rows[0] ?? null : null} loading={!!openId && one.isLoading} failed={!!openId && (one.isError || (one.isSuccess && !one.data.rows.length))} onClose={() => onOpenId(null)} canSend={canSend} again={canAgain} onAgain={again} onStop={setStop} />
       <RaiseRequestDialog start={send} onClose={() => setSend(null)} />
       <StopDialog d={stop} onClose={() => setStop(null)} />
     </>
@@ -92,7 +92,7 @@ function DeploymentView({ d, loading, failed, onClose, canSend, again, onAgain, 
   return (
     <Dialog open={!!d || loading || failed} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader><DialogTitle>{d ? d.site : "Temporary deployment"}</DialogTitle><DialogDescription>{d ? [d.unit_code, `sent to ${d.name}`, d.code].filter(Boolean).join(" · ") : failed ? "This alert cannot be shown." : "Loading…"}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{d ? d.site : "Temporary deployment"}</DialogTitle><DialogDescription>{d ? [d.unit_code, `sent to ${d.name}`, d.code].filter(Boolean).join(" · ") : failed ? "This alert cannot be shown. Check the internet and open it again." : "Loading…"}</DialogDescription></DialogHeader>
         {d && (
           <div className="grid gap-4">
             <div className="flex flex-wrap items-center gap-2"><DeploymentChip d={d} />{d.mobile && <Button asChild size="sm" variant="outline" className="rounded-full"><a href={`tel:${d.mobile}`}><Phone className="h-4 w-4" />Call {d.name.split(" ")[0]}</a></Button>}</div>

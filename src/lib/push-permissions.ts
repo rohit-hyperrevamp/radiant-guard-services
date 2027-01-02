@@ -13,3 +13,13 @@ export function pushRecipientsForCaller(
   }
   return [...allowed];
 }
+
+/** Apple and Google refuse a push above 4 KB (a Hindi letter is 3 bytes): a long text is cut, the full one is in the app. */
+export function fitPush(text: string | null | undefined, maxBytes = 2400): string {
+  const all = text ?? "";
+  const size = (s: string) => new TextEncoder().encode(s).length;
+  if (size(all) <= maxBytes) return all;
+  let out = "", used = 0;
+  for (const ch of all) { used += size(ch); if (used > maxBytes - 3) break; out += ch; }
+  return `${out.trimEnd()}…`;
+}

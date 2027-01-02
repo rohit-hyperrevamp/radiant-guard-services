@@ -349,8 +349,8 @@ function AssetInventoryPage() {
         purchase_date: it.purchase_date ?? "",
         purchase_value: it.purchase_value ?? "",
         current_value: it.current_value ?? "",
-        loan_outstanding: outstandingOf(it.id),
-        spend_fy: spendBy.get(it.id) ?? 0,
+        loan_outstanding: moneyQ.data ? outstandingOf(it.id) : "not loaded",
+        spend_fy: moneyQ.data ? spendBy.get(it.id) ?? 0 : "not loaded",
         status: it.enabled ? "In use" : "Switched off",
       })),
       [
@@ -492,7 +492,7 @@ function AssetInventoryPage() {
                     </td>
                     {loanAccess.canView && (
                       <td data-label="Loan" className="whitespace-nowrap px-4 py-3 tabular-nums">
-                        {loans.length ? rupee(out) : <span className="text-muted-foreground">No loan</span>}
+                        {loans.length ? rupee(out) : <span className="text-muted-foreground">{moneyQ.data ? "No loan" : "—"}</span>}
                         {loans.length > 0 && <span className="block text-[12px] text-muted-foreground">{loans.length} running</span>}
                       </td>
                     )}

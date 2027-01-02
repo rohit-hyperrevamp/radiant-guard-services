@@ -34,7 +34,7 @@ export function EmploymentLetters({ candidateId, group = "hiring", initialOpen =
   const [pdfBusy, setPdfBusy] = useState(false);
   const [open, setOpen] = useState(initialOpen);
   const canView = permissions.can("employees", "view");
-  const canEdit = permissions.can("employees", "edit");
+  const canEdit = permissions.canAction("employees", "mapping", "edit"); // the same right the database asks
   const canExport = canView && permissions.canExport("employees");
   const queryKey = ["employment-letter-copies", candidateId] as const;
   const profile = useQuery({

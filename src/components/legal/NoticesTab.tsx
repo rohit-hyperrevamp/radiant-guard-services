@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { todayIST } from "@/lib/contract-renewals";
 import { matchesSearch } from "@/lib/search-match";
 import { runExport } from "@/lib/export-progress";
@@ -242,7 +243,8 @@ export function NoticesTab({
             </div>
           );
         })}
-        {!list.isLoading && rows.length === 0 && (
+        {list.error && !list.data && <ReadFailed what="The notices" onRetry={() => void list.refetch()} />}
+        {list.isSuccess && rows.length === 0 && (
           <EmptyHint
             icon={FileText}
             title={all.length ? "No notices match" : "No legal notices yet"}

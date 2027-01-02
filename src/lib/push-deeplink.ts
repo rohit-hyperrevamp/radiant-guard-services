@@ -30,9 +30,10 @@ export function setPushRouter(next: unknown) {
 function isKnownRoute(link: string): boolean {
   if (!router) return false;
   try {
-    const matches = router.matchRoutes(router.buildLocation({ to: link }));
+    // Only the path decides; ?… would be read as part of the last word.
+    const matches = router.matchRoutes(router.buildLocation({ to: link.split(/[?#]/)[0] || "/" }));
     if (!matches || matches.length === 0) return false;
-    return !matches.some((m) => m.globalNotFound || m.status === "notFound");
+    return !matches.some((m) => m.globalNotFound || (m as { _notFound?: boolean })._notFound || m.status === "notFound");
   } catch {
     return false;
   }
@@ -56,7 +57,7 @@ export function openPushLink(rawLink: string | undefined | null) {
 
   const to = isKnownRoute(target) ? target : "/";
   try {
-    void router.navigate({ to });
+    (router as unknown as { history: { push: (to: string) => void } }).history.push(to); // as the bell does: the part after ? stays a detail of the page
   } catch {
     window.location.href = "/";
   }

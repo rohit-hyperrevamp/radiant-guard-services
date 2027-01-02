@@ -1,3 +1,4 @@
+import { pushRecipientsForCaller } from "./push-permissions";
 import { sendApnsPush, type ApnsPayload } from "./apns.server";
 import { sendFcmPush } from "./fcm.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -198,4 +199,13 @@ export async function sendNativePushForRecentNotifications(
     title: payload.title,
   });
   return sendNativePushToTokenRows(supabaseAdmin, rows, payload);
+}
+
+/** Only an admin may push any text. Everybody else: the exact notification they made for that person in the last hour. */
+export async function ownNoticeRecipients(actorUserId: string, userIds: string[], title: string, message: string): Promise<string[]> {
+  const { supabaseAdmin } = await import("@/lib/radiant-admin.server");
+  const { data, error } = await supabaseAdmin.from("notifications").select("user_id,title,message").in("user_id", userIds).eq("actor_id", actorUserId)
+    .gte("created_at", new Date(Date.now() - 60 * 60 * 1000).toISOString()).order("created_at", { ascending: false }).limit(1000);
+  if (error) throw new Error("Could not verify the notification for this push.");
+  return pushRecipientsForCaller((data ?? []) as Array<{ user_id: string; title: string; message: string }>, title, message);
 }

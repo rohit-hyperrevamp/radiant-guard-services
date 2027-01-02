@@ -466,7 +466,7 @@ export function RehireRequestDialog({
                   <div><Label htmlFor="rehire-holder">Account holder<span className="text-rose-500"> *</span></Label>
                     <Input id="rehire-holder" className="mt-1 h-11" autoComplete="off" value={bank.holder} onChange={(e) => setBank({ ...bank, holder: e.target.value })} /></div>
                   {verificationEnabled && <BankVerify accountNumber={bank.account} ifsc={bank.ifsc} name={bank.holder} verified={bankVerified}
-                    onVerified={(r) => { setBankVerified(true); setBank({ ...bank, bankName: r.bank_name || "" }); }} />}
+                    onVerified={(r) => { setBankVerified(true); setBank((b) => b && { ...b, bankName: r.bank_name || "" }); }} />}
                   <FilePick label="Passbook or cheque photo" file={proof} onPick={setProof} required />
                 </div>
               )}

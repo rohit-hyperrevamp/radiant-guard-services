@@ -36,7 +36,7 @@ export function NightRouteManager({ tab, onTab, ...p }: { date: string; focus?: 
 function OneNight({ date, focus, onDate }: { date: string; focus?: string; onDate: (d: string) => void }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: [NIGHT_BOARD, date], queryFn: () => fetchNightBoard(date), refetchInterval: 20_000, placeholderData: keepPreviousData });
-  const refresh = () => void qc.invalidateQueries({ queryKey: [NIGHT_BOARD] });
+  const refresh = () => qc.invalidateQueries({ queryKey: [NIGHT_BOARD] });
   const fail = (e: unknown) => { toast.error(errorText(e, "Could not save. Try again.")); refresh(); };
   const approve = useMutation({ mutationFn: approveNightRoutes, onSuccess: (n) => { toast.success(`${n} ${n === 1 ? "route" : "routes"} approved`); refresh(); }, onError: fail });
   const routes = useMemo(() => q.data?.routes ?? [], [q.data]);
@@ -88,13 +88,13 @@ function SettingsBar({ s, edit, onSaved }: { s: NightSettings; edit: boolean; on
   );
 }
 
-function RouteCard({ r, board, focus, onSaved, approve, busy }: { r: NightRoute; board: NightBoard; focus: boolean; onSaved: () => void; approve: () => void; busy: boolean }) {
+function RouteCard({ r, board, focus, onSaved, approve, busy }: { r: NightRoute; board: NightBoard; focus: boolean; onSaved: () => void | Promise<unknown>; approve: () => void; busy: boolean }) {
   const [look, setLook] = useState<NightStop | null>(null);
   const [urgent, setUrgent] = useState(false);
   const [adding, setAdding] = useState(false);
   const [history, setHistory] = useState(false);
   const [away, setAway] = useState(false);
-  const change = useMutation({ mutationFn: (c: { candidate?: string; saved?: string; units?: string[] }) => changeNightRoute(r.id, c), onSuccess: () => { setAdding(false); onSaved(); }, onError: (e) => { toast.error(errorText(e, "Could not save. Try again.")); onSaved(); } });
+  const change = useMutation({ mutationFn: (c: { candidate?: string; saved?: string; units?: string[] }) => changeNightRoute(r.id, { ...c, seen: pending }), onSuccess: async () => { setAdding(false); await onSaved(); /* the arrows wait for the new order */ }, onError: (e) => { toast.error(errorText(e, "Could not save. Try again.")); onSaved(); } });
   const open = r.status !== "closed";
   const edit = open && board.can_edit;
   const pending = r.stops.filter((s) => s.status === "pending").map((s) => s.unit_id);

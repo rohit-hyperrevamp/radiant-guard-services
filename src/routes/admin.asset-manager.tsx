@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { FormField } from "@/components/FormField";
 import { LongText } from "@/components/LongText";
 import { matchesSearch } from "@/lib/search-match";
@@ -489,14 +490,14 @@ function AssetManagerPage() {
             <PageStat
               label="People holding items"
               icon={Users}
-              value={holdersQ.isLoading ? "…" : holdersTotal.toLocaleString("en-IN")}
+              value={holdersQ.isLoading ? "…" : !holdersQ.data ? "—" : holdersTotal.toLocaleString("en-IN")}
               sub="Working employees"
             />
             <PageStat
               label="With leavers"
               icon={Package}
               tone={leaverHolders ? "warning" : "default"}
-              value={holdersQ.isLoading ? "…" : leaverHolders.toLocaleString("en-IN")}
+              value={holdersQ.isLoading ? "…" : !holdersQ.data ? "—" : leaverHolders.toLocaleString("en-IN")}
               sub="Items still on exited employees"
             />
           </>
@@ -602,6 +603,8 @@ function AssetManagerPage() {
                     <td data-label="Held by" className="whitespace-nowrap px-4 py-3 tabular-nums">
                       {holdersQ.isLoading ? (
                         "…"
+                      ) : !holdersQ.data ? (
+                        "—"
                       ) : h.length ? (
                         `${h.length} ${h.length === 1 ? "person" : "people"}`
                       ) : (
@@ -890,6 +893,8 @@ function AssetManagerPage() {
               <h3 className="text-sm font-medium text-foreground">Who holds it</h3>
               {holdersQ.isLoading ? (
                 <p className="text-sm text-muted-foreground">Loading…</p>
+              ) : !holdersQ.data ? (
+                <ReadFailed what="Who holds it" onRetry={() => void holdersQ.refetch()} />
               ) : (holdersBy.get(viewing.id) ?? []).length === 0 ? (
                 <p className="text-sm text-muted-foreground">Nobody holds this item.</p>
               ) : (

@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { todayIST } from "@/lib/contract-renewals";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -199,7 +200,9 @@ export function CaseMoney({
         </div>
       )}
 
-      {rows.length === 0 && !f ? (
+      {q.error && !q.data ? (
+        <ReadFailed what="The amounts" onRetry={() => void q.refetch()} />
+      ) : rows.length === 0 && !f ? (
         <p className="text-xs text-muted-foreground">No amounts recorded yet.</p>
       ) : (
         <div className="divide-y divide-border text-xs">

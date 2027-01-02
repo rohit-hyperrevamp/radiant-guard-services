@@ -96,7 +96,7 @@ export function SiteSearch({ skip, onPick }: { skip: string[]; onPick: (u: { id:
       {term.length >= 2 && (
         <ul className="mt-1 max-h-56 overflow-y-auto rounded-xl border border-border bg-card">
           {rows.map((u) => { const label = [u.customers?.name, u.name].filter(Boolean).join(" — "); return <li key={u.id}><button type="button" className="min-h-11 w-full px-3 py-2 text-left text-sm hover:bg-muted/50" onClick={() => { onPick({ id: u.id, label }); setQ(""); }}><b className="font-medium">{label}</b><span className="block text-xs text-muted-foreground">{u.code}</span></button></li>; })}
-          {!rows.length && <li className="px-3 py-3 text-sm text-muted-foreground">{found.isLoading ? "Searching…" : "No site found"}</li>}
+          {!rows.length && <li className="px-3 py-3 text-sm text-muted-foreground">{found.isLoading ? "Searching…" : found.error ? "No answer. Check the internet and type again" : "No site found"}</li>}
         </ul>
       )}
     </div>

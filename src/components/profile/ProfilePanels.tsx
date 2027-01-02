@@ -1,3 +1,4 @@
+import { LETTER_LABELS, decodeLetter } from "@/lib/employment-letters";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
@@ -63,6 +64,8 @@ function Rows({ title, children, more = 5 }: { title?: string; children: ReactNo
 }
 const Call = ({ mobile }: { mobile?: string | null }) => mobile
   ? <a href={`tel:${mobile}`} className="inline-flex min-h-11 items-center tabular-nums text-accent hover:underline">{mobile}</a> : null;
+
+const letterName = (d: SignedDocRow) => { const l = decodeLetter(d.rendered_body ?? ""); return l ? LETTER_LABELS[l.kind] : DOC_TYPE_LABELS[d.doc_type as DocType] ?? d.doc_type; };
 
 export function AboutPanel({ profile: p, items }: { profile: ProfileData; items: ProfileItems }) {
   const hidden = useHidden(p);
@@ -192,7 +195,7 @@ export function DocumentsPanel({ profile: p, items, checklist, signed, signedLoa
       <div className="border-t border-border/60 px-4 py-3 empty:hidden"><EmployeeDocuments record={p as unknown as Record<string, unknown> & { id: string }} narrow /></div>
       {signedLoading ? <Loading>Loading signed letters…</Loading> : signed.length ? (
         <Rows title="Signed with the company">{signed.map((d) => (
-          <Row key={d.id} title={DOC_TYPE_LABELS[d.doc_type as DocType] ?? d.doc_type} sub={`Version ${d.version} · ${d.signed_at ? `signed ${formatDate(d.signed_at)}` : "not signed"}`}
+          <Row key={d.id} title={letterName(d)} sub={`Version ${d.version} · ${d.signed_at ? `signed ${formatDate(d.signed_at)}` : decodeLetter(d.rendered_body ?? "") ? "given by the company" : "not signed"}`}
             right={<Button variant="outline" className="h-11 rounded-full" disabled={downloading === d.id} onClick={() => onDownload(d)}>
               {downloading === d.id ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}PDF
             </Button>} />

@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, Loader2, MapPin, Navigation, Siren } from "lucide-react";
@@ -68,7 +69,7 @@ export function NightRouteOfficer({ candidateId, name }: { candidateId: string; 
   const p = r ? nightProgress(r) : null;
   return (
     <div className="mx-auto w-full max-w-2xl space-y-4">
-      {q.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : !r ? (
+      {q.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : q.error && !q.data ? <ReadFailed what="Your night route" onRetry={() => void q.refetch()} /> : !r ? (
         <section className="rounded-[var(--r-card)] bg-card p-5"><h2 className="text-lg font-semibold">No night route now</h2><p className="mt-1 text-sm text-muted-foreground">When the control room gives you one, your phone rings and the sites show here. The night route is from 11 PM to 6 AM.</p></section>
       ) : r.reason_needed ? (
         <section className="space-y-3 rounded-[var(--r-card)] border border-destructive/40 bg-card p-5">

@@ -55,8 +55,8 @@ export const removeNightRoute = (route: string) => call<void>("night_route_remov
 export const shuffleNightWeeks = (branch: string) => call<number>("night_weeks_shuffle", { _branch: branch });
 export const saveNightSettings = (branch: string, s: { on: boolean; stops: number; nights: number; approve: boolean }) =>
   call<void>("night_route_settings_save", { _branch: branch, _enabled: s.on, _stops: s.stops, _nights: s.nights, _approve: s.approve });
-export const changeNightRoute = (route: string, c: { candidate?: string; saved?: string; units?: string[] }) =>
-  call<NightRoute>("night_route_change", { _route: route, _candidate: c.candidate ?? null, _saved: c.saved ?? null, _units: c.units ?? null });
+export const changeNightRoute = (route: string, c: { candidate?: string; saved?: string; units?: string[]; /** The pending sites on screen: a site added meanwhile is never dropped. */ seen?: string[] }) =>
+  call<NightRoute>("night_route_change", { _route: route, _candidate: c.candidate ?? null, _saved: c.saved ?? null, _units: c.units ?? null, _seen: c.seen ?? null });
 export const approveNightRoutes = (routes: string[]) => call<number>("night_routes_approve", { _routes: routes });
 export const answerNightRoute = (route: string, accept: boolean, reason?: string) => call<void>("night_route_answer", { _route: route, _accept: accept, _reason: reason ?? null });
 export const addUrgentSite = (route: string, unit: string, reason: string) => call<void>("night_route_urgent", { _route: route, _unit: unit, _reason: reason });

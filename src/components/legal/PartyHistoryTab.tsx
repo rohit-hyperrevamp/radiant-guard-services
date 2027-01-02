@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -35,11 +36,12 @@ export function PartyHistoryTab({
     queryFn: async () => {
       const t = esc(term);
       const like = `%${t}%`;
-      const [cust, units] = await Promise.all([
-        db.from("customers").select("id").ilike("name", like).limit(50),
-        db.from("units").select("id").ilike("name", like).limit(200),
-      ]);
+      const cust = await db.from("customers").select("id").ilike("name", like).limit(50);
+      if (cust.error) throw cust.error;
       const custIds = ((cust.data ?? []) as { id: string }[]).map((x) => x.id);
+      // A site is found by its invoice name, its old name and its organisation.
+      const units = await db.from("units").select("id").or([`name.ilike.${like}`, `alias_name.ilike.${like}`, ...(custIds.length ? [`customer_id.in.(${custIds.join(",")})`] : [])].join(",")).limit(200);
+      if (units.error) throw units.error;
       const unitIds = ((units.data ?? []) as { id: string }[]).map((x) => x.id);
       const ors = [`party_name.ilike.${like}`, `opposing_party.ilike.${like}`, `title.ilike.${like}`];
       if (custIds.length) ors.push(`customer_id.in.(${custIds.join(",")})`);
@@ -58,6 +60,9 @@ export function PartyHistoryTab({
           .order("notice_date", { ascending: false })
           .limit(500),
       ]);
+      // "A clean record" is said only when both lists were really read.
+      if (cases.error) throw cases.error;
+      if (notices.error) throw notices.error;
       return {
         cases: (cases.data ?? []) as {
           id: string;
@@ -175,6 +180,7 @@ export function PartyHistoryTab({
             </Button>
           </div>
           {q.isLoading && <div className="text-sm text-muted-foreground">Searching…</div>}
+          {q.error && !q.data && <ReadFailed what="The history" onRetry={() => void q.refetch()} />}
           {q.data && q.data.cases.length + q.data.notices.length === 0 && (
             <EmptyHint icon={History} title="No history with this name" text="No case or notice with us — a clean record." />
           )}

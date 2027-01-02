@@ -2797,8 +2797,9 @@ function MusterRollPage() {
         .eq("candidate_id", line.candidateId)
         .gte("entry_date", periodStart)
         .lte("entry_date", periodEnd);
-      const { error } = await (line.designationId ? lines.eq("designation_id", line.designationId) : lines.is("designation_id", null));
+      const { data: moved, error } = await (line.designationId ? lines.eq("designation_id", line.designationId) : lines.is("designation_id", null)).select("id");
       if (error) throw error;
+      if (!moved?.length) throw new Error("Nothing was moved. Refresh the sheet and check that you may edit it");
       await queryClient.invalidateQueries({ queryKey: entriesQK });
       await queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] });
       toast.success("Moved to the contract designation");

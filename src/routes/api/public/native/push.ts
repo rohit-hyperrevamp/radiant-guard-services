@@ -8,6 +8,7 @@ import {
   saveNativePushTokenForUser,
   sendNativePushForRecentNotifications,
   sendNativePushToCurrentUserServer,
+  ownNoticeRecipients,
 } from "@/lib/push-delivery.server";
 import { errorText } from "@/lib/form-copy";
 
@@ -160,7 +161,9 @@ export const Route = createFileRoute("/api/public/native/push")({
             });
           }
 
-          const result = await sendNativePushForRecentNotifications(supabase, input.userIds, {
+          const { data: isAdmin } = await supabase.rpc("is_admin_user" as never);
+          const to = (isAdmin as unknown) === true ? input.userIds : await ownNoticeRecipients(userId, input.userIds, input.title, input.message);
+          const result = await sendNativePushForRecentNotifications(supabase, to, {
             title: input.title,
             body: input.message,
             link: input.link,

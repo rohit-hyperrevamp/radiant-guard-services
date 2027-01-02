@@ -1,3 +1,4 @@
+import { fitPush } from "./push-permissions";
 import { errorText } from "@/lib/form-copy";
 /**
  * Server-side FCM (Firebase Cloud Messaging) sender for Android devices.
@@ -120,7 +121,7 @@ function buildMessage(deviceToken: string, payload: FcmPayload) {
       token: deviceToken,
       notification: {
         title: payload.title || "Radiant Guard",
-        body: payload.body || "You have a new notification",
+        body: fitPush(payload.body) || "You have a new notification",
       },
       data: payload.link ? { link: payload.link } : undefined,
       android: {
@@ -162,8 +163,8 @@ export async function sendFcmPush(
 
     if (!response.ok) {
       const text = await response.text();
-      // Stale registration tokens report UNREGISTERED / INVALID_ARGUMENT.
-      const unregistered = /UNREGISTERED|INVALID_ARGUMENT|registration-token-not-registered/i.test(text);
+      // Only a token that is really gone is forgotten; INVALID_ARGUMENT can also be a bad message, and would delete working phones.
+      const unregistered = /UNREGISTERED|registration-token-not-registered|not a valid FCM registration token/i.test(text);
       return {
         success: false,
         status: response.status,

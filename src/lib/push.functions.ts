@@ -7,7 +7,6 @@ import {
   sendNativePushToCurrentUserServer,
   sendNativePushForRecentNotifications,
 } from "./push-delivery.server";
-import { pushRecipientsForCaller } from "./push-permissions";
 
 export const getMyPushRegistrationStatus = createServerFn({ method: "GET" })
   .middleware([requirePushAuth])
@@ -74,20 +73,8 @@ export const sendNativePushToUsers = createServerFn({ method: "POST" })
     const { data: isAdmin } = await context.supabase.rpc("is_admin_user" as never);
     let recipients = data.userIds;
     if (isAdmin !== true) {
-      const { supabaseAdmin } = await import("./radiant-admin.server");
-      const { data: rows, error } = await supabaseAdmin
-        .from("notifications")
-        .select("user_id,title,message")
-        .in("user_id", data.userIds)
-        .eq("actor_id", context.userId)
-        .gte("created_at", new Date(Date.now() - 60 * 60 * 1000).toISOString())
-        .limit(500);
-      if (error) throw new Error("Could not verify the notification for this push.");
-      recipients = pushRecipientsForCaller(
-        (rows ?? []) as Array<{ user_id: string; title: string; message: string }>,
-        data.title,
-        data.message,
-      );
+      const { ownNoticeRecipients } = await import("./push-delivery.server");
+      recipients = await ownNoticeRecipients(context.userId, data.userIds, data.title, data.message);
       if (recipients.length === 0) return { sent: 0, total: 0, failures: [] };
     }
     return sendNativePushForRecentNotifications(context.supabase, recipients, {

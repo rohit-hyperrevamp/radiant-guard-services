@@ -24,6 +24,8 @@ export const endOffboardedSessions = createServerFn({ method: "POST" })
     if (eligible.error) throw new Error("Could not check the sign-in status.");
     if (eligible.data === true) return { ended: false, reason: "still allowed to sign in" };
     const link = await supabaseAdmin.auth.admin.generateLink({ type: "magiclink", email: phoneIdentityEmail(phone) });
+    // The phone of somebody who has left gets no more notices, even when it was never signed out.
+    if (link.data?.user?.id) await supabaseAdmin.from("device_push_tokens" as never).delete().eq("user_id", link.data.user.id);
     const hash = link.data?.properties?.hashed_token;
     if (link.error || !hash) return { ended: false, reason: "never signed in" };
     const verified = await verifyOnFreshClient("magiclink", hash);

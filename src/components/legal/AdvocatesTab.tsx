@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { matchesSearch } from "@/lib/search-match";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -164,7 +165,8 @@ export function AdvocatesTab({
             </div>
           );
         })}
-        {!m.isLoading && list.length === 0 && (
+        {m.error && !m.data && <ReadFailed what="The advocates" onRetry={() => void m.refetch()} />}
+        {m.isSuccess && list.length === 0 && (
           <EmptyHint
             icon={Scale}
             title={all.length ? "No advocates match" : "No advocates yet"}

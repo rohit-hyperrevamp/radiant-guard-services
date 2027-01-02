@@ -1,3 +1,4 @@
+import { fitPush } from "./push-permissions";
 /**
  * Server-side APNs (Apple Push Notification service) sender.
  *
@@ -94,13 +95,15 @@ export async function sendApnsPush(
   deviceToken: string,
   payload: ApnsPayload,
 ): Promise<{ success: boolean; status?: number; error?: string }> {
-  const { bundleId, useSandbox } = getApnsConfig();
-  const jwt = await getApnsJwt();
+  let config: ReturnType<typeof getApnsConfig>, jwt: string;
+  // A missing Apple key must not stop the Android phones after this one.
+  try { config = getApnsConfig(); jwt = await getApnsJwt(); } catch (err) { return { success: false, error: errorText(err) }; }
+  const { bundleId, useSandbox } = config;
 
   const aps: Record<string, unknown> = {
     alert: {
       title: payload.title || "Radiant Guard",
-      body: payload.body || "You have a new notification",
+      body: fitPush(payload.body) || "You have a new notification",
     },
     // Use the system default sound. A custom sound only works when the exact
     // audio file is bundled into the native app; using "default" keeps test

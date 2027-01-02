@@ -36,12 +36,17 @@ export function BankVerify({ accountNumber, ifsc, name, verified = false, onVeri
   const ready = /^\d{6,18}$/.test(account) && /^[A-Z]{4}0[A-Z0-9]{6}$/.test(code);
   const attemptedRef = useRef("");
   const key = `${account}|${code}`;
+  const nowTyped = useRef(key);
+  nowTyped.current = key;
 
   const run = async () => {
+    const asked = key;
     setBusy(true);
     setWarnings([]);
     try {
       const result = await verify({ data: { accountNumber: account, ifsc: code } });
+      // The number was corrected while the bank answered: this answer is about another account.
+      if (nowTyped.current !== asked) return;
       if (!result.verified) {
         toast.error(result.message || "Bank account could not be verified");
         setSummary(result.message);

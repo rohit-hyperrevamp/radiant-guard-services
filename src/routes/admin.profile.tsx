@@ -1,3 +1,4 @@
+import { LETTER_LABELS, decodeLetter, letterPdf } from "@/lib/employment-letters";
 import { fmtDate } from "@/lib/crm";
 import { runExport } from "@/lib/export-progress";
 import { toSalaryRow } from "@/lib/salary-structure";
@@ -367,12 +368,13 @@ function ProfilePage() {
       const { data, error } = await supabase
         .from("employee_signed_documents")
         .select(
-          "id,doc_type,version,signed_at,rendered_body,employee_signature_data,company_signature_data",
+          "id,doc_type,version,signed_at,issued_at,rendered_body,employee_signature_data,company_signature_data",
         )
         .eq("candidate_id", profile!.id)
         .order("signed_at", { ascending: false });
       if (error) throw error;
-      return (data ?? []) as SignedDocRow[];
+      // A letter HR is still preparing is not the employee's yet.
+      return ((data ?? []) as unknown as (SignedDocRow & { issued_at: string | null })[]).filter((d) => d.issued_at || !decodeLetter(d.rendered_body ?? ""));
     },
   });
 
@@ -559,11 +561,12 @@ function ProfilePage() {
 
   async function handleDownloadSigned(row: SignedDocRow) {
     if (!profile) return;
+    const letter = decodeLetter(row.rendered_body ?? "");
     setDownloadingDoc(row.id);
-    const label = DOC_TYPE_LABELS[row.doc_type as DocType] ?? row.doc_type;
+    const label = letter ? LETTER_LABELS[letter.kind] : DOC_TYPE_LABELS[row.doc_type as DocType] ?? row.doc_type;
     await runExport({ title: label }, async (progress) => {
       await progress.step("Making the PDF");
-      const blob = await generateDocumentPdf({
+      const blob = letter ? await letterPdf(letter) : await generateDocumentPdf({
         title: label,
         body: row.rendered_body,
         employeeSignatureDataUrl: row.employee_signature_data || undefined,
