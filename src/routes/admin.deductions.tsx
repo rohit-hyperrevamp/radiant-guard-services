@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/format";
 import { useCanProcessPayroll } from "@/lib/bank-file-api";
 import { FormField } from "@/components/FormField";
 import { dateRangeLabel } from "@/lib/date-range-label";
@@ -961,7 +962,7 @@ function DeductionForm() {
                 {calc === "emi" && (
                   <p className="text-xs text-muted-foreground">
                     {fmtINR(Number(amount) || 0)} → {Math.max(1, parseInt(installments, 10) || 1)} monthly entries of{" "}
-                    <span className="font-semibold">{fmtINR(Math.round(((Number(amount) || 0) / Math.max(1, parseInt(installments, 10) || 1)) * 100) / 100)}</span>, starting {date}.
+                    <span className="font-semibold">{fmtINR(Math.round(((Number(amount) || 0) / Math.max(1, parseInt(installments, 10) || 1)) * 100) / 100)}</span>, starting {formatDate(date)}.
                   </p>
                 )}
               </div>

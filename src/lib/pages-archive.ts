@@ -40,6 +40,8 @@ export const RECORD_KINDS: { key: string; label: string; module: "employees" | "
   { key: "document_type", label: "Settings: document types", module: "payroll" },
   { key: "labour_fund_rule", label: "Settings: labour welfare fund", module: "payroll" },
   { key: "esic_code", label: "Settings: ESIC codes", module: "payroll" },
+  { key: "letter_template", label: "Letter templates", module: "employees" },
+  { key: "service_request", label: "Client service requests", module: "contracts" },
   { key: "visit_form", label: "Client visit forms", module: "payroll" },
 ];
 
@@ -94,11 +96,15 @@ export const dayRule = (v: unknown) => {
   return DAY_RULES[s] ?? (/^end-month-[\d.]+$/.test(s) ? `${s.slice(10)} days` : s.replace(/-/g, " "));
 };
 
+const first = (name: string) => { const i = ["basic", "da"].indexOf(name.trim().toLowerCase()); return i < 0 ? 2 : i; };
+
 /** The roles of an old contract with their monthly rate, as saved in Pages (nothing is worked out here). */
 export function contractRoles(details: unknown): ContractRole[] {
   const rates = (details as { rate?: unknown } | null)?.rate;
   if (!Array.isArray(rates)) return [];
-  const lines = (o: unknown) => Object.entries((o ?? {}) as Record<string, unknown>).map(([name, a]) => ({ name, amount: Number(a) })).filter((l) => Number.isFinite(l.amount) && l.amount !== 0);
+  const lines = (o: unknown) => Object.entries((o ?? {}) as Record<string, unknown>).map(([name, a]) => ({ name, amount: Number(a) })).filter((l) => Number.isFinite(l.amount) && l.amount !== 0)
+    // The database keeps the names in its own order: Basic and DA come first, the rest by amount.
+    .sort((a, b) => first(a.name) - first(b.name) || b.amount - a.amount);
   return rates.map((r: Record<string, unknown>) => {
     const facts: { label: string; value: string }[] = [];
     if (r.working_days) facts.push({ label: "Salary divides by", value: dayRule(r.working_days) });

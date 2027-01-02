@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/format";
 import { WhyHint } from "@/components/WhyHint";
 import { DutyCountSection } from "@/components/contracts/DutyCountSection";
 import { postDaysFor } from "@/lib/weekly-off-top-up";
@@ -823,7 +824,7 @@ export function ContractFormDialog({
                 const reason = String(r.rejection_reason ?? "");
                 
                 const fmt = (iso: string | null) =>
-                  iso ? new Date(iso).toLocaleString() : "—";
+                  iso ? formatDate(iso, true) : "—";
                 return (
                   <div className="space-y-4">
                     {status === "approved" && (
@@ -1388,7 +1389,7 @@ export function ContractFormDialog({
               <dl className="grid gap-4 text-sm sm:grid-cols-2">
                 <div><dt className="text-xs text-muted-foreground">Client</dt><dd className="mt-1 font-medium">{selectedUnit?.name || "Not selected"}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">Organization</dt><dd className="mt-1 font-medium">{selectedOrg?.name || "Not selected"}</dd></div>
-                <div><dt className="text-xs text-muted-foreground">Period</dt><dd className="mt-1 font-medium">{startDate || "—"} to {endDate || "—"}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">Period</dt><dd className="mt-1 font-medium">{formatDate(startDate)} to {formatDate(endDate)}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">Resources</dt><dd className="mt-1 font-medium">{resources.length}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">Payroll</dt><dd className="mt-1 font-medium">{selectedWindow?.label || "Not selected"}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">GST</dt><dd className="mt-1 font-medium">{gstOptionLabel(gstOption)}</dd></div>

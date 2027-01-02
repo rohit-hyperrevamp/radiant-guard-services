@@ -49,7 +49,7 @@ type OldRecord = {
 };
 
 const PAGE = 100;
-const inr = (n: unknown) => Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+const inr = (n: unknown) => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: Math.round(Number(n || 0) * 100) % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const date = (d: string | null) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "");
 const PERSON = ["client_code", "client_name", "employee_code", "employee_name"];
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -270,7 +270,7 @@ function OldRecords() {
               ))}
               <dl className="divide-y divide-border text-sm">
                 {recordLines(kind?.key === "contract" ? { ...open.record.details, rate: undefined } : open.record.details).map((l, i) => (
-                  <div key={i} className="grid gap-x-4 py-2 sm:grid-cols-[14rem_1fr]"><dt className="text-muted-foreground">{l.label}</dt><dd className="min-w-0 break-words">{l.value}</dd></div>
+                  <div key={i} className="grid gap-x-4 py-2 sm:grid-cols-[14rem_1fr]"><dt className="text-muted-foreground">{l.label}</dt><dd className="min-w-0 whitespace-pre-line break-words">{l.value}</dd></div>
                 ))}
               </dl>
             </>
