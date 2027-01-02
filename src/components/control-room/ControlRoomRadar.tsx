@@ -1,7 +1,8 @@
 import "@/styles/control-room.css";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Briefcase, ChevronDown, ChevronUp, Clock, Phone, Radio, Search, Shield, ShieldAlert, Users, X, type LucideIcon } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { AlertTriangle, Briefcase, ChevronDown, ChevronUp, Clock, List, Map as MapIcon, Phone, Radio, Search, Shield, ShieldAlert, Users, X, type LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { useAuth } from "@/lib/auth";
@@ -11,8 +12,8 @@ import { pollMs } from "@/lib/device-perf";
 import { indiaDate } from "@/lib/work-location";
 import { clockIST } from "@/lib/radar-status";
 import { timeAgo } from "@/lib/map-people";
-import { boardCounts, boardView, CONTROL_KIND_LABEL, fetchBoard, fetchMissing, isQuiet, startLabel, type BoardPerson, type ControlFilter, type MissingPerson } from "@/lib/control-room";
-import { ControlRoomMap } from "@/components/control-room/ControlRoomMap";
+import { boardCounts, boardView, CONTROL_KIND_LABEL, fetchBoard, fetchMissing, hoverPlace, isQuiet, startLabel, type BoardPerson, type ControlFilter, type MissingPerson } from "@/lib/control-room";
+import { ControlRoomMap, type MapHover } from "@/components/control-room/ControlRoomMap";
 import { PersonDay, usePersonDay, type OpenPerson } from "@/components/control-room/PersonDay";
 import { PersonPhoto } from "@/components/control-room/PersonPhoto";
 import { ClientMeetingsDueTile } from "@/components/radar/ClientMeetingsDue";
@@ -31,8 +32,34 @@ const TILES: Array<{ key: ControlFilter; label: string; icon: LucideIcon; tone: 
 ];
 const STEP = 60;
 
-/** The control room: everybody on duty on one map, with their day one tap away. */
-export function ControlRoomRadar({ personId, onPerson }: { personId?: string; onPerson: (id: string | null) => void }) {
+/** Radar for managers: the live map, or the list of officers with their visits. */
+export function RadarViewSwitch({ now }: { now: "map" | "list" }) {
+  const tab = (on: boolean) => cn("flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-medium", on ? "bg-accent text-accent-foreground" : "text-foreground hover:bg-foreground/[.06]");
+  return (
+    <nav aria-label="Radar view" className="flex gap-1 rounded-full bg-foreground/[.06] p-1">
+      <Link to="/admin/field-sense" search={{}} aria-current={now === "map" ? "page" : undefined} className={tab(now === "map")}><MapIcon className="h-4 w-4 shrink-0" /><span className="truncate">Live map</span></Link>
+      <Link to="/admin/field-sense" search={{ view: "list" }} aria-current={now === "list" ? "page" : undefined} className={tab(now === "list")}><List className="h-4 w-4 shrink-0" /><span className="truncate">Officers &amp; visits</span></Link>
+    </nav>
+  );
+}
+
+/** The same live map inside a dashboard, for everyone with Radar access. */
+export function LiveMapSection() {
+  const { can, isSuperAdmin } = useCurrentPermissions();
+  const [person, setPerson] = useState<string | null>(null);
+  if (!isSuperAdmin && !can("field_sense")) return null;
+  return <section aria-label="Live map" className="min-w-0"><ControlRoomRadar embedded personId={person ?? undefined} onPerson={setPerson} /></section>;
+}
+
+/** One live map everywhere (Radar page, control room, dashboards): everybody on duty, with their day one tap away. */
+export function ControlRoomRadar({ personId, onPerson, embedded = false, views = false }: {
+  personId?: string;
+  onPerson: (id: string | null) => void;
+  /** Inside a dashboard: the page keeps its own frame. */
+  embedded?: boolean;
+  /** Managers can switch to the officers and visits list. */
+  views?: boolean;
+}) {
   const ready = useHasSupabaseSession();
   const { user } = useAuth();
   const { can, isSuperAdmin, canExplicit } = useCurrentPermissions();
@@ -41,9 +68,9 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
   const root = useRef<HTMLDivElement>(null);
   // Phones: the map starts under the top bar, whatever its height is.
   useEffect(() => {
-    if (!mobile || !root.current) return;
+    if (!mobile || embedded || !root.current) return;
     root.current.style.setProperty("--cr-top", `${Math.round(root.current.getBoundingClientRect().top + window.scrollY)}px`);
-  }, [mobile]);
+  }, [mobile, embedded]);
 
   const boardQ = useQuery({ queryKey: ["control-room-board", user?.phone], enabled: ready, staleTime: 25_000, refetchInterval: () => pollMs(30_000), queryFn: fetchBoard });
   const missingQ = useQuery({ queryKey: ["control-room-missing", user?.phone], enabled: ready, staleTime: 110_000, refetchInterval: () => pollMs(120_000), queryFn: fetchMissing });
@@ -59,9 +86,9 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
   // The page frame gives its whole space to the map; the "?" button moves out of the way of an open list.
   const covered = mobile && (sheet || !!personId);
   useEffect(() => {
-    document.documentElement.setAttribute("data-full-map", covered ? "open" : "");
-  }, [covered]);
-  useEffect(() => () => document.documentElement.removeAttribute("data-full-map"), []);
+    if (!embedded) document.documentElement.setAttribute("data-full-map", covered ? "open" : "");
+  }, [covered, embedded]);
+  useEffect(() => () => { if (!embedded) document.documentElement.removeAttribute("data-full-map"); }, [embedded]);
 
   const rows = useMemo(() => boardQ.data?.rows ?? [], [boardQ.data]);
   const missing = useMemo(() => missingQ.data ?? [], [missingQ.data]);
@@ -98,7 +125,7 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
   const date = (personId && dates[personId]) || board?.date || indiaDate();
   const day = usePersonDay(person, date);
 
-  const [hover, setHover] = useState<{ person: BoardPerson; x: number; y: number } | null>(null);
+  const [hover, setHover] = useState<MapHover | null>(null);
   const leave = useRef<ReturnType<typeof setTimeout> | null>(null);
   const keep = () => leave.current && clearTimeout(leave.current);
   const onHover = useCallback((h: typeof hover) => {
@@ -155,6 +182,7 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
   ) : (
     <>
       <div className="shrink-0 px-3 pb-2 pt-3">
+        {views && !mobile && <div className="mb-2"><RadarViewSwitch now="map" /></div>}
         <div className="relative">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={query} onChange={(e) => { setQuery(e.target.value); setGroup(null); setLimit(STEP); }} onFocus={() => mobile && setSheet(true)} placeholder="Search name, ID or site" aria-label="Search name, ID or site" className="h-11 rounded-full !pl-10 !pr-10" />
@@ -189,12 +217,17 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
   );
 
   return (
-    <div ref={root} className="cr-root relative isolate w-full overflow-hidden lg:rounded-[var(--r-outer)]">
-      <h1 className="sr-only">Radar</h1>
-      <ControlRoomMap people={mapPeople} openId={personId ?? null} route={person ? day.drawn : null} fitKey={`${filter}:${group ? group.join() : ""}:${search}`} recentre={centre} pad={pad} onHover={onHover} onOpen={open} onGroup={onGroup} />
+    <div ref={root} data-embedded={embedded || undefined} className={cn("cr-root relative isolate w-full overflow-hidden", embedded ? "rounded-[var(--r-card)]" : "lg:rounded-[var(--r-outer)]")}>
+      {embedded ? <h2 className="sr-only">Live map</h2> : <h1 className="sr-only">Radar</h1>}
+      <ControlRoomMap people={mapPeople} openId={personId ?? null} route={person ? day.drawn : null} fitKey={`${filter}:${group ? group.join() : ""}:${search}`} recentre={centre} pad={pad} touch={mobile} onHover={onHover} onOpen={open} onGroup={onGroup} />
 
       {/* Tiles: how many, one tap filters map and list. */}
       {!(mobile && personId) && <div className={cn("absolute z-[600] flex gap-2", mobile ? "scrollbar-hide inset-x-0 top-0 overflow-x-auto px-3 pb-2 pt-2" : "left-[352px] right-3 top-3")} role="group" aria-label="Show on the map">
+        {views && mobile && (
+          <Link to="/admin/field-sense" search={{ view: "list" }} className="cr-glass w-[112px] shrink-0 rounded-2xl px-3 py-2 text-left">
+            <List className="h-[22px] w-5 text-accent" /><span className="mt-1.5 block truncate text-[12px] leading-tight text-muted-foreground">Officers, visits</span>
+          </Link>
+        )}
         {TILES.map((t) => {
           const on = filter === t.key && !group;
           const busy = t.key === "missing" ? missingQ.isLoading : boardQ.isLoading;
@@ -224,7 +257,7 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
       {/* List or the open person's day: one column, so nothing covers the tiles. */}
       <section aria-label="People" data-cr-panel="" className={cn("absolute z-[600] flex flex-col overflow-hidden cr-glass",
         mobile ? "inset-x-2 rounded-3xl" : "bottom-3 left-3 top-3 w-[328px] rounded-3xl")}
-        style={mobile ? { bottom: "calc(var(--dock-h) + var(--dock-gap) + var(--safe-bottom) + 8px)", height: sheet || personId ? "min(52dvh, 400px)" : 56 } : undefined}>
+        style={mobile ? { bottom: embedded ? 8 : "calc(var(--dock-h) + var(--dock-gap) + var(--safe-bottom) + 8px)", height: sheet || personId ? "min(52dvh, 400px)" : 56 } : undefined}>
         {mobile && !personId && (
           <button type="button" data-panel="true" onClick={() => setSheet(!sheet)} aria-expanded={sheet} className="flex h-14 shrink-0 items-center gap-3 px-4 text-left">
             <Users className="h-5 w-5 text-accent" /><span className="min-w-0 flex-1 truncate text-[15px] font-medium">{boardQ.isLoading ? "Loading…" : title}</span>
@@ -234,7 +267,7 @@ export function ControlRoomRadar({ personId, onPerson }: { personId?: string; on
         {(!mobile || sheet || personId) && list}
       </section>
 
-      {hover && !mobile && hover.person.id !== personId && <HoverCard h={hover} width={root.current?.clientWidth ?? 1000} onEnter={keep} onLeave={() => onHover(null)} onOpen={open} />}
+      {hover && !mobile && hover.people[0]?.id !== personId && <HoverCard key={hover.people.map((p) => p.id).join()} h={hover} width={root.current?.clientWidth ?? 1000} height={root.current?.clientHeight ?? 700} onEnter={keep} onLeave={() => onHover(null)} onOpen={open} />}
       <EmployeeRecordView contactOnly={controlRoom} candidateId={profile} onClose={() => setProfile(null)} />
     </div>
   );
@@ -261,12 +294,42 @@ function Row({ id, name, selfie, line, right, warn, on, quiet, mobile, onOpen }:
   );
 }
 
-function HoverCard({ h, width, onEnter, onLeave, onOpen }: { h: { person: BoardPerson; x: number; y: number }; width: number; onEnter: () => void; onLeave: () => void; onOpen: (id: string) => void }) {
-  const p = h.person;
-  const below = h.y < 300;
+/** Hover on a pin: that person. Hover on a number: everyone in it, and the person under the mouse beside the list. */
+function HoverCard({ h, width, height, onEnter, onLeave, onOpen }: { h: MapHover; width: number; height: number; onEnter: () => void; onLeave: () => void; onOpen: (id: string) => void }) {
+  const [pick, setPick] = useState<BoardPerson | null>(null);
+  const group = h.people.length > 1;
+  const at = hoverPlace({ x: h.x, y: h.y, width, height, group });
+  const up = at.below ? { top: h.y + 26 } : { top: h.y - 26, transform: "translateY(-100%)" };
+  if (!group)
+    return <div onMouseEnter={onEnter} onMouseLeave={onLeave} data-cr-hover="" className="absolute z-[700] cr-glass w-[270px] rounded-3xl p-4" style={{ left: at.left, ...up }}><PersonFacts p={h.people[0]} onOpen={onOpen} /></div>;
+  const list = [...h.people].sort((a, b) => a.name.localeCompare(b.name));
   return (
-    <div onMouseEnter={onEnter} onMouseLeave={onLeave} data-cr-hover="" className="absolute z-[700] cr-glass w-[270px] rounded-3xl p-4"
-      style={{ left: Math.min(Math.max(h.x - 135, 8), width - 278), ...(below ? { top: h.y + 26 } : { top: h.y - 26, transform: "translateY(-100%)" }) }}>
+    <div onMouseEnter={onEnter} onMouseLeave={onLeave} data-cr-hover="" className="absolute z-[700] w-[270px]" style={{ left: at.left, ...up }}>
+      <div className="cr-glass flex flex-col overflow-hidden rounded-3xl" style={{ maxHeight: at.maxHeight }}>
+        <p className="shrink-0 px-4 pb-1.5 pt-3.5 text-[13px] font-medium text-foreground">{list.length} people here</p>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2" data-lenis-prevent>
+          {list.slice(0, 100).map((p) => (
+            <button key={p.id} type="button" data-panel="true" aria-expanded={pick?.id === p.id} onMouseEnter={() => setPick(p)} onFocus={() => setPick(p)} onClick={() => setPick(p)}
+              className={cn("flex w-full min-w-0 items-center gap-3 rounded-2xl px-2 py-1.5 text-left", pick?.id === p.id && "bg-foreground/[.08]")}>
+              <PersonPhoto id={p.id} name={p.name} selfie={p.selfie} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14px] font-medium text-foreground" title={p.name}>{p.name}</span>
+                <span className="block truncate text-[12px] text-muted-foreground">{CONTROL_KIND_LABEL[p.kind]}{p.site ? ` · ${p.site}` : ""}</span>
+              </span>
+            </button>
+          ))}
+          {list.length > 100 && <p className="px-2 py-2 text-[12px] text-muted-foreground">{list.length - 100} more. Click the number to zoom in.</p>}
+        </div>
+      </div>
+      {/* The padding joins the two cards, so the mouse can travel across. */}
+      {pick && <div className={cn("absolute w-[278px]", at.below ? "top-0" : "bottom-0", at.cardRight ? "left-full pl-2" : "right-full pr-2")}><div className="cr-glass rounded-3xl p-4"><PersonFacts p={pick} onOpen={onOpen} /></div></div>}
+    </div>
+  );
+}
+
+function PersonFacts({ p, onOpen }: { p: BoardPerson; onOpen: (id: string) => void }) {
+  return (
+    <>
       <div className="flex items-center gap-3">
         <PersonPhoto id={p.id} name={p.name} selfie={p.selfie} className="h-14 w-14 text-base" />
         <div className="min-w-0 flex-1">
@@ -284,6 +347,6 @@ function HoverCard({ h, width, onEnter, onLeave, onOpen }: { h: { person: BoardP
         {p.mobile && <Button asChild size="sm" className="flex-1 rounded-full"><a href={`tel:${p.mobile}`}><Phone className="mr-1.5 h-4 w-4" />Call</a></Button>}
         <Button size="sm" variant="outline" className="flex-1 rounded-full" onClick={() => onOpen(p.id)}>See the day</Button>
       </div>
-    </div>
+    </>
   );
 }

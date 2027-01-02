@@ -187,6 +187,13 @@ export function isOneSpot(members: Array<{ lat?: number | null; lng?: number | n
   return Math.max(...lat) - Math.min(...lat) < 0.0002 && Math.max(...lng) - Math.min(...lng) < 0.0002;
 }
 
+/** Where the hover card goes: the side of the pin with more room, kept inside the map; the second card where it fits. */
+export function hoverPlace({ x, y, width, height, group }: { x: number; y: number; width: number; height: number; group: boolean }) {
+  const below = group ? height - y > y : y < 300;
+  const left = Math.max(8, Math.min(x - 135, width - 278));
+  return { below, left, maxHeight: Math.max(160, Math.min(360, (below ? height - y : y) - 34)), cardRight: left + 270 + 286 <= width };
+}
+
 /** "04:30" from the server as "4:30 am". */
 export function startLabel(hhmm: string | null | undefined): string {
   const m = /^(\d{1,2}):(\d{2})/.exec(hhmm ?? "");

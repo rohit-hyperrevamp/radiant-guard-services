@@ -10,6 +10,8 @@ import { photoOf, usePhotoVersion, wantPhotos } from "@/components/control-room/
 
 export type RouteStop = { lat: number; lng: number; mark: string; color: string; label: string };
 export type DayRoute = { lines: TrackLine[]; stops: RouteStop[] };
+/** One pin, or the people joined into one number. */
+export type MapHover = { people: BoardPerson[]; x: number; y: number };
 type Pad = { left: number; top: number; bottom: number; edge: number };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -22,6 +24,7 @@ export function ControlRoomMap({
   fitKey,
   recentre,
   pad,
+  touch,
   onHover,
   onOpen,
   onGroup,
@@ -34,7 +37,9 @@ export function ControlRoomMap({
   /** Counts up when "Show on the map" is pressed for the open person. */
   recentre: number;
   pad: Pad;
-  onHover: (h: { person: BoardPerson; x: number; y: number } | null) => void;
+  /** Phones cannot hover: a tap on a small group opens its list straight away. */
+  touch?: boolean;
+  onHover: (h: MapHover | null) => void;
   onOpen: (id: string) => void;
   onGroup: (ids: string[]) => void;
 }) {
@@ -47,8 +52,8 @@ export function ControlRoomMap({
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState(0);
   const photos = usePhotoVersion();
-  const cb = useRef({ onHover, onOpen, onGroup, pad });
-  cb.current = { onHover, onOpen, onGroup, pad };
+  const cb = useRef({ onHover, onOpen, onGroup, pad, touch });
+  cb.current = { onHover, onOpen, onGroup, pad, touch };
 
   useEffect(() => {
     let gone = false;
@@ -135,16 +140,16 @@ export function ControlRoomMap({
       mk.setZIndexOffset(one?.id === openId ? 1000 : 0);
       mk.getElement()?.setAttribute("aria-label", label);
       mk.off();
+      mk.on("mouseover", () => {
+        const pt = m.latLngToContainerPoint([g.lat, g.lng]);
+        cb.current.onHover({ people: g.members, x: pt.x, y: pt.y });
+      });
+      mk.on("mouseout", () => cb.current.onHover(null));
       if (one) {
-        mk.on("mouseover", () => {
-          const pt = m.latLngToContainerPoint([g.lat, g.lng]);
-          cb.current.onHover({ person: one, x: pt.x, y: pt.y });
-        });
-        mk.on("mouseout", () => cb.current.onHover(null));
         mk.on("click", () => cb.current.onOpen(one.id));
       } else {
         mk.on("click", () => {
-          if (isOneSpot(g.members) || m.getZoom() >= 17) return cb.current.onGroup(g.members.map((p) => p.id));
+          if (isOneSpot(g.members) || m.getZoom() >= 17 || (cb.current.touch && g.members.length <= 12)) return cb.current.onGroup(g.members.map((p) => p.id));
           const p = cb.current.pad;
           m.fitBounds(lib.latLngBounds(g.members.map((x) => [x.lat!, x.lng!] as [number, number])), { paddingTopLeft: [p.left + p.edge, p.top + p.edge], paddingBottomRight: [p.edge, p.bottom + p.edge], maxZoom: 18 });
         });

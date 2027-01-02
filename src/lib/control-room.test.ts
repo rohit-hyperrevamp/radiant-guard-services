@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardCounts, boardView, clusterPeople, isControlRoomHome, isOneSpot, isQuiet, startLabel, type BoardPerson, type MissingPerson } from "./control-room";
+import { boardCounts, boardView, clusterPeople, hoverPlace, isControlRoomHome, isOneSpot, isQuiet, startLabel, type BoardPerson, type MissingPerson } from "./control-room";
 
 const p = (id: string, x: Partial<BoardPerson> = {}): BoardPerson => ({ id, name: `Person ${id}`, kind: "guard", on: true, date: "2026-12-31", in_at: "2026-12-31T02:00:00Z", lat: 18.5, lng: 73.8, ...x });
 const rows = [p("1"), p("2", { kind: "field_officer", late: true }), p("3", { kind: "ops" }), p("4", { on: false }), p("5", { missed: 2, site: "Demo Mall" }), p("6", { on: false, missed: 1, late: true })];
@@ -68,4 +68,12 @@ describe("opens on the map", () => {
     expect(isControlRoomHome({ ...base, can: () => false })).toBe(false);
     for (const k of ["isSuperAdmin", "isFieldOfficer", "isGuard"] as const) expect(isControlRoomHome({ ...base, [k]: true })).toBe(false);
   });
+});
+
+it("the list of a group stays inside the map, with the person beside it", () => {
+  const map = { width: 1200, height: 640, group: true };
+  expect(hoverPlace({ ...map, x: 600, y: 100 })).toMatchObject({ below: true, cardRight: true, maxHeight: 360 });
+  const corner = hoverPlace({ ...map, x: 1190, y: 600 });
+  expect(corner).toMatchObject({ below: false, left: 922, cardRight: false });
+  for (const y of [20, 320, 620]) expect(hoverPlace({ ...map, x: 5, y }).maxHeight).toBeLessThanOrEqual(Math.max(y, 640 - y) - 26);
 });

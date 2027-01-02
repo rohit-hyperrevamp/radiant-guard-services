@@ -3,6 +3,7 @@ import { RecruiterDashboard } from "@/components/dashboard/RecruiterDashboard";
 import { recruiterSide } from "@/lib/recruiter-desk";
 import { CardInfo, LateFigureHint } from "@/components/WhyHint";
 import { countsInMargin } from "@/lib/margin";
+import { LiveMapSection } from '@/components/control-room/ControlRoomRadar';
 import { WorkTeamMap } from '@/components/WorkTeamMap';
 import { OfflineWait, RecoveryLoader, useErrorRecovery } from "@/components/ErrorRecovery";
 import { DASHBOARD_RENEWAL_DAYS } from "@/lib/contract-renewals";
@@ -88,7 +89,6 @@ import { LiveFieldOfficersCard } from "@/components/LiveFieldOfficersCard";
 import { UanFollowUp } from "@/components/UanFollowUp";
 import { ContractDesignationFollowUp } from "@/components/ContractDesignationFollowUp";
 import {
-  OperationsRadarSummary,
   useOperationsRadarLive,
 } from "@/components/OperationsRadarSummary";
 import { OperationsDeployments } from "@/components/OperationsDeployments";
@@ -1320,7 +1320,7 @@ function DashboardPage() {
             {/* Owner (13-Dec): the field officer list leads the Radar dashboard, the map follows. */}
             <LiveFieldOfficersCard />
             <ClientMeetingsDueCard />
-            <OperationsRadarSummary expanded />
+            <LiveMapSection />
             <MyPendingAndInterviews />
             <DepartmentTeamCard />
             {can("office_expenses") && canWidget("office_expenses") && <div className="my-4"><OfficeExpensesCard /></div>}
@@ -1579,7 +1579,7 @@ function DashboardPage() {
               <>
                 {canWidget("radar") && (
                   <>
-                    <LazyMount minHeight={360}><OperationsRadarSummary /></LazyMount>
+                    <LazyMount minHeight={560}><LiveMapSection /></LazyMount>
                     <LazyMount minHeight={240}><AdminVisitProgressCard /></LazyMount>
                     <LazyMount minHeight={240}><OperationsClientLocations data={operationsOverview} /></LazyMount>
                     {!hideDeployments && <LazyMount minHeight={240}><OperationsDeployments /></LazyMount>}
@@ -1592,7 +1592,7 @@ function DashboardPage() {
                 {canWidget("radar") &&
                   canWidget("team_clients") &&
                   teamRadarScope.isScoped &&
-                  teamRadarScope.fieldOfficerIds.size > 0 && <LazyMount minHeight={360}><OperationsRadarSummary /></LazyMount>}
+                  teamRadarScope.fieldOfficerIds.size > 0 && <LazyMount minHeight={560}><LiveMapSection /></LazyMount>}
                 {!hideDeployments && canExplicit("dashboard", "w_fo_mapping") && <LazyMount minHeight={240}><OperationsDeployments teamOnly /></LazyMount>}
                 {!isLoading && data && (
                   <>

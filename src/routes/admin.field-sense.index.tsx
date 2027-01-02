@@ -1,15 +1,12 @@
 import { useCallback } from 'react';
-import { createFileRoute, Link } from '@tanstack/react-router';
-import { Expand } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { createFileRoute } from '@tanstack/react-router';
 import { useCurrentPermissions } from '@/lib/rbac';
 import { isControlRoomHome } from '@/lib/control-room';
-import { ControlRoomRadar } from '@/components/control-room/ControlRoomRadar';
+import { ControlRoomRadar, RadarViewSwitch } from '@/components/control-room/ControlRoomRadar';
 import { PageHeader } from '@/components/PageHeader';
 import { useCurrentUserRole } from '@/lib/use-current-user-role';
 import { FieldOfficerFieldSense } from '@/components/FieldOfficerFieldSense';
 import { VisitRouteSwitch } from '@/components/night/VisitRouteSwitch';
-import { WorkTeamMap } from '@/components/WorkTeamMap';
 import { RadarVisitHistory } from '@/components/RadarVisitHistory';
 import { AdminFieldOfficerUnitsCard } from '@/components/AdminFieldOfficerUnitsCard';
 import { AdminEscalationRequestsCard } from '@/components/AdminEscalationRequestsCard';
@@ -19,13 +16,13 @@ import { ClientMeetingsDueCard, MyClientMeetingsCard } from '@/components/radar/
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 export const Route = createFileRoute('/admin/field-sense/')({
   component: FieldSensePage,
-  validateSearch: (search: Record<string, unknown>): {range?:string;start?:string;end?:string;highlight?:string;action?:string;view?:'map';person?:string;my?:'1'} => ({
+  validateSearch: (search: Record<string, unknown>): {range?:string;start?:string;end?:string;highlight?:string;action?:string;view?:'map'|'list';person?:string;my?:'1'} => ({
     range: typeof search['range']==='string'?search['range']:undefined,
     start: typeof search['start']==='string'?search['start']:undefined,
     end: typeof search['end']==='string'?search['end']:undefined,
     highlight: typeof search['highlight']==='string'?search['highlight']:undefined,
     action: typeof search['action']==='string'?search['action']:undefined,
-    view: search['view']==='map'?'map':undefined,
+    view: search['view']==='map'||search['view']==='list'?search['view']:undefined,
     my: String(search['my'] ?? '')==='1'?'1':undefined,
     person: typeof search['person']==='string'?search['person']:undefined,
   }),
@@ -48,17 +45,16 @@ function FieldSensePage(){
   if(isLoading||perms.isLoading)return <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
   if(isFieldOfficer&&candidateId)return <div className="space-y-4"><PageHeader title="My visits" description="Choose a client, follow the map, complete the visit." crumbs={[{label:'Admin',to:'/admin/field-dashboard'},{label:'My visits'}]} /><VisitRouteSwitch now="day" /><FieldOfficerFieldSense candidateId={candidateId}/></div>;
   if(isOperationsManager&&candidateId&&my)return <div className="space-y-4"><PageHeader title="My visits" description="Choose a client, follow the map, complete the visit." crumbs={[{label:'Radar',to:'/admin/field-sense'},{label:'My visits'}]} /><FieldOfficerFieldSense candidateId={candidateId}/></div>;
-  // The control room lives here; other Radar managers open the same map with the button on their page.
-  if(controlRoom||view==='map')return <ControlRoomRadar personId={person} onPerson={onPerson} />;
-  return <RadarManagerOverview moreTools={<><div className="space-y-4">{isOperationsManager&&candidateId&&<MyClientMeetingsCard candidateId={candidateId} />}<ClientMeetingsDueCard /></div><RadarMoreTools /></>} />;
+  // One live map for everyone with Radar; managers switch to the officers and visits list on it.
+  if(controlRoom||view!=='list')return <ControlRoomRadar views={!controlRoom} personId={person} onPerson={onPerson} />;
+  return <div className="min-w-0 space-y-3"><div className="max-w-sm"><RadarViewSwitch now="list" /></div><RadarManagerOverview moreTools={<><div className="space-y-4">{isOperationsManager&&candidateId&&<MyClientMeetingsCard candidateId={candidateId} />}<ClientMeetingsDueCard /></div><RadarMoreTools /></>} /></div>;
 }
 
 /** The detailed tools that used to fill the page, kept one tap away below the officer list. */
 function RadarMoreTools(){
   return <section className="min-w-0 space-y-3" aria-label="More Radar tools">
-    <div className="flex items-center justify-between gap-2"><h2 className="px-1 text-lg font-medium leading-tight text-foreground">More</h2>
-      <Button asChild variant="outline" className="rounded-full"><Link to="/admin/field-sense" search={{view:'map'}}><Expand className="mr-1.5 h-4 w-4" />Full-screen map</Link></Button></div>
-    <Tabs defaultValue="map"><TabsList className="flex h-auto flex-wrap justify-start gap-2"><TabsTrigger value="map">Team map</TabsTrigger><TabsTrigger value="visits">Visit forms</TabsTrigger><TabsTrigger value="assignments">Site assignments</TabsTrigger><TabsTrigger value="requests">Requests</TabsTrigger><TabsTrigger value="rankings">Rankings</TabsTrigger></TabsList>
-      <TabsContent value="map"><WorkTeamMap /></TabsContent><TabsContent value="visits"><RadarVisitHistory /></TabsContent><TabsContent value="assignments"><AdminFieldOfficerUnitsCard /></TabsContent><TabsContent value="requests"><AdminEscalationRequestsCard /></TabsContent><TabsContent value="rankings"><FieldSenseLeaderboards /></TabsContent></Tabs>
+    <h2 className="px-1 text-lg font-medium leading-tight text-foreground">More</h2>
+    <Tabs defaultValue="visits"><TabsList className="flex h-auto flex-wrap justify-start gap-2"><TabsTrigger value="visits">Visit forms</TabsTrigger><TabsTrigger value="assignments">Site assignments</TabsTrigger><TabsTrigger value="requests">Requests</TabsTrigger><TabsTrigger value="rankings">Rankings</TabsTrigger></TabsList>
+      <TabsContent value="visits"><RadarVisitHistory /></TabsContent><TabsContent value="assignments"><AdminFieldOfficerUnitsCard /></TabsContent><TabsContent value="requests"><AdminEscalationRequestsCard /></TabsContent><TabsContent value="rankings"><FieldSenseLeaderboards /></TabsContent></Tabs>
   </section>;
 }

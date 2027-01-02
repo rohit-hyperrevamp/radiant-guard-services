@@ -227,6 +227,7 @@ function OfficerViewPage() {
       <div className="flex flex-wrap items-center gap-2">
         <Link
           to={backTo}
+          search={backTo === "/admin/field-sense" ? { view: "list" } : undefined}
           className="mr-auto inline-flex items-center gap-1 text-[13px] font-medium text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Back to {backLabel}
