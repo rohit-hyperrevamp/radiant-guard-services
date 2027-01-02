@@ -45,6 +45,8 @@ const MODES: { value: Mode; label: string; hint: string }[] = [
 ];
 const MODULE = "Attendance Location Rules";
 
+/** They start duty anywhere, so their distance is the one for visits to a site. */
+const VISIT_ROLES = ["field_officer", "operations_manager", "driver"];
 type Policy = { role_key: string; mode: Mode; radius_m: number; capture_missing_coords: boolean; require_selfie: boolean; radar_track?: boolean; late_after?: string | null; visit_photo_required?: boolean; visit_checkout_at_site?: boolean; visit_signature_required?: boolean };
 type Role = { key: string; name: string };
 type Override = { candidate_id: string; mode: Mode; require_selfie: boolean | null; radar_track?: boolean | null; notes: string | null; updated_at: string };
@@ -71,7 +73,14 @@ function AttendanceRulesPage() {
       ]);
       if (r.error) throw r.error;
       if (p.error) throw p.error;
-      return { roles: (r.data ?? []) as Role[], policies: (p.data ?? []) as Policy[] };
+      const roles = (r.data ?? []) as Role[];
+      const policies = (p.data ?? []) as Policy[];
+      // Drivers sit under the Transport role but have their own rule (attendance_rule_key): give it a row too.
+      if (policies.some((x) => x.role_key === "driver") && !roles.some((x) => x.key === "driver")) {
+        roles.push({ key: "driver", name: "Driver" } as Role);
+        roles.sort((a, b) => a.name.localeCompare(b.name));
+      }
+      return { roles, policies };
     },
   });
 
@@ -194,8 +203,8 @@ function AttendanceRulesPage() {
                         min={25}
                         max={5000}
                         defaultValue={p.radius_m}
-                        disabled={!canEdit || (p.mode === "anywhere" && r.key !== "field_officer")}
-                        title={r.key === "field_officer" ? "Used for client visits — duty itself may start anywhere" : undefined}
+                        disabled={!canEdit || (p.mode === "anywhere" && !VISIT_ROLES.includes(r.key))}
+                        title={VISIT_ROLES.includes(r.key) ? "Used for client visits — duty itself may start anywhere" : undefined}
                         aria-label={`Allowed distance in metres for ${r.name}`}
                         className="h-9 w-24"
                         onBlur={(e) => {
