@@ -2414,6 +2414,7 @@ export function ResourceFormDialog({
                     type="button"
                     variant="outline"
                     role="combobox"
+                    disabled={rateOnly}
                     className="h-10 w-full justify-between rounded-lg font-normal"
                   >
                     {selectedDesignation ? (
@@ -3500,6 +3501,7 @@ export function ResourceFormDialog({
                 ? initial?.id ? "Edit Wages" : "Add Wages"
                 : isProposal
                   ? "Billing & salary for this proposal"
+                  : rateOnly ? "Revised rate"
                   : initial?.id ? "Edit Resource" : "Add Resource"}
           </DialogTitle>
           <DialogDescription>
@@ -3509,6 +3511,7 @@ export function ResourceFormDialog({
                 ? "Configure this employee's own wage sheet — shift hours, payroll days and wage components."
                 : isProposal
                   ? "Build what the client pays (Billing) and what payroll pays (Salary). It goes onto the contract exactly as built once leadership approves — nothing is saved until you save the proposal."
+                  : rateOnly ? "Change what is being revised: billing, salary, days and overtime."
                   : "Map a designation, service type and quantity, then configure wage components."}
           </DialogDescription>
         </DialogHeader>
