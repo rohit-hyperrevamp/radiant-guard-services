@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -122,6 +123,7 @@ export function PeriodicPayPanel({ unitId, periodEnd, canPay }: { unitId: string
   const due = lines.filter((l) => !l.paid && l.cycleEnd <= periodEnd);
   const running = lines.filter((l) => !l.paid && l.cycleEnd > periodEnd);
   const paid = lines.filter((l) => l.paid);
+  if (q.error) return <ReadFailed className="rounded-xl border border-destructive/40 print:hidden" what="Salary paid later (bonus and similar)" onRetry={() => void q.refetch()} />;
   if (!lines.length) return null;
   const sum = (list: PeriodicLine[]) => list.reduce((s, l) => s + l.amount, 0);
 

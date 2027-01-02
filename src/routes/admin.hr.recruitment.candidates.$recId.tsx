@@ -317,17 +317,24 @@ function ScheduleDialog({ candidate, roundNo, roundName, defaultInterviewer, onC
   const [f, setF] = useState({ when: "", mode: "in_person", location: "", interviewer: defaultInterviewer, name: roundName });
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const form = useFormErrors({ when: !f.when && "Choose the date and time", interviewer: !f.interviewer && "Choose the interviewer" });
+  const form = useFormErrors({ when: !f.when ? "Choose the date and time" : new Date(f.when) < new Date() && "This time has passed — choose a later one", interviewer: !f.interviewer && "Choose the interviewer" });
   async function save() {
     if (!form.check()) return;
     setFailed(null);
     setBusy(true);
     try {
       const scheduled_at = new Date(f.when).toISOString();
-      const { data, error } = await recDb.from("rec_interviews").insert({ candidate_id: candidate.id, round_no: roundNo, round_name: f.name, interviewer_id: f.interviewer, scheduled_at, mode: f.mode, location: f.location }).select("id").single();
-      if (error) throw error;
+      // The candidate first: closed, paused or already scheduled by a colleague meanwhile = nothing is scheduled.
       const stage = `round_${roundNo}`;
-      if (candidate.stage !== stage) await recDb.from("rec_candidates").update({ stage }).eq("id", candidate.id);
+      const { data: moved, error: moveError } = await recDb.from("rec_candidates").update({ stage }).eq("id", candidate.id).eq("stage", candidate.stage).select("id");
+      if (moveError) throw moveError;
+      if (!moved?.length) { void qc.invalidateQueries({ queryKey: ["rec"] }); throw new Error(STAGE_MOVED); }
+      const { data, error } = await recDb.from("rec_interviews").insert({ candidate_id: candidate.id, round_no: roundNo, round_name: f.name, interviewer_id: f.interviewer, scheduled_at, mode: f.mode, location: f.location }).select("id").single();
+      if (error) {
+        // Not scheduled: the candidate goes back to where they were.
+        if (stage !== candidate.stage) await recDb.from("rec_candidates").update({ stage: candidate.stage }).eq("id", candidate.id).eq("stage", stage);
+        throw error.code === "23505" ? new Error("This round is already scheduled. Refresh the page to see it") : error;
+      }
       await addEvent(candidate.id, "interview_scheduled", `Round ${roundNo} (${f.name}) on ${fmtDateTime(scheduled_at)}`);
       void logActivity({ module: REC_MODULE, action: "schedule", entityType: "rec_interviews", entityId: data.id, entityLabel: `${candidate.code} round ${roundNo}` });
       void notifyEmployee(f.interviewer, "Interview assigned", `${candidate.full_name} — Round ${roundNo} (${f.name}) on ${fmtDateTime(scheduled_at)}. Please confirm.`, "/admin/hr/recruitment/interviews");
@@ -414,7 +421,8 @@ function CloseDialog({ candidate, as, onClose }: { candidate: RecCandidate; as: 
     const { data: closed, error } = await recDb.from("rec_candidates").update({ stage: as, lost_reason: reason.trim() }).eq("id", candidate.id).eq("stage", candidate.stage).select("id");
     if (error) { setBusy(false); return setFailed(errorText(error, "Could not save")); }
     if (!closed?.length) { setBusy(false); void qc.invalidateQueries({ queryKey: ["rec"] }); return setFailed(STAGE_MOVED); }
-    await recDb.from("rec_interviews").update({ status: "cancelled" }).eq("candidate_id", candidate.id).eq("status", "scheduled");
+    const { error: cancelError } = await recDb.from("rec_interviews").update({ status: "cancelled" }).eq("candidate_id", candidate.id).eq("status", "scheduled");
+    if (cancelError) toast.warning("The candidate is closed, but the planned interview could not be cancelled. Cancel it in Interviews");
     void logActivity({ module: REC_MODULE, action: as === "rejected" ? "reject" : "withdraw", entityType: "rec_candidates", entityId: candidate.id, entityLabel: candidate.code, details: { reason } });
     await qc.invalidateQueries({ queryKey: ["rec"] });
     onClose();

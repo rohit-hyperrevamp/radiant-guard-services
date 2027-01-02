@@ -12,6 +12,9 @@ import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { proofExportChoice } from "@/lib/transport-history-pdf";
 import { toast } from "sonner";
+import { istAddDays } from "@/lib/dashboard-base";
+import { EditButton, EditSwitch, useCanHere } from "@/components/EditControls";
+import { ReadFailed } from "@/components/ReadFailed";
 import { confirmAction } from "@/components/ConfirmProvider";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
@@ -53,6 +56,11 @@ type Puc = {
 };
 
 const QK = ["admin", "vehicle_pucs"] as const;
+const NONE: Puc[] = [];
+/** A refused change touches no row and gives no error: say so instead of "saved". */
+function oneRow(data: unknown) {
+  if (!(data as unknown[] | null)?.length) throw new Error("Nothing was changed. You may not have the right to do this, or the record was removed.");
+}
 const MODULE = "PUC";
 const ENTITY = "vehicle_pucs";
 
@@ -77,7 +85,7 @@ function PucManagerPage() {
   const vehicles = useMemo(() => allVehicles.filter((v) => v.enabled !== false), [allVehicles]);
   const vMap = useMemo(() => new Map(allVehicles.map((v) => [v.id, v])), [allVehicles]);
 
-  const { data: items = [] } = useQuery({
+  const itemsQ = useQuery({
     queryKey: QK,
     queryFn: async (): Promise<Puc[]> => {
       const { data, error } = await supabase
@@ -88,6 +96,11 @@ function PucManagerPage() {
       return ((data as unknown) as Record<string, unknown>[]).map(rowTo);
     },
   });
+
+  const items = itemsQ.data ?? NONE;
+  const ready = !!itemsQ.data;
+  const canEdit = useCanHere("edit");
+  const canDelete = useCanHere("delete");
 
   const invalidate = () => qc.invalidateQueries({ queryKey: QK });
   type Payload = Omit<Puc, "id">;
@@ -113,24 +126,27 @@ function PucManagerPage() {
   });
   const updateMut = useMutation({
     mutationFn: async ({ id, p }: { id: string; p: Payload }) => {
-      const { error } = await supabase.from("vehicle_pucs" as never).update(toRow(p) as never).eq("id", id);
+      const { data, error } = await supabase.from("vehicle_pucs" as never).update(toRow(p) as never).eq("id", id).select("id");
       if (error) throw error;
+      oneRow(data);
       void logActivity({ module: MODULE, action: "update", entityType: ENTITY, entityId: id, entityLabel: p.puc_number, details: p as Record<string, unknown> });
     },
     onSuccess: invalidate,
   });
   const toggleMut = useMutation({
     mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) => {
-      const { error } = await supabase.from("vehicle_pucs" as never).update({ enabled } as never).eq("id", id);
+      const { data, error } = await supabase.from("vehicle_pucs" as never).update({ enabled } as never).eq("id", id).select("id");
       if (error) throw error;
+      oneRow(data);
       void logActivity({ module: MODULE, action: enabled ? "enable" : "disable", entityType: ENTITY, entityId: id, details: { enabled } });
     },
     onSuccess: invalidate,
   });
   const deleteMut = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("vehicle_pucs" as never).delete().eq("id", id);
+      const { data, error } = await supabase.from("vehicle_pucs" as never).delete().eq("id", id).select("id");
       if (error) throw error;
+      oneRow(data);
       void logActivity({ module: MODULE, action: "delete", entityType: ENTITY, entityId: id });
     },
     onSuccess: invalidate,
@@ -153,8 +169,7 @@ function PucManagerPage() {
   const setStatus = (v: StatusFilter) => navigate({ search: { status: v }, replace: true });
 
   const today = todayIST();
-  const in60Date = new Date(); in60Date.setDate(in60Date.getDate() + 60);
-  const in60 = in60Date.toISOString().slice(0, 10);
+  const in60 = istAddDays(today, 60);
 
   const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
@@ -223,15 +238,15 @@ function PucManagerPage() {
                 };
               }),
             }))}><Download className="mr-1.5 h-4 w-4" />Export</Button>
-            <Button onClick={() => setAddOpen(true)} className="rounded-full"><Plus className="mr-1.5 h-4 w-4" />Add PUC</Button>
+            <EditButton onClick={() => setAddOpen(true)} className="rounded-full"><Plus className="mr-1.5 h-4 w-4" />Add PUC</EditButton>
           </>
         }
         kpis={
           <>
-            <PageStat label="Total PUCs" value={stats.total.toLocaleString("en-IN")} icon={Wind} onClick={() => setStatus("all")} active={status === "all"} />
-            <PageStat label="Expired" value={stats.expired.toLocaleString("en-IN")} onClick={() => setStatus("expired")} active={status === "expired"} />
-            <PageStat label="Renewal ≤60d" value={stats.renewal.toLocaleString("en-IN")} tone="warning" onClick={() => setStatus("renewal")} active={status === "renewal"} />
-            <PageStat label="Active" value={stats.active.toLocaleString("en-IN")} tone="success" />
+            <PageStat label="Total PUCs" value={ready ? stats.total.toLocaleString("en-IN") : "—"} icon={Wind} onClick={() => setStatus("all")} active={status === "all"} />
+            <PageStat label="Expired" value={ready ? stats.expired.toLocaleString("en-IN") : "—"} onClick={() => setStatus("expired")} active={status === "expired"} />
+            <PageStat label="Renewal ≤60d" value={ready ? stats.renewal.toLocaleString("en-IN") : "—"} tone="warning" onClick={() => setStatus("renewal")} active={status === "renewal"} />
+            <PageStat label="Active" value={ready ? stats.active.toLocaleString("en-IN") : "—"} tone="success" />
           </>
         }
       />
@@ -298,7 +313,7 @@ function PucManagerPage() {
                     </td>
                     <td data-label="Status" className="px-4 py-3"><span className={`inline-flex rounded-full px-2.5 py-0.5 text-[12px] capitalize ${statusTone}`}>{statusLabel}</span></td>
                     <td data-label="Enabled" className="px-4 py-3">
-                      <Switch
+                      <EditSwitch
                         checked={i.enabled}
                         aria-label={i.enabled ? "Disable PUC" : "Enable PUC"}
                         onCheckedChange={(val) =>
@@ -315,8 +330,8 @@ function PucManagerPage() {
                         <RowActionsMenu
                           actions={[
                             { label: "View certificate", icon: FileText, hidden: !i.certificate_file_path, onClick: () => void openTransportFile(i.certificate_file_path, "PUC certificate").catch(() => toast.error("Could not open the certificate")) },
-                            { label: "Edit", icon: Edit2, onClick: () => setEditing(i) },
-                            { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(i) },
+                            { label: "Edit", icon: Edit2, hidden: !canEdit, onClick: () => setEditing(i) },
+                            { label: "Delete", icon: Trash2, hidden: !canDelete, destructive: true, onClick: () => setDeleting(i) },
                           ]}
                         />
                       </div>
@@ -325,7 +340,7 @@ function PucManagerPage() {
                 );
               })}
               {filtered.length === 0 && (
-                <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">No PUC records found.</td></tr>
+                <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">{itemsQ.error ? <ReadFailed what="The PUC certificates" onRetry={() => void itemsQ.refetch()} /> : itemsQ.isLoading ? "Loading…" : "No PUC records found."}</td></tr>
               )}
             </tbody>
           </table>

@@ -224,6 +224,10 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
     isTaken: io.editedMeanwhile,
   });
   const { saveEntryWrites, rowsForAttendanceRole } = writer;
+  // One record of what this upload wrote, shared by every page and by the second pass over unmatched names:
+  // a later page must never take an earlier page's line of the same person and day for an old one and delete it.
+  const written: ImportedCell[] = [];
+  const coveredDates = new Map<string, Set<string>>();
   // A cell the person changed by hand after pressing Read stays as they left it (and is reported).
   const prepareEntryWrite: typeof writer.prepareEntryWrite = (candidateId, designationId, rows, line) => {
     const open = rows.filter((r) => {
@@ -293,8 +297,6 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
     let mapped = 0;
     let people = 0;
     const unmatched: string[] = [];
-    const written: ImportedCell[] = [];
-    const coveredDates = new Map<string, Set<string>>();
     const unclearKeys = new Set<string>();
 
     type SheetItem = {
@@ -781,12 +783,10 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
       confidentCount = Array.from(byPair.values()).reduce((sum, rows) => sum + rows.length, 0);
       uncertainCount = uncertainNext.size;
 
-      const ocrWritten: ImportedCell[] = [];
-      const ocrCovered = new Map<string, Set<string>>();
       await Promise.all(
         Array.from(byPair.entries()).map(async ([pk, rows]) => {
           const mr = pairByKey.get(pk)!;
-          addCoveredDates(ocrCovered, mr.candidateId, rows.map((r) => r.entry_date));
+          addCoveredDates(coveredDates, mr.candidateId, rows.map((r) => r.entry_date));
           await upsertEntries(
             mr.candidateId,
             mr.designationId,
@@ -794,7 +794,7 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
               rows.map((r) => ({ entry_date: r.entry_date, code: r.code, ot_hours: r.ot_hours })),
               mappingByPair.get(pk)?.isReliever ?? false,
             ),
-            { reliever: mappingByPair.get(pk)?.isReliever ?? false, written: ocrWritten },
+            { reliever: mappingByPair.get(pk)?.isReliever ?? false, written },
           );
         }),
       );
@@ -802,8 +802,8 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
         unitId,
         periodStart,
         periodEnd,
-        written: ocrWritten,
-        coveredDates: ocrCovered,
+        written,
+        coveredDates,
       });
       await queryClient.invalidateQueries({ queryKey: entriesQK });
       await queryClient.invalidateQueries({ queryKey: ["attendance-roster-v5", unitId] });

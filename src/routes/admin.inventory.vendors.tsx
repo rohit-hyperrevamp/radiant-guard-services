@@ -9,6 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
 import { toast } from "sonner";
+import { ReadFailed } from "@/components/ReadFailed";
 import { confirmAction } from "@/components/ConfirmProvider";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
@@ -82,13 +83,15 @@ function rowToVendor(r: Record<string, unknown>): Vendor {
   };
 }
 
+const NO_VENDORS: Vendor[] = [];
+
 function VendorsPage() {
   const qc = useQueryClient();
   const sessionReady = useHasSupabaseSession();
   // Vendor price lists are purchase prices: only people with the Money switch can read them.
   const canCosts = useCanViewCosts();
   const canEdit = useCurrentPermissions().canSub("inventory", "vendors", "edit");
-  const { data: vendors = [] } = useQuery({
+  const vendorsQ = useQuery({
     queryKey: QK,
     enabled: sessionReady,
     queryFn: async () => {
@@ -97,6 +100,7 @@ function VendorsPage() {
       return ((data as unknown) as Record<string, unknown>[]).map(rowToVendor);
     },
   });
+  const vendors = vendorsQ.data ?? NO_VENDORS;
   const [query, setQuery] = useSessionState("admin.inventory.vendors:query", "");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Vendor | null>(null);
@@ -299,7 +303,7 @@ function VendorsPage() {
               {!filtered.length && (
                 <tr>
                   <td colSpan={canCosts ? 8 : 7} className="py-8 text-center text-sm text-muted-foreground">
-                    {query ? "No vendors match your search." : "No vendors yet — add your first supplier to start raising purchase orders."}
+                    {vendorsQ.error ? <ReadFailed what="The vendors" onRetry={() => void vendorsQ.refetch()} /> : vendorsQ.isLoading ? "Loading…" : query ? "No vendors match your search." : "No vendors yet — add your first supplier to start raising purchase orders."}
                   </td>
                 </tr>
               )}

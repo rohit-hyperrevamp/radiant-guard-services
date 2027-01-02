@@ -5,6 +5,10 @@ import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
+import { errorText } from "@/lib/form-copy";
+import { postingSavePlan } from "@/lib/employee-postings-plan";
+import { PUNE_HOME_UNIT } from "@/lib/recruitment";
+import { useCurrentPermissions } from "@/lib/rbac";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -24,9 +28,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-
-/** Radiant Pune office — payroll home of every non-billable employee. */
-export const RADIANT_HOME_UNIT_ID = "92541381-14d3-4be6-ae8c-078b79c2e0f1";
 
 const ORDINALS = ["Primary", "Secondary", "Tertiary", "4th", "5th", "6th", "7th", "8th"];
 export function postingLabel(index: number) {
@@ -73,6 +74,10 @@ export function EmployeePostingsDialog({ candidateId, open, onOpenChange }: Prop
   const [unitQuery, setUnitQuery] = useState("");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
+  /** The office this person is paid from (kept as it is for somebody already non-billable). */
+  const [office, setOffice] = useState<{ id: string; label: string }>({ id: PUNE_HOME_UNIT, label: "Radiant office, Pune" });
+  // The database lets only these people change postings; the others may still change the role.
+  const mayMap = useCurrentPermissions().canAction("employees", "mapping", "edit");
 
   const roles = useQuery({
     queryKey: ["postings-dialog", "roles"],
@@ -129,7 +134,6 @@ export function EmployeePostingsDialog({ candidateId, open, onOpenChange }: Prop
           .from("candidate_units" as never)
           .select("id,unit_id,designation_id,is_primary,sort_order,is_reliever")
           .eq("candidate_id", candidateId)
-          .eq("is_reliever", false)
           .order("is_primary", { ascending: false })
           .order("sort_order"),
       ]);
@@ -140,13 +144,24 @@ export function EmployeePostingsDialog({ candidateId, open, onOpenChange }: Prop
         onOpenChange(false);
         return;
       }
-      const unitIds = [...new Set(((links ?? []) as unknown as { unit_id: string }[]).map((l) => l.unit_id))];
-      const { data: siteRows } = unitIds.length
-        ? await supabase.from("units" as never).select("id,code,name").in("id", unitIds)
-        : { data: [] };
-      if (cancelled) return;
-      const sites = new Map(((siteRows ?? []) as unknown as { id: string; code: string; name: string }[]).map((u) => [u.id, u]));
       const e = c as unknown as Employee | null;
+      const unitIds = [...new Set([...((links ?? []) as unknown as { unit_id: string }[]).map((l) => l.unit_id), ...(e?.unit_id ? [e.unit_id] : [])])];
+      const { data: siteRows, error: sErr } = unitIds.length
+        ? await supabase.from("units" as never).select("id,code,name").in("id", unitIds)
+        : { data: [], error: null };
+      if (cancelled) return;
+      if (sErr) {
+        toast.error("The postings could not be loaded. Close and open this again.");
+        onOpenChange(false);
+        return;
+      }
+      const sites = new Map(((siteRows ?? []) as unknown as { id: string; code: string; name: string }[]).map((u) => [u.id, u]));
+      // Somebody already paid from an office keeps that office; anybody else becomes Pune's when switched to non-billable.
+      const ownSite = e?.unit_id ? sites.get(e.unit_id) : undefined;
+      const ownOffice = e?.non_billable && e.unit_id ? { id: e.unit_id, label: ownSite ? `${ownSite.code} · ${ownSite.name}` : "their present office" } : undefined;
+      setOffice(ownOffice ?? { id: PUNE_HOME_UNIT, label: "Radiant office, Pune" });
+      const officeId = e?.non_billable ? ownOffice?.id ?? PUNE_HOME_UNIT : null;
+      const seen = new Set<string>();
       setEmp(e);
       setNonBillable(Boolean(e?.non_billable));
       setRoleKey(e?.role_key ?? "");
@@ -156,7 +171,10 @@ export function EmployeePostingsDialog({ candidateId, open, onOpenChange }: Prop
         unit_id: string;
         designation_id: string | null;
       }>)
-        .filter((l) => l.unit_id !== RADIANT_HOME_UNIT_ID)
+        // One row per site: a second line there (another post or duty length) is left alone.
+        .filter((l) => l.unit_id !== officeId && !seen.has(l.unit_id) && !!seen.add(l.unit_id))
+        // The main site first: the first row is what the person is paid from.
+        .sort((a, b) => Number(b.unit_id === e?.unit_id) - Number(a.unit_id === e?.unit_id))
         .map((l) => ({
           id: l.id,
           unit_id: l.unit_id,
@@ -195,73 +213,30 @@ export function EmployeePostingsDialog({ candidateId, open, onOpenChange }: Prop
     if (!emp) return;
     if (!roleKey) return toast.error("Pick a role");
     if (!designationId) return toast.error("Pick a main designation");
-    if (postings.some((p) => !p.designation_id)) return toast.error("Pick a designation for every posting");
+    if (postings.some((p) => !p.designation_id && original.find((o) => o.unit_id === p.unit_id)?.designation_id !== null)) return toast.error("Pick a designation for every posting");
     if (!nonBillable && postings.length === 0)
       return toast.error("A billable employee needs at least one client posting (their primary unit)");
     setSaving(true);
     try {
-      const homeUnit = nonBillable ? RADIANT_HOME_UNIT_ID : postings[0].unit_id;
+      const plan = postingSavePlan({
+        wasNonBillable: !!emp.non_billable, nonBillable, homeUnit: emp.unit_id, officeUnit: office.id, mainDesignation: designationId,
+        oldMainDesignation: emp.designation_id, original, postings,
+      });
+      if (plan.changesPostings && !mayMap) throw new Error("You may change the role, but not the postings. Ask HR to change them");
       const before = { non_billable: emp.non_billable, role_key: emp.role_key, designation_id: emp.designation_id, unit_id: emp.unit_id };
-      const after = { non_billable: nonBillable, role_key: roleKey, designation_id: designationId, unit_id: homeUnit };
-      const { error: cErr } = await supabase
-        .from("candidates" as never)
-        .update(after as never)
-        .eq("id", emp.id);
-      if (cErr) throw cErr;
-
-      // Remove dropped postings.
-      const keep = new Set(postings.map((p) => p.id).filter(Boolean));
-      const dropped = original.filter((o) => o.id && !keep.has(o.id)).map((o) => o.id!);
-      if (dropped.length) {
-        const { error } = await supabase.from("candidate_units" as never).delete().in("id", dropped);
+      const after = { non_billable: nonBillable, role_key: roleKey, designation_id: designationId, unit_id: plan.homeUnit };
+      // All posting changes in one step: saved together or not at all.
+      if (plan.changesPostings) {
+        const { error } = await supabase.rpc("save_employee_postings" as never, { _candidate: emp.id, _lines: plan.lines, _removed: plan.removed } as never);
         if (error) throw error;
       }
-      // Clear primary first so the one-primary rule never trips mid-save.
-      await supabase
-        .from("candidate_units" as never)
-        .update({ is_primary: false } as never)
-        .eq("candidate_id", emp.id)
-        .eq("is_primary", true);
-
-      for (const [i, p] of postings.entries()) {
-        const row = {
-          designation_id: p.designation_id,
-          sort_order: i + offset,
-          is_primary: !nonBillable && i === 0,
-          is_reliever: false,
-        };
-        if (p.id) {
-          const { error } = await supabase.from("candidate_units" as never).update(row as never).eq("id", p.id);
-          if (error) throw error;
-        } else {
-          const { error } = await supabase
-            .from("candidate_units" as never)
-            .insert({ ...row, candidate_id: emp.id, unit_id: p.unit_id } as never);
-          if (error) throw error;
-        }
-      }
-      if (nonBillable) {
-        const { data: home } = await supabase
-          .from("candidate_units" as never)
-          .select("id")
-          .eq("candidate_id", emp.id)
-          .eq("unit_id", RADIANT_HOME_UNIT_ID)
-          .maybeSingle();
-        if (!home) {
-          await supabase.from("candidate_units" as never).insert({
-            candidate_id: emp.id,
-            unit_id: RADIANT_HOME_UNIT_ID,
-            designation_id: designationId,
-            is_primary: true,
-            sort_order: 0,
-          } as never);
-        } else {
-          await supabase
-            .from("candidate_units" as never)
-            .update({ is_primary: true, designation_id: designationId, sort_order: 0 } as never)
-            .eq("id", (home as { id: string }).id);
-        }
-      }
+      const { data: saved, error: cErr } = await supabase
+        .from("candidates" as never)
+        .update(after as never)
+        .eq("id", emp.id)
+        .select("id");
+      const cMsg = cErr ? errorText(cErr, "try again") : (saved as unknown[] | null)?.length ? null : "you do not have the right to change this employee";
+      if (cMsg) throw new Error(plan.changesPostings ? `the postings are saved, but not the role and billing type — ${cMsg}` : cMsg);
 
       await logActivity({
         module: "Employees",
@@ -305,12 +280,13 @@ export function EmployeePostingsDialog({ candidateId, open, onOpenChange }: Prop
                 <div className="text-sm font-medium">{nonBillable ? "Non-billable" : "Billable"}</div>
                 <div className="text-xs text-muted-foreground">
                   {nonBillable
-                    ? "Paid from the Radiant Pune office. Client postings below are extra billable work."
+                    ? `Paid from ${office.label}. Client postings below are extra billable work.`
                     : "Paid and billed at their primary client unit."}
                 </div>
               </div>
               <Switch
                 checked={!nonBillable}
+                disabled={!mayMap}
                 onCheckedChange={(v) => {
                   setNonBillable(!v);
                   setDesignationId("");
@@ -348,7 +324,7 @@ export function EmployeePostingsDialog({ candidateId, open, onOpenChange }: Prop
               <div className="text-sm font-medium">Postings</div>
               {nonBillable && (
                 <div className="rounded-md bg-muted/50 px-3 py-2 text-xs">
-                  <span className="font-medium">Primary:</span> Radiant Guards – Pune Office ({desigName.get(designationId) ?? "main designation"})
+                  <span className="font-medium">Primary:</span> {office.label} ({desigName.get(designationId) ?? "main designation"})
                 </div>
               )}
               {postings.map((p, i) => (
@@ -357,6 +333,7 @@ export function EmployeePostingsDialog({ candidateId, open, onOpenChange }: Prop
                   <ScrollingText text={p.unit_label} className="flex-1 text-sm" />
                   <Select
                     value={p.designation_id ?? ""}
+                    disabled={!mayMap}
                     onValueChange={(v) =>
                       setPostings((rows) => rows.map((r, j) => (j === i ? { ...r, designation_id: v } : r)))
                     }
@@ -373,13 +350,14 @@ export function EmployeePostingsDialog({ candidateId, open, onOpenChange }: Prop
                     size="icon"
                     className="h-8 w-8"
                     aria-label="Remove posting"
+                    disabled={!mayMap}
                     onClick={() => setPostings((rows) => rows.filter((_, j) => j !== i))}
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
               ))}
-              <div className="relative">
+              {mayMap && <div className="relative">
                 <Input
                   value={unitQuery}
                   onChange={(e) => setUnitQuery(e.target.value)}
@@ -401,7 +379,7 @@ export function EmployeePostingsDialog({ candidateId, open, onOpenChange }: Prop
                     {unitSearch.data?.length === 0 && <div className="p-2 text-xs text-muted-foreground">No units found</div>}
                   </div>
                 )}
-              </div>
+              </div>}
               <p className="text-xs text-muted-foreground">
                 Each posting shows on that unit's attendance, payroll and invoice in the chosen designation.
               </p>

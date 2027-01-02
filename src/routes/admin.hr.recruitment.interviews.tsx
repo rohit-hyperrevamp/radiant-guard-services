@@ -29,11 +29,12 @@ function MyInterviews() {
   const q = useQuery({ queryKey: QK.myInterviews, queryFn: fetchMyInterviews });
   const userQ = useQuery({ queryKey: ["auth", "user-id"], queryFn: async () => (await supabase.auth.getUser()).data.user?.id ?? null, staleTime: 300_000 });
   const [tab, setTab] = useSessionState<"scheduled" | "done">("admin.hr.recruitment.interviews:tab", "scheduled");
-  const [page, setPage] = useSessionState("admin.hr.recruitment.interviews:page", 0);
+  const [savedPage, setPage] = useSessionState("admin.hr.recruitment.interviews:page", 0);
   const [review, setReview] = useState<{ i: RecInterview; c: RecCandidate | null } | null>(null);
   const rows = (q.data ?? []).filter((i) => tab === "scheduled" ? i.status === "scheduled" : i.status !== "scheduled");
   if (tab === "done") rows.reverse();
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const page = Math.min(savedPage, pages - 1);
   const pageRows = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
   return (

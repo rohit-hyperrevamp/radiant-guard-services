@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { RecruiterDashboard } from "@/components/dashboard/RecruiterDashboard";
 import { recruiterSide } from "@/lib/recruiter-desk";
 import { CardInfo, LateFigureHint } from "@/components/WhyHint";
@@ -1118,8 +1119,8 @@ function DashboardPage() {
   if (deskSide) return <RecruiterDashboard side={deskSide} candidateId={meProfile.id} />;
 
   if (!showInventoryDashboard && !showTransportDashboard && !showHrExecutiveDashboard &&
-      (registerPeriods.error || scopedCountsQuery.error)) {
-    return <div className="p-6 text-sm text-destructive">Dashboard counts could not be verified. Please try again.</div>;
+      (registerPeriods.error || (scopedCountsQuery.error && !scopedCountsQuery.data))) {
+    return <ReadFailed className="p-6" what="The dashboard counts" onRetry={() => { void queryClient.invalidateQueries(); }} />;
   }
 
   // The jobs this role does every day, one press away (order by role, visibility by Access Control).
@@ -2456,12 +2457,12 @@ function TransportFleetAssetsTiles() {
         supabase
           .from("vehicle_insurances")
           .select("id", { count: "exact", head: true })
-          .gte("end_date", todayStr)
+          .eq("enabled", true)
           .lte("end_date", horizonStr),
         supabase
           .from("vehicle_pucs")
           .select("id", { count: "exact", head: true })
-          .gte("expiry_date", todayStr)
+          .eq("enabled", true)
           .lte("expiry_date", horizonStr),
         supabase.from("properties").select("current_value,purchase_value").eq("enabled", true),
         supabase.from("property_expenses").select("amount").eq("enabled", true).gte("expense_date", monthStart).lte("expense_date", todayStr),
@@ -2544,7 +2545,7 @@ function TransportFleetAssetsTiles() {
         value={d.insuranceDue}
         accent="rose"
         to="/admin/vehicles/insurances"
-        sub="Due in 30 days"
+        sub="Expired or due in 30 days"
       />
       <MetricTile
         icon={ClipboardList}
@@ -2552,7 +2553,7 @@ function TransportFleetAssetsTiles() {
         value={d.pucDue}
         accent="amber"
         to="/admin/vehicles/pucs"
-        sub="Due in 30 days"
+        sub="Expired or due in 30 days"
       />
       <DualTile
         icon={Building2}

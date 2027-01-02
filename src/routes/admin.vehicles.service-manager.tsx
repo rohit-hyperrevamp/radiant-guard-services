@@ -6,6 +6,7 @@ import { Gauge, Download, FileText, NotebookPen, Plus, Wrench } from "lucide-rea
 import { downloadCsv } from "@/lib/csv-export";
 import { proofExportChoice } from "@/lib/transport-history-pdf";
 import { toast } from "sonner";
+import { ReadFailed } from "@/components/ReadFailed";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, PageStat } from "@/components/PageHeader";
 import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowActionsMenu } from "@/components/RegisterCard";
@@ -186,7 +187,7 @@ function ServiceHistoryPage() {
                     </tr>
                   );
                 })}
-                {shown.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">{recordsQ.isLoading ? "Loading…" : recordsQ.error ? "Service records could not be loaded." : "No service records yet."}</td></tr>}
+                {shown.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">{recordsQ.isLoading ? "Loading…" : recordsQ.error ? <ReadFailed what="The service records" onRetry={() => void recordsQ.refetch()} /> : "No service records yet."}</td></tr>}
               </tbody>
             </table>
           ) : (
@@ -204,7 +205,7 @@ function ServiceHistoryPage() {
                     <td data-label="Status" className="px-4 py-3"><Badge variant="outline" className={dueClass(due.state)}>{due.state === "expired" ? "Overdue" : due.kmLeft != null ? `Due in ${due.kmLeft.toLocaleString("en-IN")} km` : `Due in ${due.daysLeft} days`}</Badge></td>
                   </tr>
                 ))}
-                {shownDue.length === 0 && <tr><td colSpan={5} className="p-6 text-center text-muted-foreground">No vehicle is due for service.</td></tr>}
+                {shownDue.length === 0 && <tr><td colSpan={5} className="p-6 text-center text-muted-foreground">{overviewQ.error ? <ReadFailed what="The service due dates" onRetry={() => void overviewQ.refetch()} /> : overviewQ.isLoading ? "Loading…" : "No vehicle is due for service."}</td></tr>}
               </tbody>
             </table>
           )}
@@ -221,10 +222,18 @@ function NoteDialog({ record, label, onClose, onSaved }: { record: ServiceRecord
   const save = useMutation({
     mutationFn: async () => {
       if (!note.trim()) throw new Error("Write the note");
-      const stamp = new Date().toLocaleDateString("en-IN");
-      const next = [record.notes, `${stamp}: ${note.trim()}`].filter(Boolean).join("\n");
-      const { error } = await supabase.from("vehicle_services" as never).update({ notes: next } as never).eq("id", record.id);
-      if (error) throw error;
+      const stamp = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
+      // Read the note as it is now and save only if nobody added to it in between: no note may be lost.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const { data: now, error: readError } = await supabase.from("vehicle_services" as never).select("notes").eq("id", record.id).single();
+        if (readError) throw readError;
+        const old = (now as unknown as { notes: string }).notes;
+        const next = [old, `${stamp}: ${note.trim()}`].filter(Boolean).join("\n");
+        const { data, error } = await supabase.from("vehicle_services" as never).update({ notes: next } as never).eq("id", record.id).eq("notes", old).select("id");
+        if (error) throw error;
+        if ((data as unknown[] | null)?.length) return;
+      }
+      throw new Error("The note could not be saved. You may not have the right to change this record — refresh and try again.");
     },
     onSuccess: () => { toast.success("Note added"); onSaved(); onClose(); },
     onError: (e) => toast.error(errorMessage(e)),

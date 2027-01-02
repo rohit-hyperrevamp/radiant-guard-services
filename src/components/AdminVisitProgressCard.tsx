@@ -1,3 +1,4 @@
+import { istDate } from "@/lib/dashboard-base";
 import { pollMs } from "@/lib/device-perf";
 import { CardInfo } from "@/components/WhyHint";
 import { dateRangeLabel } from "@/lib/date-range-label";
@@ -71,7 +72,10 @@ export function AdminVisitProgressCard() {
   });
 
   const rows = q.data ?? [];
-  const inProgress = rows.filter((r) => !r.check_out_at);
+  // A visit of an earlier day without a check-out was never closed; nobody is there now.
+  const today = istDate();
+  const inProgress = rows.filter((r) => !r.check_out_at && r.visit_date === today);
+  const notClosed = rows.filter((r) => !r.check_out_at && r.visit_date !== today).length;
   const completed = rows.filter((r) => r.check_out_at);
   const officers = new Set(inProgress.map((r) => r.candidate_id)).size;
   const avgRating = (() => {
@@ -107,7 +111,7 @@ export function AdminVisitProgressCard() {
         <VizStat
           label="Completed"
           value={completed.length}
-          sub={rows.length ? `of ${rows.length} visits` : "No visits yet"}
+          sub={rows.length ? `of ${rows.length} visits${notClosed ? ` · ${notClosed} never checked out` : ""}` : "No visits yet"}
           chartSide
           chart={
             <SlitRing

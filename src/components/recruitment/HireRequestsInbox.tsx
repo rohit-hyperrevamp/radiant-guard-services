@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Inbox, X } from "lucide-react";
@@ -21,6 +22,7 @@ export function HireRequestsInbox({ canDecide }: { canDecide: boolean }) {
   const q = useQuery({ queryKey: ["rec", "hire-requests", "waiting"], queryFn: () => fetchHireRequests({ status: "requested" }), refetchInterval: 60_000 });
   const [deciding, setDeciding] = useState<{ r: HireRequest; accept: boolean } | null>(null);
   const rows = q.data ?? [];
+  if (q.error && !q.data) return <ReadFailed className="rounded-xl border border-border bg-card" what="The requests from managers" onRetry={() => void q.refetch()} />;
   if (!rows.length) return null;
   return (
     <section id="hire-requests" className="rounded-3xl border border-warning/40 bg-card p-5 shadow-sm">

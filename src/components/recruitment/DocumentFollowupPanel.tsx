@@ -74,7 +74,7 @@ export function DocumentFollowupPanel({ compact = false, tile = false, initialTy
   async function savePolicies() {
     if (!settings) return;setSaving(true);
     try {
-      for(const item of settings){const {error}=await recDb.from("employee_document_policies").update({required_keys:item.required_keys,required_details:item.required_details??[],deadline_days:item.deadline_days,updated_at:new Date().toISOString()}).eq("purpose",item.purpose);if(error)throw error;}
+      for(const item of settings){const {data,error}=await recDb.from("employee_document_policies").update({required_keys:item.required_keys,required_details:item.required_details??[],deadline_days:item.deadline_days,updated_at:new Date().toISOString()}).eq("purpose",item.purpose).select("purpose");if(error)throw error;if(!data?.length)throw new Error("You do not have the right to change the document requirements");}
       void logActivity({module:"Recruitment Documents",action:"update",entityType:"employee_document_policies",entityLabel:"Required documents and deadlines"});
       await Promise.all([qc.invalidateQueries({queryKey:DOCUMENT_FOLLOWUP_QK}),qc.invalidateQueries({queryKey:["document-policies"]})]);setSettings(null);toast.success("Document requirements saved");
     }catch(e){toast.error(e instanceof Error?e.message:"Could not save requirements");}finally{setSaving(false);}

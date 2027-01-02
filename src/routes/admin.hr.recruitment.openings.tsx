@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { FormFooter } from "@/components/FormFooter";
 import { FormField, useFormErrors } from "@/components/FormField";
 import { useState } from "react";
@@ -84,7 +85,8 @@ function OpeningsPage() {
       />
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {oq.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
-        {!oq.isLoading && openings.length === 0 && <p className="text-sm text-muted-foreground">No openings yet. Create one to start adding candidates.</p>}
+        {oq.error && <ReadFailed what="The openings" onRetry={() => void oq.refetch()} />}
+        {!oq.isLoading && !oq.error && openings.length === 0 && <p className="text-sm text-muted-foreground">No openings yet. Create one to start adding candidates.</p>}
         {openings.map((o) => {
           const cs = countFor(o.id);
           const filled = cs.filter((c) => c.stage === "onboarded").length;

@@ -90,6 +90,46 @@ export function bundleSiteStates(
   });
 }
 
+/** OT card: an approved site without any OT this month has nothing to bill on the OT invoice. */
+export function withoutIdleOtSites(sites: BundleSite[], withOt: Set<string>): BundleSite[] {
+  return sites.map((s) => s.state === "ready" && !withOt.has(s.unitId) ? { ...s, state: "not_this_month" as const, reason: "No OT this month" } : s);
+}
+
+/**
+ * The invoices behind a set of cards. An issued invoice appears once, with the sites it was ISSUED for (a site may
+ * have moved to another card since) and under the card that holds most of them; then each card's sites not invoiced yet.
+ */
+export function invoiceGroups(cards: { bundle: { id: string }; sites: BundleSite[] }[], issuedUnits: (invoiceNo: string) => string[] | undefined) {
+  const groups: { cardId: string; ids: string[]; invoiceNo: string | null }[] = [];
+  const count = (c: (typeof cards)[number], no: string) => c.sites.filter((s) => s.invoiceNo === no).length;
+  for (const c of cards) {
+    for (const no of Array.from(new Set(c.sites.map((s) => s.invoiceNo).filter((x): x is string => !!x))).sort()) {
+      const owner = cards.reduce((a, b) => (count(b, no) > count(a, no) ? b : a));
+      if (owner !== c) continue;
+      const ids = issuedUnits(no);
+      if (!ids?.length) throw new Error(`The sites of invoice ${no} could not be read. Try again.`);
+      groups.push({ cardId: c.bundle.id, ids, invoiceNo: no });
+    }
+    const open = c.sites.filter((s) => s.state === "ready" || s.state === "pending").map((s) => s.unitId);
+    if (open.length) groups.push({ cardId: c.bundle.id, ids: open, invoiceNo: null });
+  }
+  return groups;
+}
+
+export type IssuedSite = { unitId: string; start: string; end: string };
+/** Sites (with their periods) each of these final invoices was issued for. */
+export async function loadIssuedSites(invoiceIds: string[]): Promise<Map<string, IssuedSite[]>> {
+  const db = supabase as unknown as { from: (t: string) => any };
+  const out = new Map<string, IssuedSite[]>();
+  for (let i = 0; i < invoiceIds.length; i += 100) {
+    const chunk = invoiceIds.slice(i, i + 100);
+    const rows = await fetchAllPages<{ final_invoice_id: string; unit_id: string; period_start: string; period_end: string }>((from, to) =>
+      db.from("final_invoice_units").select("final_invoice_id, unit_id, period_start, period_end").in("final_invoice_id", chunk).order("id").range(from, to));
+    for (const r of rows) out.set(r.final_invoice_id, [...(out.get(r.final_invoice_id) ?? []), { unitId: r.unit_id, start: r.period_start, end: r.period_end }]);
+  }
+  return out;
+}
+
 export type BundleSummary = {
   total: number;
   invoiced: number;

@@ -45,16 +45,19 @@ import { saveWorkbook } from "@/lib/save-file";
 import { misBillingLine } from "@/lib/mis-billing";
 import { guardMisSections, guardMisWorkbook, type GuardMisInput } from "@/lib/guard-mis";
 import {
-  INVOICE_BUNDLES_QK, bundleAnnexureRows, bundlePartKey, bundleBlockers, bundleSiteStates, loadInvoiceBundles, summariseBundle,
+  INVOICE_BUNDLES_QK, invoiceGroups, loadIssuedSites, withoutIdleOtSites, bundleAnnexureRows, bundlePartKey, bundleBlockers, bundleSiteStates, loadInvoiceBundles, summariseBundle,
   type BundleLine, type BundleSite, type InvoiceBundle,
 } from "@/lib/invoice-bundles";
 import { cn } from "@/lib/utils";
+import { ReadFailed } from "@/components/ReadFailed";
 import { useSessionState } from "@/lib/use-session-state";
 
 /** Bundles are grouped by client on screen (BFL, L&T Finance …); party name when no group was set. */
 const clientOf = (b: InvoiceBundle) => b.client_group?.trim() || b.party_name?.trim() || "Other";
 
 const db = supabase as unknown as { from: (t: string) => any };
+/** The hand-picked preview is not a saved bundle: it has no documents of its own. */
+const SELECTED_SITES = "selected";
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const dmy = (iso: string) => (iso ? iso.split("-").reverse().join("-") : "");
 
@@ -127,6 +130,8 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
     .filter((c) => !q.trim() || matchesSearch(q, [c.bundle.name, c.bundle.billing_state, c.bundle.client_gstin,
       ...c.sites.flatMap((x) => { const u = unitById.get(x.unitId); return [u?.code, u?.name]; })])),
   [clientCards, facet, q, unitById]);
+  // Without the issued invoices or the sheet statuses every site would look not invoiced: nothing may be generated or exported.
+  const readError = periods.statusesQ.error || finalsQ.error;
   const loading = bundlesQ.isLoading || (memberIds.length > 0 && (periods.isLoading || finalsQ.isLoading));
   const orgQ = useOrgSettings();
   const [exporting, setExporting] = useState(false);
@@ -144,6 +149,20 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
     .sort((a, b) => a.bundle.sort_order - b.bundle.sort_order || a.bundle.billing_state.localeCompare(b.bundle.billing_state)
       || Number(a.bundle.kind === "ot") - Number(b.bundle.kind === "ot")
       || a.bundle.name.localeCompare(b.bundle.name)), [clientCards]);
+  /** Invoices of these cards: an issued one with the sites it was issued for (not today's card), then what is still open. */
+  const exportGroups = async (list: typeof allCards) => {
+    const finals = [...(finalsQ.data?.values() ?? [])];
+    const idOf = new Map(finals.map((f) => [f.invoice_no, f.id]));
+    const issued = await loadIssuedSites(Array.from(new Set(list.flatMap((c) => c.sum.invoiceNos).map((no) => idOf.get(no)).filter((x): x is string => !!x))));
+    const all = new Map(periods.periods as Map<string, { start: string; end: string }>);
+    for (const rows of issued.values()) for (const r of rows) all.set(r.unitId, { start: r.start, end: r.end });
+    const groups: { bundle: InvoiceBundle; ids: string[]; invoiceNo: string | null }[] = [];
+    for (const g of invoiceGroups(list, (no) => issued.get(idOf.get(no) ?? "")?.map((r) => r.unitId))) {
+      const card = list.find((c) => c.bundle.id === g.cardId);
+      if (card) groups.push({ bundle: card.bundle, ids: g.ids, invoiceNo: g.invoiceNo });
+    }
+    return { groups, periods: all };
+  };
   const exportClientTally = async (pick: Set<string>) => {
     if (!openClient || !pick.size) return;
     setExporting(true);
@@ -154,20 +173,15 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
         .sort((a, b) => a.bundle.sort_order - b.bundle.sort_order || a.bundle.billing_state.localeCompare(b.bundle.billing_state)
           || Number(a.bundle.kind === "ot") - Number(b.bundle.kind === "ot")
           || a.bundle.name.localeCompare(b.bundle.name));
-      const groups: { bundle: InvoiceBundle; ids: string[]; invoiceNo: string | null }[] = [];
-      for (const c of list) {
-        for (const no of c.sum.invoiceNos) groups.push({ bundle: c.bundle, ids: c.sites.filter((x) => x.invoiceNo === no).map((x) => x.unitId), invoiceNo: no });
-        const open = c.sites.filter((x) => x.state === "ready" || x.state === "pending").map((x) => x.unitId);
-        if (open.length) groups.push({ bundle: c.bundle, ids: open, invoiceNo: null });
-      }
+      const { groups, periods: exportPeriods } = await exportGroups(list);
       const allIds = Array.from(new Set(groups.flatMap((g) => g.ids)));
       if (!allIds.length) { toast.info("No sites of this client this month"); return false; }
-      const calc = await loadBundleCalc(allIds, periods.periods);
+      const calc = await loadBundleCalc(allIds, exportPeriods);
       const rows: Record<string, unknown>[] = [];
       let vouchers = 0, drafts = 0;
       for (const [i, g] of groups.entries()) {
         await progress.step("Adding invoices", { done: i, total: groups.length });
-        const built = buildBundleInvoice({ bundle: g.bundle, ids: g.ids, calc, periods: periods.periods, org: orgQ.data ?? null, issued: !!g.invoiceNo, otBillsSeparately: otSeparate(g.bundle) });
+        const built = buildBundleInvoice({ bundle: g.bundle, ids: g.ids, calc, periods: exportPeriods, org: orgQ.data ?? null, issued: !!g.invoiceNo, otBillsSeparately: otSeparate(g.bundle) });
         if (!built.lines.length) continue;
         const issuedOn = [...(finalsQ.data?.values() ?? [])].find((f) => g.invoiceNo && f.invoice_no === g.invoiceNo)?.invoice_date ?? null;
         if (rows.length) rows.push({}); // blank line between invoices
@@ -193,21 +207,16 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
     setExporting(true);
     await runExport({ title: `MIS · ${openClient}` }, async (progress) => {
       await progress.step("Working out the invoices");
-      const groups: { bundle: InvoiceBundle; ids: string[]; invoiceNo: string | null }[] = [];
-      for (const c of tallyCards.filter((x) => pick.has(x.bundle.id))) {
-        for (const no of c.sum.invoiceNos) groups.push({ bundle: c.bundle, ids: c.sites.filter((x) => x.invoiceNo === no).map((x) => x.unitId), invoiceNo: no });
-        const open = c.sites.filter((x) => x.state === "ready" || x.state === "pending").map((x) => x.unitId);
-        if (open.length) groups.push({ bundle: c.bundle, ids: open, invoiceNo: null });
-      }
+      const { groups, periods: exportPeriods } = await exportGroups(tallyCards.filter((x) => pick.has(x.bundle.id)));
       const allIds = Array.from(new Set(groups.flatMap((g) => g.ids)));
       if (!allIds.length) { toast.info("No sites of this client this month"); return false; }
-      const calc = await loadBundleCalc(allIds, periods.periods);
+      const calc = await loadBundleCalc(allIds, exportPeriods);
       const finals = [...(finalsQ.data?.values() ?? [])];
       const inputs: GuardMisInput[] = [];
       let invoices = 0, drafts = 0, billed = 0;
       for (const [i, g] of groups.entries()) {
         await progress.step("Adding invoices", { done: i, total: groups.length });
-        const built = buildBundleInvoice({ bundle: g.bundle, ids: g.ids, calc, periods: periods.periods, org: orgQ.data ?? null, issued: !!g.invoiceNo, otBillsSeparately: otSeparate(g.bundle) });
+        const built = buildBundleInvoice({ bundle: g.bundle, ids: g.ids, calc, periods: exportPeriods, org: orgQ.data ?? null, issued: !!g.invoiceNo, otBillsSeparately: otSeparate(g.bundle) });
         if (!built.lines.length) continue;
         const issuedOn = g.invoiceNo ? finals.find((f) => f.invoice_no === g.invoiceNo)?.invoice_date ?? "" : "";
         inputs.push(guardMisInput(g.bundle, built, g.invoiceNo ?? "DRAFT", issuedOn));
@@ -251,14 +260,14 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
           <CardPicker
             label="Export Tally" title="Choose the invoices to put in one Tally file, state by state" heading="Include in the Tally file"
             cards={tallyCards} open={tallyOpen} setOpen={setTallyOpen} pick={tallyPick} setPick={setTallyPick}
-            busy={exporting} disabled={loading} onExport={(p) => void exportClientTally(p)}
+            busy={exporting} disabled={loading || !!readError} onExport={(p) => void exportClientTally(p)}
           />
         ) : null}
         {openClient ? (
           <CardPicker
             label="Export MIS" title="Choose the invoices to put in one MIS file, one line per guard, state by state" heading="Include in the MIS file" icon="sheet"
             cards={tallyCards} open={misOpen} setOpen={setMisOpen} pick={misPick} setPick={setMisPick}
-            busy={exporting} disabled={loading} onExport={(p) => void exportClientMis(p)}
+            busy={exporting} disabled={loading || !!readError} onExport={(p) => void exportClientMis(p)}
           />
         ) : null}
         {canEdit ? <Button size="sm" variant="outline" onClick={() => setEditing("new")}><Plus className="mr-1 h-4 w-4" /> New bundle</Button> : null}
@@ -297,6 +306,8 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
         <div className="flex items-center gap-2 rounded-[var(--r-card)] bg-card px-5 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
       ) : bundlesQ.error ? (
         <div className="rounded-[var(--r-card)] bg-card px-5 py-10 text-sm text-destructive">{errorText(bundlesQ.error, "Could not load bundles")}</div>
+      ) : readError ? (
+        <ReadFailed className="rounded-[var(--r-card)] bg-card px-5 py-10" what="The issued invoices and sheet statuses" onRetry={() => { void periods.statusesQ.refetch(); void finalsQ.refetch(); }} />
       ) : !openClient ? (
         clients.length === 0 ? (
           <div className="rounded-[var(--r-card)] bg-card px-5 py-10 text-center text-sm text-muted-foreground">No bundled clients yet{canEdit ? " — press New bundle to club sites onto one invoice." : "."}</div>
@@ -332,7 +343,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {cards.map(({ bundle, sites, sum }) => (
-            <OtGate key={bundle.id} bundle={bundle} sites={sites} sum={sum} periods={periods.periods}>
+            <OtGate key={bundle.id} bundle={bundle} sites={sites} sum={sum} periods={periods.periods}>{(sites, sum) => (
             <BundleCard
               key={bundle.id}
               bundle={bundle}
@@ -347,7 +358,7 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
               onTally={(no) => setOpenGen({ bundle, mode: "issued", invoiceNo: no, tally: true })}
               onEdit={() => setEditing(bundle)}
             />
-            </OtGate>
+            )}</OtGate>
           ))}
         </div>
       )}
@@ -390,22 +401,24 @@ export function InvoiceBundlesView({ units, allUnits, monthIdx, year, windowsByU
  */
 function OtGate({ bundle, sites, sum, periods, children }: {
   bundle: InvoiceBundle; sites: BundleSite[]; sum: ReturnType<typeof summariseBundle>;
-  periods: Map<string, { start: string; end: string }>; children: React.ReactNode;
+  periods: Map<string, { start: string; end: string }>; children: (sites: BundleSite[], sum: ReturnType<typeof summariseBundle>) => React.ReactNode;
 }) {
   const isOt = bundle.kind === "ot";
   const ids = useMemo(() => sites.filter((x) => x.state !== "not_this_month" && !x.invoiceNo).map((x) => x.unitId), [sites]);
   const q = useQuery({
     queryKey: ["ot-bundle-has-ot", bundle.id, ids.join(","), ids.map((id) => periods.get(id)?.end ?? "").join(",")],
-    enabled: isOt && ids.length > 0 && sum.invoiceNos.length === 0,
+    enabled: isOt && ids.length > 0,
     staleTime: 60_000,
     queryFn: async () => {
       const calc = await loadBundleCalc(ids, periods);
-      return ids.filter((id) => (calc.engine.get(id)?.parts.find((p) => p.key === "ed")?.taxable ?? 0) > 0).length;
+      return ids.filter((id) => (calc.engine.get(id)?.parts.find((p) => p.key === "ed")?.taxable ?? 0) > 0);
     },
   });
-  if (!isOt || sum.invoiceNos.length > 0) return <>{children}</>;
-  if (!q.data) return null;
-  return <>{children}</>;
+  if (!isOt) return <>{children(sites, sum)}</>;
+  // Approved sites without any OT are not waiting for an OT invoice: the card is done without them.
+  const shown = q.data ? withoutIdleOtSites(sites, new Set(q.data)) : sites;
+  if (!sum.invoiceNos.length && !q.data?.length) return null;
+  return <>{children(shown, q.data ? summariseBundle(shown) : sum)}</>;
 }
 
 function BundleCard({ bundle, sites, sum, canEdit, nameOf, onShowSites, onGenerate, onPreview, onOpenIssued, onTally, onEdit }: {
@@ -445,7 +458,7 @@ function BundleCard({ bundle, sites, sum, canEdit, nameOf, onShowSites, onGenera
         <button type="button" className={cn(sum.pending ? "font-medium text-amber-700 hover:underline dark:text-amber-300" : "")} disabled={!sum.pending} onClick={() => onShowSites(pendingIds)} title={sum.pending ? sites.filter((s) => s.state === "pending").map((s) => `${nameOf(s.unitId)} — ${s.reason}`).join("\n") : undefined}>
           <b>{sum.pending}</b> pending{sum.pending ? " → open them" : ""}
         </button>
-        {sum.notThisMonth ? <span className="text-muted-foreground">{sum.notThisMonth} no contract this month</span> : null}
+        {sum.notThisMonth ? <span className="text-muted-foreground">{sum.notThisMonth} {isOt ? "without OT or contract this month" : "no contract this month"}</span> : null}
       </div>
       {sum.invoiceNos.length > 3 ? (
         <details className="text-xs">
@@ -675,7 +688,7 @@ function bundleTallyRows({ bundle, built, org, invoiceNo, invoiceDate }: { bundl
   });
 }
 
-function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn, issuedId, canEdit, canReopen, siteInfo, issuedTaxable, onClose, onIssued, autoTally, otBillsSeparately }: {
+function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods: monthPeriods, issuedOn, issuedId, canEdit, canReopen, siteInfo, issuedTaxable, onClose, onIssued, autoTally, otBillsSeparately }: {
   bundle: InvoiceBundle; mode: "generate" | "issued" | "preview"; invoiceNo?: string; sites: BundleSite[]; issuedOn?: string | null;
   /** The issued final invoice (Reopen, Super Admin only — checked again in reopen_final_invoice). */
   issuedId?: string | null; canEdit?: boolean; canReopen?: boolean;
@@ -692,10 +705,23 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
   const isOt = partKey !== "main";
   const qc = useQueryClient();
   const orgQ = useOrgSettings();
+  // An issued invoice prints the sites it was issued for, also when a site has moved to another card since.
+  const issuedQ = useQuery({
+    queryKey: [FINAL_INVOICE_QK, "sites", issuedId ?? ""],
+    enabled: mode === "issued" && !!issuedId,
+    queryFn: async () => (await loadIssuedSites([issuedId!])).get(issuedId!) ?? [],
+  });
   const ids = useMemo(
-    () => sites.filter((s) => (mode === "generate" ? s.state === "ready" : mode === "preview" ? s.state !== "not_this_month" : s.invoiceNo === invoiceNo)).map((s) => s.unitId),
-    [sites, mode, invoiceNo],
+    () => mode === "issued" ? (issuedQ.data ?? []).map((r) => r.unitId)
+      : sites.filter((s) => (mode === "generate" ? s.state === "ready" : s.state !== "not_this_month")).map((s) => s.unitId),
+    [sites, mode, issuedQ.data],
   );
+  const periods = useMemo(() => {
+    if (!issuedQ.data?.length) return monthPeriods;
+    const m = new Map(monthPeriods);
+    for (const r of issuedQ.data) m.set(r.unitId, { start: r.start, end: r.end });
+    return m;
+  }, [monthPeriods, issuedQ.data]);
   const pendingCount = sites.filter((s) => s.state === "pending").length;
   const [invoiceDate, setInvoiceDate] = useState(() => istDateISO());
   const [readyOnly, setReadyOnly] = useState(false);
@@ -833,8 +859,12 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
               : "Amounts are live (they follow any correction since issue). Print the invoice, download the site-wise annexure or the Tally file."}
           </DialogDescription>
         </DialogHeader>
-        {mode !== "generate" && docPeriodEnd ? <BundleDocuments bundleId={bundle.id} bundleName={bundle.name} periodEnd={docPeriodEnd} canEdit={!!canEdit} sites={docSites} /> : null}
-        {calcQ.error ? (
+        {mode !== "generate" && docPeriodEnd && bundle.id !== SELECTED_SITES ? <BundleDocuments bundleId={bundle.id} bundleName={bundle.name} periodEnd={docPeriodEnd} canEdit={!!canEdit} sites={docSites} /> : null}
+        {issuedQ.error ? (
+          <ReadFailed what="The sites of this invoice" onRetry={() => void issuedQ.refetch()} />
+        ) : issuedQ.data && !issuedQ.data.length ? (
+          <div className="py-6 text-sm text-destructive">This invoice is not issued any more (it was reopened). Close this window and refresh.</div>
+        ) : calcQ.error ? (
           <div className="py-6 text-sm text-destructive">{errorText(calcQ.error, "Could not calculate")}</div>
         ) : calcQ.isLoading || !built ? (
           <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Calculating {ids.length} sites…</div>
@@ -941,6 +971,8 @@ function BundleEditorDialog({ bundle, allUnits, bundles, defaultClient, onClose 
     location_category: bundle?.location_category ?? "", notes: bundle?.notes ?? "",
   });
   const [members, setMembers] = useState<string[]>(bundle?.unitIds ?? []);
+  /** Made by an earlier try of this window: saving again must go on with it, not add a second empty bundle. */
+  const madeId = useRef<string | null>(null);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const unitById = useMemo(() => new Map(allUnits.map((u) => [u.id, u])), [allUnits]);
@@ -971,7 +1003,7 @@ function BundleEditorDialog({ bundle, allUnits, bundles, defaultClient, onClose 
         client_gstin: form.client_gstin.trim().toUpperCase() || null, billing_state: form.billing_state.trim(),
         deployment: form.deployment || null, location_category: form.location_category.trim() || null, notes: form.notes.trim(),
       };
-      let id = bundle?.id;
+      let id = bundle?.id ?? madeId.current ?? undefined;
       if (id) {
         const { error } = await db.from("invoice_bundles").update(row).eq("id", id);
         if (error) throw new Error(error.message);
@@ -979,6 +1011,7 @@ function BundleEditorDialog({ bundle, allUnits, bundles, defaultClient, onClose 
         const { data, error } = await db.from("invoice_bundles").insert(row).select("id").single();
         if (error) throw new Error(error.message);
         id = (data as { id: string }).id;
+        madeId.current = id;
       }
       const before = new Set(bundle?.unitIds ?? []);
       const removed = [...before].filter((u) => !members.includes(u));
@@ -1028,7 +1061,7 @@ function BundleEditorDialog({ bundle, allUnits, bundles, defaultClient, onClose 
             <datalist id="bundle-clients">{Array.from(new Set(bundles.map((b) => b.client_group).filter(Boolean))).map((c) => <option key={c} value={c} />)}</datalist></FormField>
           <FormField label="Bundle name" required><Input value={form.name} onChange={(e) => set("name")(e.target.value)} placeholder="e.g. Maharashtra · Permanent · SGL" /></FormField>
           <FormField label="Billing state" required hint={!!bundle && members.length > 0 && "Remove the sites first to change the state."}>
-            <Select value={form.billing_state || undefined} disabled={!!bundle && members.length > 0} onValueChange={set("billing_state")}>
+            <Select value={form.billing_state || undefined} disabled={!!bundle && members.length > 0} onValueChange={(v) => { if (v !== form.billing_state) setMembers([]); set("billing_state")(v); }}>
               <SelectTrigger><SelectValue placeholder="Choose…" /></SelectTrigger>
               <SelectContent className="max-h-72">{states.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
             </Select>
@@ -1102,7 +1135,7 @@ export function SelectedSitesInvoicePreview({ targets, onClose }: {
 }) {
   const first = targets[0];
   const bundle: InvoiceBundle = {
-    id: "selected", client_group: "", name: `${targets.length} selected site${targets.length === 1 ? "" : "s"}`, customer_id: first?.customerId ?? null,
+    id: SELECTED_SITES, client_group: "", name: `${targets.length} selected site${targets.length === 1 ? "" : "s"}`, customer_id: first?.customerId ?? null,
     party_name: first?.customerName ?? "", party_address: "", client_gstin: null, billing_state: first?.billingState ?? "",
     deployment: null, location_category: null, client_token: null, notes: "", active: true, sort_order: 0, unitIds: targets.map((t) => t.unitId),
   };

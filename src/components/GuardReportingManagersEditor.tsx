@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { matchesSearch } from "@/lib/search-match";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,6 +28,8 @@ type ManagerRow = {
   unit_id: string | null;
 };
 
+const NONE: ManagerRow[] = [];
+
 export function GuardReportingManagersEditor({
   candidateId,
   candidateName,
@@ -37,13 +40,15 @@ export function GuardReportingManagersEditor({
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [foSearch, setFoSearch] = useState("");
-  const { isFieldOfficer, isSuperAdmin, candidateId: myCandidateId } = useCurrentUserRole();
+  const { isFieldOfficer, isSuperAdmin, roleKey, candidateId: myCandidateId } = useCurrentUserRole();
   // A field officer onboards only into their own units, so they are the
   // reporting manager by default and cannot pick other officers.
   const selfOnly = isFieldOfficer && !isSuperAdmin && !!myCandidateId;
   // The database accepts this only from someone who may edit postings; the site's officer is set by the posting itself.
   const { canAction } = useCurrentPermissions();
   const mayAssign = canAction("employees", "mapping", "edit");
+  // Same people as the database rule on this list.
+  const mayChange = mayAssign || isSuperAdmin || ["hr", "leadership", "admin", "super_admin"].includes(roleKey ?? "");
 
   // Any active employee can be a reporting manager (admin staff report within
   // admin, guards to field officers, etc.), so load everyone, not just FOs.
@@ -73,7 +78,7 @@ export function GuardReportingManagersEditor({
     [allOfficers, selfOnly, myCandidateId],
   );
 
-  const { data: current = [], isLoading: loadingCurrent } = useQuery({
+  const currentQ = useQuery({
     queryKey: ["candidate-reporting-managers", candidateId],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -85,6 +90,8 @@ export function GuardReportingManagersEditor({
     },
   });
 
+  const current = currentQ.data ?? NONE;
+  const loadingCurrent = currentQ.isLoading;
   const currentIds = useMemo(() => new Set(current.map((r) => r.manager_id)), [current]);
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
 
@@ -107,7 +114,7 @@ export function GuardReportingManagersEditor({
   // Field officer onboarding: assign themselves as the reporting manager once.
   const autoAssignedRef = useRef(false);
   useEffect(() => {
-    if (!selfOnly || !mayAssign || !myCandidateId || loadingCurrent) return;
+    if (!selfOnly || !mayAssign || !myCandidateId || !currentQ.data) return;
     if (current.length > 0 || autoAssignedRef.current) return;
     if (myCandidateId === candidateId) return;
     autoAssignedRef.current = true;
@@ -126,32 +133,14 @@ export function GuardReportingManagersEditor({
       }
       qc.invalidateQueries({ queryKey: ["candidate-reporting-managers", candidateId] });
     })();
-  }, [selfOnly, mayAssign, myCandidateId, loadingCurrent, current.length, candidateId, qc]);
+  }, [selfOnly, mayAssign, myCandidateId, currentQ.data, current.length, candidateId, qc]);
 
   const saveMut = useMutation({
     mutationFn: async () => {
-      const toAdd = [...pendingIds].filter((id) => !currentIds.has(id));
-      const toRemove = current.filter((r) => !pendingIds.has(r.manager_id));
-
-      if (toRemove.length > 0) {
-        const { error } = await supabase
-          .from("candidate_reporting_managers" as never)
-          .delete()
-          .in("id", toRemove.map((r) => r.id));
-        if (error) throw error;
-      }
-      if (toAdd.length > 0) {
-        const rows = toAdd.map((manager_id, idx) => ({
-          candidate_id: candidateId,
-          manager_id,
-          source: "manual",
-          is_primary: current.length === 0 && idx === 0,
-        }));
-        const { error } = await supabase
-          .from("candidate_reporting_managers" as never)
-          .insert(rows as never);
-        if (error) throw error;
-      }
+      if (!currentQ.data) throw new Error("The present managers are not loaded yet. Try again");
+      // Added, removed and the one main manager in one step.
+      const { error } = await supabase.rpc("save_reporting_managers" as never, { _candidate: candidateId, _managers: [...pendingIds], _primary: null } as never);
+      if (error) throw error;
       await logActivity({
         module: "Employees",
         action: "update_reporting_managers",
@@ -172,17 +161,8 @@ export function GuardReportingManagersEditor({
 
   const setPrimaryMut = useMutation({
     mutationFn: async (managerId: string) => {
-      const { error: e1 } = await supabase
-        .from("candidate_reporting_managers" as never)
-        .update({ is_primary: false } as never)
-        .eq("candidate_id", candidateId);
-      if (e1) throw e1;
-      const { error: e2 } = await supabase
-        .from("candidate_reporting_managers" as never)
-        .update({ is_primary: true } as never)
-        .eq("candidate_id", candidateId)
-        .eq("manager_id", managerId);
-      if (e2) throw e2;
+      const { error } = await supabase.rpc("save_reporting_managers" as never, { _candidate: candidateId, _managers: [...currentIds], _primary: managerId } as never);
+      if (error) throw error;
     },
     onSuccess: () => {
       toast.success("Primary manager updated");
@@ -208,7 +188,7 @@ export function GuardReportingManagersEditor({
             </div>
           </div>
         </div>
-        {!selfOnly && (
+        {!selfOnly && mayChange && !!currentQ.data && (
           <Button type="button" size="sm" variant="outline" onClick={() => setOpen((o) => !o)} className="h-7 rounded-md text-xs">
             {open ? "Close" : "Edit"}
           </Button>
@@ -217,7 +197,8 @@ export function GuardReportingManagersEditor({
 
       <div className="mt-2 flex flex-wrap gap-1.5">
         {isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
-        {!isLoading && current.length === 0 && (
+        {currentQ.error && <ReadFailed what="The reporting managers" onRetry={() => void currentQ.refetch()} />}
+        {!isLoading && !currentQ.error && current.length === 0 && (
           <span className="text-xs text-muted-foreground">
             {selfOnly && mayAssign ? "Assigning you as reporting manager…" : "No reporting manager assigned yet."}
           </span>
@@ -234,7 +215,7 @@ export function GuardReportingManagersEditor({
             >
               {r.is_primary && <span className="text-[9px] uppercase tracking-wide">Primary ·</span>}
               {label}
-              {!r.is_primary && current.length > 1 && (
+              {mayChange && !r.is_primary && current.length > 1 && (
                 <button
                   type="button"
                   onClick={() => setPrimaryMut.mutate(r.manager_id)}

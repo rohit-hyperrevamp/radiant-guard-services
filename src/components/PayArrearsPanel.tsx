@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -45,6 +46,7 @@ export function PayArrearsPanel({ unitId, periodStart, canPay }: { unitId: strin
   const pending = rows.filter((r) => r.status === "pending");
   const paid = rows.filter((r) => r.status === "paid");
   const added = rows.filter((r) => r.status === "added");
+  if (q.error) return <ReadFailed className="rounded-xl border border-destructive/40 print:hidden" what="Staff arrears" onRetry={() => void q.refetch()} />;
   if (!pending.length && !paid.length && !added.length) return null;
   const sum = (list: PayArrearsRow[], k: "amount" | "net" | "deductions" | "employer") => list.reduce((s, r) => s + (Number(r[k]) || 0), 0);
   const refresh = () => void qc.invalidateQueries({ queryKey: [PAY_ARREARS_QK] });

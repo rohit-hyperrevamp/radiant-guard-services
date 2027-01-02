@@ -43,11 +43,12 @@ function OnboardingQueue() {
   const q = useQuery({ queryKey: QK.onboarding, queryFn: fetchOnboarding });
   const mq = useQuery({ queryKey: QK.masters, queryFn: fetchMasters, staleTime: 600_000 });
   const tab = "pending" as const;
-  const [page, setPage] = useSessionState("admin.hr.recruitment.onboarding:page", 0);
+  const [savedPage, setPage] = useSessionState("admin.hr.recruitment.onboarding:page", 0);
   const [busy, setBusy] = useState<string | null>(null);
   const [sendBack, setSendBack] = useState<Row | null>(null);
   const rows = ((q.data ?? []) as Row[]).filter((r) => tab === "pending" ? r.status === "pending" : true);
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const page = Math.min(savedPage, pages - 1);
   const pageRows = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   const namesQ = useQuery({ queryKey: ["rec", "onb-names", pageRows.map((r) => r.offer?.reports_to ?? "").join(",")], queryFn: () => employeeNames(pageRows.map((r) => r.offer?.reports_to ?? "")) });
   // Each offer follows the "Recruitment onboarding" chain in Workflow Manager (e.g. Leadership).

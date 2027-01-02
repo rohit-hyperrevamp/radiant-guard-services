@@ -105,10 +105,12 @@ export function TravelTracker() {
   const refresh = useCallback(() => qc.invalidateQueries({ queryKey: DAY_QK }), [qc]);
 
   // Today's tracked trips' stored points (map + km of finished trips).
-  const trackedIds = useMemo(
-    () => (day?.trips ?? []).filter((t) => t.kind === "tracked").map((t) => t.id),
-    [day?.trips],
-  );
+  // A trip still running since yesterday evening is not among today's trips: it counts until it is ended.
+  const trips = useMemo(() => {
+    const list = day?.trips ?? [];
+    return active && !list.some((t) => t.id === active.id) ? [...list, active] : list;
+  }, [day?.trips, active]);
+  const trackedIds = useMemo(() => trips.filter((t) => t.kind === "tracked").map((t) => t.id), [trips]);
   const pointsQ = useQuery({
     queryKey: ["field-travel", "points", trackedIds.join(",")],
     enabled: session && trackedIds.length > 0,
@@ -148,12 +150,12 @@ export function TravelTracker() {
 
   const kmByType = useMemo(() => {
     const m: Partial<Record<TravelVehicleType, number>> = {};
-    for (const t of day?.trips ?? []) {
+    for (const t of trips) {
       const km = active && t.id === active.id ? activeKm : tripKm(t);
       m[t.vehicle_type] = (m[t.vehicle_type] ?? 0) + km;
     }
     return m;
-  }, [day?.trips, active, activeKm]);
+  }, [trips, active, activeKm]);
   const totalKm = Object.values(kmByType).reduce((s, v) => s + (v ?? 0), 0);
   const estimate = travelClaimAmount(kmByType, day?.rates ?? {});
   const claim = day?.claim ?? null;

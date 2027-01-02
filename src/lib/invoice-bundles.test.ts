@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bundleAnnexureRows, bundleBlockers, bundleSiteStates, summariseBundle, type BundleLine } from "./invoice-bundles";
+import { bundleAnnexureRows, bundleBlockers, bundleSiteStates, invoiceGroups, summariseBundle, withoutIdleOtSites, type BundleLine, type BundleSite } from "./invoice-bundles";
 
 const st = (attendance: string) => ({ unitId: "", attendance, handedOff: false, payroll: "open", invoice: "open", runId: null }) as never;
 
@@ -52,5 +52,25 @@ describe("state OT bundles", () => {
     expect(out.find((x) => x.id === "gjot")?.unitIds.sort()).toEqual(["a", "b", "c"]);
     expect(bundlePartKey(out.find((x) => x.id === "gjot")!)).toBe("ed");
     expect(bundlePartKey(out.find((x) => x.id === "gj1")!)).toBe("main");
+  });
+});
+
+describe("issued invoices keep their sites", () => {
+  const s = (unitId: string, state: BundleSite["state"], invoiceNo: string | null = null): BundleSite => ({ unitId, state, reason: "", invoiceNo });
+  it("lists an issued invoice once, with the sites it was issued for", () => {
+    const cards = [
+      { bundle: { id: "new" }, sites: [s("moved", "invoiced", "INV1"), s("x", "ready")] },
+      { bundle: { id: "old" }, sites: [s("a", "invoiced", "INV1"), s("b", "invoiced", "INV1")] },
+    ];
+    expect(invoiceGroups(cards, () => ["a", "b", "moved", "closed"])).toEqual([
+      { cardId: "new", ids: ["x"], invoiceNo: null },
+      { cardId: "old", ids: ["a", "b", "moved", "closed"], invoiceNo: "INV1" },
+    ]);
+    expect(() => invoiceGroups(cards, () => undefined)).toThrow(/could not be read/);
+  });
+  it("an OT card is done when the sites left have no OT", () => {
+    const sites = [s("a", "invoiced", "OT1"), s("b", "ready"), s("c", "pending")];
+    expect(summariseBundle(withoutIdleOtSites(sites.slice(0, 2), new Set())).stage).toBe("done");
+    expect(withoutIdleOtSites(sites, new Set(["b"])).map((x) => x.state)).toEqual(["invoiced", "ready", "pending"]);
   });
 });

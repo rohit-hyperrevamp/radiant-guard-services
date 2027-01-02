@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Eye, EyeOff, FileCheck2, Loader2, XCircle } from "lucide-react";
@@ -53,7 +54,8 @@ export function DocumentReviewQueue({ person = "" }: { /** Only this person's it
   const [preview, setPreview] = useState<{ url: string; name: string; image: boolean } | null>(null);
   const q = useDocumentReviewItems(session);
   const rows = (q.data ?? []).filter((i) => !person || i.code === person || i.full_name === person);
-  if (q.error || (!q.isLoading && rows.length === 0)) return null;
+  if (q.error && !q.data) return <ReadFailed className="rounded-xl border border-border bg-card" what="The documents to verify" onRetry={() => void q.refetch()} />;
+  if (!q.isLoading && rows.length === 0) return null;
 
   async function decide(i: Item, accept: boolean, note = "") {
     setBusy(i.id);
