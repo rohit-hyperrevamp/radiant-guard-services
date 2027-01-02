@@ -311,12 +311,26 @@ async function copyOldPeople(get: PagesClient, admin: any, budgetMs: number) {
     try {
       const o = await get(`/api/employees/${p.pages_id}`);
       const d = o?.data ?? o;
-      const docs = p.in_radiant ? [] : ((d?.documents ?? []) as any[]).filter((x) => x?.file?.url && x?.id);
+      let docs = ((d?.documents ?? []) as any[]).filter((x) => x?.file?.url && x?.id);
+      if (p.in_radiant && docs.length) {
+        // Someone in Radiant: only the files that lie neither on the employee record nor in the old documents.
+        const [onRecord, archived] = await Promise.all([
+          db.from("candidates").select("documents").eq("pages_employee_id", p.pages_id),
+          db.from("pages_record_archive").select("source_id").eq("kind", "document").not("file_path", "is", null).in("source_id", docs.map((x) => x.id)),
+        ]);
+        if (onRecord.error || archived.error) throw new Error((onRecord.error ?? archived.error).message);
+        const have = new Set<string>([
+          ...(onRecord.data ?? []).flatMap((c: any) => (Array.isArray(c.documents) ? c.documents : []).map((x: any) => String(x?.pages_doc_id ?? ""))),
+          ...(archived.data ?? []).map((x: any) => String(x.source_id)),
+        ]);
+        docs = docs.filter((x) => !have.has(String(x.id)));
+      }
       await pool(docs, 5, async (doc) => {
         try {
           const res = await fetch(doc.file.url, { signal: AbortSignal.timeout(40_000) });
           if (!res.ok) return void bad.push(`${doc.id} (${res.status})`);
           const buf = new Uint8Array(await res.arrayBuffer());
+          if (!buf.length) return void bad.push(`${doc.id} empty in Pages`);
           const ext = (String(doc.file?.path ?? doc.file_path ?? "").match(/\.([a-z0-9]{2,5})$/i)?.[1] ?? "jpg").toLowerCase();
           const type = String(doc.document_type?.name ?? doc.name ?? "document").trim();
           const path = `${String(p.employee_code || p.pages_id).replace(/[^a-z0-9_-]+/gi, "_")}/${type.replace(/[^a-z0-9]+/gi, "_").toLowerCase()}-${doc.id}.${ext}`;
