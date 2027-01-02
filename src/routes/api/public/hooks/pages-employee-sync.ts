@@ -442,14 +442,15 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
           for (const x of planned.exit) {
             const { data: d, error } = await db
               .from("attendance_entries")
-              .select("entry_date,candidates(employee_code,full_name)")
+              .select("entry_date")
               .eq("candidate_id", x.id)
               .or("code.in.(P,HD,PH),ot_hours.gt.0")
               .order("entry_date", { ascending: false })
               .limit(1);
             if (error) throw new Error(error.message);
             const row = (d ?? [])[0] as any;
-            if (row) lastDuty.set(x.id, { date: row.entry_date, code: row.candidates?.employee_code ?? "", name: row.candidates?.full_name ?? "" });
+            const code = ours.find((o) => o.id === x.id)?.code ?? "";
+            if (row) lastDuty.set(x.id, { date: row.entry_date, code, name: employees.find((e) => e.pid === x.pid)?.name ?? code });
           }
           const plan = keepWhoStillWorks(planned, lastDuty);
           const summary = {
