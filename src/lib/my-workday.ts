@@ -29,7 +29,8 @@ export function useMyWorkday(enabled = true) {
     queryKey: MY_WORKDAY_KEY,
     enabled: enabled && session,
     staleTime: 5 * 60_000,
-    refetchInterval: 30 * 60_000,
+    // A failed first read would hide Start duty: keep trying.
+    refetchInterval: (q) => (q.state.data ? 30 * 60_000 : 15_000),
     queryFn: async () => {
       const sentAt = Date.now();
       const { data, error } = await supabase.rpc("my_workday" as never);

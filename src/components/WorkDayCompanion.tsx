@@ -19,6 +19,7 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchMyOpenPresenceChecks, MY_OPEN_PRESENCE_KEY } from "@/lib/presence-checks";
 import { useMyWorkday, useNow } from "@/lib/my-workday";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
+import { supabase } from "@/integrations/supabase/client";
 import {
   CelebrationHost,
   EndSoonBanner,
@@ -81,7 +82,7 @@ const COMPACT_KEY = "radiant.workday.timer-compact";
  */
 export function WorkDayCompanion({ mobile }: { mobile: boolean }) {
   const wd = useMyWorkday();
-  const { can } = useCurrentPermissions();
+  const { can, roleKey, isLoading } = useCurrentPermissions();
   shiftScreens.useReady();
   // "View as user" must never start someone else's work day from the admin's browser.
   const [impersonating, setImpersonating] = useState(false);
@@ -100,10 +101,16 @@ export function WorkDayCompanion({ mobile }: { mobile: boolean }) {
   if (preview === "duty") return <SampleScreen><DutyAlertPreview /></SampleScreen>;
   if (preview === "presence" || preview === "presence-done")
     return <SampleScreen><PresenceCheckPreview done={preview === "presence-done"} /></SampleScreen>;
-  // Computers: the top bar is the only place for Start / End duty, so everyone with My Attendance has it there, also
-  // before their first duty. The welcome and "are you coming" screens stay with those who use it already.
+  // Computers: the top bar is the one place for Start / End duty, the same for every employee (owner 2-Jan): also
+  // before their first duty and for people without a role yet (they count as guards). The welcome and "are you coming"
+  // screens stay with those who use it already.
   const eligible = !!wd.data?.eligible;
-  if (impersonating || !(eligible || (!mobile && can("my_attendance"))) || !wd.data?.candidate_id) return null;
+  const allowed = eligible || (!mobile && (can("my_attendance") || (!isLoading && !roleKey)));
+  // "View as user": the button is shown where that person sees it, but it cannot be pressed for them.
+  if (impersonating) return !mobile && allowed && wd.data?.candidate_id ? <ViewOnlyDuty candidateId={wd.data.candidate_id} /> : null;
+  // Still being read (or a failed read, which tries again by itself): the place is kept, so nothing jumps or goes missing.
+  if (!wd.data) return mobile ? null : <span aria-hidden data-duty-loading className="h-11 w-[116px] shrink-0 animate-pulse rounded-full bg-secondary motion-reduce:animate-none" />;
+  if (!allowed || !wd.data.candidate_id) return null;
   return (
     <>
       <CelebrationHost />
@@ -114,6 +121,34 @@ export function WorkDayCompanion({ mobile }: { mobile: boolean }) {
         name={wd.data.full_name ?? "Employee"}
       />
     </>
+  );
+}
+
+/** What the person being viewed has in their top bar: Start duty, or that they are on duty. Never pressable. */
+function ViewOnlyDuty({ candidateId }: { candidateId: string }) {
+  const { t } = useDutyLanguage();
+  const onDuty = useQuery({
+    queryKey: ["view-only-duty", candidateId],
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("self_attendance_punches" as never)
+        .select("id")
+        .eq("candidate_id", candidateId)
+        .gte("punch_date", istDateOf(new Date(Date.now() - 86_400_000)))
+        .not("check_in_at", "is", null)
+        .is("check_out_at", null)
+        .limit(1);
+      if (error) throw error;
+      return ((data ?? []) as unknown[]).length > 0;
+    },
+  });
+  return (
+    <button type="button" data-no-pill data-topbar-login disabled title="Only the person themself can press this"
+      className={cn("inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent px-4 text-[13px] font-medium text-accent-foreground opacity-60", onDuty.isPending && "invisible")}>
+      {onDuty.data ? <LogOut className="h-4 w-4" /> : <LogIn className="h-4 w-4" />}
+      <span>{t(onDuty.data ? "endDuty" : "startDuty")}</span>
+    </button>
   );
 }
 
