@@ -840,17 +840,18 @@ export function UnitFormDialog({
               {form.gstPayable && (
                 <>
                   <Field label="GST type">
-                    <Select value={form.gstType} onValueChange={(v) => set("gstType", v)}>
+                    <Select value={form.gstType} onValueChange={(v) => setForm((f) => ({ ...f, gstType: v, gstNumber: v === "Unregistered" ? "" : f.gstNumber }))}>
                       <SelectTrigger><SelectValue placeholder="Select GST type" /></SelectTrigger>
                       <SelectContent>
                         {GST_TYPES.map((t) => (
-                          <SelectItem key={t} value={t}>{t}</SelectItem>
+                          <SelectItem key={t} value={t}>{t === "Unregistered" ? "Unregistered (no GST number)" : t}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                   </Field>
                   <Field label="GST number">
                     <Input
+                      disabled={form.gstType === "Unregistered"}
                       format="gstin"
                       value={form.gstNumber}
                       onChange={(e) => set("gstNumber", e.target.value)}

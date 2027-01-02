@@ -288,10 +288,19 @@ function unwrap<T>(res: { data: unknown; error: { message: string } | null }): T
 }
 
 /** Calls a crm_* RPC; database messages are already written for the user. */
-export async function crmRpc<T = unknown>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
-  const { data, error } = await supabase.rpc(fn as never, args as never);
-  if (error) throw new Error(error.message);
-  return data as T;
+const running = new Map<string, Promise<unknown>>();
+/** The same call pressed twice while the first is still running (a double click) is sent once; both get its answer. */
+export function crmRpc<T = unknown>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
+  const key = `${fn} ${JSON.stringify(args)}`;
+  const same = running.get(key);
+  if (same) return same as Promise<T>;
+  const call = (async () => {
+    const { data, error } = await supabase.rpc(fn as never, args as never);
+    if (error) throw new Error(error.message);
+    return data as T;
+  })().finally(() => running.delete(key));
+  running.set(key, call);
+  return call;
 }
 
 async function fetchPaged<T>(build: (from: number, to: number) => Promise<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {

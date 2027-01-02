@@ -20,6 +20,9 @@ describe("clientSetupMissing", () => {
   it("asks for GSTIN only when the contract charges GST, and checks its shape and the pincode", () => {
     expect(clientSetupMissing({ ...full, gstPayable: false, gstNumber: "" }, false)).toEqual([]);
     expect(clientSetupMissing({ ...full, gstNumber: "27AAG" }, true)).toEqual(["GSTIN"]);
+    expect(clientSetupMissing({ ...full, gstType: "Unregistered", gstNumber: "" }, true)).toEqual([]);
+    expect(clientSetupMissing({ ...full, gstType: "Unregistered", gstNumber: "27AAG" }, true)).toEqual(["GSTIN"]);
+    expect(clientSetupMissing({ ...full, gstType: "Regular", gstNumber: "" }, true)).toEqual(["GSTIN"]);
     expect(clientSetupMissing({ ...full, billingPincode: "4110" }, true)).toEqual(["Billing pincode"]);
   });
   it("maps every item to a client-form step", () => {

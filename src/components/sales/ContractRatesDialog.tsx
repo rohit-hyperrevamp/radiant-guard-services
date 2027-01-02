@@ -7,6 +7,7 @@ import { StateSelect } from "@/components/StateSelect";
 import { fetchOpts, fetchBranches, OptSelect, useOfficePeople } from "@/components/sales/deal-options";
 import { linesFromNeeds, linesFromQuote, linesMissing, linesPayload, RatesEditor, type EditLine } from "@/components/sales/RatesEditor";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -19,7 +20,7 @@ import { errorText } from "@/lib/form-copy";
 import { useHasSupabaseSession } from "@/lib/supabase-ready";
 
 type Office = {
-  billing_name: string; billing_address1: string; billing_city: string; billing_state: string; billing_pincode: string; gst_number: string;
+  billing_name: string; billing_address1: string; billing_city: string; billing_state: string; billing_pincode: string; gst_number: string; gst_type: string;
   branch_id: string; esic_branch_id: string; client_type: string; hr_executive_id: string; payroll_manager_id: string; salary_slip_required: boolean | null;
 };
 type UnitRow = Partial<Record<keyof Office, unknown>> & { name?: string; code?: string };
@@ -27,7 +28,7 @@ const officeOf = (r: UnitRow | undefined): Office => {
   const t = (k: keyof Office) => String(r?.[k] ?? "");
   return {
     billing_name: t("billing_name"), billing_address1: t("billing_address1"), billing_city: t("billing_city"), billing_state: t("billing_state"), billing_pincode: t("billing_pincode"),
-    gst_number: t("gst_number"), branch_id: t("branch_id"), esic_branch_id: t("esic_branch_id"), client_type: t("client_type"), hr_executive_id: t("hr_executive_id"),
+    gst_number: t("gst_number"), gst_type: t("gst_type"), branch_id: t("branch_id"), esic_branch_id: t("esic_branch_id"), client_type: t("client_type"), hr_executive_id: t("hr_executive_id"),
     payroll_manager_id: t("payroll_manager_id"), salary_slip_required: (r?.salary_slip_required as boolean | null | undefined) ?? null,
   };
 };
@@ -80,7 +81,7 @@ export function ContractRatesDialog({ lead, quote, quoteLines, needs, drafts, on
   const setOffice = (id: string, p: Partial<Office>) => setEdits((all) => ({ ...all, [id]: { ...all[id], ...p } }));
   const setAll = (p: Partial<Office>) => units.forEach((u) => setOffice(u.id, p));
   const officeMissing = [...new Set(office.flatMap((o) => clientSetupMissing({
-    branchId: o.branch_id, billingName: o.billing_name, billingAddress1: o.billing_address1, billingPincode: o.billing_pincode, billingState: o.billing_state, gstPayable: !!o.gst_number,
+    branchId: o.branch_id, billingName: o.billing_name, billingAddress1: o.billing_address1, billingPincode: o.billing_pincode, billingState: o.billing_state, gstPayable: !!o.gst_number || o.gst_type === "Unregistered", gstType: o.gst_type,
     gstNumber: o.gst_number, esicBranchId: o.esic_branch_id, clientType: o.client_type, hrExecutiveId: o.hr_executive_id, payrollManagerId: o.payroll_manager_id, salarySlipRequired: o.salary_slip_required,
   }, gstNeeded)))];
 
@@ -179,7 +180,15 @@ export function ContractRatesDialog({ lead, quote, quoteLines, needs, drafts, on
                       <FormField label="City"><Input value={o.billing_city} onChange={set("billing_city")} /></FormField>
                       <FormField label="State" required><StateSelect value={o.billing_state} onChange={(billing_state) => setOffice(u.id, { billing_state })} /></FormField>
                       <FormField label="Pincode" required><Input inputMode="numeric" maxLength={6} value={o.billing_pincode} onChange={(e) => setOffice(u.id, { billing_pincode: e.target.value.replace(/\D/g, "") })} /></FormField>
-                      <FormField label="GSTIN" required={gstNeeded} optional={!gstNeeded}><Input maxLength={15} value={o.gst_number} onChange={(e) => setOffice(u.id, { gst_number: e.target.value.toUpperCase().replace(/\s/g, "") })} /></FormField>
+                      <div className="space-y-2">
+                        <FormField label="GSTIN" required={gstNeeded && o.gst_type !== "Unregistered"} optional={!gstNeeded}><Input maxLength={15} disabled={o.gst_type === "Unregistered"} value={o.gst_number} onChange={(e) => setOffice(u.id, { gst_number: e.target.value.toUpperCase().replace(/\s/g, "") })} /></FormField>
+                        {gstNeeded ? (
+                          <label className="flex min-h-8 items-center gap-2 text-sm">
+                            <Checkbox checked={o.gst_type === "Unregistered"} onCheckedChange={(v) => setOffice(u.id, v === true ? { gst_type: "Unregistered", gst_number: "" } : { gst_type: "Regular" })} />
+                            Client has no GST number
+                          </label>
+                        ) : null}
+                      </div>
                       <FormField label="ESIC branch" required><OptSelect value={o.esic_branch_id} onChange={(esic_branch_id) => setOffice(u.id, { esic_branch_id })} placeholder="Choose" opts={(esic.data ?? []).map((b) => ({ id: b.id, label: [b.location, b.esic_code].filter(Boolean).join(" · ") }))} /></FormField>
                     </section>
                   );

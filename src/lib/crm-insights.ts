@@ -41,7 +41,7 @@ export type NextStep = { action: NextAction; title: string; hint: string; tone: 
 
 const finish = (left: string[], then: string): NextStep => ({
   action: "finish", title: "Fill the client details", tone: "act",
-  hint: `${left.length} still needed: ${left.slice(0, 6).join(", ")}${left.length > 6 ? ` and ${left.length - 6} more` : ""}. ${then}`,
+  hint: `${left.length} still needed: ${left.slice(0, 6).map((x) => (x === "GSTIN" ? "GSTIN (or tick “no GST number”)" : x)).join(", ")}${left.length > 6 ? ` and ${left.length - 6} more` : ""}. ${then}`,
 });
 
 /** The six steps every prospect goes through, in order. */

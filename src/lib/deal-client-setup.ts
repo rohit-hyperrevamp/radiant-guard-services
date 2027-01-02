@@ -11,6 +11,8 @@ export type ClientSetupFields = {
   billingState?: string | null;
   gstPayable?: boolean | null;
   gstNumber?: string | null;
+  /** "Unregistered" = the client has no GST number (many housing societies); GST is still charged. */
+  gstType?: string | null;
   esicBranchId?: string | null;
   clientType?: string | null;
   hrExecutiveId?: string | null;
@@ -43,7 +45,7 @@ export function clientSetupMissing(u: ClientSetupFields, gstRequired: boolean): 
   if (blank(u.billingAddress1)) out.push("Billing address");
   if (!/^\d{6}$/.test(u.billingPincode ?? "")) out.push("Billing pincode");
   if (blank(u.billingState)) out.push("Billing state");
-  if (gstRequired && (!u.gstPayable || !/^[0-9]{2}[A-Z0-9]{13}$/.test((u.gstNumber ?? "").toUpperCase()))) out.push("GSTIN");
+  if (gstRequired && !(u.gstPayable && u.gstType === "Unregistered" && blank(u.gstNumber)) && (!u.gstPayable || !/^[0-9]{2}[A-Z0-9]{13}$/.test((u.gstNumber ?? "").toUpperCase()))) out.push("GSTIN");
   if (!u.esicBranchId) out.push("ESIC branch");
   if (blank(u.clientType)) out.push("Client type");
   if (!u.hrExecutiveId) out.push("HR executive");
