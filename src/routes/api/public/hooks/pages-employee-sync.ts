@@ -433,7 +433,7 @@ async function saveFile(get: PagesClient, db: any, url: string, name: string, ti
 }
 
 /** The rest of Pages, job by job; each job remembers its next part, so a stopped run carries on where it was. */
-async function runCopyJobs(get: PagesClient, admin: any, userId: string, budgetMs: number, lanes = 3) {
+async function runCopyJobs(get: PagesClient, admin: any, userId: string, budgetMs: number, lanes = 10) {
   const started = Date.now();
   const left = () => budgetMs - (Date.now() - started);
   const db = admin as { from: (t: string) => any; storage: any };
@@ -477,7 +477,9 @@ async function runCopyJobs(get: PagesClient, admin: any, userId: string, budgetM
           if (!next || missing.filter((m: any) => m.broken_in_pages > cur.offset - 200).length >= 200) throw e;
           if (next.broken) missing = [...missing, { broken_in_pages: next.broken }].slice(0, 5000);
           cur = { offset: next.offset, size: next.size };
-          await mark(job.id, { spec: { ...spec, cursor: cur }, missing, problem: `broken record near ${cur.offset + 1}` });
+          const over = cur.offset >= (spec.end ?? Infinity);
+          await mark(job.id, { spec: { ...spec, cursor: cur }, saved, skipped, missing, problem: over ? null : `broken record near ${cur.offset + 1}`, ...(over ? { done_at: new Date().toISOString() } : {}) });
+          if (over) break;
           continue;
         }
         const at = cur.offset;
@@ -509,7 +511,7 @@ async function runCopyJobs(get: PagesClient, admin: any, userId: string, budgetM
         cur = nextCursor(cur, per, true)!;
         page = Math.floor(cur.offset / per) + 1;
         const total = Math.max(part.total, Number(job.total ?? 0));
-        const over = cur.offset >= total;
+        const over = cur.offset >= Math.min(total, spec.end ?? total);
         await mark(job.id, { spec: { ...spec, cursor: cur }, next_page: page, last_page: Math.ceil(total / per), total, saved, skipped, missing, problem: null, tries: 0, ...(over ? { done_at: new Date().toISOString() } : {}) });
         if (over) break;
       }
@@ -538,13 +540,13 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
         let mode = "employees";
         let from = 0;
         let path = "";
-        let lanes = 3;
+        let lanes = 10;
         try {
           const body = (await request.json()) as { dryRun?: boolean; mode?: string; from?: number; path?: string; lanes?: number };
           dryRun = !!body?.dryRun;
           if (["files", "old", "count", "copy", "probe"].includes(body?.mode ?? "")) mode = body.mode as string;
           path = String(body?.path ?? "");
-          lanes = Math.min(10, Math.max(1, Math.floor(Number(body?.lanes)) || 3));
+          lanes = Math.min(10, Math.max(1, Math.floor(Number(body?.lanes)) || 10));
           from = Math.max(0, Number(body?.from) || 0);
         } catch {
           /* empty body */

@@ -24,6 +24,8 @@ export type CopySpec = {
   drop?: string[];
   /** The list is asked through its search form (only Pages' "paginated" lists, which never save anything). */
   search?: boolean;
+  /** This job stops here: a long list can be shared out over several jobs, each with its own start in `cursor`. */
+  end?: number;
   /** Where the copy stands; written by the copier. */
   cursor?: Cursor;
 };
