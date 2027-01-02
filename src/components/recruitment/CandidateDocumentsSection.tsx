@@ -46,6 +46,7 @@ export function CandidateDocumentsSection({ candidate }: { candidate: RecCandida
       return;
     }
     setBusyCategory(category);
+    const done: string[] = [];
     try {
       for (const file of selected) {
         const saved = await uploadCandidateDocument(candidate.id, category, file);
@@ -57,6 +58,7 @@ export function CandidateDocumentsSection({ candidate }: { candidate: RecCandida
           entityLabel: `${candidate.code} · ${file.name}`,
           details: { category },
         });
+        done.push(file.name);
       }
       await addEvent(candidate.id, "documents_uploaded", `${selected.length} supporting document${selected.length === 1 ? "" : "s"} uploaded`);
       await qc.invalidateQueries({ queryKey: QK.documents(candidate.id) });
@@ -65,7 +67,10 @@ export function CandidateDocumentsSection({ candidate }: { candidate: RecCandida
       void qc.invalidateQueries({ queryKey: ["document-evidence"] });
       toast.success(`${selected.length} document${selected.length === 1 ? "" : "s"} uploaded`);
     } catch (error) {
-      toast.error((error as Error).message);
+      // What was saved stays and is shown, so it is not chosen again.
+      const failed = selected[done.length]?.name;
+      toast.error(failed ? `${done.length ? `${done.length} saved. ` : ""}${failed} could not be uploaded: ${(error as Error).message}` : (error as Error).message);
+      if (done.length) void qc.invalidateQueries({ queryKey: QK.documents(candidate.id) });
     } finally {
       setBusyCategory(null);
       const input = inputRefs.current[category];

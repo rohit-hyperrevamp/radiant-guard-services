@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -45,6 +46,7 @@ import {
   saveOverrides,
   normalizePerm,
   permKey,
+  permRowsToSave,
   saveRolePermissions,
   type AccessSource,
   type EffectivePermissionRow,
@@ -105,21 +107,6 @@ function buildMap(rows: PermissionRow[]): PermMap {
     });
   }
   return m;
-}
-
-function mapToRows(map: PermMap): PermissionRow[] {
-  const out: PermissionRow[] = [];
-  map.forEach((perm, key) => {
-    const [module_key, sub_module_key] = key.split("::");
-    if (!perm.can_view && !perm.can_edit && !perm.can_delete && !perm.can_approve) return;
-    out.push({
-      role_key: "",
-      module_key,
-      sub_module_key,
-      ...perm,
-    });
-  });
-  return out;
 }
 
 function getCell(map: PermMap, moduleKey: string, sub: string): PermState {
@@ -349,11 +336,11 @@ function RBACPage() {
       personBaseQuery.data
         ? resolveEffectivePermissions({
             // Saved rows as they are; with edits, exactly what Save would write.
-            employee: dirty ? mapToRows(draft) : (permsQuery.data ?? []),
+            employee: dirty ? permRowsToSave(draft, serverMap) : (permsQuery.data ?? []),
             ...personBaseQuery.data.inputs,
           })
         : [],
-    [personBaseQuery.data, permsQuery.data, draft, dirty],
+    [personBaseQuery.data, permsQuery.data, draft, dirty, serverMap],
   );
 
   const removePersonMutation = useMutation({
@@ -392,28 +379,10 @@ function RBACPage() {
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      if (target.scope === "role") await saveRolePermissions(target.id, mapToRows(draft));
-      else {
-        const rows = mapToRows(draft);
-        if (target.scope === "employee") {
-          // A saved person row with every switch off is a deliberate block ("no access to this
-          // module for this person"). mapToRows drops all-off cells, which would silently give
-          // the module back through designation/department/role — keep the blocks still all off.
-          const { data, error } = await supabase
-            .from("access_overrides" as never)
-            .select("module_key,sub_module_key,can_view,can_edit,can_delete,can_approve")
-            .eq("scope_type", "employee")
-            .eq("scope_id", target.id);
-          if (error) throw error;
-          for (const b of (data ?? []) as unknown as PermissionRow[]) {
-            if (b.can_view || b.can_edit || b.can_delete || b.can_approve) continue;
-            const cell = draft.get(`${b.module_key}::${b.sub_module_key ?? ""}`);
-            if (cell && (cell.can_view || cell.can_edit || cell.can_delete || cell.can_approve)) continue;
-            rows.push({ role_key: "", module_key: b.module_key, sub_module_key: b.sub_module_key ?? "", can_view: false, can_edit: false, can_delete: false, can_approve: false });
-          }
-        }
-        await saveOverrides(target.scope, target.id, rows, target.dept);
-      }
+      if (!permsQuery.isSuccess) throw new Error("The saved access is not loaded yet. Try again");
+      const rows = permRowsToSave(draft, serverMap);
+      if (target.scope === "role") await saveRolePermissions(target.id, rows);
+      else await saveOverrides(target.scope, target.id, rows, target.dept);
     },
     onSuccess: async () => {
       const role = rolesQuery.data?.find((r) => r.key === activeRole);
@@ -737,7 +706,9 @@ function RBACPage() {
                   : `${deptName} department`}
             </div>
             <p className="text-xs text-muted-foreground">
-              {mode === "employee"
+              {permsQuery.error
+                ? <ReadFailed className="p-0" what="The saved access" onRetry={() => void permsQuery.refetch()} />
+                : mode === "employee"
                 ? (permsQuery.data?.length ?? 0) === 0
                   ? "No personal switches yet — they use their designation, department and role access. Saving here sets their own access for the modules you tick."
                   : "Personal access — beats designation, department and role access for each module listed here."
@@ -816,7 +787,7 @@ function RBACPage() {
             onClick={async () => {
               saveMutation.mutate();
             }}
-            disabled={(!dirty && !(mode !== "role" && (permsQuery.data?.length ?? 0) === 0 && draft.size > 0)) || saveMutation.isPending || isSuper || noTarget}
+            disabled={(!dirty && !(mode !== "role" && (permsQuery.data?.length ?? 0) === 0 && draft.size > 0)) || saveMutation.isPending || isSuper || noTarget || !permsQuery.isSuccess}
             className="h-9 bg-accent text-accent-foreground hover:bg-accent/90"
           >
             <Save className="mr-1.5 h-4 w-4" />
@@ -906,7 +877,7 @@ function RBACPage() {
                         <TriBox
                           state={agg}
                           label={`${ACTION_META[a].label} ${mod.label}`}
-                          disabled={isSuper}
+                          disabled={isSuper || !permsQuery.isSuccess}
                           onClick={() =>
                             setDraft((m) => setParent(m, mod, a, agg !== "all"))
                           }
@@ -951,7 +922,7 @@ function RBACPage() {
                                 <CheckBox
                                   on={on}
                                   label={`${ACTION_META[a].label} ${sub.label}`}
-                                  disabled={isSuper}
+                                  disabled={isSuper || !permsQuery.isSuccess}
                                   action={a}
                                   onClick={() =>
                                     setDraft((m) =>

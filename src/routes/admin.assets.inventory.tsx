@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { FormField } from "@/components/FormField";
 import { matchesSearch } from "@/lib/search-match";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -772,6 +773,8 @@ function PropertyDetailDialog({
           </h3>
           {docsQ.isLoading ? (
             <p className="text-sm text-muted-foreground">Loading documents…</p>
+          ) : docsQ.error ? (
+            <ReadFailed what="The documents" onRetry={() => void docsQ.refetch()} />
           ) : (docsQ.data ?? []).length === 0 ? (
             <p className="text-sm text-muted-foreground">No documents yet — sale deed, tax receipts, society papers and loan letters can be kept here.</p>
           ) : (

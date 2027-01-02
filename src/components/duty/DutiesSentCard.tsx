@@ -48,6 +48,8 @@ export function DutiesSentCard({ openNew = 0 }: { /** Goes up by one each time t
   const rows = q.data ?? [];
   const today = todayIST();
   const needs = (r: DutyRow) => !r.followed_up && (r.status === "declined" || r.last_day);
+  // Waiting or accepted, and not over yet: it can still be called off.
+  const stillOn = (r: DutyRow) => r.status === "pending" || (r.status === "accepted" && r.end_date >= today);
   const live = rows.filter((r) => needs(r) || r.status === "pending" || (r.status === "accepted" && r.end_date >= today));
   const shown = showAll ? rows : live.slice(0, 8);
 
@@ -56,7 +58,7 @@ export function DutiesSentCard({ openNew = 0 }: { /** Goes up by one each time t
     home_unit_id: r.home_unit_id, home_code: r.home_code, home: r.home_name,
   });
   const reassign = (r: DutyRow, to?: DutyPerson) =>
-    setDialog({ open: true, prefill: { person: to ?? personOf(r), site: { unit_id: r.unit_id, code: r.unit_code, name: r.unit_name, org: null }, designationId: r.designation_id, dutyHours: r.duty_hours, otHours: r.is_ot ? r.ot_hours : null, start: r.is_ot ? r.start_time.slice(0, 5) : null, replacesId: r.id, from: r.duty_date } });
+    setDialog({ open: true, prefill: { person: to ?? personOf(r), site: { unit_id: r.unit_id, code: r.unit_code, name: r.unit_name, org: null }, designationId: r.designation_id, dutyHours: r.duty_hours, otHours: r.is_ot ? r.ot_hours : null, start: r.start_time.slice(0, 5), shift: r.shift, replacesId: r.id, from: r.duty_date, to: r.end_date } });
   const nextDuty = (r: DutyRow) => setDialog({ open: true, prefill: { person: personOf(r), from: addDay(r.end_date), replacesId: null } });
 
   return (
@@ -98,7 +100,7 @@ export function DutiesSentCard({ openNew = 0 }: { /** Goes up by one each time t
                 </div>
                 <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium", STATUS[r.status].cls)}>{r.last_day && r.status === "accepted" ? "Ends today" : STATUS[r.status].label}</span>
               </div>
-              {(needs(r) || r.status === "pending") && (
+              {(needs(r) || stillOn(r)) && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {r.person_mobile && (
                     <Button asChild size="sm" variant="outline"><a href={`tel:${r.person_mobile}`}><Phone className="mr-1 h-3.5 w-3.5" /> Call</a></Button>
@@ -114,7 +116,7 @@ export function DutiesSentCard({ openNew = 0 }: { /** Goes up by one each time t
                       <Check className="mr-1 h-3.5 w-3.5" /> {r.last_day ? "Back to own site" : "Done"}
                     </Button>
                   )}
-                  {r.status === "pending" && (
+                  {stillOn(r) && (
                     <Button size="sm" variant="ghost" disabled={cancel.isPending} onClick={() => cancel.mutate(r.id)}>
                       <X className="mr-1 h-3.5 w-3.5" /> Cancel
                     </Button>

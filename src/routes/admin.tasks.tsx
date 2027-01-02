@@ -125,6 +125,8 @@ function TasksPage() {
         db.rpc("current_user_can_manage_tasks"),
         db.rpc("current_user_can_manage_own_tasks"),
       ]);
+      const failed = [a, o, m, e].find((r) => r.error);
+      if (failed) throw failed.error; // asked again, never kept as "no" for five minutes
       return {
         canAssign: !!a.data,
         overseer: !!o.data,

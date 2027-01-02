@@ -17,6 +17,9 @@ import { resolveMapLink } from "@/lib/map-link.functions";
 import { cn } from "@/lib/utils";
 import { indiaDate } from "@/lib/work-location";
 
+/** Same roles as visit_request_send and the phone alert (VisitAlert). */
+const VISITORS = new Set(["field_officer", "operations_manager"]);
+
 export type RequestKind = "urgent" | "deploy";
 export type RequestStart = { unit?: string | null; person?: string | null; kind?: RequestKind | null; /** Refused or not answered: the same request goes to somebody else. */ again?: Deployment | null };
 
@@ -39,7 +42,7 @@ function RequestForm({ start, onClose }: { start: RequestStart; onClose: () => v
   const today = indiaDate();
   const [unit, setUnit] = useState<string | null>(again?.unit_id ?? start.unit ?? null);
   const [kind, setKind] = useState<RequestKind | null>(again ? "deploy" : start.kind ?? null);
-  const [person, setPerson] = useState<{ id: string; name: string; has_app?: boolean } | null>(null);
+  const [person, setPerson] = useState<{ id: string; name: string; role_key?: string; has_app?: boolean } | null>(null);
   const [other, setOther] = useState(!!again);
   const [message, setMessage] = useState(again?.message ?? "");
   const [spot, setSpot] = useState("");
@@ -56,6 +59,8 @@ function RequestForm({ start, onClose }: { start: RequestStart; onClose: () => v
 
   const q = useQuery({ queryKey: ["control-client", unit], enabled: !!unit, staleTime: 30_000, queryFn: () => fetchControlClient(unit!) });
   const c = q.data;
+  // An urgent visit rings only on the phones of field officers and operations managers.
+  const cannotVisit = (p: { role_key?: string }) => kind === "urgent" && !!p.role_key && !VISITORS.has(p.role_key) ? "Gets no visit alert. Please call" : null;
   const team: ClientPerson[] = c ? [...c.officers, ...c.managers] : [];
   // The officer or manager pressed on the client page is already chosen; with only one officer there is nothing to choose.
   useEffect(() => {
@@ -77,7 +82,7 @@ function RequestForm({ start, onClose }: { start: RequestStart; onClose: () => v
   const missing = !c ? "Choose the client" : !kind ? "Choose what is needed" : kind === "deploy" && !people ? "Choose how many people"
     : kind === "deploy" && (!from || from < today || to < from) ? "Check the dates" : kind === "deploy" && (!time.start || !time.end) ? "Choose the duty time"
     : kind === "deploy" && dutyOver(from, time.start, time.end, today, new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })) ? "This duty time is already over today. Change the first day or the time"
-    : kind === "deploy" && away && !place.name.trim() ? "Write the name of the place" : kind === "deploy" && away && !point ? "Add the map location" : text.length < 3 ? (kind === "urgent" ? "Choose or write the reason" : "Write a message") : !person ? "Choose who should go" : "";
+    : kind === "deploy" && away && !place.name.trim() ? "Write the name of the place" : kind === "deploy" && away && !point ? "Add the map location" : text.length < 3 ? (kind === "urgent" ? "Choose or write the reason" : "Write a message") : !person || cannotVisit(person) ? "Choose who should go" : "";
 
   const send = useMutation({
     mutationFn: async () => {
@@ -171,12 +176,12 @@ function RequestForm({ start, onClose }: { start: RequestStart; onClose: () => v
       {c && kind && (
         <div className="grid gap-2"><p className="text-sm font-medium">Who should go?</p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {team.map((p) => { const said = again?.candidate_id === p.id; return <button key={p.id} type="button" data-panel="true" disabled={said} aria-pressed={person?.id === p.id} onClick={() => { setPerson(p); setOther(false); }}
+            {team.map((p) => { const no = cannotVisit(p); const said = again?.candidate_id === p.id || !!no; return <button key={p.id} type="button" data-panel="true" disabled={said} aria-pressed={person?.id === p.id} onClick={() => { setPerson(p); setOther(false); }}
               className={cn("min-h-14 rounded-2xl border px-3 py-2 text-left transition disabled:opacity-60", person?.id === p.id ? "border-accent bg-accent/10 ring-1 ring-accent" : "border-border bg-card hover:bg-secondary")}>
-              <span className="block truncate text-sm font-semibold">{p.name}</span><span className="block truncate text-xs text-muted-foreground">{[p.code, p.role, DAY_STATE_LABEL[p.state]].filter(Boolean).join(" · ")}</span>{(said || p.has_app === false) && <span className="block text-xs text-amber-700 dark:text-amber-400">{said ? "Refused or did not answer" : "No phone app, call too"}</span>}</button>; })}
+              <span className="block truncate text-sm font-semibold">{p.name}</span><span className="block truncate text-xs text-muted-foreground">{[p.code, p.role, DAY_STATE_LABEL[p.state]].filter(Boolean).join(" · ")}</span>{(said || p.has_app === false) && <span className="block text-xs text-amber-700 dark:text-amber-400">{no ?? (said ? "Refused or did not answer" : "No phone app, call too")}</span>}</button>; })}
             <button type="button" data-panel="true" aria-pressed={other} onClick={() => { setOther(true); setPerson(null); }} className={cn("min-h-14 rounded-2xl border px-3 py-2 text-left text-sm font-semibold transition", other ? "border-accent bg-accent/10" : "border-border bg-card hover:bg-secondary")}>Somebody else<span className="block text-xs font-normal text-muted-foreground">Search by area or name</span></button>
           </div>
-          {other && <PeoplePicker unit={c.id} area={c} value={person?.id ?? null} onPick={setPerson} refused={again ? { id: again.candidate_id, text: again.status === "declined" ? "Refused this request" : "Did not answer this request" } : undefined} />}
+          {other && <PeoplePicker unit={c.id} area={c} value={person?.id ?? null} onPick={setPerson} cannot={cannotVisit} refused={again ? { id: again.candidate_id, text: again.status === "declined" ? "Refused this request" : "Did not answer this request" } : undefined} />}
         </div>
       )}
 

@@ -82,6 +82,8 @@ export function AddPersonDialog({
 }) {
   const [step, setStep] = useState<Step>("check");
   const [noAadhaar, setNoAadhaar] = useState(false);
+  /** The mobile number the user said now belongs to somebody else. */
+  const differentPerson = useRef("");
   const [aadhaar, setAadhaar] = useState("");
   const [mobile, setMobile] = useState("");
   const [name, setName] = useState("");
@@ -213,9 +215,9 @@ export function AddPersonDialog({
     setSaving(true);
     try {
       // The mobile typed here was not checked yet when the person started with the Aadhaar.
-      if (mobile && result?.by !== "mobile") {
+      if (mobile && result?.by !== "mobile" && differentPerson.current !== mobile) {
         const r = await checkPerson({ mobile });
-        if (r.verdict !== "new" && r.verdict !== "left" && !r.person?.sent_back) {
+        if (r.verdict !== "new" && !r.person?.sent_back) {
           setResult(r);
           setStep("check");
           setNoAadhaar(true);
@@ -341,7 +343,7 @@ export function AddPersonDialog({
                     )}
                     {/* A mobile number changes hands; an Aadhaar never does. */}
                     {result!.verdict === "left" && result!.by === "mobile" && (
-                      <Button type="button" variant="outline" className="h-11" onClick={next}>It is a different person</Button>
+                      <Button type="button" variant="outline" className="h-11" onClick={() => { differentPerson.current = mobile; next(); }}>It is a different person</Button>
                     )}
                   </div>
                 </div>

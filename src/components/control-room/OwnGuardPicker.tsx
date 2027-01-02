@@ -41,7 +41,7 @@ export function OwnGuardPicker({ d, line, onClose }: { d: Deployment; line: Depl
             <p className="text-sm">{[who.code, who.role, who.site, DAY_STATE_LABEL[who.state]].filter(Boolean).join(" · ")}</p>
             <div className="grid grid-cols-2 gap-3">
               <FormField label="First day" required><Input type="date" className="h-11" min={today} max={d.end_date} value={from} onChange={(e) => { setFrom(e.target.value); if (to < e.target.value) setTo(e.target.value); }} /></FormField>
-              <FormField label="Last day" required><Input type="date" className="h-11" min={from} value={to} onChange={(e) => setTo(e.target.value)} /></FormField>
+              <FormField label="Last day" required><Input type="date" className="h-11" min={from} max={d.end_date} value={to} onChange={(e) => setTo(e.target.value)} /></FormField>
             </div>
             <p className="text-sm text-muted-foreground">The guard accepts on the phone. The regular site stays the same.</p>
             <div className="flex justify-end gap-2"><Button type="button" variant="outline" className="h-12 rounded-full" disabled={send.isPending} onClick={() => setWho(null)}>Back</Button>

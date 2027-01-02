@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -53,6 +54,7 @@ export function BundleDocuments({ bundleId, bundleName, periodEnd, canEdit, site
     },
   });
   const docs = q.data ?? [];
+  if (q.error && !q.data) return <ReadFailed what="The documents" onRetry={() => void q.refetch()} />;
   return (
     <div className="grid gap-3 md:grid-cols-2">
       <DocSection
@@ -214,10 +216,11 @@ function SiteAttendanceCards({ sites }: { sites: BundleDocSite[] }) {
     queryFn: async (): Promise<Map<string, SiteFile[]>> => {
       const want = new Map(sites.map((x) => [x.unitId, x]));
       const out = new Map<string, SiteFile[]>();
+      const ends = [...new Set(sites.map((x) => x.end))];
       for (let i = 0; i < ids.length; i += 80) {
         const chunk = ids.slice(i, i + 80);
         const { data, error } = await db.from("attendance_card_copies").select("id,unit_id,period_start,period_end,storage_path,file_name,created_at")
-          .in("unit_id", chunk).order("created_at", { ascending: false });
+          .in("unit_id", chunk).in("period_end", ends).order("created_at", { ascending: false });
         if (error) throw error;
         for (const r of (data ?? []) as { id: string; unit_id: string; period_start: string; period_end: string; storage_path: string; file_name: string | null }[]) {
           const w = want.get(r.unit_id);
@@ -229,7 +232,7 @@ function SiteAttendanceCards({ sites }: { sites: BundleDocSite[] }) {
       for (let i = 0; i < missing.length; i += 80) {
         const chunk = missing.slice(i, i + 80);
         const { data, error } = await db.from("attendance_uploads").select("id,unit_id,period_start,path,file_name").in("unit_id", chunk);
-        if (error) break;
+        if (error) throw error;
         for (const r of (data ?? []) as { id: string; unit_id: string; period_start: string; path: string; file_name: string | null }[]) {
           if (want.get(r.unit_id)?.start !== r.period_start) continue;
           out.set(r.unit_id, [...(out.get(r.unit_id) ?? []), { id: r.id, bucket: LEGACY_BUCKET, path: r.path, name: r.file_name || "Attendance" }]);
@@ -249,6 +252,7 @@ function SiteAttendanceCards({ sites }: { sites: BundleDocSite[] }) {
     <div className="space-y-1.5">
       <div className="text-xs text-muted-foreground">
         {q.isLoading ? <><Loader2 className="mr-1 inline h-3 w-3 animate-spin" /> Loading site attendance…</>
+          : q.error ? <ReadFailed className="p-0" what="The attendance cards" onRetry={() => void q.refetch()} />
           : <>Site attendance cards: <b className={have === sites.length ? "text-emerald-700 dark:text-emerald-300" : "text-amber-700 dark:text-amber-300"}>{have} of {sites.length}</b> attached</>}
       </div>
       <div className="max-h-64 space-y-1 overflow-y-auto pr-1" data-lenis-prevent="">
@@ -261,7 +265,7 @@ function SiteAttendanceCards({ sites }: { sites: BundleDocSite[] }) {
                 <Button key={f.id} size="sm" variant="ghost" className="h-7 shrink-0 px-2 text-primary" onClick={() => void open(f)}>
                   <Eye className="mr-1 h-4 w-4" /> {fs.length > 1 ? `View ${i + 1}` : "View attendance"}
                 </Button>
-              )) : !q.isLoading ? <span className="shrink-0 text-xs text-muted-foreground">Not attached</span> : null}
+              )) : q.isSuccess ? <span className="shrink-0 text-xs text-muted-foreground">Not attached</span> : null}
             </div>
           );
         })}

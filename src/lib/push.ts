@@ -131,6 +131,16 @@ function waitForToken(timeoutMs = 7000, waitForFreshToken = false): Promise<stri
   });
 }
 
+/** Signing out: this phone gets no more notices of the person who used it. Never holds the sign-out up for long. */
+export async function forgetThisPhone(): Promise<void> {
+  const token = lastApnsToken;
+  if (!token) return;
+  await Promise.race([
+    supabase.from("device_push_tokens" as never).delete().eq("token", token).then(() => undefined, () => undefined),
+    new Promise<void>((done) => setTimeout(done, 1500)),
+  ]);
+}
+
 async function registerSilentlyIfAlreadyGranted() {
   if (!pushSupportedOnThisPlatform()) return;
   try {

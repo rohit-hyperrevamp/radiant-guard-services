@@ -30,6 +30,28 @@ export function permKey(moduleKey: string, subModuleKey = ""): PermKey {
   return `${moduleKey}::${subModuleKey}` as PermKey;
 }
 
+type Cell = { can_view: boolean; can_edit: boolean; can_delete: boolean; can_approve: boolean };
+const anyOn = (c: Cell | undefined) => !!c && (c.can_view || c.can_edit || c.can_delete || c.can_approve);
+
+/**
+ * The rows Save writes for one role, department, designation or person. A saved row with every box off is a deliberate
+ * "no" and stays until a box is ticked; a switch inside a module that was on and is now unticked becomes such a "no"
+ * (without a row it would follow the module again). "Revoke all" writes no new "no": access goes back to the next level.
+ */
+export function permRowsToSave(draft: ReadonlyMap<PermKey, Cell>, saved: ReadonlyMap<PermKey, Cell>): PermissionRow[] {
+  const some = [...draft.values()].some(anyOn);
+  // A whole module taken away here goes back to the next level, its switches with it.
+  const withdrawn = (m: string) => anyOn(saved.get(permKey(m))) && !anyOn(draft.get(permKey(m)));
+  const out: PermissionRow[] = [];
+  for (const key of new Set([...draft.keys(), ...saved.keys()])) {
+    const [module_key, sub_module_key] = key.split("::");
+    const now = draft.get(key), was = saved.get(key);
+    if (anyOn(now)) out.push({ role_key: "", module_key, sub_module_key, ...now! });
+    else if (was && (!anyOn(was) || (some && sub_module_key !== "" && !withdrawn(module_key)))) out.push({ role_key: "", module_key, sub_module_key, ...EMPTY_PERM });
+  }
+  return out;
+}
+
 export const EMPTY_PERM = {
   can_view: false,
   can_edit: false,

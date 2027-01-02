@@ -2,7 +2,7 @@ import { FormField } from "@/components/FormField";
 import { todayIST } from "@/lib/contract-renewals";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
 import { CalendarClock, ChevronDown, Download, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
@@ -906,6 +906,8 @@ function CaseForm({
   const [documents, setDocuments] = useState<PendingDocument[]>([]);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof Case, v: unknown) => setF((p) => ({ ...p, [k]: v === "" ? null : v }));
+  /** As last saved: trying again after a failed document must not write the history twice. */
+  const base = useRef<Partial<Case>>(initial);
   const save = async () => {
     if (!f.title?.trim()) return toast.error("Enter a case title");
     if (f.amount_involved != null && !(Number(f.amount_involved) >= 0))
@@ -962,15 +964,15 @@ function CaseForm({
       // Keep the original closing date when a closed case is only re-edited.
       closed_at:
         f.status === "closed"
-          ? initial.status === "closed" && initial.closed_at
-            ? initial.closed_at
+          ? base.current.status === "closed" && base.current.closed_at
+            ? base.current.closed_at
             : new Date().toISOString()
           : null,
     };
     const res = f.id
       ? await db
           .from("legal_cases")
-          .update(changedFields(initial, payload))
+          .update(changedFields(base.current, payload))
           .eq("id", f.id)
           .select("id,case_number")
           .single()
@@ -979,7 +981,7 @@ function CaseForm({
       setBusy(false);
       return toast.error(res.error.message);
     }
-    setF((previous) => ({ ...previous, id: res.data.id, case_number: res.data.case_number }));
+    setF((previous) => ({ ...previous, id: res.data.id, case_number: res.data.case_number, party_id, advocate_id }));
     // History rows first, so a failed document upload can never skip them.
     const followUps: { error: unknown }[] = [];
     if (!f.id && payload.court_or_authority)
@@ -992,7 +994,7 @@ function CaseForm({
         note: "Original filing",
         is_current: true,
       }));
-    if (advocate_id && advocate_id !== (initial.advocate_id ?? null)) {
+    if (advocate_id && advocate_id !== (base.current.advocate_id ?? null)) {
       const today = todayIST();
       if (f.id)
         followUps.push(
@@ -1019,7 +1021,7 @@ function CaseForm({
           }),
         );
     }
-    if (f.id && initial.status !== payload.status)
+    if (f.id && base.current.status !== payload.status)
       followUps.push(
         await db.from("legal_case_notes").insert({
           case_id: f.id,
@@ -1035,7 +1037,7 @@ function CaseForm({
           note: `Next case date set to ${d(payload.next_hearing_on)}${payload.next_hearing_time ? ` at ${tm(payload.next_hearing_time)}` : ""}`,
         }),
       );
-    else if (f.id && (initial.next_hearing_on ?? null) !== payload.next_hearing_on)
+    else if (f.id && (base.current.next_hearing_on ?? null) !== payload.next_hearing_on)
       followUps.push(
         await db.from("legal_case_notes").insert({
           case_id: f.id,
@@ -1045,6 +1047,7 @@ function CaseForm({
             : "Next case date cleared",
         }),
       );
+    base.current = { ...base.current, ...payload, id: res.data.id } as Partial<Case>;
     const failedFollowUp = followUps.find((r) => r.error);
     try {
       for (const doc of documents) {
@@ -1378,6 +1381,8 @@ function CaseDetail({
           .eq("case_id", c.id)
           .order("created_at", { ascending: false }),
       ]);
+      if (docs.error) throw docs.error;
+      if (notes.error) throw notes.error;
       const noteRows = (notes.data ?? []) as {
         id: string;
         kind: string;

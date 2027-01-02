@@ -249,7 +249,7 @@ function CandidatePage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-sm font-semibold">Offer &amp; onboarding</h2>
             <div className="flex flex-wrap gap-2">
-              {canEditCandidate && c.stage !== "onboarded" && missing.length === 0 && <Button size="sm" variant="outline" onClick={() => setDetailsOpen(true)}><FileText className="mr-1 h-4 w-4" />Edit employee details</Button>}
+              {canEditCandidate && c.stage === "hr_approved" && missing.length === 0 && <Button size="sm" variant="outline" onClick={() => setDetailsOpen(true)}><FileText className="mr-1 h-4 w-4" />Edit employee details</Button>}
             </div>
           </div>
           {canEditCandidate && c.stage === "hr_approved" && (

@@ -13,10 +13,12 @@ const KINDS: Array<{ key: ControlKind; label: string }> = [{ key: "field_officer
 export const chip = (on: boolean) => cn("min-h-10 rounded-full border px-4 text-sm font-medium transition", on ? "border-accent bg-accent text-white" : "border-border bg-card hover:bg-secondary");
 
 /** Somebody from another area: filter by kind, state and district, nearest to the client first. */
-export function PeoplePicker({ unit, area, value, onPick, refused }: {
+export function PeoplePicker({ unit, area, value, onPick, refused, cannot }: {
   unit: string; area: { state?: string | null; district?: string | null }; value: string | null; onPick: (p: DeployPerson | null) => void;
   /** Refused or did not answer this request already. */
   refused?: { id: string; text: string };
+  /** Why this person cannot be chosen here. */
+  cannot?: (p: DeployPerson) => string | null;
 }) {
   const [kind, setKind] = useState<ControlKind>("field_officer");
   const [state, setState] = useState(area.state ?? "");
@@ -44,7 +46,8 @@ export function PeoplePicker({ unit, area, value, onPick, refused }: {
       <ul className="max-h-72 divide-y divide-border/60 overflow-y-auto rounded-2xl border border-border" data-lenis-prevent aria-label="People">
         {(d?.rows ?? []).map((p) => {
           const on = value === p.id;
-          const said = refused?.id === p.id;
+          const no = refused?.id === p.id ? refused.text : cannot?.(p) ?? null;
+          const said = !!no;
           return (
             <li key={p.id} className={cn("flex items-center", on && "bg-accent/10")}>
               <button type="button" aria-pressed={on} disabled={said} onClick={() => onPick(on ? null : p)} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left disabled:opacity-60">
@@ -52,7 +55,7 @@ export function PeoplePicker({ unit, area, value, onPick, refused }: {
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline gap-2"><span className="truncate text-sm font-medium">{p.name}</span><span className="shrink-0 text-xs text-muted-foreground">{p.code}</span></span>
                   <span className="block truncate text-xs text-muted-foreground" title={p.areas}>{[p.km != null ? `${p.km} km away` : null, p.areas ?? p.site].filter(Boolean).join(" · ") || "No area saved"}</span>
-                  {(said || !p.has_app || p.open_alerts > 0) && <span className="block truncate text-xs text-amber-700 dark:text-amber-400">{[said && refused!.text, !p.has_app && "No phone app, call too", p.open_alerts > 0 && `${p.open_alerts} open request`].filter(Boolean).join(" · ")}</span>}
+                  {(said || !p.has_app || p.open_alerts > 0) && <span className="block truncate text-xs text-amber-700 dark:text-amber-400">{[no, !p.has_app && "No phone app, call too", p.open_alerts > 0 && `${p.open_alerts} open request`].filter(Boolean).join(" · ")}</span>}
                 </span>
                 <span className={cn("shrink-0 text-xs font-medium", p.on_duty ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}>{p.on_duty ? "On duty" : "Not on duty"}</span>
               </button>

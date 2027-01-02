@@ -63,6 +63,18 @@ export function createLetter(kind: LetterKind, fields: Record<string, string>): 
   return { format: "radiant-employment-letter-v1", kind, fields: { ...fields }, pages };
 }
 
+/** Rebuilds the letter after a field changed; lines written by hand that the field does not touch stay as typed. */
+export function rebuildLetter(current: LetterCopy | null, kind: LetterKind, fields: Record<string, string>): LetterCopy {
+  const next = createLetter(kind, fields);
+  if (!current || current.kind !== kind) return next;
+  const before = createLetter(kind, current.fields);
+  next.pages.forEach((page, p) => page.lines.forEach((line, l) => {
+    const was = before.pages[p]?.lines[l], now = current.pages[p]?.lines[l];
+    if (was && now && JSON.stringify(was.runs) === JSON.stringify(line.runs)) page.lines[l] = now;
+  }));
+  return next;
+}
+
 export function decodeLetter(body: string): LetterCopy | null {
   if (!body.startsWith('{"format":"radiant-employment-letter-v1"')) return null;
   try {

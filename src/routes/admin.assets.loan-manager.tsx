@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { FormField } from "@/components/FormField";
 import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useMemo, useState } from "react";
@@ -496,7 +497,7 @@ function LoanManagerPage() {
           canEdit={access.canEdit}
           canDelete={access.canDelete}
           onClose={() => setViewing(null)}
-          onEdit={() => openEdit(viewing)}
+          onEdit={() => openEdit(items.find((l) => l.id === viewing.id) ?? viewing)}
           onPay={() => setPaying(items.find((l) => l.id === viewing.id) ?? viewing)}
           onChanged={invalidate}
         />
@@ -694,7 +695,7 @@ function LoanDetailDialog({
           {[
             ["Outstanding", rupee(loan.outstanding_amount), share != null ? `${Math.round(share * 100)}% repaid` : ""],
             ["Next EMI", due ? fmtDate(due) : "—", loan.emi_amount ? rupee(loan.emi_amount) : ""],
-            ["Paid so far", rupee(paid), payments.length ? `${rupee(interest)} interest` : "No repayments yet"],
+            ["Paid so far", paymentsQ.data ? rupee(paid) : "—", !paymentsQ.data ? "" : payments.length ? `${rupee(interest)} interest` : "No repayments yet"],
           ].map(([l, v, s]) => (
             <div key={l} className="rounded-2xl bg-secondary/60 p-3">
               <div className="text-[12px] text-muted-foreground">{l}</div>
@@ -714,6 +715,8 @@ function LoanDetailDialog({
           <h3 className="text-sm font-medium text-foreground">Repayments</h3>
           {paymentsQ.isLoading ? (
             <p className="text-sm text-muted-foreground">Loading repayments…</p>
+          ) : paymentsQ.error ? (
+            <ReadFailed what="The repayments" onRetry={() => void paymentsQ.refetch()} />
           ) : payments.length === 0 ? (
             <p className="text-sm text-muted-foreground">No repayments recorded yet.</p>
           ) : (

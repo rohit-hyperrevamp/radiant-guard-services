@@ -48,7 +48,7 @@ export type DeploymentPage = {
   rows: Deployment[];
 };
 export type Area = { name: string; n: number };
-export type DeployPerson = { id: string; name: string; code?: string; role?: string; mobile?: string; site?: string; on_duty: boolean; has_app: boolean; areas?: string; km?: number; open_alerts: number };
+export type DeployPerson = { id: string; name: string; code?: string; role?: string; role_key?: string; mobile?: string; site?: string; on_duty: boolean; has_app: boolean; areas?: string; km?: number; open_alerts: number };
 export type DeployPeople = { total: number; on_duty: number; states: Area[]; districts: Area[]; rows: DeployPerson[] };
 export type DeploySite = { id: string; code: string | null; name: string; state: string | null; district: string | null };
 

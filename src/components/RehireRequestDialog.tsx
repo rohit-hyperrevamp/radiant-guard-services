@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, ExternalLink, Loader2, Upload } from "lucide-react";
@@ -255,6 +256,7 @@ export function RehireRequestDialog({
   const mut = useMutation({
     mutationFn: async () => {
       if (!match) throw new Error("No matching employee");
+      if (!oldQ.isSuccess || (unitId && (!contractDesigQ.isSuccess || !officersQ.isSuccess || !desigQ.isSuccess))) throw new Error("Some details are not loaded yet. Press Try again or wait a moment");
       if (!siteChoice) throw new Error("Choose the old site or a new site");
       if (!unitId) throw new Error("Select the unit for this rehire");
       if (!roleKey) throw new Error("Select the role for this rehire");
@@ -334,6 +336,9 @@ export function RehireRequestDialog({
 
         {match && match.status === "inactive" && stage === "confirm" && <OldJob d={oldQ.data} loading={oldQ.isLoading} code={match.employee_code} />}
 
+        {stage === "docs" && [oldQ, contractDesigQ, desigQ, officersQ].some((x) => x.error && !x.data) && (
+          <ReadFailed className="rounded-2xl border border-border" what="Some details" onRetry={() => { for (const x of [oldQ, contractDesigQ, desigQ, officersQ]) if (x.error) void x.refetch(); }} />
+        )}
         {stage === "docs" && !blockReason && (
           <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
             <OldJob d={oldQ.data} loading={oldQ.isLoading} code={match?.employee_code} />
@@ -409,7 +414,7 @@ export function RehireRequestDialog({
                     ))}
                   </SelectContent>
                 </Select>
-                {unitId && !contractDesigQ.isLoading && designationOptions.length === 0 && (
+                {unitId && contractDesigQ.isSuccess && desigQ.isSuccess && designationOptions.length === 0 && (
                   <p className="mt-1 text-xs text-amber-600">
                     This unit has no active contract designations — HR can set one at enablement.
                   </p>
@@ -438,7 +443,7 @@ export function RehireRequestDialog({
 
             <div className="grid gap-3 rounded-2xl border border-border p-3">
               <p className="text-sm font-medium">
-                {oldQ.data?.bank_last4 ? <>Is the old bank account still active? <span className="tabular-nums text-muted-foreground">{[oldQ.data.bank_name, `•••• ${oldQ.data.bank_last4}`].filter(Boolean).join(" ")}</span></> : "No bank account is saved. Is there one now?"}
+                {!oldQ.isSuccess ? "Bank account" : oldQ.data.bank_last4 ? <>Is the old bank account still active? <span className="tabular-nums text-muted-foreground">{[oldQ.data.bank_name, `•••• ${oldQ.data.bank_last4}`].filter(Boolean).join(" ")}</span></> : "No bank account is saved. Is there one now?"}
               </p>
               {oldQ.data?.bank_last4 && (
                 <div className="grid grid-cols-2 gap-2" role="group" aria-label="Old bank account">

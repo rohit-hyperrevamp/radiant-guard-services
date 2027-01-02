@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 // Dashboard card "Rate revisions & arrears" (widget dashboard::w_rate_revisions, owner 22-Dec):
 //  • In progress — every open rate revision with its stage and one "Open" button (continues where it stopped).
 //  • Arrears to settle — clients with arrears from backdated revisions; "Settle" opens one simple screen:
@@ -203,7 +204,7 @@ export function ArrearsSettleDialog({ unitId, unitName, onClose }: { unitId: str
 
         <section className="rounded-2xl border-2 border-sky-500/40 p-4">
           <div className="flex items-center gap-2 font-semibold"><Receipt className="h-5 w-5 text-sky-600" /> 1. Client pays the difference</div>
-          {arrQ.isLoading ? <div className="py-3 text-sm text-muted-foreground"><Loader2 className="mr-1 inline h-4 w-4 animate-spin" /> Loading…</div> : pending.length > 0 ? (
+          {arrQ.isLoading ? <div className="py-3 text-sm text-muted-foreground"><Loader2 className="mr-1 inline h-4 w-4 animate-spin" /> Loading…</div> : arrQ.error ? <ReadFailed what="The arrears" onRetry={() => void arrQ.refetch()} /> : pending.length > 0 ? (
             <>
               <ul className="mt-2 divide-y divide-border rounded-xl border border-border text-sm">
                 {pending.map((r) => (

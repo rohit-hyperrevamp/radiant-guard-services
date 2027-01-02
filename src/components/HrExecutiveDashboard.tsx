@@ -28,7 +28,8 @@ const ordinal = (n: number) => {
 };
 
 export async function fetchMyClients() {
-  const { data: me } = await supabase.rpc("current_user_candidate_id");
+  const { data: me, error: meError } = await supabase.rpc("current_user_candidate_id");
+  if (meError) throw meError;
   if (!me) return { rows: [] as Row[], windows: new Map<string, string>(), people: new Map<string, string>() };
   const rows: Row[] = [];
   for (let from = 0; ; from += 1000) {

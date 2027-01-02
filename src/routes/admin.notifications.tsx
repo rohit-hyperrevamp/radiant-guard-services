@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -97,10 +98,11 @@ function NotificationCenter() {
     else setDetail(n);
   };
   const removeItem = async (id: string) => {
-    await supabase
+    const { error } = await supabase
       .from("notifications" as never)
       .delete()
       .eq("id", id);
+    if (error) toast.error("Could not delete this notice. Try again.");
     void refresh();
   };
 

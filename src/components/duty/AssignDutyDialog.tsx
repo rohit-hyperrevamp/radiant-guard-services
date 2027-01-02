@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, CalendarDays, Check, Clock, Loader2, Search, UserRound, UserCheck } from "lucide-react";
@@ -24,6 +25,8 @@ export type AssignDutyPrefill = {
   start?: string | null;
   replacesId?: string | null;
   from?: string;
+  to?: string;
+  shift?: DutyShift | null;
 };
 
 /**
@@ -62,8 +65,8 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
     setRoleHours(prefill?.dutyHours ?? null);
     const d = prefill?.from && prefill.from >= todayIST() ? prefill.from : todayIST();
     setFrom(d);
-    setTo(d);
-    setShift("general");
+    setTo(prefill?.to && prefill.to > d ? prefill.to : d);
+    setShift(prefill?.shift ?? "general");
     setStart(prefill?.start ?? "09:00");
     setIsOt(!!prefill?.otHours);
     setOtHours(prefill?.otHours ?? null);
@@ -173,6 +176,7 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
                 {dPersonQ.length >= 2 && (
                   <ul className="max-h-56 divide-y overflow-y-auto rounded-xl border">
                     {peopleQ.isLoading && <li className="flex items-center gap-2 p-3 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Searching…</li>}
+                    {peopleQ.error && <li><ReadFailed what="The employees" onRetry={() => void peopleQ.refetch()} /></li>}
                     {peopleQ.data?.length === 0 && <li className="p-3 text-sm text-muted-foreground">No active employee found.</li>}
                     {peopleQ.data?.map((p) => (
                       <li key={p.candidate_id}>
@@ -217,6 +221,7 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
                   </div>
                   <ul className="max-h-56 divide-y overflow-y-auto rounded-xl border">
                     {sitesQ.isLoading && <li className="flex items-center gap-2 p-3 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading sites…</li>}
+                    {sitesQ.error && <li><ReadFailed what="The sites" onRetry={() => void sitesQ.refetch()} /></li>}
                     {sitesQ.data?.length === 0 && <li className="p-3 text-sm text-muted-foreground">No site found among your sites.</li>}
                     {shownSites.map((s) => (
                       <li key={s.unit_id}>
@@ -254,6 +259,8 @@ export function AssignDutyDialog({ open, onOpenChange, prefill }: { open: boolea
               <Label n={3} text="Work as (designations on this site's contract)" />
               {rolesQ.isLoading ? (
                 <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Reading the contract…</p>
+              ) : rolesQ.error ? (
+                <ReadFailed what="This client's contract" onRetry={() => void rolesQ.refetch()} />
               ) : roles.length === 0 ? (
                 <p className="rounded-xl bg-warning/10 p-3 text-sm text-warning">This site has no active contract designation you can assign to. Change the site.</p>
               ) : (

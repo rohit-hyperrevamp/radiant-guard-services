@@ -1,3 +1,4 @@
+import { fetchAllPages } from "@/lib/supabase-batch";
 import { supabase } from "@/integrations/supabase/client";
 import { distanceMeters } from "@/lib/self-attendance";
 import { indiaDate } from './work-location';
@@ -209,7 +210,8 @@ export async function fetchMonthVisitCounts(
     .select("unit_id")
     .eq("candidate_id", candidateId)
     .gte("visit_date", firstOfMonth())
-    .not("check_out_at", "is", null);
+    .not("check_out_at", "is", null)
+    .is("cancelled_at", null); // left early: not a visit made
   if (error) throw error;
   const map = new Map<string, number>();
   for (const r of (data ?? []) as unknown as Array<{ unit_id: string }>) {
@@ -226,6 +228,7 @@ export async function fetchLastVisitPerUnit(
     .select("unit_id, check_out_at, check_in_at")
     .eq("candidate_id", candidateId)
     .not("check_out_at", "is", null)
+    .is("cancelled_at", null)
     .order("check_out_at", { ascending: false })
     .limit(500);
   if (error) throw error;
@@ -243,14 +246,13 @@ export async function fetchTodayTrackPoints(
   candidateId: string,
   date?: string,
 ): Promise<FieldTrackPoint[]> {
-  const { data, error } = await supabase
+  // A long day has more than 1,000 points: one request would leave out the end of the day.
+  return fetchAllPages<FieldTrackPoint>((from, to) => supabase
     .from("field_track_points" as never)
     .select("*")
     .eq("candidate_id", candidateId)
     .eq("track_date", date ?? today())
-    .order("recorded_at", { ascending: true });
-  if (error) throw error;
-  return (data ?? []) as unknown as FieldTrackPoint[];
+    .order("recorded_at", { ascending: true }).order("id").range(from, to));
 }
 
 export async function insertTrackPoint(params: {
@@ -349,7 +351,11 @@ export async function completeVisit(params: {
     res = await supabase.from("field_visits" as never).update({ ...base, visit_notes: folded } as never).eq("id", params.id).select("*").single();
   }
   if (res.error) throw res.error;
-  return res.data as unknown as FieldVisit;
+  // A visit already closed or cancelled elsewhere keeps its old record without an error.
+  const saved = res.data as unknown as FieldVisit & { cancelled_at?: string | null };
+  if (saved.cancelled_at) throw new Error("This visit was already cancelled, so nothing was saved. Refresh the page.");
+  if (Date.parse(String(saved.check_out_at)) !== Date.parse(String(base.check_out_at))) throw new Error("This visit was already finished on another phone or page. Refresh to see it.");
+  return saved;
 }
 
 // ----------------- "I want to meet" visit plans -----------------

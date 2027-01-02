@@ -1,5 +1,5 @@
 import { splitAppLinks } from "@/lib/text-links";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format, formatDistanceToNow } from "date-fns";
 import {
@@ -199,6 +199,9 @@ export function TaskDetailDialog({
     setFiles([]);
     setAssignee([]);
   };
+  // The list as last ticked: a second quick tick builds on the first, not on the task from before it.
+  const [ticked, setTicked] = useState<{ labels?: string[]; watchers?: string[] }>({});
+  useEffect(() => setTicked({}), [t.id, t.label_ids, t.watcher_ids]);
   const act = async (
     action: string,
     extra: {
@@ -223,6 +226,7 @@ export function TaskDetailDialog({
     });
     setBusy(false);
     if (error) {
+      setTicked({});
       toast.error(error.message);
       return false;
     }
@@ -451,11 +455,11 @@ export function TaskDetailDialog({
                   <div className="text-xs font-medium text-muted-foreground">Labels</div>
                   {manager ? (
                     <LabelPicker
-                      value={t.label_ids ?? []}
+                      value={ticked.labels ?? t.label_ids ?? []}
                       me={me}
                       canCreate={canAssign}
                       disabled={busy}
-                      onChange={(ids) => void act("labels", { labels: ids, note: "" })}
+                      onChange={(ids) => { setTicked((x) => ({ ...x, labels: ids })); void act("labels", { labels: ids, note: "" }); }}
                     />
                   ) : (t.label_ids ?? []).some((id) => labels.has(id)) ? (
                     <LabelChips ids={t.label_ids} labels={labels} max={10} />
@@ -468,9 +472,9 @@ export function TaskDetailDialog({
                     <TaskPeoplePicker
                       label="Keep informed"
                       placeholder="Nobody else"
-                      value={t.watcher_ids ?? []}
+                      value={ticked.watchers ?? t.watcher_ids ?? []}
                       exclude={[t.assignee_id]}
-                      onChange={(ids) => void act("watchers", { watchers: ids, note: "" })}
+                      onChange={(ids) => { setTicked((x) => ({ ...x, watchers: ids })); void act("watchers", { watchers: ids, note: "" }); }}
                     />
                   ) : (
                     <>

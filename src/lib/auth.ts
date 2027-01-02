@@ -1,3 +1,4 @@
+import { isNativePlatform } from "@/lib/native";
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity, getClientIp } from "@/lib/activity-log";
@@ -366,7 +367,9 @@ export function useAuth() {
     window.localStorage.removeItem(STORAGE_KEY);
     window.localStorage.removeItem("radiant.impersonator");
     // While viewing as someone, only end this device's session — never the employee's own.
-    void supabase.auth.signOut(impersonating ? { scope: "local" } : undefined);
+    const signOut = () => void supabase.auth.signOut(impersonating ? { scope: "local" } : undefined);
+    if (impersonating || !isNativePlatform()) signOut();
+    else void import("@/lib/push").then((m) => m.forgetThisPhone()).catch(() => undefined).then(signOut);
     emit();
   }, []);
 

@@ -8,7 +8,7 @@ import { useHasSupabaseSession } from "@/lib/supabase-ready";
 import { fetchCandidateForRender, fetchActiveTemplate } from "@/lib/company-documents";
 import { uploadFollowupDocument, DOCUMENT_FOLLOWUP_QK } from "@/lib/document-followup-data";
 import { logActivity } from "@/lib/activity-log";
-import { LETTER_LABELS, LETTER_GROUPS, LETTER_FIELDS, letterFieldKeys, employeeLetterFields, createLetter, decodeLetter, letterPdf, downloadLetter, fitLetterLine, type LetterLine, type LetterCopy, type LetterKind } from "@/lib/employment-letters";
+import { LETTER_LABELS, LETTER_GROUPS, LETTER_FIELDS, letterFieldKeys, employeeLetterFields, createLetter, rebuildLetter, decodeLetter, letterPdf, downloadLetter, fitLetterLine, type LetterLine, type LetterCopy, type LetterKind } from "@/lib/employment-letters";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -144,7 +144,7 @@ export function EmploymentLetters({ candidateId, group = "hiring", initialOpen =
       {profile.isLoading && <p className="text-sm text-muted-foreground">Loading employee details…</p>}
       {profile.error && <p className="text-sm text-destructive">Could not load employee details. Try again.</p>}
       <div className="letter-workspace-body grid min-h-0 flex-1 gap-5 overflow-y-auto md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:overflow-hidden">
-        <div className="min-w-0 md:overflow-y-auto md:pr-2"><div className="grid gap-x-3 gap-y-3 sm:grid-cols-2">{letterFieldKeys(kind).map(key => <div className="min-w-0" key={key}><Label htmlFor={`letter-${key}`}>{LETTER_FIELDS[key] ?? key}</Label><Input id={`letter-${key}`} value={fields[key] ?? profile.data?.[key] ?? ""} onChange={e => { const values = { ...(Object.keys(fields).length ? fields : profile.data), [key]: e.target.value }; setFields(values); setCopy(createLetter(kind, values)); setSavedId(null); }} /></div>)}</div>
+        <div className="min-w-0 md:overflow-y-auto md:pr-2"><div className="grid gap-x-3 gap-y-3 sm:grid-cols-2">{letterFieldKeys(kind).map(key => <div className="min-w-0" key={key}><Label htmlFor={`letter-${key}`}>{LETTER_FIELDS[key] ?? key}</Label><Input id={`letter-${key}`} value={fields[key] ?? profile.data?.[key] ?? ""} onChange={e => { const values = { ...(Object.keys(fields).length ? fields : profile.data), [key]: e.target.value }; setFields(values); setCopy((now) => rebuildLetter(now, kind, values)); setSavedId(null); }} /></div>)}</div>
           {missing.length > 0 && <p className="text-sm text-muted-foreground">Not recorded: {missing.map(key => LETTER_FIELDS[key] ?? key).join(", ")}. These remain blank.</p>}
           {kind === "appointment" && <p className="text-sm text-muted-foreground">Salary annexure was not supplied. Review employment terms before issuing.</p>}
           {kind === "termination" && <p className="text-sm text-muted-foreground">Review performance statements and the approved reason before issuing.</p>}

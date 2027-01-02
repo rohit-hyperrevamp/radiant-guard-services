@@ -439,6 +439,7 @@ function DriverHomeScreen() {
     },
   });
   const openMoney = openMoneyQ.data ?? expenses;
+  const moneyKnown = !!openMoneyQ.data;
   const waitingTotal = openMoney.filter((e) => e.status === "submitted").reduce((s, e) => s + Number(e.amount ?? 0), 0);
   const owedTotal = openMoney
     .filter((e) => e.status === "approved" && (e.payment_mode === "Cash" || e.payment_mode === "UPI"))
@@ -520,8 +521,8 @@ function DriverHomeScreen() {
       <div ref={expensesRef} className="scroll-mt-20">
         <Section title={w("My expenses")} icon={<Wallet className="h-5 w-5" />}>
           <p className="mb-3 text-sm text-muted-foreground">
-            {w("Waiting for review")}: <span className="font-semibold text-foreground">{rupees(waitingTotal)}</span> · {w("To be paid back")}:{" "}
-            <span className="font-semibold text-foreground">{rupees(owedTotal)}</span>
+            {w("Waiting for review")}: <span className="font-semibold text-foreground">{moneyKnown ? rupees(waitingTotal) : "—"}</span> · {w("To be paid back")}:{" "}
+            <span className="font-semibold text-foreground">{moneyKnown ? rupees(owedTotal) : "—"}</span>
           </p>
           {expensesQ.isLoading ? (
             <p className="text-sm text-muted-foreground">Loading…</p>

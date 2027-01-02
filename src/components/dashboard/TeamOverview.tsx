@@ -15,14 +15,15 @@ import { useKeptHeight } from "@/lib/kept-height";
 type Stage = { approved: number; pending: number; draft: number; rejected: number; open: number; processed: number };
 export type TeamStages = { sheet?: Stage | null; run?: Stage | null; invoice?: Stage | null } | null;
 
-/** EPF/ESIC challans for this month's wages are due on the 15th of next month (India date). */
+/** The next EPF/ESIC challan: due on the 15th for the month before (India date). */
 export function pfEsicDue(today = new Date()) {
   const ist = new Date(today.getTime() + 330 * 60_000);
-  const due = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth() + 1, 15));
+  const ahead = ist.getUTCDate() <= 15 ? 0 : 1;
+  const due = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth() + ahead, 15));
   const start = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate());
   const days = Math.round((due.getTime() - start) / 86_400_000);
   const label = due.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
-  const wages = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), 1)).toLocaleDateString("en-IN", { month: "short", timeZone: "UTC" });
+  const wages = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth() + ahead - 1, 1)).toLocaleDateString("en-IN", { month: "short", timeZone: "UTC" });
   return { label, days, wages };
 }
 

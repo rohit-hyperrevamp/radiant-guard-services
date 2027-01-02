@@ -127,6 +127,22 @@ SELECT tt.chk('rang 3 more times','3',tt.see($q$SELECT count(*)::text FROM prese
 SELECT tt.chk('then the control room is told once','1',tt.notes('manager2','deployment:noanswer'));
 UPDATE deployment_alerts SET last_ring_at=now()-interval '6 minutes' WHERE status='sent';
 SELECT tt.chk('and it stops','0',tt.see($q$SELECT deployment_alerts_tick()::text$q$));
+
+-- Called off after guards were asked: duties go, the new person is not approved, the temporary client closes.
+SET LOCAL session_replication_role = replica;
+DELETE FROM deployment_alerts;
+SELECT tt.put('t',gen_random_uuid()::text);
+INSERT INTO units SELECT (jsonb_populate_record(u,jsonb_build_object('id',tt.fill('{t}'),'code','TEMPCALL1','name','Temp call off','status','active'))).* FROM units u WHERE id=tt.fill('{u1}')::uuid;
+INSERT INTO deployment_alerts(candidate_id,unit_id,people_needed,start_date,end_date,asked_by,message,sent_by,sent_by_user,status,temp_unit_id) SELECT tt.fill('{fo}')::uuid,tt.fill('{u1}')::uuid,2,tt.fill('{today}')::date,tt.fill('{today}')::date+1,'call','Call off test',tt.fill('{manager2}')::uuid,tt.fill('{manager2_uid}')::uuid,'accepted',tt.fill('{t}')::uuid;
+INSERT INTO duty_assignments(candidate_id,unit_id,assigned_by,duty_date,end_date,shift,start_time,duty_hours,status) VALUES (tt.fill('{driver}')::uuid,tt.fill('{t}')::uuid,tt.fill('{fo}')::uuid,tt.fill('{today}')::date,tt.fill('{today}')::date+1,'general','08:00',12,'accepted');
+UPDATE candidates SET unit_id=tt.fill('{t}')::uuid,status='pending' WHERE mobile='7000000001';
+SET LOCAL session_replication_role = origin;
+SELECT tt.put('k',tt.see($q$SELECT id::text FROM deployment_alerts$q$));
+SELECT tt.chk('cancel after accepting','',tt.act('manager2',$q$SELECT deployment_cancel('{k}','Client solved it')$q$));
+SELECT tt.chk('guard is called back','cancelled|1',tt.see($q$SELECT status||'|'||(SELECT count(*) FROM notifications WHERE user_id='{driver_uid}' AND type='duty_cancelled') FROM duty_assignments WHERE unit_id='{t}'$q$));
+SELECT tt.chk('new person is not approved','rejected',tt.see($q$SELECT status::text FROM candidates WHERE mobile='7000000001'$q$));
+SELECT tt.chk('temporary client is closed','inactive',tt.see($q$SELECT status::text FROM units WHERE id='{t}'$q$));
+SELECT tt.chk('inner call-off is closed','ERR: permission denied%',tt.act('manager2',$q$SELECT _deployment_call_off(NULL,'x')$q$));
 """
 
 if __name__ == "__main__":

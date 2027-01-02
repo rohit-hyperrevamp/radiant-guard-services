@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { todayIST } from "@/lib/contract-renewals";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -74,8 +75,14 @@ export function CourtHistory({
   const [note, setNote] = useState("");
   const rows = q.data ?? [];
   const first = rows.length === 0;
+  const [busy, setBusy] = useState(false);
 
   const save = async () => {
+    if (busy || !q.isSuccess) return;
+    setBusy(true);
+    try { await saveCourt(); } finally { setBusy(false); }
+  };
+  const saveCourt = async () => {
     const court = m.data?.courts.find((c) => c.id === courtId);
     const name = court?.name ?? courtName.trim();
     if (!name) return toast.error("Choose or type the court");
@@ -96,9 +103,8 @@ export function CourtHistory({
         cid = null;
       }
     }
-    const prev = await db.from("legal_case_courts").update({ is_current: false }).eq("case_id", caseId);
-    if (prev.error) return toast.error(prev.error.message);
-    const { error } = await db.from("legal_case_courts").insert({
+    // The new court first: if it cannot be saved, the present one stays current.
+    const { data: added, error } = await db.from("legal_case_courts").insert({
       case_id: caseId,
       court_id: cid,
       court_name: name,
@@ -107,8 +113,10 @@ export function CourtHistory({
       from_date: from || null,
       note: note.trim() || (first ? "Original filing" : "Transferred"),
       is_current: true,
-    });
+    }).select("id").single();
     if (error) return toast.error(error.message);
+    const prev = await db.from("legal_case_courts").update({ is_current: false }).eq("case_id", caseId).neq("id", added.id);
+    if (prev.error) toast.error(`New court saved, but the old one is still marked as current: ${prev.error.message}`);
     const up = await db
       .from("legal_cases")
       .update({ court_or_authority: name, reference_no: ref.trim() || null, ...(state ? { state } : {}) })
@@ -143,7 +151,7 @@ export function CourtHistory({
         <div className="flex items-center gap-1.5 text-sm font-medium">
           <Landmark className="h-4 w-4 text-primary" /> Court & reference history
         </div>
-        {canEdit && !adding && (
+        {canEdit && !adding && q.isSuccess && (
           <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
             <ArrowRightLeft className="mr-1 h-3.5 w-3.5" />
             {first ? "Add court" : "Change court / new reference"}
@@ -213,7 +221,8 @@ export function CourtHistory({
             </div>
           </li>
         ))}
-        {!q.isLoading && rows.length === 0 && (
+        {q.error && !q.data && <li><ReadFailed what="The court history" onRetry={() => void q.refetch()} /></li>}
+        {q.isSuccess && rows.length === 0 && (
           <li className="text-xs text-muted-foreground">No court recorded yet.</li>
         )}
       </ol>

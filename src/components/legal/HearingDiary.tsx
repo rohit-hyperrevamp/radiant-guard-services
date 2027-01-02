@@ -1,3 +1,4 @@
+import { ReadFailed } from "@/components/ReadFailed";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -177,7 +178,7 @@ export function HearingDiary({
         <div className="flex items-center gap-2 text-sm font-medium text-foreground">
           <BookOpen className="h-4 w-4" /> Hearing diary
         </div>
-        {canEdit && !f && (
+        {canEdit && !f && q.isSuccess && (
           <Button size="sm" variant="outline" data-no-confirm="true" onClick={startNew}>
             <Plus className="mr-1 h-3.5 w-3.5" /> Add hearing
           </Button>
@@ -242,7 +243,9 @@ export function HearingDiary({
         </div>
       )}
 
-      {(q.data ?? []).length === 0 && !f ? (
+      {q.error && !q.data ? (
+        <ReadFailed what="The hearing diary" onRetry={() => void q.refetch()} />
+      ) : (q.data ?? []).length === 0 && !f ? (
         <p className="text-xs text-muted-foreground">No hearings recorded yet.</p>
       ) : (
         <ol className="space-y-2">

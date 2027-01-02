@@ -43,6 +43,8 @@ const db = supabase as any;
 type Role = { key: string; name: string };
 type TrainingModule = TrainingVideo & { version: number; is_active: boolean; created_at: string };
 
+const NOT_ALLOWED = "Nothing was changed: only an admin can change training videos.";
+
 function fmtSize(n: number | null) {
   if (!n) return "—";
   return n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`;
@@ -167,8 +169,9 @@ function RoleModules({ role, modules, onBack }: { role: Role; modules: TrainingM
 
   const toggle = useMutation({
     mutationFn: async (m: TrainingModule) => {
-      const { error } = await db.from("training_modules").update({ is_active: !m.is_active }).eq("id", m.id);
+      const { data, error } = await db.from("training_modules").update({ is_active: !m.is_active }).eq("id", m.id).select("id");
       if (error) throw error;
+      if (!data?.length) throw new Error(NOT_ALLOWED);
       await logActivity({ module: MODULE, action: m.is_active ? "disable" : "enable", entityType: "training_module", entityLabel: `${m.is_active ? "Disabled" : "Enabled"} "${m.title}"` });
     },
     onSuccess: refresh,
@@ -177,8 +180,9 @@ function RoleModules({ role, modules, onBack }: { role: Role; modules: TrainingM
 
   const remove = useMutation({
     mutationFn: async (m: TrainingModule) => {
-      const { error } = await db.from("training_modules").delete().eq("id", m.id);
+      const { data, error } = await db.from("training_modules").delete().eq("id", m.id).select("id");
       if (error) throw error;
+      if (!data?.length) throw new Error(NOT_ALLOWED);
       await supabase.storage.from(BUCKET).remove([m.file_path]);
       await logActivity({ module: MODULE, action: "delete", entityType: "training_module", entityLabel: `Deleted "${m.title}" from ${roleLabel}` });
     },

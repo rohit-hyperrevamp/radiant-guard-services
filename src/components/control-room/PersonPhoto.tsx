@@ -33,7 +33,8 @@ async function flush() {
   if (waiting.size) timer = setTimeout(flush, 0);
   const at = Date.now();
   try {
-    const { data } = await supabase.from("candidates").select("id,photo_thumb_url").in("id", list.map((w) => w.id));
+    const { data, error } = await supabase.from("candidates").select("id,photo_thumb_url").in("id", list.map((w) => w.id));
+    if (error) throw error;
     const thumbs = new Map(((data ?? []) as unknown as Array<{ id: string; photo_thumb_url: string | null }>).map((r) => [r.id, r.photo_thumb_url]));
     const rest = list.filter((w) => !thumbs.get(w.id) && w.selfie);
     const signed = rest.length ? (await supabase.storage.from(SELFIE_BUCKET).createSignedUrls(rest.map((w) => w.selfie!), 3600)).data ?? [] : [];
