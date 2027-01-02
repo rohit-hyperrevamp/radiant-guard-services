@@ -145,7 +145,7 @@ function DealPage() {
   };
 
   const runStep = () => {
-    if (needsRates) return askRates.mutate();
+    if (needsRates) return setOpen("proposal");
     switch (step.action) {
       case "review": return setOpen("review");
       case "proposal": return setOpen("proposal");
@@ -174,7 +174,7 @@ function DealPage() {
 
       <NextStepCard
         step={step}
-        busy={reopen.isPending || remind.isPending || askRates.isPending || (needsRates && (askedQ.isLoading || !!askedQ.data))}
+        busy={reopen.isPending || remind.isPending}
         asked={needsRates ? askedQ.data ?? null : null}
         onRun={runStep}
         approvalWaitingOn={pending ? approval?.waiting_on ?? [] : null}
@@ -184,11 +184,14 @@ function DealPage() {
             {!closed && (
               <Button variant="outline" size="sm" onClick={() => setOpen("log")}><PhoneCall className="mr-1.5 h-4 w-4" /> Log a call</Button>
             )}
-            {!closed && !pending && accepted && clientMade && step.action !== "proposal" && (curLinesQ.data?.length ?? 0) > 0 && (
+            {!closed && !pending && accepted && clientMade && step.action !== "proposal" && !needsRates && (curLinesQ.data?.length ?? 0) > 0 && (
               <Button variant="outline" size="sm" onClick={() => setOpen("proposal")}><IndianRupee className="mr-1.5 h-4 w-4" /> Change contract or rates</Button>
             )}
             {!closed && !pending && clientMade && (
               <Button variant="outline" size="sm" onClick={() => setOpen("draft")}><Building2 className="mr-1.5 h-4 w-4" /> Change client</Button>
+            )}
+            {needsRates && (
+              <Button variant="outline" size="sm" disabled={askRates.isPending || askedQ.isLoading || !!askedQ.data} onClick={() => askRates.mutate()}>{askedQ.data ? "Contracts team asked" : "Ask the contracts team"}</Button>
             )}
             {needsRates && (
               <Button variant="outline" size="sm" asChild>
@@ -219,7 +222,7 @@ function DealPage() {
       <LostDialog lead={lead} open={open === "lost"} onOpenChange={(o) => setOpen(o ? "lost" : null)} />
       {open === "proposal" && clientMade && curLinesQ.data && reqQ.data && (
         <ContractRatesDialog lead={lead} quote={cur} quoteLines={curLinesQ.data} needs={reqQ.data} drafts={mine} onFullForm={setSetupUnit}
-          onClose={() => setOpen(null)} onSaved={() => setOpen("send")} />
+          onClose={() => setOpen(null)} onSaved={(same) => setOpen(!same ? "send" : cur?.status === "signed" && mine.every((d) => !d.setup_missing?.length) ? "submit" : null)} />
       )}
       {open === "send" && cur && <SendProposalDialog lead={lead} quote={cur} drafts={mine} repName={repName} onClose={() => setOpen(null)} />}
       {open === "answer" && cur && <ClientAnswerDialog quote={cur} lead={lead} clientMade={clientMade} onClose={() => setOpen(null)} onOwnSetup={() => setOpen("draft")} onFill={setSetupUnit} />}
@@ -250,7 +253,7 @@ function NextStepCard({ step, busy, onRun, extra, approvalWaitingOn, canRemind, 
   step: NextStep; busy: boolean; onRun: () => void; extra: React.ReactNode; approvalWaitingOn: string[] | null; canRemind: boolean;
 }) {
   const Icon = step.tone === "done" ? CheckCircle2 : step.tone === "wait" ? Hourglass : step.tone === "bad" ? RotateCcw : BellRing;
-  const label = step.title === "Rate card needed" ? (asked ? "Contracts team asked" : "Ask contracts team") : STEP_BUTTON[step.action];
+  const label = step.title === "Rate card needed" ? "Add the rates" : STEP_BUTTON[step.action];
   const at = journeyAt(step);
   const showButton = step.action !== "none" && (step.action !== "wait" || canRemind);
   return (

@@ -40,7 +40,7 @@ const CLIENT_TYPES = ["Unit", "Bank", "Miscellaneous"];
 export function ContractRatesDialog({ lead, quote, quoteLines, needs, drafts, onClose, onSaved, onFullForm }: {
   lead: CrmLead; quote: CrmQuote | null; quoteLines: CrmQuoteLine[]; needs: CrmRequirement[];
   /** This deal's contracts, one per site. */
-  drafts: DealDraft[]; onClose: () => void; onSaved: () => void; onFullForm: (unitId: string) => void;
+  drafts: DealDraft[]; onClose: () => void; /** `same` = nothing the client sees changed, so the client's answer stays. */ onSaved: (same: boolean) => void; onFullForm: (unitId: string) => void;
 }) {
   const qc = useQueryClient();
   const session = useHasSupabaseSession();
@@ -115,7 +115,12 @@ export function ContractRatesDialog({ lead, quote, quoteLines, needs, drafts, on
   });
   const save = useMutation({
     mutationFn: () => crmRpc<string>("crm_save_proposal", { _lead: lead.id, _quote: quote?.status === "draft" ? quote.id : null, _lines: linesPayload(lines), _valid_until: validUntil || null, _notes: notes }),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["crm"] }); toast.success("Contract and rates saved"); onSaved(); },
+    onSuccess: async (id) => {
+      const same = !!quote && quote.status !== "draft" && id === quote.id;
+      await qc.invalidateQueries({ queryKey: ["crm"] });
+      toast.success(same ? "Saved. The price for the client is the same" : "Contract and rates saved");
+      onSaved(same);
+    },
     onError: (e) => toast.error(errorText(e, "Could not save the rates")),
   });
   /** Forward only through complete pages; back is always free. */

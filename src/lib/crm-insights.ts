@@ -97,7 +97,7 @@ export function nextStep(input: {
   const built = drafts.filter((d) => d.quote_id === q.id && d.approval_status === "pending");
   if (built.length === 0) return { action: "draft", title: "Set up the client", hint: "Choose the start date and payroll window. Radiant makes the client and the contract; then you fill the client details.", tone: "act" };
   if (built.some((d) => d.lines.some((l) => !l.has_rate_card))) {
-    return { action: "draft", title: "Rate card needed", hint: "Some designations have no rate card yet. The contracts team fills it in Client Contracts; then send the deal to leadership.", tone: "wait" };
+    return { action: "draft", title: "Rate card needed", hint: "Some roles have no rates yet. Add them here, or ask the contracts team. At the same price the client does not need to approve again.", tone: "act" };
   }
   // Every client detail first, then leadership (owner 30-Dec).
   if (left.length) {
