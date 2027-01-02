@@ -221,3 +221,16 @@ export function planPagesSync(
   }
   return plan;
 }
+
+/** A Pages exit is not taken over when the person has duties in Radiant after it: HR checks those first. */
+export function keepWhoStillWorks(plan: SyncPlan, lastDuty: Map<string, { date: string; code: string; name: string }>): SyncPlan {
+  const exit: SyncPlan["exit"] = [];
+  const skipped = [...plan.skipped];
+  for (const x of plan.exit) {
+    const d = lastDuty.get(x.id);
+    if (d && x.date && d.date > x.date)
+      skipped.push({ kind: "exit", code: d.code, name: d.name, why: `Worked in Radiant until ${d.date}, after the Pages exit ${x.date}` });
+    else exit.push(x);
+  }
+  return { ...plan, exit, skipped };
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   istDate,
+  keepWhoStillWorks,
   planPagesSync,
   type OurEmployee,
   type PagesEmployee,
@@ -86,6 +87,13 @@ describe("pages employee sync plan", () => {
     expect(plan.exit).toEqual([
       { id: "a", date: "2026-11-30", reason: "Absconding", note: "", pid: 1 },
     ]);
+  });
+  it("keeps a person with duties after the Pages exit and reports them", () => {
+    const plan = planPagesSync([pe({ active: false })], [ex({})], [our({ id: "a" })]);
+    const later = keepWhoStillWorks(plan, new Map([["a", { date: "2026-12-20", code: "1", name: "A" }]]));
+    expect(later.exit).toHaveLength(0);
+    expect(later.skipped.at(-1)?.why).toBe("Worked in Radiant until 2026-12-20, after the Pages exit 2026-11-30");
+    expect(keepWhoStillWorks(plan, new Map([["a", { date: "2026-11-30", code: "1", name: "A" }]])).exit).toHaveLength(1);
   });
   it("uses the latest exit record and ignores reactivated ones", () => {
     const plan = planPagesSync(

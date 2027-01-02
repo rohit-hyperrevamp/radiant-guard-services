@@ -6,6 +6,7 @@ import {
   istDate,
   mobile10,
   pagesDesignation,
+  keepWhoStillWorks,
   planPagesSync,
   type OurEmployee,
   type PagesEmployee,
@@ -287,6 +288,65 @@ async function copyProfilesAndFiles(get: PagesClient, admin: any, budgetMs: numb
   };
 }
 
+/** Everyone Pages ever had: the full record, and the files of people who are not in Radiant. */
+async function copyOldPeople(get: PagesClient, admin: any, budgetMs: number) {
+  const started = Date.now();
+  const db = admin as { from: (t: string) => any; storage: any };
+  const { data: todo, error } = await db
+    .from("pages_people_copy")
+    .select("pages_id,employee_code,in_radiant,tries")
+    .is("copied_at", null)
+    .lt("tries", 3)
+    .order("in_radiant")
+    .order("pages_id", { ascending: false })
+    .limit(400);
+  if (error) throw new Error(error.message);
+  let people = 0;
+  let files = 0;
+  const problems: string[] = [];
+  await pool((todo ?? []) as any[], 8, async (p) => {
+    if (Date.now() - started > budgetMs) return;
+    const bad: string[] = [];
+    let n = 0;
+    try {
+      const o = await get(`/api/employees/${p.pages_id}`);
+      const d = o?.data ?? o;
+      const docs = p.in_radiant ? [] : ((d?.documents ?? []) as any[]).filter((x) => x?.file?.url && x?.id);
+      await pool(docs, 5, async (doc) => {
+        try {
+          const res = await fetch(doc.file.url, { signal: AbortSignal.timeout(40_000) });
+          if (!res.ok) return void bad.push(`${doc.id} (${res.status})`);
+          const buf = new Uint8Array(await res.arrayBuffer());
+          const ext = (String(doc.file?.path ?? doc.file_path ?? "").match(/\.([a-z0-9]{2,5})$/i)?.[1] ?? "jpg").toLowerCase();
+          const type = String(doc.document_type?.name ?? doc.name ?? "document").trim();
+          const path = `${String(p.employee_code || p.pages_id).replace(/[^a-z0-9_-]+/gi, "_")}/${type.replace(/[^a-z0-9]+/gi, "_").toLowerCase()}-${doc.id}.${ext}`;
+          const up = await db.storage.from("pages-documents").upload(path, buf, { upsert: true, contentType: res.headers.get("content-type") ?? undefined });
+          if (up.error) return void bad.push(`${doc.id} ${up.error.message}`);
+          const { error: e } = await db.from("pages_record_archive").update({ file_path: `pages-documents/${path}` }).eq("kind", "document").eq("source_id", doc.id);
+          if (e) return void bad.push(`${doc.id} ${e.message}`);
+          n++;
+        } catch (e) {
+          bad.push(`${doc.id} ${errorText(e)}`);
+        }
+      });
+      // The links to the files expire: keep the record without them.
+      const details = JSON.parse(JSON.stringify(d, (k, v) => (k === "url" && typeof v === "string" && /^https?:/.test(v) ? undefined : v)));
+      const { error: e } = await db
+        .from("pages_people_copy")
+        .update({ details, files: n, problem: bad.join("; ").slice(0, 900) || null, tries: p.tries + 1, copied_at: bad.length && p.tries < 2 ? null : new Date().toISOString() })
+        .eq("pages_id", p.pages_id);
+      if (e) throw new Error(e.message);
+      people++;
+      files += n;
+    } catch (e) {
+      bad.push(errorText(e));
+      await db.from("pages_people_copy").update({ tries: p.tries + 1, problem: errorText(e).slice(0, 900) }).eq("pages_id", p.pages_id);
+    }
+    if (bad.length) problems.push(`${p.pages_id}: ${bad[0]}`);
+  });
+  return { old_people: people, files, problems: problems.slice(0, 30), left: (todo ?? []).length - people };
+}
+
 export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
   server: {
     handlers: {
@@ -306,18 +366,21 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
         try {
           const body = (await request.json()) as { dryRun?: boolean; mode?: string };
           dryRun = !!body?.dryRun;
-          if (body?.mode === "files") mode = "files";
+          if (body?.mode === "files" || body?.mode === "old") mode = body.mode;
         } catch {
           /* empty body */
         }
-        if (mode === "files") {
+        if (mode !== "employees") {
           try {
             const email = process.env["PAGES_EMAIL"] ?? "";
             const password = process.env["PAGES_PASSWORD"] ?? "";
             if (!email || !password)
               throw new Error("Pages sign-in not configured (PAGES_EMAIL / PAGES_PASSWORD)");
             const get = await signIn(email, password);
+            if (mode === "old") return Response.json(await copyOldPeople(get, supabaseAdmin as any, 200_000));
             const result = await copyProfilesAndFiles(get, supabaseAdmin as any, 200_000);
+            // Everyone in Radiant is done: carry on with the people only Pages knows.
+            if (!result.employees) return Response.json(await copyOldPeople(get, supabaseAdmin as any, 200_000));
             return Response.json(result);
           } catch (e) {
             return Response.json({ error: errorText(e) }, { status: 500 });
@@ -374,7 +437,21 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
               });
             if (!data || data.length < 1000) break;
           }
-          const plan = planPagesSync(employees, exits, ours);
+          const planned = planPagesSync(employees, exits, ours);
+          const lastDuty = new Map<string, { date: string; code: string; name: string }>();
+          for (const x of planned.exit) {
+            const { data: d, error } = await db
+              .from("attendance_entries")
+              .select("entry_date,candidates(employee_code,full_name)")
+              .eq("candidate_id", x.id)
+              .or("code.in.(P,HD,PH),ot_hours.gt.0")
+              .order("entry_date", { ascending: false })
+              .limit(1);
+            if (error) throw new Error(error.message);
+            const row = (d ?? [])[0] as any;
+            if (row) lastDuty.set(x.id, { date: row.entry_date, code: row.candidates?.employee_code ?? "", name: row.candidates?.full_name ?? "" });
+          }
+          const plan = keepWhoStillWorks(planned, lastDuty);
           const summary = {
             pages_employees: employees.length,
             created: plan.create.length,

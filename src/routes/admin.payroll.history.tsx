@@ -16,6 +16,7 @@ import { errorText } from "@/lib/form-copy";
 import { archiveSearch, contractRoles, monthName, recordLines, RECORD_KINDS } from "@/lib/pages-archive";
 import { useMobileApp } from "@/components/mobile/mobile-app";
 import { cn } from "@/lib/utils";
+import { openFileInViewer } from "@/components/FileViewer";
 
 export const Route = createFileRoute("/admin/payroll/history")({
   head: () => ({
@@ -45,7 +46,7 @@ type Attendance = {
 };
 type OldRecord = {
   id: number; kind: string; employee_code: string | null; client_code: string | null; name: string | null; record_date: string | null;
-  title: string | null; amount: number | null; status: string | null; details: Record<string, unknown>;
+  title: string | null; amount: number | null; status: string | null; details: Record<string, unknown>; file_path: string | null;
 };
 
 const PAGE = 100;
@@ -98,7 +99,7 @@ function OldRecords() {
     const opt = count ? { count: "exact" as const } : undefined;
     if (view === "records")
       return withSearch(
-        table("pages_record_archive").select("id,kind,employee_code,client_code,name,record_date,title,amount,status,details", opt).eq("kind", kind!.key)
+        table("pages_record_archive").select("id,kind,employee_code,client_code,name,record_date,title,amount,status,details,file_path", opt).eq("kind", kind!.key)
           .order("record_date", { ascending: false, nullsFirst: false }).order("id"),
         term, ["name", "employee_code", "client_code", "title", "status"]).range(from, to);
     const t = view === "attendance"
@@ -258,6 +259,7 @@ function OldRecords() {
           {open?.record && (
             <>
               <DialogHeader><DialogTitle>{open.record.name || open.record.title}</DialogTitle><DialogDescription>{kind?.label} · from Pages Payroll</DialogDescription></DialogHeader>
+              {open.record.file_path && <OpenFile path={open.record.file_path} name={open.record.title || open.record.name || "Document"} />}
               {contractRoles(open.record.details).map((c, i) => (
                 <section key={i} className="rounded-[var(--r-card)] border border-border p-4">
                   <h3 className="mb-3 font-semibold">{c.role}{c.people ? <span className="font-normal text-muted-foreground"> · {c.people} {c.people === 1 ? "person" : "people"}</span> : null}</h3>
@@ -279,6 +281,26 @@ function OldRecords() {
       </Dialog>
     </div>
   );
+}
+
+/** The copied file, opened through a five-minute link. */
+function OpenFile({ path, name }: { path: string; name: string }) {
+  const [busy, setBusy] = useState(false);
+  const show = async () => {
+    setBusy(true);
+    try {
+      const at = path.indexOf("/");
+      const { data, error } = await supabase.storage.from(path.slice(0, at)).createSignedUrl(path.slice(at + 1), 300);
+      if (error) throw error;
+      const file = `${name}.${path.split(".").pop()}`;
+      if (!openFileInViewer({ url: data.signedUrl, name: file })) window.open(data.signedUrl, "_blank", "noopener");
+    } catch (e) {
+      toast.error(errorText(e, "The file did not open. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <Button className="w-fit rounded-full" disabled={busy} onClick={() => void show()}>{busy ? "Opening" : "View file"}</Button>;
 }
 
 function PhoneRow({ title, sub, right, small, onOpen }: { title: string | null; sub: string; right: string; small: string; onOpen: () => void }) {
