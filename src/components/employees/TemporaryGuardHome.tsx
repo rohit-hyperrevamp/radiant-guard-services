@@ -4,7 +4,7 @@ import { MarkAttendanceCard } from "@/components/MarkAttendanceCard";
 import { DutyLanguageSwitch } from "@/components/duty/DutyLanguageSwitch";
 import { MyDocumentFollowup } from "@/components/recruitment/MyDocumentFollowup";
 import { Button } from "@/components/ui/button";
-import { useAuth } from "@/lib/auth";
+import { useLogOut } from "@/lib/use-log-out";
 import { useDutyLanguage } from "@/lib/duty-language";
 import { startLabel } from "@/lib/control-room";
 import { fetchMyTemporaryDuty } from "@/lib/temporary-access";
@@ -25,7 +25,7 @@ export function TemporaryGuardHome({ candidateId, name, allowedUnits }: {
 }) {
   const { lang } = useDutyLanguage();
   const w = WORDS[lang];
-  const { logout } = useAuth();
+  const logOut = useLogOut();
   const q = useQuery({ queryKey: ["my-temporary-duty", candidateId], queryFn: fetchMyTemporaryDuty, refetchInterval: 5 * 60_000, refetchOnWindowFocus: true });
   const d = q.data;
   const day = (v: string | null) => (v ? new Date(`${v}T12:00:00`).toLocaleDateString(`${lang}-IN`, { day: "numeric", month: "short", year: "numeric" }) : "");
@@ -41,7 +41,7 @@ export function TemporaryGuardHome({ candidateId, name, allowedUnits }: {
       <h1 className="text-xl font-bold">{w.over}</h1>
       <p className="text-sm text-muted-foreground">{w.thanks}</p>
       {call}
-      <Button className="h-12 w-full" onClick={() => logout()}><LogOut /> {w.logout}</Button>
+      <Button className="h-12 w-full" onClick={() => void logOut()}><LogOut /> {w.logout}</Button>
     </section>
   );
   return (

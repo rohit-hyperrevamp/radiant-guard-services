@@ -35,7 +35,7 @@ export function OldRegister({ what, year, monthIdx, startDay }: { what: "attenda
   const at = Math.min(page, pages - 1);
   const sum = (k: "people" | "duties" | "gross" | "net" | "bill") => list.reduce((t, s) => t + Number(s[k] || 0), 0);
   const title = `${MONTHS[monthIdx]} ${year}`;
-  const v = (x: string) => (isPending ? "—" : x);
+  const v = (x: string) => (isPending || (error && !data) ? "—" : x);
   const cash = what === "payroll" ? ([["gross", "Gross"], ["net", "Net pay"]] as const) : what === "invoice" ? ([["bill", "Bill with GST"]] as const) : ([] as const);
   const grid = what === "payroll" ? "sm:grid-cols-[minmax(0,1fr)_180px_80px_90px_130px_130px]" : what === "invoice" ? "sm:grid-cols-[minmax(0,1fr)_180px_80px_90px_150px]" : "sm:grid-cols-[minmax(0,1fr)_200px_100px_110px]";
   return (

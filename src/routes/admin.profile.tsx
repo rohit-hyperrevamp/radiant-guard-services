@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { MarkAttendanceCard } from "@/components/MarkAttendanceCard";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { useLogOut } from "@/lib/use-log-out";
 import { DOC_TYPE_LABELS, generateDocumentPdf, downloadBlob, type DocType } from "@/lib/company-documents";
 import { logActivity } from "@/lib/activity-log";
 import { personCode } from "@/lib/employee-files";
@@ -52,12 +53,8 @@ const TABS: { key: Tab; label: string; name: string; icon: LucideIcon }[] = [
 ];
 
 function ProfilePage() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
-  function handleSignOut() {
-    logout();
-    navigate({ to: "/login", replace: true });
-  }
+  const { user } = useAuth();
+  const handleSignOut = useLogOut();
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);

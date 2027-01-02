@@ -186,17 +186,25 @@ export function planPagesSync(
     if (!cur || (x.date ?? "") > (cur.date ?? "")) latest.set(k, x);
   }
   const exiting = new Set<string>();
+  // Whoever an active Pages record stands for never leaves because of an older ID.
+  const activeHere = new Set(pages.filter((p) => p.active).map((p) => find(p.pid, p.code, p.mobile)?.id));
   for (const x of latest.values()) {
     if (x.status !== "terminated") continue;
     const o = find(x.pid, x.code, x.mobile);
     if (!o || !isActive(o) || exiting.has(o.id)) continue;
+    // Found by the mobile number only: the exit is another ID's (rejoined, or the number has a new owner).
+    const sameId = (x.pid != null && o.pid === x.pid) || (!!x.code && o.code === String(x.code));
+    if (!sameId && (o.pid != null || (x.code && o.code))) {
+      plan.skipped.push({ kind: "exit", code: o.code, name: o.code, why: `Pages ended another ID (${x.code ?? x.pid}) with the same mobile` });
+      continue;
+    }
     const d = istDate(x.date);
     const p = x.pid != null ? pagesByPid.get(x.pid) : undefined;
-    if (p?.active) {
+    if (p?.active || activeHere.has(o.id)) {
       plan.skipped.push({
         kind: "exit",
         code: o.code,
-        name: p.name,
+        name: p?.name ?? o.code,
         why: "Exit recorded but Pages lists them active",
       });
       continue;

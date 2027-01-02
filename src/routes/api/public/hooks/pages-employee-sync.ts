@@ -490,9 +490,15 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
           }
 
           // Writes.
-          const { data: units } = await db.from("units").select("id,code");
-          const unitId = new Map(((units ?? []) as any[]).map((u) => [u.code, u.id]));
-          const { data: desigs } = await db.from("designations").select("id,name");
+          const unitId = new Map<string, string>();
+          const wantedSites = [...new Set(plan.create.map((p) => p.cli).filter(Boolean))] as string[];
+          for (let i = 0; i < wantedSites.length; i += 200) {
+            const { data: units, error } = await db.from("units").select("id,code").in("code", wantedSites.slice(i, i + 200));
+            if (error) throw new Error(error.message);
+            for (const u of (units ?? []) as any[]) unitId.set(u.code, u.id);
+          }
+          const { data: desigs, error: desigError } = await db.from("designations").select("id,name");
+          if (desigError) throw new Error(desigError.message);
           const desigId = new Map<string, string>();
           for (const d of (desigs ?? []) as any[]) {
             const n = String(d.name ?? "")
@@ -502,6 +508,7 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
           }
           for (const p of plan.create) {
             const unit = p.cli ? (unitId.get(p.cli) ?? null) : null;
+            if (!unit) plan.skipped.push({ kind: "create", code: p.code, name: p.name, why: p.cli ? `Created without a site: ${p.cli} is not in Radiant` : "Created without a site: none in Pages" });
             const designation = p.desig
               ? (desigId.get(pagesDesignation(p.desig).toLowerCase()) ?? null)
               : null;
@@ -537,14 +544,16 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
               summary.created--;
               continue;
             }
-            if (unit)
-              await db.from("candidate_units").insert({
+            if (unit) {
+              const { error: postError } = await db.from("candidate_units").insert({
                 candidate_id: c.id,
                 unit_id: unit,
                 designation_id: designation,
                 is_reliever: false,
                 is_primary: true,
               });
+              if (postError) plan.skipped.push({ kind: "create", code: p.code, name: p.name, why: `Created, but not posted at ${p.cli}: ${postError.message}` });
+            }
           }
           const { data: reasons } = await db.from("offboarding_reasons").select("id,name");
           const reasonId = new Map(((reasons ?? []) as any[]).map((r) => [r.name, r.id]));
@@ -554,7 +563,7 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
               .select("offboarding_details")
               .eq("id", x.id)
               .single();
-            await db
+            const { error: exitError } = await db
               .from("candidates")
               .update({
                 status: "inactive",
@@ -571,12 +580,21 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
                 ...(x.pid ? { pages_employee_id: x.pid } : {}),
               })
               .eq("id", x.id);
+            if (exitError) {
+              plan.skipped.push({ kind: "exit", code: ours.find((o) => o.id === x.id)?.code ?? "", name: "", why: exitError.message });
+              summary.exited--;
+            }
           }
           for (const r of plan.reactivate) {
-            await db
+            const { error: backError } = await db
               .from("candidates")
               .update({ status: "active", is_enabled: true })
               .eq("id", r.id);
+            if (backError) {
+              plan.skipped.push({ kind: "reactivate", code: ours.find((o) => o.id === r.id)?.code ?? "", name: "", why: backError.message });
+              summary.reactivated--;
+              continue;
+            }
             await db
               .from("candidates")
               .update({ pages_employee_id: r.pid })

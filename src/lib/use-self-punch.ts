@@ -23,7 +23,7 @@ import {
 } from "@/lib/self-attendance";
 import { isNativePlatform } from "@/lib/native";
 import { sendDutyPhoto, takeDutyPhoto, type DutyPhoto } from "@/lib/attendance-selfie";
-import { keepPunch, sendWaiting, useWaitingPunches, WAITING_ID, withWaiting, readWaiting } from "@/lib/waiting-punch";
+import { asPressed, keepPunch, sendWaiting, useWaitingPunches, WAITING_ID, withWaiting, type WaitingPunch } from "@/lib/waiting-punch";
 import { requireLocation } from "@/lib/location-prompt";
 import { tripAction } from "@/lib/transport";
 import { attendancePositionStatus } from "@/lib/attendance-position";
@@ -458,8 +458,10 @@ export function useSelfPunch({
     } catch (e) {
       // Only a missing signal is kept; starting a second part of the day needs the server.
       if (!candidateId || !geo || (kind === "in" && canStartAgain) || !isNetworkError(e, navigator.onLine)) throw e;
-      keepPunch(candidateId, { kind, at: pressed, lat: geo.lat, lng: geo.lng, accuracy: geo.accuracy, photo: photo?.dataUrl ?? null, path: photo?.path ?? null, place: photo?.place ?? null, unitId });
-      return withWaiting(candidateId, punch, readWaiting(candidateId))!;
+      const press: WaitingPunch = { kind, at: pressed, lat: geo.lat, lng: geo.lng, accuracy: geo.accuracy, photo: photo?.dataUrl ?? null, path: photo?.path ?? null, place: photo?.place ?? null, unitId,
+        ...(kind === "out" ? { duty: punch && punch.id !== WAITING_ID ? punch.id : null } : {}) };
+      keepPunch(candidateId, press);
+      return asPressed(candidateId, punch, press);
     }
   };
 
@@ -635,7 +637,10 @@ export function useSelfPunch({
       needInternet();
       if (!punch?.id) throw new Error("You have not started duty yet.");
       // The start is still on the phone: send it first, so the end meets a duty that exists.
-      if (punch.id === WAITING_ID && navigator.onLine && candidateId) await sendWaiting(candidateId);
+      if (punch.id === WAITING_ID && navigator.onLine && candidateId) {
+        const { refused } = await sendWaiting(candidateId);
+        if (refused) { refresh(); throw new Error(refused.why); }
+      }
       const { allowedUnits, gated, selfieRequired } = await readyPlace();
       if (openVisitQ.data?.id)
         throw new Error(t("closeVisitFirst"));

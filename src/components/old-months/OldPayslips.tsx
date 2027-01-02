@@ -32,7 +32,8 @@ export function OldPayslips({ client, month, months, what }: { client: string; m
   const shown = useMemo(() => rows.filter((r) => matchesSearch(term, [r.name, r.code, r.post])), [rows, term]);
   const cols = COLS[what].filter((c) => !c.duty || rows.some((r) => Number(r[c.key])));
   const sum = (k: keyof OldPayslip) => rows.reduce((t, r) => t + Number(r[k] || 0), 0);
-  const show = (c: Col, v: unknown) => (c.duty ? num(v) : money(v));
+  const show = (c: Col, v: unknown) => (v == null ? "—" : c.duty ? num(v) : money(v));
+  const blank = isPending || (!!error && !data);
   const title = `${MONTHS[month.m - 1]} ${month.y}`;
   const cl = data?.client;
   const stats = cols.filter((c) => !c.duty);
@@ -40,7 +41,7 @@ export function OldPayslips({ client, month, months, what }: { client: string; m
     <div className="space-y-4" data-old-payslips>
       <PageHeader title={cl?.name || cl?.org || (what === "payroll" ? "Payroll" : "Invoice")} description={`${cl?.code ?? ""} · ${title} (${prettyDate(month.start)} to ${prettyDate(month.end)})`}
         crumbs={[{ label: what === "payroll" ? "Payroll" : "Invoice", to: `/admin/${what}` }, { label: title }]}
-        kpis={<><PageStat label="Employees" value={isPending ? "—" : new Set(rows.map((r) => r.code)).size.toLocaleString("en-IN")} sub={title} />{stats.map((c) => <PageStat key={c.key} label={c.label} value={isPending ? "—" : `₹${money(sum(c.key))}`} />)}</>} />
+        kpis={<><PageStat label="Employees" value={blank ? "—" : new Set(rows.map((r) => r.code)).size.toLocaleString("en-IN")} sub={title} />{stats.map((c) => <PageStat key={c.key} label={c.label} value={blank ? "—" : `₹${money(sum(c.key))}`} />)}</>} />
       <OldMonthBar page={what} client={client} year={month.y} monthIdx={month.m - 1} months={months}
         onMonth={(y, m) => {
           const at = months.find((x) => x.y === y && x.m === m + 1);

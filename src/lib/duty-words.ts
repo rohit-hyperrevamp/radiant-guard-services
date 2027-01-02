@@ -241,6 +241,10 @@ export const DUTY_WORDS = {
     hi: "सिग्नल नहीं है। आपकी ड्यूटी इसी फ़ोन में सेव है, जिस समय आपने दबाया उसी समय के साथ। सिग्नल आते ही अपने आप भेज दी जाएगी। Radiant खुला रखें या बाद में फिर खोलें।",
   },
   dutySentLate: { en: "Signal is back. Your duty has been sent.", hi: "सिग्नल आ गया। आपकी ड्यूटी भेज दी गई है।" },
+  waitLogoutTitle: { en: "Your duty is not sent yet", hi: "आपकी ड्यूटी अभी भेजी नहीं गई है" },
+  waitLogoutBody: { en: "It is saved on this phone only. Stay logged in until the signal is back, or this duty may be lost.", hi: "यह सिर्फ इस फोन में सेव है। सिग्नल आने तक लॉग आउट न करें, नहीं तो यह ड्यूटी खो सकती है।" },
+  waitLogoutYes: { en: "Log out anyway", hi: "फिर भी लॉग आउट करें" },
+  waitLogoutNo: { en: "Stay logged in", hi: "लॉग इन रहें" },
   dutyRefused: { en: "Your saved duty was not accepted", hi: "आपकी सेव की हुई ड्यूटी नहीं मानी गई" },
   trackTitle: { en: "Your location during duty", hi: "ड्यूटी के दौरान आपकी लोकेशन" },
   trackBody: {

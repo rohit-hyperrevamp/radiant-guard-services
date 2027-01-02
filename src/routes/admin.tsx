@@ -101,6 +101,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { readStoredAuthUser, useAuth } from "@/lib/auth";
+import { useLogOut } from "@/lib/use-log-out";
 import { useMe } from "@/lib/use-me";
 import { isTempCode } from "@/lib/person-check";
 import { useLiveLocationBeacon } from "@/lib/use-live-location-beacon";
@@ -606,10 +607,7 @@ function AdminLayout() {
     setMobileOpen(false);
   }, [pathname]);
 
-  function handleLogout() {
-    logout();
-    navigate({ to: "/login", replace: true });
-  }
+  const handleLogout = useLogOut();
 
   const under = (path: string) => pathname === path || pathname.startsWith(path + "/");
   // One "Expenses" in the menu: people who see vehicle and office expenses get the joint page, never two entries.

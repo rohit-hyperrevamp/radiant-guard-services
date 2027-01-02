@@ -90,7 +90,7 @@ SELECT tt.put('p5',id::text) FROM night_route_stops WHERE route_id=tt.fill('{r}'
 INSERT INTO storage.objects(bucket_id,name) VALUES('field-visit-proofs',tt.fill('{fo}/n.jpg'));
 SELECT tt.chk('not before the start','ERR: The night route starts%',tt.act('fo',$q$SELECT night_stop_proof('{p6}',NULL,'{fo}/n.jpg','ok',18.6,73.8,10)$q$));
 UPDATE night_routes SET starts_at=now()-interval '1 minute';
-SELECT tt.chk('wrong place','ERR: You are%Go within 300 m%',tt.act('fo',$q$SELECT night_stop_proof('{p6}',NULL,'{fo}/n.jpg','ok',18.7,73.8,10)$q$));
+SELECT tt.chk('wrong place','ERR: You are%Go within 600 m%',tt.act('fo',$q$SELECT night_stop_proof('{p6}',NULL,'{fo}/n.jpg','ok',18.7,73.8,10)$q$));
 SELECT tt.chk('no photo','ERR: A photo%',tt.act('fo',$q$SELECT night_stop_proof('{p6}',NULL,'{fo}/zz.jpg','ok',18.6,73.8,10)$q$));
 SELECT tt.chk('no feedback','ERR: Add your feedback%',tt.act('fo',$q$SELECT night_stop_proof('{p6}',NULL,'{fo}/n.jpg','',18.6,73.8,10)$q$));
 SELECT tt.chk('someone else','ERR: This is not your%',tt.act('driver',$q$SELECT night_stop_proof('{p6}',NULL,'{fo}/n.jpg','ok',18.6,73.8,10)$q$));

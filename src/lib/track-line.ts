@@ -68,11 +68,21 @@ export const believable = (roadM: number, recordedM: number) => roadM <= recorde
 
 const OSRM = "https://router.project-osrm.org";
 const cache = new Map<string, unknown>();
-async function ask(url: string): Promise<any> {
+/** The road service did not answer: nobody asks again for a minute, so the map goes on with plain lines at once. */
+let quietUntil = 0;
+async function ask(url: string, signal?: AbortSignal): Promise<any> {
   if (cache.has(url)) return cache.get(url);
-  const r = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-  if (!r.ok && r.status !== 400) throw new Error("road service");
-  const j = await r.json(); // 400 = "no road near": an answer too
+  if (Date.now() < quietUntil || signal?.aborted) throw new Error("road service");
+  let j: unknown;
+  try {
+    const late = AbortSignal.timeout(6_000);
+    const r = await fetch(url, { signal: signal && AbortSignal.any ? AbortSignal.any([signal, late]) : late });
+    if (!r.ok && r.status !== 400) throw new Error("road service");
+    j = await r.json(); // 400 = "no road near": an answer too
+  } catch (e) {
+    if (!signal?.aborted) quietUntil = Date.now() + 60_000;
+    throw e;
+  }
   if (cache.size > 400) cache.clear();
   cache.set(url, j);
   return j;
@@ -80,10 +90,10 @@ async function ask(url: string): Promise<any> {
 const q = (c: readonly P[]) => c.map((p) => `${p.lng.toFixed(5)},${p.lat.toFixed(5)}`).join(";");
 const geo = (g: { coordinates?: [number, number][] } | undefined): LatLng[] => (g?.coordinates ?? []).map(([lng, lat]) => [lat, lng]);
 
-async function onRoads(chunk: P[]): Promise<TrackLine[]> {
+async function onRoads(chunk: P[], signal?: AbortSignal): Promise<TrackLine[]> {
   const raw: TrackLine = { coords: coords(chunk), kind: "raw" };
   try {
-    const j = await ask(`${OSRM}/match/v1/driving/${q(chunk)}?overview=full&geometries=geojson&tidy=true&gaps=ignore&radiuses=${chunk.map(() => 30).join(";")}`);
+    const j = await ask(`${OSRM}/match/v1/driving/${q(chunk)}?overview=full&geometries=geojson&tidy=true&gaps=ignore&radiuses=${chunk.map(() => 30).join(";")}`, signal);
     const found = (j?.matchings ?? []) as Array<{ distance: number; geometry: { coordinates: [number, number][] } }>;
     const placed = ((j?.tracepoints ?? []) as unknown[]).filter(Boolean).length;
     const total = found.reduce((m, x) => m + (Number(x.distance) || 0), 0);
@@ -95,9 +105,9 @@ async function onRoads(chunk: P[]): Promise<TrackLine[]> {
 }
 
 /** The likely road over a silent stretch, or nothing when there is no sensible one. */
-async function overGap(a: P, b: P): Promise<TrackLine | null> {
+async function overGap(a: P, b: P, signal?: AbortSignal): Promise<TrackLine | null> {
   try {
-    const j = await ask(`${OSRM}/route/v1/driving/${q([a, b])}?overview=full&geometries=geojson`);
+    const j = await ask(`${OSRM}/route/v1/driving/${q([a, b])}?overview=full&geometries=geojson`, signal);
     const r = j?.routes?.[0];
     const line = geo(r?.geometry);
     return line.length > 1 && Number(r.distance) <= haversineM(a, b) * 3 + 1000 ? { coords: line, kind: "gap" } : null;
@@ -110,22 +120,23 @@ async function overGap(a: P, b: P): Promise<TrackLine | null> {
 export const rawLines = (points: readonly TrackPoint[]): TrackLine[] =>
   splitTrack(cleanTrack(points)).filter((s) => s.length > 1).map((s) => ({ coords: coords(s), kind: "raw" }));
 
-export async function snapTrack(points: readonly TrackPoint[]): Promise<TrackLine[]> {
+export async function snapTrack(points: readonly TrackPoint[], signal?: AbortSignal): Promise<TrackLine[]> {
   const parts = splitTrack(cleanTrack(points));
   const out: TrackLine[] = [];
   let asked = 0;
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i]!;
     if (i) {
-      const gap = asked++ < MAX_CHUNKS ? await overGap(parts[i - 1]!.at(-1)!, part[0]!) : null;
+      const gap = asked++ < MAX_CHUNKS ? await overGap(parts[i - 1]!.at(-1)!, part[0]!, signal) : null;
       if (gap) out.push(gap);
     }
     // Fixed pieces from the start of the day: while someone moves, only the last piece is asked again.
     for (let k = 0; k < part.length - 1; k += CHUNK - 1) {
       const piece = part.slice(k, k + CHUNK);
-      out.push(...(asked++ < MAX_CHUNKS ? await onRoads(piece) : [{ coords: coords(piece), kind: "raw" as const }]));
+      out.push(...(asked++ < MAX_CHUNKS ? await onRoads(piece, signal) : [{ coords: coords(piece), kind: "raw" as const }]));
     }
   }
+  signal?.throwIfAborted();
   return out;
 }
 
@@ -152,14 +163,14 @@ export function wayBetween(lines: readonly TrackLine[], from: LatLng, to: LatLng
 export function useTrackLines(points: readonly TrackPoint[] | null | undefined, id: string): { lines: TrackLine[]; settled: boolean } {
   const list = points ?? [];
   const last = list[list.length - 1];
-  const r = useQuery({
+  const r = useQuery<TrackLine[]>({
     queryKey: ["track-lines", id, list.length, last?.lat ?? null, last?.lng ?? null],
     enabled: list.length > 1,
     staleTime: Infinity,
     gcTime: 5 * 60_000,
     meta: { persist: false },
     placeholderData: (before, q) => (q?.queryKey[1] === id ? before : undefined),
-    queryFn: () => snapTrack(list),
+    queryFn: ({ signal }) => snapTrack(list, signal),
   });
   if (list.length < 2) return { lines: [], settled: true };
   return { lines: r.data ?? rawLines(list), settled: !!r.data && !r.isPlaceholderData };

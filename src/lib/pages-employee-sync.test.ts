@@ -143,6 +143,18 @@ describe("pages employee sync plan", () => {
   });
 });
 
+describe("an old ID's exit", () => {
+  it("never switches off the person who came back with a new ID or now owns the number", () => {
+    const ours = [our({ id: "new", code: "200", pid: 200, mobile: "9000000001", joining: null })];
+    const old = { pid: 100, code: "100", mobile: "9000000001", date: "2027-01-02", type: "Absconding", reason: null, status: "terminated" };
+    expect(planPagesSync([pe({ pid: 200, code: "200", mobile: "9000000001" })], [old], ours).exit).toEqual([]);
+    const plan = planPagesSync([], [old], ours);
+    expect(plan.exit).toEqual([]);
+    expect(plan.skipped[0]?.why).toContain("another ID");
+    expect(planPagesSync([], [{ ...old, pid: 200, code: "200" }], ours).exit).toHaveLength(1);
+  });
+});
+
 describe("pagesDesignation", () => {
   it("drops the employee ID Pages adds behind office posts", () => {
     expect(pagesDesignation("Field Officer (50001)")).toBe("Field Officer");

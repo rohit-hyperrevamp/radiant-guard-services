@@ -292,14 +292,16 @@ const running = new Map<string, Promise<unknown>>();
 /** The same call pressed twice while the first is still running (a double click) is sent once; both get its answer. */
 export function crmRpc<T = unknown>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
   const key = `${fn} ${JSON.stringify(args)}`;
-  const same = running.get(key);
+  // Only steps that write: a read asked again after a save must not get the answer from before it.
+  const writes = /submit|accept|response|save|create|alert|ask_rate|set_stage|log_activity|mark|review|update/.test(fn);
+  const same = writes ? running.get(key) : undefined;
   if (same) return same as Promise<T>;
   const call = (async () => {
     const { data, error } = await supabase.rpc(fn as never, args as never);
     if (error) throw new Error(error.message);
     return data as T;
   })().finally(() => running.delete(key));
-  running.set(key, call);
+  if (writes) running.set(key, call);
   return call;
 }
 
