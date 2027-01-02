@@ -16,6 +16,8 @@ import { useOperationalUnitScope } from "@/lib/use-manager-scope";
 import { AttendanceViewSwitch } from "@/components/attendance/AttendanceViewSwitch";
 import { AttendanceCharter } from "@/components/AttendanceCharter";
 import { PayrollWindowPeriodPicker } from "@/components/PayrollWindowPeriodPicker";
+import { OldRegister } from "@/components/old-months/OldRegister";
+import { isOldList, OLD_FROM_YEAR } from "@/lib/old-months";
 import { MonthYearPicker } from "@/components/MonthYearPicker";
 import {
   clientSites,
@@ -283,6 +285,7 @@ function AttendanceUnitsPage() {
           {showOffices ? null : <TemporaryClientsToggle on={onlyTemporary} count={temporaryCount} onChange={setOnlyTemporary} />}
           <RadiantOfficesToggle on={showOffices} count={officeCount} onChange={setShowOffices} />
           <MonthYearPicker
+            fromYear={OLD_FROM_YEAR}
             className="rounded-full"
             value={`${year}-${String(monthIdx + 1).padStart(2, "0")}`}
             onChange={(ym) => {
@@ -295,7 +298,9 @@ function AttendanceUnitsPage() {
       {showOffices ? <OurStaffTabs active="sheets" /> : <AttendanceViewSwitch active="client" month={`${year}-${String(monthIdx + 1).padStart(2, "0")}`} />}
 
       <div>
-        {isLoading ? (
+        {!showOffices && isOldList(year, monthIdx) ? (
+        <OldRegister what="attendance" year={year} monthIdx={monthIdx} startDay={selectedKey === "all" ? undefined : periodSelection.selectedWindow?.windowStartDay} />
+      ) : isLoading ? (
           <div className="space-y-4" aria-busy="true" aria-label="Loading attendance">
             <div className="grid gap-4 lg:grid-cols-12">
               <div className="h-[220px] animate-pulse rounded-[var(--r-card)] bg-card lg:col-span-7" />

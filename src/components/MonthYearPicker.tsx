@@ -31,16 +31,20 @@ export function MonthYearPicker({
   value,
   onChange,
   className,
+  fromYear,
 }: {
   value: string;
   onChange: (ym: string) => void;
   className?: string;
+  /** First year offered (default: two years back). */
+  fromYear?: number;
 }) {
   const [yStr, mStr] = value.split("-");
   const year = Number(yStr);
   const monthIdx = Number(mStr) - 1;
   const thisYear = new Date().getFullYear();
-  const years = [thisYear - 2, thisYear - 1, thisYear, thisYear + 1];
+  const first = Math.min(fromYear ?? thisYear - 2, thisYear - 2);
+  const years = Array.from({ length: thisYear + 2 - first }, (_, i) => first + i);
   if (!years.includes(year)) years.push(year);
   years.sort((a, b) => a - b);
 

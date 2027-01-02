@@ -98,6 +98,7 @@ import { fetchAttendanceEntriesForPeriod, type AttendanceEntryFetchRow } from "@
 import { fetchOtherSitePtTotals, fetchOtherSitesWorked, fetchPtAllocations, otherSitePtChanged, ptForSite } from "@/lib/pt-cross-site";
 import { downloadWageSlipPdf, type WageSlipData } from "@/lib/company-documents";
 import { DataPagination, usePagination } from "@/components/DataPagination";
+import { OldMonthGate } from "@/components/old-months/OldMonthGate";
 import { ActiveClientBoundary } from "@/components/ActiveClientBoundary";
 import { errorText } from "@/lib/form-copy";
 
@@ -129,7 +130,12 @@ export const Route = createFileRoute("/admin/payroll/$unitId")({
 
 function ActivePayrollPage() {
   const { unitId } = Route.useParams();
-  return <ActiveClientBoundary unitId={unitId}><PayrollUnitPage /></ActiveClientBoundary>;
+  const { end } = Route.useSearch();
+  return (
+    <OldMonthGate client={unitId} ym={end ? end.slice(0, 7) : null} what="payroll">
+      <ActiveClientBoundary unitId={unitId}><PayrollUnitPage /></ActiveClientBoundary>
+    </OldMonthGate>
+  );
 }
 
 const MONTH_NAMES = [

@@ -4,19 +4,20 @@ import { OurStaffTabs } from "@/components/attendance/OurStaffTabs";
 import { OfficeSalaries } from "@/components/payroll/OfficeSalaries";
 import { TemporaryClientsToggle } from "@/components/TemporaryClientsToggle";
 import { pickTemporary, useTemporaryClientIds } from "@/lib/temporary-clients";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useSessionState } from "@/lib/use-session-state";
 import { useSettled } from "@/lib/use-register-rows";
-import { ChevronRight, History } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { z } from "zod";
 
 import { PayrollTabs } from "@/components/PayrollTabs";
 import { ExitPayDue } from "@/components/payroll/ExitPayDue";
-import { Button } from "@/components/ui/button";
 import { LabeledMultiSelectFilter } from "@/components/MultiSelectFilter";
 import { FinanceCharter } from "@/components/FinanceCharter";
 import { PayrollWindowPeriodPicker } from "@/components/PayrollWindowPeriodPicker";
+import { OldRegister } from "@/components/old-months/OldRegister";
+import { isOldList, OLD_FROM_YEAR } from "@/lib/old-months";
 import { MonthYearPicker } from "@/components/MonthYearPicker";
 import {
   clientSites,
@@ -221,6 +222,7 @@ function PayrollUnitsPage() {
           {showOffices ? null : <TemporaryClientsToggle on={onlyTemporary} count={temporaryCount} onChange={setOnlyTemporary} />}
           <RadiantOfficesToggle on={showOffices} count={officeCount} onChange={setShowOffices} />
           <MonthYearPicker
+            fromYear={OLD_FROM_YEAR}
             className="rounded-full"
             value={`${year}-${String(monthIdx + 1).padStart(2, "0")}`}
             onChange={(ym) => {
@@ -228,19 +230,15 @@ function PayrollUnitsPage() {
               periodSelection.setPeriod(y, m - 1);
             }}
           />
-          <Button asChild variant="outline" className="h-10 shrink-0 rounded-full">
-            <Link to="/admin/payroll/history" aria-label="Old records">
-              <History className="h-4 w-4" />
-              <span className="hidden sm:inline">Old records</span>
-            </Link>
-          </Button>
         </div>
       </div>
 
       {showOffices ? <OurStaffTabs active="payroll" /> : <PayrollTabs />}
       {showOffices ? null : <ExitPayDue />}
 
-      {isLoading ? (
+      {!showOffices && isOldList(year, monthIdx) ? (
+        <OldRegister what="payroll" year={year} monthIdx={monthIdx} startDay={selectedKey === "all" ? undefined : periodSelection.selectedWindow?.windowStartDay} />
+      ) : isLoading ? (
         <div className="space-y-4" aria-busy="true" aria-label="Loading payroll">
           <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (

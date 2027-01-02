@@ -1,4 +1,6 @@
 import { BlankMusterDialog } from "@/components/attendance/BlankMusterDialog";
+import { useOldMonths, ymOf } from "@/lib/old-months";
+import { OldMonthGate } from "@/components/old-months/OldMonthGate";
 import { fetchExpectedPeople, isGreySunday, MUSTER_LEGEND, MUSTER_LINES_NOTE, MUSTER_NOTES, sheetTakesNames, suggestedLine, WEEKDAYS, type ExpectedPerson } from "@/lib/muster-prefill";
 import { roleQuantity } from "@/lib/role-quantity";
 import { undoPlan, undoStillFits, type UndoStep } from "@/lib/attendance-undo";
@@ -241,7 +243,13 @@ function ActiveAttendancePage() {
   const { unitId } = Route.useParams();
   const { start, end, month, year } = Route.useSearch();
   // A new page for every sheet: nothing picked, read or marked on one site or period may carry over to the next.
-  return <ActiveClientBoundary unitId={unitId}><MusterRollPage key={[unitId, start, end, month, year].join("|")} /></ActiveClientBoundary>;
+  // Months before December 2026 open here too, on the same sheet, filled from the old records.
+  const ym = year !== undefined && month !== undefined ? ymOf(year, month) : end ? end.slice(0, 7) : null;
+  return (
+    <OldMonthGate client={unitId} ym={ym} what="attendance">
+      <ActiveClientBoundary unitId={unitId}><MusterRollPage key={[unitId, start, end, month, year].join("|")} /></ActiveClientBoundary>
+    </OldMonthGate>
+  );
 }
 
 const NO_PEOPLE: ExpectedPerson[] = [];
@@ -926,6 +934,8 @@ function MusterRollPage() {
     setMonthIdx(m);
     void navigate({ search: (prev) => ({ ...prev, today: undefined, year: y, month: m, start: dates?.start, end: dates?.end }), replace: true });
   };
+  const { data: oldMonths = [] } = useOldMonths(unitId);
+  const isOldOne = (y: number, m: number) => oldMonths.some((o) => o.y === y && o.m === m + 1);
   const pickMonth = (y: number, m: number) => {
     const late = y > running.year || (y === running.year && m > running.monthIdx);
     if (late || (y === running.year && m === running.monthIdx)) showPeriod(running.year, running.monthIdx, running);
@@ -5064,7 +5074,7 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
               </SelectTrigger>
               <SelectContent>
                 {MONTH_NAMES.map((m, i) => {
-                  if (contractStartDate) {
+                  if (contractStartDate && !isOldOne(year, i)) {
                     const [sy, sm] = contractStartDate.split("-").map(Number);
                     if (year < sy || (year === sy && i < sm - 1)) return null;
                   }
@@ -5083,8 +5093,8 @@ toast.info("Listening… say e.g. \"1 hour 30 minutes\"");
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {[year - 2, year - 1, year, year + 1].map((y) => {
-                  if (contractStartDate) {
+                {[...new Set([...oldMonths.map((o) => o.y), year - 2, year - 1, year, year + 1])].sort((a, b) => a - b).map((y) => {
+                  if (contractStartDate && !oldMonths.some((o) => o.y === y)) {
                     const sy = Number(contractStartDate.split("-")[0]);
                     if (y < sy) return null;
                   }

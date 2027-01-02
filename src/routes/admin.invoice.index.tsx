@@ -12,6 +12,8 @@ import { LabeledMultiSelectFilter } from "@/components/MultiSelectFilter";
 import { FinanceCharter } from "@/components/FinanceCharter";
 import { InvoiceBundlesView } from "@/components/InvoiceBundlesView";
 import { PayrollWindowPeriodPicker } from "@/components/PayrollWindowPeriodPicker";
+import { OldRegister } from "@/components/old-months/OldRegister";
+import { isOldList, OLD_FROM_YEAR } from "@/lib/old-months";
 import { MonthYearPicker } from "@/components/MonthYearPicker";
 import {
   clientSites,
@@ -220,6 +222,7 @@ function InvoiceUnitsPage() {
           />
           <TemporaryClientsToggle on={onlyTemporary} count={temporaryCount} onChange={setOnlyTemporary} />
           <MonthYearPicker
+            fromYear={OLD_FROM_YEAR}
             className="rounded-full"
             value={`${year}-${String(monthIdx + 1).padStart(2, "0")}`}
             onChange={(ym) => {
@@ -230,7 +233,9 @@ function InvoiceUnitsPage() {
         </div>
       </div>
 
-      {isLoading ? (
+      {view === "sites" && isOldList(year, monthIdx) ? (
+        <OldRegister what="invoice" year={year} monthIdx={monthIdx} startDay={selectedKey === "all" ? undefined : periodSelection.selectedWindow?.windowStartDay} />
+      ) : isLoading ? (
         <div className="space-y-4" aria-busy="true" aria-label="Loading invoice">
           <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (

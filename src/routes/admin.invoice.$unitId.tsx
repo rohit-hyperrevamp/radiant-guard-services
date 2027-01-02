@@ -87,6 +87,7 @@ import {
 } from "@/lib/invoice-split";
 import { contractMonthlyBilling, invoiceMonthlyRateLabel } from "@/lib/contract-rate-display";
 import { invoiceQueryFreshness } from "@/lib/invoice-query-freshness";
+import { OldMonthGate } from "@/components/old-months/OldMonthGate";
 import { ActiveClientBoundary } from "@/components/ActiveClientBoundary";
 import { computeInvoiceUnit, contractHeadCounts, invoiceLineMath, invoicePartRows, invoiceUnitTaxable, unbilledInvoiceRows, loadFormulaMastersFor, loadInvoiceGlobals, loadInvoiceUnitData } from "@/lib/invoice-engine";
 import { errorMessage, errorText } from "@/lib/form-copy";
@@ -123,7 +124,12 @@ export const Route = createFileRoute("/admin/invoice/$unitId")({
 
 function ActiveInvoicePage() {
   const { unitId } = Route.useParams();
-  return <ActiveClientBoundary unitId={unitId}><PayrollUnitPage /></ActiveClientBoundary>;
+  const { end } = Route.useSearch();
+  return (
+    <OldMonthGate client={unitId} ym={end ? end.slice(0, 7) : null} what="invoice">
+      <ActiveClientBoundary unitId={unitId}><PayrollUnitPage /></ActiveClientBoundary>
+    </OldMonthGate>
+  );
 }
 
 const MONTH_NAMES = [
