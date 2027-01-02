@@ -20,6 +20,10 @@ export type CopySpec = {
   /** file: the month of the register. */
   month?: string;
   per?: number;
+  /** Parts of the record that only repeat another list; left out to keep the copy small. */
+  drop?: string[];
+  /** The list is asked through its search form (only Pages' "paginated" lists, which never save anything). */
+  search?: boolean;
 };
 
 const NEVER = /generate|create|delete|destroy|remove|approve|reject|send|sync|upload|import|duplicate|logout|\.\.|\/\//i;
@@ -67,7 +71,9 @@ export function copyRow(spec: CopySpec, r: unknown, index = 0) {
   const own = Number(first(r, a.id ?? ["id"]) ?? NaN);
   const id = Number.isFinite(own) ? own : spec.offset ? index + 1 : NaN;
   if (!Number.isFinite(id)) return null;
-  const date = pagesDay(first(r, a.date));
+  // Some lists carry the payroll month as two numbers, "month" and "year".
+  const split = a.date?.includes("year+month") ? `${Number(at(r, "year"))}-${String(Number(at(r, "month"))).padStart(2, "0")}` : null;
+  const date = pagesDay(split && /^20\d\d-(0[1-9]|1[0-2])$/.test(split) ? split : first(r, a.date));
   if (spec.until && date && date.slice(0, 7) > spec.until) return null;
   const amount = first(r, a.amount);
   const n = amount == null ? NaN : Number(String(amount).replace(/,/g, ""));
@@ -77,7 +83,7 @@ export function copyRow(spec: CopySpec, r: unknown, index = 0) {
     employee_code: code(first(r, a.employee)), client_code: code(first(r, a.client)),
     name: text(first(r, a.name)), record_date: date, title: text(first(r, a.title)) ?? spec.title ?? null,
     amount: Number.isFinite(n) ? n : null, status: text(first(r, a.status)),
-    details: cleanRecord(r) as Record<string, unknown>,
+    details: cleanRecord(spec.drop ? Object.fromEntries(Object.entries(r as object).filter(([k]) => !spec.drop!.includes(k))) : r) as Record<string, unknown>,
   };
 }
 
@@ -87,6 +93,33 @@ export function pageOf(j: unknown): { rows: unknown[]; last: number; total: numb
   const box = o.meta?.last_page != null ? o.meta : o.last_page != null ? o : o.data?.last_page != null ? o.data : null;
   const rows: unknown[] = Array.isArray(j) ? j : Array.isArray(o.data) ? o.data : Array.isArray(o.data?.data) ? o.data.data : [];
   return { rows, last: Number(box?.last_page ?? 1), total: Number(box?.total ?? rows.length) };
+}
+
+/**
+ * One part of a list. A single broken record makes Pages refuse the whole part, so a refused part is
+ * asked again in halves until only the broken record is left out. `broken` holds their places in the list.
+ */
+export async function readPart(ask: (per: number, page: number) => Promise<unknown>, per: number, page: number): Promise<{ rows: unknown[]; last: number; total: number; broken: number[] }> {
+  const inner = async (size: number, no: number): Promise<{ rows: unknown[]; total: number; broken: number[] }> => {
+    try {
+      const p = pageOf(await ask(size, no));
+      return { rows: p.rows, total: p.total, broken: [] };
+    } catch (e) {
+      if (!/\(500\)/.test(String((e as Error)?.message ?? e))) throw e;
+      if (size === 1) return { rows: [], total: 0, broken: [no] };
+      const a = await inner(size / 2, no * 2 - 1);
+      const b = await inner(size / 2, no * 2);
+      return { rows: [...a.rows, ...b.rows], total: Math.max(a.total, b.total), broken: [...a.broken, ...b.broken] };
+    }
+  };
+  if (per & (per - 1)) {
+    const p = pageOf(await ask(per, page));
+    return { ...p, broken: [] };
+  }
+  const r = await inner(per, page);
+  // Everything refused, down to single records: Pages itself is not answering.
+  if (r.broken.length === per && per > 1) throw new Error("Pages refused the whole part");
+  return { ...r, last: Math.max(1, Math.ceil(r.total / per)) };
 }
 
 /** What a downloaded file really is, by its first bytes; null = not a file (an error page or nothing). */

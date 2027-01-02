@@ -7,10 +7,12 @@ alter table public.pages_copy_jobs enable row level security;
 revoke all on public.pages_copy_jobs from public, anon, authenticated;
 grant select, insert, update on public.pages_copy_jobs to service_role;
 
--- Monthly wage, salary and compliance files of Pages: private, for people who may see Payroll.
+-- Monthly wage, salary and compliance files of Pages hold bank, PF and ESIC numbers: private, for people
+-- who may see Payroll and hidden details (Super Admin, or the employees view_sensitive switch).
 insert into storage.buckets (id, name, public) values ('pages-registers', 'pages-registers', false) on conflict (id) do nothing;
 drop policy if exists "old registers read" on storage.objects;
 create policy "old registers read" on storage.objects for select to authenticated
   using (bucket_id = 'pages-registers' and (select public.current_user_is_backoffice())
-    and ((select public.is_admin_user()) or (select public.current_user_module_access('payroll', 'view'))));
+    and ((select public.current_user_is_super_admin())
+      or ((select public.current_user_module_access('payroll', 'view')) and (select public.current_user_explicit_permission('employees', 'view_sensitive', 'view')))));
 notify pgrst, 'reload schema';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanRecord, copyRow, fileKind, pageOf, pagesDay, safePagesPath, type CopySpec } from "./pages-copy";
+import { cleanRecord, copyRow, fileKind, pageOf, pagesDay, readPart, safePagesPath, type CopySpec } from "./pages-copy";
 
 const spec: CopySpec = { path: "/api/employee-deduction-payment", what: "list", kind: "deduction_recovery", module: "payroll", until: "2026-11", at: { employee: ["employee.employee_id"], name: ["employee.name"], date: ["installment_date"], title: ["deduction_type.name"], amount: ["amount"], status: ["payment_mode"] } };
 
@@ -26,6 +26,24 @@ describe("copying the old Pages lists", () => {
     const s = JSON.stringify(cleanRecord({ note: "call 98765 43210, PAN ABCDE1234F", e_invoice_password: "x1", bank_account_no: "123456789012", bank_upi_id: "a@b", ref: 9876543210, ok: "Yes" }));
     expect(s).not.toMatch(/98765|ABCDE|x1|1234567|a@b/);
     expect(s).toContain("Yes");
+  });
+  it("takes the payroll month and leaves repeated parts out", () => {
+    const r = copyRow({ ...spec, at: { ...spec.at, date: ["year+month", "installment_date"] }, drop: ["again"] }, { id: 1, month: 5, year: 2024, installment_date: "2024-06-07", again: { a: 1 } });
+    expect(r).toMatchObject({ record_date: "2024-05-01" });
+    expect(r!.details).not.toHaveProperty("again");
+    expect(copyRow({ ...spec, at: { date: ["year+month"] } }, { id: 1, month: 12, year: 2026 })).toBeNull();
+  });
+  it("leaves out only the broken record of a refused part", async () => {
+    const ask = async (per: number, page: number) => {
+      const from = (page - 1) * per;
+      if (from <= 5 && 5 < from + per) throw new Error("Pages /x failed (500)");
+      return { data: Array.from({ length: per }, (_, i) => from + i).filter((n) => n < 20), total: 20, last_page: 1 };
+    };
+    const p = await readPart(ask, 16, 1);
+    expect(p.rows).toEqual([0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    expect(p).toMatchObject({ broken: [6], last: 2, total: 20 });
+    await expect(readPart(async () => { throw new Error("x failed (500)"); }, 4, 1)).rejects.toThrow("whole part");
+    await expect(readPart(async () => { throw new Error("x failed (401)"); }, 4, 1)).rejects.toThrow("401");
   });
   it("reads every shape of list", () => {
     expect(pageOf({ data: [1, 2], last_page: 4, total: 8 })).toEqual({ rows: [1, 2], last: 4, total: 8 });

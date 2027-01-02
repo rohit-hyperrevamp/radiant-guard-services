@@ -159,6 +159,7 @@ export function OldRecordDetail({ record, kindLabel }: { record: OldRecord; kind
 
 /** The copied file, opened through a five-minute link. */
 function OpenFile({ path, name }: { path: string; name: string }) {
+  const { canExplicit, isSuperAdmin } = useCurrentPermissions();
   const [busy, setBusy] = useState(false);
   const show = async () => {
     setBusy(true);
@@ -174,6 +175,8 @@ function OpenFile({ path, name }: { path: string; name: string }) {
       setBusy(false);
     }
   };
+  if (path.startsWith("pages-registers/") && !isSuperAdmin && !canExplicit("employees", "view_sensitive"))
+    return <p className="text-sm text-muted-foreground">This file has bank, PF and ESIC numbers. Only people with access to hidden details can open it.</p>;
   return <Button className="w-fit rounded-full" disabled={busy} onClick={() => void show()}>{busy ? "Opening" : "View file"}</Button>;
 }
 

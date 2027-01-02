@@ -13,7 +13,7 @@ import {
   type PagesExit,
 } from "@/lib/pages-employee-sync";
 import { countAnswer, PAGES_LISTS, type PagesCount } from "@/lib/pages-review";
-import { cleanRecord, copyRow, fileKind, pageOf, safePagesPath, type CopySpec } from "@/lib/pages-copy";
+import { cleanRecord, copyRow, fileKind, readPart, safePagesPath, type CopySpec } from "@/lib/pages-copy";
 import { fillOnlyPatch, profileFromPages } from "@/lib/pages-employee-profile";
 
 // Nightly Pages Payroll -> Radiant employee sync (pg_cron, day end). Pages is only READ.
@@ -446,7 +446,10 @@ async function runCopyJobs(get: PagesClient, admin: any, userId: string, budgetM
       }
       for (let last = page; page <= last && left() > 15_000; page++) {
         const join = spec.path.includes("?") ? "&" : "?";
-        const part = pageOf(await get(`${spec.path}${join}per_page=${spec.per ?? 500}&page=${page}&paginate=true&user_id=${userId}`));
+        const part = await readPart((per, no) => spec.search && /\/paginated$/.test(spec.path)
+          ? get(`${spec.path}/${per}`, { page: no, per_page: per, paginate: true, searchQuery: "", user_id: Number(userId) })
+          : get(`${spec.path}${join}per_page=${per}&page=${no}&paginate=true&user_id=${userId}`), spec.per ?? 500, page);
+        if (part.broken.length) missing = [...missing, ...part.broken.map((n) => ({ broken_in_pages: n }))].slice(0, 5000);
         last = part.last;
         const rows = part.rows.map((r, i) => copyRow(spec, r, (page - 1) * (spec.per ?? 500) + i)).filter((r) => r != null) as any[];
         skipped += part.rows.length - rows.length;
@@ -530,7 +533,11 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
             if (mode === "old") return Response.json(await copyOldPeople(get, supabaseAdmin as any, 200_000));
             const result = await copyProfilesAndFiles(get, supabaseAdmin as any, 200_000);
             // Everyone in Radiant is done: carry on with the people only Pages knows.
-            if (!result.employees) return Response.json(await copyOldPeople(get, supabaseAdmin as any, 200_000));
+            if (!result.employees) {
+              const old = await copyOldPeople(get, supabaseAdmin as any, 200_000);
+              // And when those are done too, whatever is still open of the old lists and registers.
+              return Response.json(old.old_people || old.left ? old : await runCopyJobs(get, supabaseAdmin as any, process.env["PAGES_USER_ID"] ?? "38217", 190_000));
+            }
             return Response.json(result);
           } catch (e) {
             return Response.json({ error: errorText(e) }, { status: 500 });
