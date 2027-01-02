@@ -1,0 +1,102 @@
+/**
+ * Copies the rest of the old Pages Payroll account into Radiant, job by job (`pages_copy_jobs`, server only).
+ * A job names one list or one monthly file and where its parts stand; Pages is only ever read.
+ */
+export type CopySpec = {
+  /** Address in Pages, starting with "/". */
+  path: string;
+  /** list: save every record. check: only note the records Radiant lacks. file: save the file itself. */
+  what: "list" | "check" | "file";
+  kind: string;
+  module?: "employees" | "payroll" | "contracts" | "inventory" | "inventory_cost" | "invoice";
+  /** Where each column stands in the record, e.g. "employee.employee_id"; several places are tried in order. */
+  at?: Partial<Record<"id" | "employee" | "client" | "name" | "date" | "title" | "amount" | "status" | "file", string[]>>;
+  /** Shown as the detail when the record has none. */
+  title?: string;
+  /** Lists without their own number series: added to the record's number. */
+  offset?: number;
+  /** Nothing after this month is copied, "2026-11". */
+  until?: string;
+  /** file: the month of the register. */
+  month?: string;
+  per?: number;
+};
+
+const NEVER = /generate|create|delete|destroy|remove|approve|reject|send|sync|upload|import|duplicate|logout|\.\.|\/\//i;
+/** Only reading addresses on Pages itself; anything that could change something there is refused. */
+export const safePagesPath = (path: string) => /^\/(api|paysheet-reports|attendance\/reports|employee-reports|client-reports|employee-termination-reports|employee-deduction-reports|inventory\/reports)\//.test(path) && !NEVER.test(path.split("?")[0]);
+
+/** Hidden personal details, logins, file addresses and passwords never enter the old lists. */
+const DROP = /pass(word|code)|username|token|secret|aadha|adhaar|(^|_)bank_|bank_acc|licen[cs]e_no|voter|passport|with_contact|emergency|caste|religion|disab|vaccin|pf_(no|contribution)|(^|_)pan(_|$)|uan|epf|esic|(^|_)dob|birth|mobile|phone|email|account|ifsc|upi|_path|url|image|landline|fax|(^|_)age$|one_time|user$|user_id|deleted_at|resource_approval/i;
+const HIDDEN = /(?<![\dA-Z])(?:\+?91[- ]?)?[6-9]\d{4}[ -]?\d{5}(?!\d)|(?<!\d)\d{4}[ -]?\d{4}[ -]?\d{4}(?!\d)|\b[A-Z]{5}\d{4}[A-Z]\b|[\w.+-]+@[\w-]+\.[\w.]+/g;
+const masked = (t: string) => t.replace(HIDDEN, "(hidden)").split("\u0000").join("");
+
+/** The day in India a Pages value stands for; Pages saves midnight in India as 18:30 the day before. */
+export function pagesDay(v: unknown): string | null {
+  const s = String(v ?? "");
+  if (/^\d{4}-\d\d$/.test(s)) return `${s}-01`;
+  if (/^\d{4}-\d\d-\d\dT/.test(s)) {
+    const d = new Date(Date.parse(`${s.slice(0, 19)}Z`) + 330 * 60_000);
+    return Number.isNaN(d.getTime()) || d.getUTCFullYear() < 2001 ? null : d.toISOString().slice(0, 10);
+  }
+  return /^\d{4}-\d\d-\d\d/.test(s) ? s.slice(0, 10) : null;
+}
+
+export function cleanRecord(x: unknown): unknown {
+  if (Array.isArray(x)) return x.map(cleanRecord);
+  if (x && typeof x === "object")
+    return Object.fromEntries(Object.entries(x).filter(([k, v]) => !DROP.test(k) && v != null && v !== "" && !(typeof v === "object" && !Object.keys(v as object).length)).map(([k, v]) => [k, cleanRecord(v)]));
+  if (typeof x === "string") return /^\d{4}-\d\d-\d\dT/.test(x) ? pagesDay(x) : masked(x);
+  if (typeof x === "number" && Number.isInteger(x) && masked(String(x)) !== String(x)) return "(hidden)";
+  return x;
+}
+
+const at = (r: unknown, path: string): unknown => path.split(".").reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined), r);
+const first = (r: unknown, paths: string[] = []) => {
+  for (const p of paths) {
+    const v = at(r, p);
+    if (v != null && v !== "") return typeof v === "object" ? ((v as { label?: unknown; name?: unknown }).label ?? (v as { name?: unknown }).name ?? null) : v;
+  }
+  return null;
+};
+const text = (v: unknown) => (v == null || v === "" ? null : masked(String(v)).trim().slice(0, 400) || null);
+
+/** One Pages record as a line of `pages_record_archive`; null when it has no number or lies after `until`. */
+export function copyRow(spec: CopySpec, r: unknown, index = 0) {
+  const a = spec.at ?? {};
+  const own = Number(first(r, a.id ?? ["id"]) ?? NaN);
+  const id = Number.isFinite(own) ? own : spec.offset ? index + 1 : NaN;
+  if (!Number.isFinite(id)) return null;
+  const date = pagesDay(first(r, a.date));
+  if (spec.until && date && date.slice(0, 7) > spec.until) return null;
+  const amount = first(r, a.amount);
+  const n = amount == null ? NaN : Number(String(amount).replace(/,/g, ""));
+  const code = (v: unknown) => (v == null || v === "" ? null : String(v).slice(0, 40));
+  return {
+    kind: spec.kind, module: spec.module ?? "payroll", source_id: id + (spec.offset ?? 0),
+    employee_code: code(first(r, a.employee)), client_code: code(first(r, a.client)),
+    name: text(first(r, a.name)), record_date: date, title: text(first(r, a.title)) ?? spec.title ?? null,
+    amount: Number.isFinite(n) ? n : null, status: text(first(r, a.status)),
+    details: cleanRecord(r) as Record<string, unknown>,
+  };
+}
+
+/** The records of an answer and how many parts the list has. */
+export function pageOf(j: unknown): { rows: unknown[]; last: number; total: number } {
+  const o = (j ?? {}) as Record<string, any>;
+  const box = o.meta?.last_page != null ? o.meta : o.last_page != null ? o : o.data?.last_page != null ? o.data : null;
+  const rows: unknown[] = Array.isArray(j) ? j : Array.isArray(o.data) ? o.data : Array.isArray(o.data?.data) ? o.data.data : [];
+  return { rows, last: Number(box?.last_page ?? 1), total: Number(box?.total ?? rows.length) };
+}
+
+/** What a downloaded file really is, by its first bytes; null = not a file (an error page or nothing). */
+export function fileKind(b: Uint8Array): "xlsx" | "pdf" | "xls" | "png" | "jpg" | "csv" | null {
+  if (b.length < 20) return null;
+  if (b[0] === 0x50 && b[1] === 0x4b) return "xlsx";
+  if (b[0] === 0x25 && b[1] === 0x50) return "pdf";
+  if (b[0] === 0xd0 && b[1] === 0xcf) return "xls";
+  if (b[0] === 0x89 && b[1] === 0x50) return "png";
+  if (b[0] === 0xff && b[1] === 0xd8) return "jpg";
+  const head = new TextDecoder().decode(b.slice(0, 200)).trim();
+  return !head || /^[<{[]/.test(head) ? null : "csv";
+}

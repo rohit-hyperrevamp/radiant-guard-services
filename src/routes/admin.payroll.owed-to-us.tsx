@@ -38,7 +38,7 @@ function OwedToUsPage() {
     <div className="space-y-4">
       <PageHeader
         tabs={<PayrollTabs />}
-        actions={<OldRecordsButton label="Old deductions" kinds={["deduction", "salary_month", "extra_duty", "salary_payment"]} />}
+        actions={<OldRecordsButton label="Old deductions" kinds={["deduction", "deduction_recovery", "salary_month", "extra_duty", "salary_payment"]} />}
         title="Penalties & recoveries"
         description="What employees owe Radiant — uniform, advances, loans, fines and fees — and how much payroll has recovered."
         crumbs={crumbs}

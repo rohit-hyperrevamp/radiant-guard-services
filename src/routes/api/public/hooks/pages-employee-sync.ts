@@ -13,6 +13,7 @@ import {
   type PagesExit,
 } from "@/lib/pages-employee-sync";
 import { countAnswer, PAGES_LISTS, type PagesCount } from "@/lib/pages-review";
+import { cleanRecord, copyRow, fileKind, pageOf, safePagesPath, type CopySpec } from "@/lib/pages-copy";
 import { fillOnlyPatch, profileFromPages } from "@/lib/pages-employee-profile";
 
 // Nightly Pages Payroll -> Radiant employee sync (pg_cron, day end). Pages is only READ.
@@ -43,7 +44,7 @@ class Jar {
 }
 
 /** `search` is given only for the lists Pages shows through a search form (its "paginated" addresses). */
-type PagesClient = (path: string, search?: Record<string, unknown>) => Promise<any>;
+type PagesClient = ((path: string, search?: Record<string, unknown>) => Promise<any>) & { raw: (path: string, timeoutMs: number) => Promise<Response> };
 
 async function signIn(email: string, password: string): Promise<PagesClient> {
   const jar = new Jar();
@@ -83,7 +84,7 @@ async function signIn(email: string, password: string): Promise<PagesClient> {
   // Pages allows 100 API requests a minute: keep ≥ 650 ms between calls, wait out a 429.
   let lastCall = 0;
   const pause = (ms: number) => new Promise((res) => setTimeout(res, ms));
-  return async (path: string, search?: Record<string, unknown>) => {
+  const call = async (path: string, search?: Record<string, unknown>, timeoutMs = 60_000, accept?: string) => {
     for (let attempt = 0; ; attempt++) {
       // Reserve the next slot first so parallel callers never fire together.
       const now = Date.now();
@@ -91,7 +92,7 @@ async function signIn(email: string, password: string): Promise<PagesClient> {
       lastCall = at;
       if (at > now) await pause(at - now);
       const r = await fetch(`${BASE}${path}`, {
-        signal: AbortSignal.timeout(60_000),
+        signal: AbortSignal.timeout(timeoutMs),
         ...(search ? { method: "POST", body: JSON.stringify(search) } : {}),
         headers: {
           ...(search ? { "Content-Type": "application/json" } : {}),
@@ -100,6 +101,7 @@ async function signIn(email: string, password: string): Promise<PagesClient> {
           Cookie: jar.header(),
           "X-XSRF-TOKEN": jar.xsrf(),
           ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+          ...(accept ? { Accept: accept } : {}),
         },
       });
       jar.take(r);
@@ -110,9 +112,12 @@ async function signIn(email: string, password: string): Promise<PagesClient> {
       if (r.status === 401 || r.status === 419)
         throw new Error("Pages session refused (sign-in details?)");
       if (!r.ok) throw new Error(`Pages ${path.split("?")[0]} failed (${r.status})`);
-      return r.json();
+      return r;
     }
   };
+  return Object.assign(async (path: string, search?: Record<string, unknown>) => (await call(path, search)).json(), {
+    raw: (path: string, timeoutMs: number) => call(path, undefined, timeoutMs, "*/*"),
+  });
 }
 
 async function readPages(get: PagesClient, userId: string) {
@@ -390,6 +395,93 @@ async function countPagesLists(get: PagesClient, userId: string, from: number, b
   return { lists: PAGES_LISTS.length, from, done: counts.length, counts };
 }
 
+const REGISTERS = "pages-registers";
+
+/** One file of Pages into the private register store; answers where it lies. Some reports come as a link to the file. */
+async function saveFile(get: PagesClient, db: any, url: string, name: string, timeoutMs: number): Promise<string> {
+  let res = /^https:\/\//.test(url) ? await fetch(url, { signal: AbortSignal.timeout(60_000) }) : await get.raw(url, timeoutMs);
+  let buf = new Uint8Array(await res.arrayBuffer());
+  if (buf[0] === 0x7b) {
+    const j = JSON.parse(new TextDecoder().decode(buf)) as Record<string, any>;
+    const link = j.data?.temp_url ?? j.temp_url ?? j.url;
+    if (typeof link !== "string" || !/^https:\/\//.test(link)) throw new Error(`no file: ${String(j.message ?? "").slice(0, 160)}`);
+    res = await fetch(link, { signal: AbortSignal.timeout(60_000) });
+    buf = new Uint8Array(await res.arrayBuffer());
+  }
+  const ext = fileKind(buf);
+  if (!res.ok || !ext) throw new Error(`no file (${res.status}, ${buf.length} bytes)`);
+  const path = `${name}.${ext}`;
+  const up = await db.storage.from(REGISTERS).upload(path, buf, { upsert: true, contentType: res.headers.get("content-type") ?? undefined });
+  if (up.error) throw new Error(`upload ${up.error.message}`);
+  return `${REGISTERS}/${path}`;
+}
+
+/** The rest of Pages, job by job; each job remembers its next part, so a stopped run carries on where it was. */
+async function runCopyJobs(get: PagesClient, admin: any, userId: string, budgetMs: number) {
+  const started = Date.now();
+  const left = () => budgetMs - (Date.now() - started);
+  const db = admin as { from: (t: string) => any; storage: any };
+  const { data: todo, error } = await db.from("pages_copy_jobs").select("*").is("done_at", null).lt("tries", 4).order("sort").order("id").limit(60);
+  if (error) throw new Error(error.message);
+  const ran: string[] = [];
+  const mark = async (id: string, patch: Record<string, unknown>) => {
+    const { error: e } = await db.from("pages_copy_jobs").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);
+    if (e) throw new Error(e.message);
+  };
+  await pool((todo ?? []) as any[], 3, async (job) => {
+    if (left() < 20_000) return;
+    const spec = job.spec as CopySpec;
+    ran.push(job.id);
+    let page = Number(job.next_page);
+    let saved = Number(job.saved);
+    let skipped = Number(job.skipped);
+    let missing: unknown[] = job.missing ?? [];
+    try {
+      if (!safePagesPath(spec.path)) throw new Error("address not allowed");
+      if (spec.what === "file") {
+        const file_path = await saveFile(get, db, spec.path, `${spec.kind}/${job.id.replace(/[^a-z0-9_-]+/gi, "_")}`, Math.max(20_000, left() - 15_000));
+        const { error: e } = await db.from("pages_record_archive").upsert({ kind: spec.kind, module: spec.module ?? "payroll", source_id: spec.offset, name: spec.title, title: spec.title, record_date: `${spec.month}-01`, details: { month: spec.month }, file_path }, { onConflict: "kind,source_id" });
+        if (e) throw new Error(e.message);
+        return void (await mark(job.id, { saved: 1, total: 1, problem: null, done_at: new Date().toISOString() }));
+      }
+      for (let last = page; page <= last && left() > 15_000; page++) {
+        const join = spec.path.includes("?") ? "&" : "?";
+        const part = pageOf(await get(`${spec.path}${join}per_page=${spec.per ?? 500}&page=${page}&paginate=true&user_id=${userId}`));
+        last = part.last;
+        const rows = part.rows.map((r, i) => copyRow(spec, r, (page - 1) * (spec.per ?? 500) + i)).filter((r) => r != null) as any[];
+        skipped += part.rows.length - rows.length;
+        if (spec.what === "check") {
+          for (let i = 0; i < rows.length; i += 200) {
+            const ids = rows.slice(i, i + 200).map((r) => r.source_id);
+            const q = spec.kind === "payslip" ? db.from("pages_payslip_archive").select("id:source_paysheet_id").in("source_paysheet_id", ids) : db.from("pages_record_archive").select("id:source_id").eq("kind", spec.kind).in("source_id", ids);
+            const { data, error: e } = await q;
+            if (e) throw new Error(e.message);
+            const have = new Set((data ?? []).map((x: any) => String(x.id)));
+            missing = [...missing, ...rows.slice(i, i + 200).filter((r) => !have.has(String(r.source_id))).map((r) => ({ id: r.source_id, date: r.record_date, emp: r.employee_code, client: r.client_code, amount: r.amount }))].slice(0, 5000);
+          }
+        } else {
+          const lines: any[] = [];
+          for (const [i, r] of part.rows.entries()) {
+            const row = copyRow(spec, r, (page - 1) * (spec.per ?? 500) + i);
+            if (!row) continue;
+            const url = spec.at?.file?.map((p) => p.split(".").reduce<any>((o, k) => o?.[k], r)).find((v) => typeof v === "string" && /^https:/.test(v));
+            lines.push(url ? { ...row, file_path: await saveFile(get, db, url, `${spec.kind}/${row.source_id}`, 60_000) } : row);
+          }
+          if (lines.length) {
+            const { error: e } = await db.from("pages_record_archive").upsert(lines, { onConflict: "kind,source_id" });
+            if (e) throw new Error(e.message);
+          }
+        }
+        saved += rows.length;
+        await mark(job.id, { next_page: page + 1, last_page: last, total: part.total, saved, skipped, missing, problem: null, tries: 0, ...(page >= last ? { done_at: new Date().toISOString() } : {}) });
+      }
+    } catch (e) {
+      await mark(job.id, { tries: Number(job.tries) + 1, problem: errorText(e).slice(0, 400) });
+    }
+  });
+  return { ran: ran.length, left: (todo ?? []).length };
+}
+
 export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
   server: {
     handlers: {
@@ -407,10 +499,12 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
         let dryRun = false;
         let mode = "employees";
         let from = 0;
+        let path = "";
         try {
-          const body = (await request.json()) as { dryRun?: boolean; mode?: string; from?: number };
+          const body = (await request.json()) as { dryRun?: boolean; mode?: string; from?: number; path?: string };
           dryRun = !!body?.dryRun;
-          if (body?.mode === "files" || body?.mode === "old" || body?.mode === "count") mode = body.mode;
+          if (["files", "old", "count", "copy", "probe"].includes(body?.mode ?? "")) mode = body.mode as string;
+          path = String(body?.path ?? "");
           from = Math.max(0, Number(body?.from) || 0);
         } catch {
           /* empty body */
@@ -423,6 +517,16 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
               throw new Error("Pages sign-in not configured (PAGES_EMAIL / PAGES_PASSWORD)");
             const get = await signIn(email, password);
             if (mode === "count") return Response.json(await countPagesLists(get, process.env["PAGES_USER_ID"] ?? "38217", from, 180_000));
+            if (mode === "copy") return Response.json(await runCopyJobs(get, supabaseAdmin as any, process.env["PAGES_USER_ID"] ?? "38217", 200_000));
+            if (mode === "probe") {
+              // What one address answers, with every hidden detail taken out: to set up a copy job.
+              if (!safePagesPath(path)) return Response.json({ error: "address not allowed" }, { status: 400 });
+              const began = Date.now();
+              const res = await get.raw(path, 200_000);
+              const buf = new Uint8Array(await res.arrayBuffer());
+              const json = buf[0] === 0x7b || buf[0] === 0x5b ? cleanRecord(JSON.parse(new TextDecoder().decode(buf))) : null;
+              return Response.json({ status: res.status, ms: Date.now() - began, bytes: buf.length, type: res.headers.get("content-type"), file: fileKind(buf), body: json ? JSON.stringify(json).slice(0, 4000) : null });
+            }
             if (mode === "old") return Response.json(await copyOldPeople(get, supabaseAdmin as any, 200_000));
             const result = await copyProfilesAndFiles(get, supabaseAdmin as any, 200_000);
             // Everyone in Radiant is done: carry on with the people only Pages knows.
