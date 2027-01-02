@@ -103,6 +103,7 @@ interface SpeechRecognitionLike {
 }
 import { z } from "zod";
 import { requestExport } from "@/lib/csv-export";
+import { fetchPeriodContract } from "@/lib/period-contract";
 import { supabase } from "@/integrations/supabase/client";
 import { getReference } from "@/lib/reference-data";
 import { logActivity } from "@/lib/activity-log";
@@ -498,10 +499,16 @@ function MusterRollPage() {
     () => new Set(((unit as { ph_excluded_days?: string[] | null } | null | undefined)?.ph_excluded_days ?? []).map(String)),
     [unit],
   );
+  // Read again just before writing, so a colleague's change for someone else is not lost.
+  const savedPhList = async (column: "ph_excluded_days" | "ph_excluded_candidate_ids"): Promise<string[]> => {
+    const { data, error } = await supabase.from("units").select(column as never).eq("id", unitId).single();
+    if (error) throw error;
+    return ((data as unknown as Record<string, string[] | null>)[column] ?? []).map(String);
+  };
   const phDayToggle = useMutation({
     mutationFn: async ({ candidateId, date, off }: { candidateId: string; date: string; off: boolean }) => {
       const key = `${candidateId}|${date}`;
-      const next = new Set(phDayOff);
+      const next = new Set(await savedPhList("ph_excluded_days"));
       if (off) next.add(key);
       else next.delete(key);
       const { error } = await supabase
@@ -528,7 +535,7 @@ function MusterRollPage() {
   });
   const phEmpToggle = useMutation({
     mutationFn: async ({ candidateId, exclude }: { candidateId: string; exclude: boolean }) => {
-      const next = new Set(phExcluded);
+      const next = new Set(await savedPhList("ph_excluded_candidate_ids"));
       if (exclude) next.add(candidateId);
       else next.delete(candidateId);
       const { error } = await supabase
@@ -771,10 +778,13 @@ function MusterRollPage() {
         .select("id, payroll_window_id, start_date, end_date, status, record_type, contract_resources(id, designation_id, quantity, sort_order, payroll_day_base_id, billing_day_base_id)" as "id, payroll_window_id, start_date, end_date, status, record_type")
         .eq("unit_id", unitId)
         .eq("record_type", "client")
-        .eq("status", "active")
+        // An expired contract still rules the months it covered (same choice as payroll and the invoice).
+        .in("status", ["active", "expired"])
         .lte("start_date", viewedMonthEnd)
         .or(`end_date.is.null,end_date.gte.${viewedMonthStart}`)
         .order("start_date", { ascending: false })
+        .order("status", { ascending: true })
+        .order("created_at", { ascending: false })
         .order("sort_order" as "start_date", { ascending: true, referencedTable: "contract_resources" })
         .limit(1);
       if (error) throw error;
@@ -820,12 +830,13 @@ function MusterRollPage() {
         // choice, e.g. L&T from 21-Nov-2026), same as payroll and the invoice.
         const resIds = rows.map((x) => x.id).filter(Boolean) as string[];
         if (resIds.length) {
-          const { data: revs } = await supabase
+          const { data: revs, error: revsErr } = await supabase
             .from("contract_rate_revisions" as never)
             .select("resource_id, effective_from, effective_to, payroll_day_base_id, billing_day_base_id")
             .in("resource_id", resIds)
             .in("status", ["approved", "expired"])
             .lte("effective_from", viewedMonthEnd);
+          if (revsErr) throw revsErr;
           const inForce = new Map<string, { effective_from: string; payroll_day_base_id: string | null; billing_day_base_id?: string | null }>();
           for (const v of (revs ?? []) as Array<{ resource_id: string; effective_from: string; effective_to: string | null; payroll_day_base_id: string | null; billing_day_base_id?: string | null }>) {
             if (v.effective_to && v.effective_to < viewedMonthEnd) continue;
@@ -949,17 +960,9 @@ function MusterRollPage() {
     queryKey: ["attendance-wo-as-present", unitId, periodStart, periodEnd],
     enabled: Boolean(periodUnitId),
     queryFn: async () => {
-      const { data } = await supabase
-        .from("client_contracts")
-        .select("wo_as_present" as never)
-        .eq("unit_id", unitId)
-        .eq("record_type", "client")
-        .eq("status", "active")
-        .lte("start_date", periodEnd)
-        .or(`end_date.is.null,end_date.gte.${periodStart}`)
-        .order("start_date", { ascending: false })
-        .limit(1);
-      return Boolean(((data ?? [])[0] as { wo_as_present?: boolean } | undefined)?.wo_as_present);
+      // Same contract as the payroll engine and the invoice (an expired contract still rules its own months).
+      const contract = await fetchPeriodContract<{ wo_as_present?: boolean }>(unitId, periodStart, periodEnd, "wo_as_present");
+      return Boolean(contract?.wo_as_present);
     },
   });
 
@@ -1459,7 +1462,9 @@ function MusterRollPage() {
         const { error } = await supabase
           .from("attendance_sheets" as never)
           .update(base as never)
-          .eq("id", sheet.id);
+          .eq("id", sheet.id)
+          .select("id")
+          .single();
         if (error) throw error;
       } else {
         const { error } = await supabase.from("attendance_sheets" as never).insert(base as never);

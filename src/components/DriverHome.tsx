@@ -333,7 +333,8 @@ function DriverHomeScreen() {
         .from("driver_trips" as never)
         .select("id,trip_date,from_location,to_location,purpose,purpose_kind,passengers,start_time,end_time,status,vehicle_id,decline_reason,trip_kind,started_at,reached_at,waiting_at,return_at,completed_at,start_km,end_km,route_km")
         .eq("driver_id", me.id!)
-        .gte("trip_date", shiftDate(today, -2))
+        // A ride still open stays listed until it is completed, however old it is.
+        .or(`trip_date.gte.${shiftDate(today, -2)},status.in.(accepted,started)`)
         .order("trip_date", { ascending: true })
         .order("start_time", { ascending: true, nullsFirst: false })
         .limit(40);
@@ -423,8 +424,23 @@ function DriverHomeScreen() {
   };
 
   const expenses = expensesQ.data ?? [];
-  const waitingTotal = expenses.filter((e) => e.status === "submitted").reduce((s, e) => s + Number(e.amount ?? 0), 0);
-  const owedTotal = expenses
+  // Totals count every open entry, not only the recent ones listed.
+  const openMoneyQ = useQuery({
+    queryKey: ["driver-expenses", me.id, "open"],
+    enabled: !!me.id,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("vehicle_fuel_entries" as never)
+        .select("amount,status,payment_mode")
+        .eq("submitted_by", me.id!)
+        .in("status", ["submitted", "approved"]);
+      if (error) throw error;
+      return (data as unknown as Pick<MyExpense, "amount" | "status" | "payment_mode">[]) ?? [];
+    },
+  });
+  const openMoney = openMoneyQ.data ?? expenses;
+  const waitingTotal = openMoney.filter((e) => e.status === "submitted").reduce((s, e) => s + Number(e.amount ?? 0), 0);
+  const owedTotal = openMoney
     .filter((e) => e.status === "approved" && (e.payment_mode === "Cash" || e.payment_mode === "UPI"))
     .reduce((s, e) => s + Number(e.amount ?? 0), 0);
 
@@ -618,7 +634,9 @@ function defaultVehicle(vehicles: DriverVehicle[]) {
 function useVehicleChoice(open: boolean, vehicles: DriverVehicle[]) {
   const [vehicleId, setVehicleId] = useState("");
   useEffect(() => {
-    if (open && !vehicleId) setVehicleId(defaultVehicle(vehicles));
+    // Chosen afresh each time it opens: the manager may have given another car since.
+    if (!open) setVehicleId("");
+    else if (!vehicleId) setVehicleId(defaultVehicle(vehicles));
   }, [open, vehicles, vehicleId]);
   return [vehicleId, setVehicleId] as const;
 }

@@ -72,9 +72,22 @@ export function groupPeriodicLines(snapshots: SnapshotRow[], paid: PaidRow[]): P
       out.set(key, row);
     }
   }
+  const payments = new Map<string, PaidRow[]>();
   for (const p of [...inPayroll, ...paid]) {
-    const r = out.get(`${p.candidate_id}|${p.line_name}|${p.cycle_start}`);
-    if (r) r.paid = p;
+    const k = `${p.candidate_id}|${p.line_name}|${p.cycle_start}`;
+    payments.set(k, [...(payments.get(k) ?? []), p]);
+  }
+  for (const [k, list] of payments) {
+    const r = out.get(k);
+    if (!r) continue;
+    const given = Math.round(list.reduce((s, p) => s + Number(p.amount), 0) * 100) / 100;
+    const left = Math.round((r.amount - given) * 100) / 100;
+    r.paid = list[list.length - 1];
+    // Paid early and more built up since: the balance is still owed.
+    if (left >= 1) {
+      r.amount = given;
+      out.set(`${k}|left`, { ...r, key: `${k}|left`, amount: left, paid: null });
+    }
   }
   return [...out.values()].sort((a, b) => a.cycleStart.localeCompare(b.cycleStart) || a.employeeCode.localeCompare(b.employeeCode) || a.line.localeCompare(b.line));
 }
@@ -196,7 +209,7 @@ export function PeriodicPayPanel({ unitId, periodEnd, canPay }: { unitId: string
           {paid.map((l) => row(l, (
             <>
               <span className="text-xs opacity-75">paid {l.paid?.paid_on} ({l.paid?.paid_note})</span>
-              {canPay && <Button size="sm" variant="ghost" onClick={() => void undo(l)}><Undo2 className="mr-1 h-4 w-4" /> Undo</Button>}
+              {canPay && !l.paid?.id.startsWith("payroll-") && <Button size="sm" variant="ghost" onClick={() => void undo(l)}><Undo2 className="mr-1 h-4 w-4" /> Undo</Button>}
             </>
           )))}
         </details>

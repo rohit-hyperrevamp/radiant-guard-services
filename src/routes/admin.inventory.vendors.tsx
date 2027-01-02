@@ -15,6 +15,7 @@ import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowAction
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useCurrentPermissions } from "@/lib/rbac";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -86,6 +87,7 @@ function VendorsPage() {
   const sessionReady = useHasSupabaseSession();
   // Vendor price lists are purchase prices: only people with the Money switch can read them.
   const canCosts = useCanViewCosts();
+  const canEdit = useCurrentPermissions().canSub("inventory", "vendors", "edit");
   const { data: vendors = [] } = useQuery({
     queryKey: QK,
     enabled: sessionReady,
@@ -212,7 +214,7 @@ function VendorsPage() {
             >
               <Download className="h-4 w-4" />Export
             </Button>
-            <Button onClick={() => setAddOpen(true)} className="rounded-full">
+            <Button hidden={!canEdit} onClick={() => setAddOpen(true)} className="rounded-full">
               <Plus className="h-4 w-4" />Add Vendor
             </Button>
           </>
@@ -272,21 +274,21 @@ function VendorsPage() {
                   <td className="font-mono text-[12px] uppercase text-foreground/80" data-label="GSTIN">{v.gstin || <span className="text-muted-foreground">—</span>}</td>
                   <td data-label="City">{v.city || <span className="text-muted-foreground">—</span>}</td>
                   <td data-label="Enabled">
-                    <Switch aria-label={`${v.name} in use`} checked={v.enabled} onCheckedChange={(val) => toggleMut.mutate({ id: v.id, enabled: val }, { onSuccess: () => toast.success(val ? "Enabled" : "Disabled"), onError: (e) => toast.error(errorText(e, "Could not update the vendor")) })} />
+                    <Switch aria-label={`${v.name} in use`} checked={v.enabled} disabled={!canEdit} onCheckedChange={(val) => toggleMut.mutate({ id: v.id, enabled: val }, { onSuccess: () => toast.success(val ? "Enabled" : "Disabled"), onError: (e) => toast.error(errorText(e, "Could not update the vendor")) })} />
                   </td>
                   <td data-col="actions" className="text-right">
                     <div className="inline-flex items-center gap-1">
                       <RecordViewButton
                         record={v}
                         title="Vendor details"
-                        onEdit={() => setEditing(v)}
+                        onEdit={canEdit ? () => setEditing(v) : undefined}
                       />
                       <RowActionsMenu
                         label={`More actions for ${v.name}`}
                         actions={[
                           { label: "Products supplied", icon: Package, hidden: !canCosts, onClick: () => setCapVendor(v) },
-                          { label: "Edit", icon: Edit2, onClick: () => setEditing(v) },
-                          { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(v) },
+                          { label: "Edit", icon: Edit2, hidden: !canEdit, onClick: () => setEditing(v) },
+                          { label: "Delete", icon: Trash2, hidden: !canEdit, destructive: true, onClick: () => setDeleting(v) },
                         ]}
                       />
                     </div>

@@ -239,11 +239,13 @@ async function fetchContractLines(contractId: string): Promise<{ resources: Reco
     .order("id" as never, { referencedTable: "contract_rate_revisions" } as never);
   if (!embedded.error) return splitEmbeddedRevisions(((embedded.data ?? []) as unknown) as Record<string, unknown>[]);
   // Fallback: the original two reads, unchanged.
-  const { data: r } = await supabase
+  const { data: r, error: rErr } = await supabase
     .from("contract_resources")
     .select(PAYROLL_RESOURCE_COLS)
     .eq("contract_id", contractId)
     .order("sort_order");
+  // A failed read must stop payroll, never price people on nothing.
+  if (rErr) throw rErr;
   const resources = ((r ?? []) as unknown) as Record<string, unknown>[];
   const revisions: RateRevisionRow[] | null = resources.length ? await fetchRevisions(resources.map((x) => String(x.id))) : [];
   return { resources, revisions };
@@ -850,7 +852,8 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
     resourceByShiftKey.set(key, r);
     if (!resourceByDesignation.has(r.designationId)) resourceByDesignation.set(r.designationId, r);
   });
-  const postingShiftRes = src ? { data: src.postingShifts } : await pre!.postingShifts;
+  const postingShiftRes = src ? { data: src.postingShifts, error: null } : await pre!.postingShifts;
+  if (postingShiftRes.error) throw postingShiftRes.error;
   const postingShift = new Map<string, number>();
   for (const l of ((postingShiftRes.data ?? []) as unknown as { candidate_id: string; shift_hours: number }[])) {
     postingShift.set(l.candidate_id, normShift(l.shift_hours));
@@ -870,7 +873,8 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
   {
     const rosterIds = roster.map((c) => c.id);
     if (!contractOnly && rosterIds.length > 0) {
-      const { data: ew } = src ? { data: src.employeeWages.filter((w) => rosterIds.includes(String(w.candidate_id))) } : await employeeWagesP!;
+      const { data: ew, error: ewErr } = src ? { data: src.employeeWages.filter((w) => rosterIds.includes(String(w.candidate_id))), error: null } : await employeeWagesP!;
+      if (ewErr) throw ewErr;
       const raw = ((ew ?? []) as unknown) as Record<string, unknown>[];
       for (const r of raw) {
         resourceByCandidate.set(String(r.candidate_id), {

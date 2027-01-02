@@ -129,6 +129,13 @@ function TripsPage() {
   const [to, setTo] = useSessionState("admin.vehicles.trips:to", "");
   const [search, setSearch] = useSessionState("admin.vehicles.trips:search", "");
   const deferred = useDeferredValue(search);
+  // A notice opens one trip: old filters must not hide it.
+  useEffect(() => {
+    if (!focusTrip) return;
+    setTab("all"); setDriverFilter("all"); setVehicleFilter("all"); setClientFilter("all"); setSearch(""); setTo("");
+    setFrom((f) => (f && f > daysAgo(today, 30) ? daysAgo(today, 30) : f));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusTrip]);
   const [booking, setBooking] = useState<Partial<Trip> | null>(openNew && canEdit ? {} : null);
   const [cancelling, setCancelling] = useState<Trip | null>(null);
   const [viewing, setViewing] = useState<Trip | null>(null);

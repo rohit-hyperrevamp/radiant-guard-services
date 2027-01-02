@@ -32,7 +32,7 @@ export function usePendingArrears(unitId: string, start: string, end: string) {
   const r = arrearsForInvoice(q.data ?? [], start, end);
   // Pending arrears nobody has decided on for this invoice (not skipped with a reason for it).
   const undecided = r.pending.filter((a) => !(a.deferrals ?? []).some((d) => d.invoice_period_end === end));
-  return { ...r, undecided, isLoading: q.isLoading };
+  return { ...r, undecided, isLoading: q.isLoading, isReady: q.isSuccess, error: q.error, refetch: q.refetch };
 }
 
 function useArrearsActions(start: string, end: string) {

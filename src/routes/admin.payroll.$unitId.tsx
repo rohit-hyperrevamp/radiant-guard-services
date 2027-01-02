@@ -241,32 +241,25 @@ function PayrollUnitPage() {
   const woAsPresentQ = useQuery({
     queryKey: ["payroll-wo-as-present", unitId, start, end],
     queryFn: async () => {
-      const { data } = await supabase
-        .from("client_contracts")
-        .select("wo_as_present" as never)
-        .eq("unit_id", unitId)
-        .eq("record_type", "client")
-        .eq("status", "active")
-        .lte("start_date", end)
-        .or(`end_date.is.null,end_date.gte.${start}`)
-        .order("start_date", { ascending: false })
-        .limit(1);
-      return Boolean(((data ?? [])[0] as { wo_as_present?: boolean } | undefined)?.wo_as_present);
+      // Same contract as the payroll engine and the invoice (an expired contract still rules its own months).
+      const contract = await fetchPeriodContract<{ wo_as_present?: boolean }>(unitId, start, end, "wo_as_present");
+      return Boolean(contract?.wo_as_present);
     },
   });
   const woAsPresent = woAsPresentQ.data ?? false;
 
   // One read for the site row, its customer name and its PH settings (was three
   // requests, two of them one after another).
-  const { data: unitRead } = useQuery({
+  const { data: unitRead, error: unitReadError } = useQuery({
     queryKey: ["payroll-unit", unitId],
     queryFn: async () => {
       await supabaseSessionReady();
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("units")
         .select("id, code, name, customer_id, billing_state, billing_pincode, pt_state, epf_cap_enabled, is_billable, ph_enabled, ph_multiplier, ph_day_value, ph_excluded_candidate_ids, ph_excluded_days, customers(name)" as never)
         .eq("id", unitId)
         .maybeSingle();
+      if (error) throw error;
       const row = (data ?? null) as {
         id: string; code: string | null; name: string; customer_id: string | null; billing_state: string | null; billing_pincode: string | null; pt_state: string | null; epf_cap_enabled: boolean | null; is_billable: boolean | null;
         ph_enabled?: boolean | null; ph_multiplier?: number | null; ph_day_value?: number | string | null; ph_excluded_candidate_ids?: string[] | null; ph_excluded_days?: string[] | null;
@@ -305,17 +298,18 @@ function PayrollUnitPage() {
   const lwfRows = useMemo(() => lwfRef.data && pickColumns<LwfRow>(lwfRef.data, ["id", "state", "deduction_months", "frequency", "employee_contribution", "employer_contribution", "enabled", "notes"]), [lwfRef.data]);
 
   const sheetQK = ["payroll-sheet", unitId, start, end];
-  const { data: sheet } = useQuery({
+  const { data: sheet, error: sheetReadError } = useQuery({
     queryKey: sheetQK,
     queryFn: async () => {
       await supabaseSessionReady();
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("attendance_sheets" as never)
         .select("id, status, approved_at, current_version, amendment_status")
         .eq("unit_id", unitId)
         .eq("period_start", start)
         .eq("period_end", end)
         .maybeSingle();
+      if (error) throw error;
       return data as unknown as {
         id: string;
         status: string;
@@ -461,7 +455,7 @@ function PayrollUnitPage() {
       }
       if (next.status === "draft") { base.rejection_reason = null; }
       if (run?.id) {
-        const { error } = await supabase.from("payroll_runs" as never).update(base as never).eq("id", run.id);
+        const { error } = await supabase.from("payroll_runs" as never).update(base as never).eq("id", run.id).select("id").single();
         if (error) throw error;
       } else {
         const { error } = await supabase.from("payroll_runs" as never).insert(base as never);
@@ -539,12 +533,12 @@ function PayrollUnitPage() {
     };
   }, [unitId, start, end]);
 
-  const { data, isPending, error } = useQuery({
+  const { data, isPending, error: computeError } = useQuery({
     queryKey: ["payroll-register-compute", unitId, start, end, ptState, ptPincode, epfCapEnabled, esiRoundUp, woAsPresent, (ptSlabs?.length ?? 0), (pincodeRanges?.length ?? 0), (lwfRows?.length ?? 0), phConfig?.dates.join(",") ?? "", phConfig?.multiplier ?? 0],
     // `unit` feeds PT state / pincode / EPF-cap policy and the unit PH settings;
     // public holidays feed PH credit — computing before they land produces a
     // wrong first render that only self-corrects on a hard refresh.
-    enabled: unit !== undefined && publicHolidays !== undefined && clientHolidays !== undefined && woAsPresentQ.isFetched && !esiRoundFlag.isLoading && !!ptSlabs && !!pincodeRanges && !!lwfRows,
+    enabled: !!unit && publicHolidays !== undefined && clientHolidays !== undefined && woAsPresentQ.isSuccess && !esiRoundFlag.isLoading && !!ptSlabs && !!pincodeRanges && !!lwfRows,
     // Always recompute from the live contract / attendance when the page opens,
     // so a contract edit shows up immediately (no 5-minute cache).
     staleTime: 0,
@@ -555,6 +549,8 @@ function PayrollUnitPage() {
       return computePayrollUnitRows({ unitId, isBillable: unit?.is_billable !== false, start, end, periodDates, ptState, ptPincode, epfCapEnabled, esiRoundUp, woAsPresent, unitPh, phConfig, ptSlabs, pincodeRanges, lwfRows }, undefined, takePayrollPrefetch(prefetchRef, unitId, start, end));
     },
   });
+  // Salary worked out without the site's own settings would be wrong: show the failure instead.
+  const error = computeError ?? unitReadError ?? woAsPresentQ.error ?? sheetReadError ?? (unitRead && !unitRead.unit ? new Error("This site could not be opened") : null);
 
 
 

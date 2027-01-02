@@ -214,9 +214,11 @@ function usePropertyMoney(enabled: boolean) {
           .gte("expense_date", financialYearStart(today))
           .limit(20000),
       ]);
+      if (loans.error) throw loans.error;
+      if (expenses.error) throw expenses.error;
       return {
-        loans: (loans.error ? [] : (loans.data ?? [])) as unknown as LoanLite[],
-        expenses: (expenses.error ? [] : (expenses.data ?? [])) as unknown as ExpenseLite[],
+        loans: (loans.data ?? []) as unknown as LoanLite[],
+        expenses: (expenses.data ?? []) as unknown as ExpenseLite[],
       };
     },
   });
@@ -397,8 +399,8 @@ function AssetInventoryPage() {
               value={isLoading ? "…" : rupee(currentValue)}
               sub={purchaseValue > 0 ? `${rupee(purchaseValue)} purchase value` : "Add values to track the portfolio"}
             />
-            {loanAccess.canView && <PageStat label="Loan outstanding" icon={Landmark} value={moneyQ.isLoading ? "…" : rupee(totalOutstanding)} sub="On properties in use" />}
-            {expenseAccess.canView && <PageStat label={`Spend · ${fyLabel}`} icon={Receipt} value={moneyQ.isLoading ? "…" : rupee(totalSpend)} sub="Maintenance, tax, repairs…" />}
+            {loanAccess.canView && <PageStat label="Loan outstanding" icon={Landmark} value={moneyQ.isLoading ? "…" : moneyQ.data ? rupee(totalOutstanding) : "—"} sub="On properties in use" />}
+            {expenseAccess.canView && <PageStat label={`Spend · ${fyLabel}`} icon={Receipt} value={moneyQ.isLoading ? "…" : moneyQ.data ? rupee(totalSpend) : "—"} sub="Maintenance, tax, repairs…" />}
           </>
         }
       />

@@ -218,8 +218,11 @@ function PriceListView({ vendors, items, cards, sizeOptions, loading, linkedVend
           const { error } = await supabase.from("inv_vendor_rate_cards" as never).update(toRow(r) as never).eq("id", r.id);
           if (error) throw new Error(error.message);
         } else {
-          const { error } = await supabase.from("inv_vendor_rate_cards" as never).insert(toRow(r) as never);
+          const { data, error } = await supabase.from("inv_vendor_rate_cards" as never).insert(toRow(r) as never).select("id").single();
           if (error) throw new Error(error.message);
+          // Remember it is stored, so saving again after a later row fails does not add it twice.
+          const id = (data as unknown as { id: string }).id;
+          setRows((rs) => rs?.map((x) => (x.key === r.key ? { ...x, id } : x)) ?? rs);
         }
       }
       void logInv("Inventory Rate Cards", "update", "inv_vendor_rate_cards", vendorId, vendor?.name ?? "Vendor price list");

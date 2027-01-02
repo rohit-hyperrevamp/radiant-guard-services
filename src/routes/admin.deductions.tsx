@@ -737,16 +737,42 @@ function DeductionForm() {
           void logActivity({ module: "Deductions", action: "update", entityType: "deductions", entityId: search.id, entityLabel: oneName });
         } else if (isEmi && inst > 1) {
           const groupId = old?.emi_group_id ?? crypto.randomUUID();
-          // Remove previously generated sibling instalments (keep the row being edited)
+          const parts = splitEmi(amt, inst);
+          const codePart = firstCode;
+          const rest = parts.slice(1).map((p, i) => {
+            const d = addMonths(date, i + 1);
+            return {
+              ...base,
+              candidate_id: candidateIds[0],
+              deduction_date: d,
+              deduction_name: `${codePart} - ${typePart} - ${d} (EMI ${i + 2}/${inst})`,
+              calculation_type: "emi",
+              amount: p,
+              computed_amount: p,
+              installments: 1,
+              emi_group_id: groupId,
+              emi_index: i + 2,
+              emi_total: inst,
+            };
+          });
+          // New parts first: if anything fails, no instalment of the old plan is lost.
+          let newIds: string[] = [];
+          if (rest.length) {
+            const { data: made, error: insErr } = await supabase.from("deductions" as never).insert(rest as never).select("id");
+            if (insErr) throw insErr;
+            newIds = ((made ?? []) as unknown as { id: string }[]).map((r) => r.id);
+          }
+          // Now the earlier instalments (keep the row being edited and the new ones).
           const { error: delErr } = await supabase
             .from("deductions" as never)
             .delete()
             .eq("emi_group_id", groupId)
-            .neq("id", search.id);
-          if (delErr) throw delErr;
-
-          const parts = splitEmi(amt, inst);
-          const codePart = firstCode;
+            .neq("id", search.id)
+            .not("id", "in", `(${[search.id, ...newIds].join(",")})`);
+          if (delErr) {
+            if (newIds.length) await supabase.from("deductions" as never).delete().in("id", newIds);
+            throw delErr;
+          }
           const { error } = await supabase
             .from("deductions" as never)
             .update({
@@ -764,27 +790,6 @@ function DeductionForm() {
             } as never)
             .eq("id", search.id);
           if (error) throw error;
-
-          const rest = parts.slice(1).map((p, i) => {
-            const d = addMonths(date, i + 1);
-            return {
-              ...base,
-              candidate_id: candidateIds[0],
-              deduction_date: d,
-              deduction_name: `${codePart} - ${typePart} - ${d} (EMI ${i + 2}/${inst})`,
-              calculation_type: "emi",
-              amount: p,
-              computed_amount: p,
-              installments: 1,
-              emi_group_id: groupId,
-              emi_index: i + 2,
-              emi_total: inst,
-            };
-          });
-          if (rest.length) {
-            const { error: insErr } = await supabase.from("deductions" as never).insert(rest as never);
-            if (insErr) throw insErr;
-          }
           void logActivity({ module: "Deductions", action: "update", entityType: "deductions", entityId: search.id, entityLabel: `${oneName} — EMI ×${inst}` });
         } else {
           const payload = {

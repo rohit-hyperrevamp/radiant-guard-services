@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllPages } from "@/lib/supabase-batch";
 import { useCurrentPermissions } from "@/lib/rbac";
 import { logActivity } from "@/lib/activity-log";
 import { toast } from "sonner";
@@ -92,30 +93,30 @@ function CapsInner({ canEdit }: { canEdit: boolean }) {
       return (data as unknown as Cap[]) ?? [];
     },
   });
-  const { data: balances = [] } = useQuery({
+  const { data: balances = [], error: balancesError, refetch: refetchBalances } = useQuery({
     queryKey: ["inv", "stock-all-for-caps"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("inv_stock_balances" as never)
-        .select("location_type,location_id,item_id,qty")
-        .in("location_type", ["branch", "field_officer"])
-        .gt("qty", 0);
-      if (error) throw error;
-      return (data as unknown as Balance[]) ?? [];
-    },
+    queryFn: () => fetchAllPages<Balance>((from, to) => supabase
+      .from("inv_stock_balances" as never)
+      .select("location_type,location_id,item_id,qty")
+      .in("location_type", ["branch", "field_officer"])
+      .gt("qty", 0)
+      .order("id")
+      .range(from, to) as never),
   });
-  const { data: items = [] } = useQuery({
+  const { data: items = [], error: itemsError, refetch: refetchItems } = useQuery({
     queryKey: ["inv", "items-issue-price"],
     queryFn: async () => {
       // Caps are valued at the internal issue price (never the purchase cost).
-      const { data } = await supabase.from("inv_items" as never).select("id,standard_issue_price");
+      const { data, error } = await supabase.from("inv_items" as never).select("id,standard_issue_price");
+      if (error) throw error;
       return (data as unknown as Item[]) ?? [];
     },
   });
   const { data: branches = [] } = useQuery({
     queryKey: ["branches-caps"],
     queryFn: async () => {
-      const { data } = await supabase.from("branches" as never).select("id,name,code").order("name");
+      const { data, error } = await supabase.from("branches" as never).select("id,name,code").order("name");
+      if (error) throw error;
       return (data as unknown as Branch[]) ?? [];
     },
   });
@@ -123,11 +124,12 @@ function CapsInner({ canEdit }: { canEdit: boolean }) {
     queryKey: ["candidates-fo-caps"],
     refetchInterval: 5 * 60_000,
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("candidates" as never)
         .select("id,full_name,employee_code,role_key")
         .eq("status", "active")
         .eq("role_key", "field_officer");
+      if (error) throw error;
       return (data as unknown as Cand[]) ?? [];
     },
   });
@@ -235,6 +237,15 @@ function CapsInner({ canEdit }: { canEdit: boolean }) {
   });
 
   // Cap alerts are sent once a day by the database (cron inv_send_stock_alerts).
+
+  if (balancesError || itemsError) {
+    return (
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/30 bg-card p-6 text-sm">
+        <span className="text-destructive">Stock values could not load, so the limits cannot be checked.</span>
+        <Button size="sm" variant="outline" className="rounded-full" onClick={() => { void refetchBalances(); void refetchItems(); }}>Try again</Button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">

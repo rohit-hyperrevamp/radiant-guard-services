@@ -25,8 +25,9 @@ export async function fetchPostingShifts(unitIds: string[]): Promise<Map<string,
         .select("candidate_id, unit_id, shift_hours" as never)
         .in("unit_id", chunk)
         .not("shift_hours" as never, "is", null)
+        .order("id")
         .range(from, from + 999);
-      if (error) break;
+      if (error) throw error;
       const rows = (data ?? []) as unknown as { candidate_id: string; unit_id: string; shift_hours: number }[];
       for (const r of rows) out.set(`${r.unit_id}|${r.candidate_id}`, normShift(r.shift_hours));
       if (rows.length < 1000) break;

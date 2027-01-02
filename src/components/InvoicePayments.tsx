@@ -72,7 +72,7 @@ export function InvoicePaymentsCard({ finalInvoiceId, arrearsInvoiceId, invoiceN
         <CircleDollarSign className={cn("h-5 w-5", st.state === "paid" ? "text-emerald-600" : "text-muted-foreground")} />
         <div className="mr-auto">
           <div className="font-semibold">
-            {st.state === "paid" ? "Paid — complete" : st.state === "part" ? `Part paid — ${money(st.due)} still due` : "Payment from the client"}
+            {st.state === "paid" ? "Paid — complete" : q.isPending ? "Checking payments…" : st.state === "part" ? `Part paid — ${money(st.due)} still due` : "Payment from the client"}
           </div>
           <div className="text-xs text-muted-foreground">
             {st.state === "paid"
@@ -80,7 +80,8 @@ export function InvoicePaymentsCard({ finalInvoiceId, arrearsInvoiceId, invoiceN
               : `Invoice ${invoiceNo} · total ${money(total)}. When the client pays, attach the proof here.`}
           </div>
         </div>
-        {canEdit && st.state !== "paid" ? (
+        {q.isError ? <Button size="sm" variant="outline" className="rounded-full" onClick={() => void q.refetch()}>Payments did not load · Retry</Button> : null}
+        {canEdit && q.isSuccess && st.state !== "paid" ? (
           <Button size="sm" className="rounded-full" onClick={() => setAdding(true)}><Plus className="mr-1 h-4 w-4" /> Payment received</Button>
         ) : null}
       </div>

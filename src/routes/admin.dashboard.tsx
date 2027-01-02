@@ -2450,7 +2450,7 @@ function TransportFleetAssetsTiles() {
       const monthStart = `${todayStr.slice(0, 8)}01`;
 
       const [veh, spend, ins, puc, props, expenses, loans] = await Promise.all([
-        supabase.from("vehicles").select("id", { count: "exact", head: true }),
+        supabase.from("vehicles").select("id", { count: "exact", head: true }).eq("enabled", true),
         // Same entries as Transport Expenses, so the tile and the page always agree.
         fetchExpenseEntries(monthStart, monthRange(todayStr.slice(0, 7))[1], scope),
         supabase
@@ -2467,6 +2467,9 @@ function TransportFleetAssetsTiles() {
         supabase.from("property_expenses").select("amount").eq("enabled", true).gte("expense_date", monthStart).lte("expense_date", todayStr),
         supabase.from("property_loans").select("outstanding_amount").eq("enabled", true),
       ]);
+
+      // A failed read must show "Try again", never a real-looking 0.
+      for (const r of [veh, ins, puc, props, expenses, loans]) if (r.error) throw r.error;
 
       const sum = (rows: Array<Record<string, unknown>> | null, key: string) =>
         (rows ?? []).reduce((acc, row) => acc + Number(row[key] ?? 0), 0);

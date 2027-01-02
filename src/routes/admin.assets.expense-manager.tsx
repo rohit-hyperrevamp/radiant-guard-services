@@ -130,20 +130,23 @@ function AssetExpenseManagerPage() {
     void qc.invalidateQueries({ queryKey: ["admin", "properties", "money"] });
   };
   type Payload = Omit<Expense, "id">;
+  const savedNewId = useRef<string | null>(null);
   const saveMut = useMutation({
     mutationFn: async ({ id, p, file }: { id: string | null; p: Payload; file: File | null }) => {
       if (!p.property_id) throw new Error("Choose the property");
       if (!p.expense_date) throw new Error("Enter the date");
       if (!(p.amount > 0)) throw new Error("Enter an amount above ₹0");
       const row = { ...p, vendor_name: p.vendor_name.trim(), notes: p.notes.trim(), receipt_url: p.receipt_url.trim() };
-      let savedId = id;
-      if (id) {
-        const { error } = await supabase.from("property_expenses" as never).update(row as never).eq("id", id);
+      // A retry after a failed receipt upload updates the expense already saved, never a second one.
+      let savedId = id ?? savedNewId.current;
+      if (savedId) {
+        const { error } = await supabase.from("property_expenses" as never).update(row as never).eq("id", savedId);
         if (error) throw error;
       } else {
         const { data, error } = await supabase.from("property_expenses" as never).insert(row as never).select("id").single();
         if (error) throw error;
         savedId = String((data as { id: string }).id);
+        savedNewId.current = savedId;
       }
       if (file && savedId) {
         // New receipt: upload, point the expense at it, then drop the old file.
@@ -156,8 +159,9 @@ function AssetExpenseManagerPage() {
         if (p.receipt_path && p.receipt_path !== path) await removeAssetFile(p.receipt_path);
       }
       void logActivity({ module: MODULE, action: id ? "update" : "create", entityType: ENTITY, entityId: savedId ?? undefined, entityLabel: `${propMap.get(p.property_id) ?? ""} — ${p.category} ${rupee(p.amount)}` });
+      savedNewId.current = null;
     },
-    onSuccess: invalidate,
+    onSettled: invalidate,
   });
   const toggleMut = useMutation({
     mutationFn: async ({ id, enabled, label }: { id: string; enabled: boolean; label: string }) => {
@@ -209,6 +213,7 @@ function AssetExpenseManagerPage() {
   const categories = [...new Set([...CATEGORIES, ...items.map((it) => it.category).filter(Boolean)])];
 
   function openAdd() {
+    savedNewId.current = null;
     setEditing(null);
     setForm({ ...emptyFor(today), property_id: propFilter !== "all" ? propFilter : "" });
     setFile(null);

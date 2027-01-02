@@ -185,12 +185,22 @@ function TransfersPage() {
     queryKey: ["inv", "transfers", "list"],
     enabled: hasSession,
     queryFn: async () => {
-      const { data, error } = await supabase.from("inv_transfers" as never).select(TRANSFER_COLUMNS)
-        .order("created_at", { ascending: false }).limit(300);
-      if (error) throw error;
-      return (data as unknown as Transfer[]) ?? [];
+      // Newest 300, plus every parcel still on the way however old it is.
+      const [recent, way] = await Promise.all([
+        supabase.from("inv_transfers" as never).select(TRANSFER_COLUMNS).order("created_at", { ascending: false }).limit(300),
+        supabase.from("inv_transfers" as never).select(TRANSFER_COLUMNS).in("status", [...ON_THE_WAY]).order("created_at", { ascending: false }),
+      ]);
+      if (recent.error) throw recent.error;
+      if (way.error) throw way.error;
+      const list = (recent.data as unknown as Transfer[]) ?? [];
+      const seen = new Set(list.map((t) => t.id));
+      return [...list, ...((way.data as unknown as Transfer[]) ?? []).filter((t) => !seen.has(t.id))];
     },
   });
+
+  // Only the place a parcel is sent to may receive it (the server refuses anyone else).
+  const myPlacesQ = useQuery({ queryKey: ["inv", "my-places", "transfers"], enabled: hasSession, queryFn: () => placesICanActFor("transfers"), staleTime: 5 * 60_000 });
+  const canReceive = (t: Transfer) => !myPlacesQ.data || myPlacesQ.data.some((p) => p.location_type === t.destination_type && p.location_id === t.destination_id);
 
   const counts = useMemo(() => {
     const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
@@ -291,7 +301,7 @@ function TransfersPage() {
                   </td>
                   <td className="px-5 py-3 text-right" data-col="actions" data-label="">
                     <div className="inline-flex items-center gap-1">
-                      {onWay ? (
+                      {onWay && canReceive(t) ? (
                         <Button size="sm" className="rounded-full" onClick={() => setReceiving(t)}>
                           <PackageCheck className="h-4 w-4" />Receive
                         </Button>

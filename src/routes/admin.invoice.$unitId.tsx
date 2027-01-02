@@ -272,18 +272,19 @@ function PayrollUnitPage() {
   // PT slabs, pincode ranges and LWF are all read by the shared invoice engine
   // inside the compute query below (the same reads the dashboard uses). The
   // page used to fetch each of them a second time just to gate that query.
-  const { data: unit } = useQuery({
+  const { data: unit, isSuccess: unitReady, error: unitError, refetch: refetchUnit } = useQuery({
     // Own key: the payroll page caches a different unit shape under "payroll-unit".
     queryKey: ["invoice-unit", unitId],
     queryFn: async () => {
       await supabaseSessionReady();
-      const { data: rawUnit } = await supabase
+      const { data: rawUnit, error: unitErr } = await supabase
         .from("units")
         .select(
           "id, code, name, real_name_source, customer_id, epf_cap_enabled, gst_number, zone, branch_sap_code, billing_address1, billing_address2, billing_city, billing_district, billing_state, billing_pincode, billing_country, pt_state" as never,
         )
         .eq("id", unitId)
         .maybeSingle();
+      if (unitErr) throw unitErr;
       const data = (rawUnit ?? null) as {
         id: string;
         code: string | null;
@@ -302,7 +303,7 @@ function PayrollUnitPage() {
         billing_country: string | null;
       } | null;
       if (!data) return null;
-      const [{ data: cust }, { data: gsts }] = await Promise.all([
+      const [{ data: cust, error: custErr }, { data: gsts, error: gstErr }] = await Promise.all([
         supabase
           .from("customers")
           .select(
@@ -315,6 +316,8 @@ function PayrollUnitPage() {
           .select("gstin, state_name")
           .eq("customer_id", data.customer_id ?? ""),
       ]);
+      if (custErr) throw custErr;
+      if (gstErr) throw gstErr;
       const stateGstin = clientGstin(gsts ?? [], data.billing_state, data.gst_number);
       return {
         ...data,
@@ -389,7 +392,7 @@ function PayrollUnitPage() {
   const contractId = data?.contractId ?? null;
   const gstOption = data?.gstOption;
   const gstEnabled = gstOption !== "none";
-  const { data: savedInvoiceSplit = DEFAULT_SPLIT } = useQuery({
+  const { data: savedInvoiceSplit = DEFAULT_SPLIT, isSuccess: splitRead, error: splitError, refetch: refetchSplit } = useQuery({
     queryKey: ["org-invoice-split", unit?.customer_id ?? null, contractId, start],
     ...invoiceQueryFreshness,
     enabled: !!data && (!!contractId || !!unit?.customer_id),
@@ -472,8 +475,8 @@ function PayrollUnitPage() {
 
 
 
-  const { data: orgSettings } = useOrgSettings();
-  const { data: gstBranches = [] } = useGstBillingBranches();
+  const { data: orgSettings, isSuccess: orgReady, error: orgError, refetch: refetchOrg } = useOrgSettings();
+  const { data: gstBranches = [], isSuccess: gstReady, error: gstError, refetch: refetchGst } = useGstBillingBranches();
   const supplierBranch = resolveGstBillingBranch(gstBranches, unitState, orgSettings, gstOption);
   const COMPANY_STATE = (supplierBranch?.stateName ?? orgSettings?.company_state ?? "Maharashtra").trim();
   const COMPANY_STATE_SHORT = COMPANY_STATE.slice(0, 4);
@@ -584,7 +587,14 @@ function PayrollUnitPage() {
   const GST_RATE = gstEnabled ? 18 : 0;
   const r2 = (v: number) => Math.round(v * 100) / 100;
   // Configured extra charges for this unit + period (e.g. Technical Allowance).
-  const { data: extraCharges = [] } = useInvoiceExtraCharges(unitId, start, end);
+  const { data: extraCharges = [], isSuccess: extrasReady, error: extrasError, refetch: refetchExtras } = useInvoiceExtraCharges(unitId, start, end);
+  // A numbered invoice needs everything that decides its lines, parties and tax: not loaded is not the same as none.
+  const splitReady = splitRead || (!!data && !contractId && unitReady && !unit?.customer_id);
+  const billInfoReady = unitReady && !!unit && splitReady && orgReady && gstReady && extrasReady && arrears.isReady;
+  const billInfoError = unitError ?? splitError ?? orgError ?? gstError ?? extrasError ?? arrears.error;
+  const retryBillInfo = () => {
+    for (const again of [refetchUnit, refetchSplit, refetchOrg, refetchGst, refetchExtras, arrears.refetch]) void again();
+  };
   const billedTotal = r2(totals.actualTotal);
   const configuredExtras = resolveExtraCharges(extraCharges, billedTotal).filter((c) => c.enabled && (!splitActive || invoiceSplit.assign.extras === activePart));
   const configuredExtrasTotal = r2(configuredExtras.reduce((s, c) => s + c.amount, 0));
@@ -1216,15 +1226,16 @@ function PayrollUnitPage() {
           {canFinaliseInvoice && pendingParts.length > 0 && (generateTargets.length > 0 || finalisedParts.length === 0) && (
             <Button
               size="sm"
-              disabled={sheet?.status !== "approved" || amendmentPending(sheet?.amendment_status) || !!error || !data || unbilledRows.length > 0 || generateTargets.length === 0}
+              disabled={sheet?.status !== "approved" || amendmentPending(sheet?.amendment_status) || !!error || !data || !billInfoReady || unbilledRows.length > 0 || generateTargets.length === 0}
               onClick={() => (arrears.undecided.length > 0 ? setArrearsGateOpen(true) : setFinalDialogOpen(true))}
             >
               <FileCheck2 className="mr-1.5 h-4 w-4" /> Generate final invoice{generateTargets.length > 1 ? ` (${generateTargets.length} parts)` : ""}
             </Button>
           )}
           {canFinaliseInvoice && pendingParts.length > 0 && (generateTargets.length > 0 || finalisedParts.length === 0) && (
-            <WhyHint className="ml-0" why={whyCannotGenerate({ attendance: sheet?.status, amendment: sheet?.amendment_status, failed: !!error, loading: !data && !error, unbilled: unbilledRows.length, nothingLeft: generateTargets.length === 0 })} />
+            <WhyHint className="ml-0" why={whyCannotGenerate({ attendance: sheet?.status, amendment: sheet?.amendment_status, failed: !!error || !!billInfoError, loading: (!data && !error) || (!billInfoReady && !billInfoError), unbilled: unbilledRows.length, nothingLeft: generateTargets.length === 0 })} />
           )}
+          {!!billInfoError && canFinaliseInvoice && <Button variant="outline" size="sm" onClick={retryBillInfo}>Some bill details did not load · Retry</Button>}
           <Button variant="outline" size="sm" disabled={!!error || !data} onClick={() => void runExport({ title: "Tally file" }, exportTallyBilling)}>
             <Download className="mr-1.5 h-4 w-4" /> Download Tally format
           </Button>

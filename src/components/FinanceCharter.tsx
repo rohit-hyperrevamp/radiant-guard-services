@@ -414,7 +414,7 @@ export function FinanceCharter({
   const finalIdList = useMemo(() => [...new Set([...(finalsQ.data?.values() ?? [])].map((f) => f.id))].sort(), [finalsQ.data]);
   const paymentsQ = useInvoicePayments({ finalIds: finalIdList });
   const payStatusOf = (f: { id: string; total_value: number | null } | null | undefined) =>
-    f ? paymentStatus(Number(f.total_value ?? 0), (paymentsQ.data ?? []).filter((p) => p.final_invoice_id === f.id)) : null;
+    f && paymentsQ.isSuccess ? paymentStatus(Number(f.total_value ?? 0), (paymentsQ.data ?? []).filter((p) => p.final_invoice_id === f.id)) : null;
 
   const queryClient = useQueryClient();
   // Attendance edits (including overtime) push straight through to these

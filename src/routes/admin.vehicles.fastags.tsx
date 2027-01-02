@@ -164,7 +164,11 @@ function FastTagManagerPage() {
 
   const updateMut = useMutation({
     mutationFn: async ({ id, p }: { id: string; p: Payload }) => {
-      const { error } = await supabase.from("vehicle_fastags" as never).update(toRow(p) as never).eq("id", id);
+      // A toll or recharge may have moved the balance since the list loaded: send it only when it was typed here.
+      const { balance, ...rest } = toRow(p);
+      const before = items.find((i) => i.id === id)?.balance;
+      const row = balance === before ? rest : { ...rest, balance };
+      const { error } = await supabase.from("vehicle_fastags" as never).update(row as never).eq("id", id);
       if (error) throw new Error(error.message || "Update failed");
       void logActivity({ module: MODULE, action: "update", entityType: ENTITY, entityId: id, entityLabel: p.fastag_number, details: p as Record<string, unknown> });
     },
@@ -303,7 +307,7 @@ function FastTagManagerPage() {
 
       <TransportCostTabs active="fastag" />
       {view !== "tags" ? (view === "log"
-        ? <FastagLogTab tabs={viewTabs} vehicles={vehicles} canEdit={canEdit} />
+        ? <FastagLogTab tabs={viewTabs} vehicles={allVehicles} canEdit={canEdit} />
         : <FastagRequestsTab tabs={viewTabs} vehicles={vehicles} canEdit={canEdit} highlightId={search.id} />) : (
       <RegisterCard
         title="FASTag accounts"

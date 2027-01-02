@@ -149,7 +149,12 @@ function useVehicles() {
       refuseSameVehicle(p.vehicle_number);
       const { data, error } = await supabase.from("vehicles" as never).insert(toRow(p) as never).select("id").single();
       if (error) throw error;
-      await attachRc(String((data as unknown as { id: string }).id), rc);
+      try {
+        await attachRc(String((data as unknown as { id: string }).id), rc);
+      } catch {
+        // The vehicle itself is saved: saving again would be refused as a duplicate.
+        toast.warning("Vehicle added, but the RC file did not upload. Open Edit to attach it.");
+      }
       void logActivity({ module: MODULE, action: "create", entityType: ENTITY, entityLabel: p.vehicle_number, details: p as Record<string, unknown> });
     },
     onSuccess: invalidate,

@@ -20,6 +20,7 @@ import { RegisterCard, RegisterNameCell, RegisterSearch, RegisterTabs, RowAction
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useCurrentPermissions } from "@/lib/rbac";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -93,6 +94,7 @@ function ItemsPage() {
   const qc = useQueryClient();
   const sessionReady = useHasSupabaseSession();
   const canCosts = useCanViewCosts();
+  const canEdit = useCurrentPermissions().canSub("inventory", "item_master", "edit");
   const { data: costRows = [] } = useQuery({
     queryKey: ["inv", "item-costs"],
     enabled: sessionReady && canCosts,
@@ -220,7 +222,7 @@ function ItemsPage() {
   });
   const toggleMut = useMutation({
     mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) => {
-      const { error } = await supabase.from("inv_items" as never).update({ enabled } as never).eq("id", id);
+      const { error } = await supabase.from("inv_items" as never).update({ enabled } as never).eq("id", id).select("id").single();
       if (error) throw error;
       void logActivity({ module: MODULE, action: enabled ? "enable" : "disable", entityType: ENTITY, entityId: id });
     },
@@ -265,7 +267,7 @@ function ItemsPage() {
         actions={
           <>
             <Button variant="outline" className="rounded-full" disabled={!filtered.length} onClick={() => downloadCsv("inventory-items", filtered.map((i) => ({ code: i.item_code, name: i.name, colour: i.colour, group: i.item_group, category: catMap.get(i.category_id ?? "") ?? "", unit: i.unit, sized: i.is_sized ? "Yes" : "No", hsn: i.hsn_code, reorder: i.default_reorder_level, enabled: i.enabled ? "Yes" : "No" })))}><Download className="h-4 w-4" />Export</Button>
-            <Button className="rounded-full" onClick={() => setAddOpen(true)}><Plus className="h-4 w-4" />Add Item</Button>
+            <Button className="rounded-full" hidden={!canEdit} onClick={() => setAddOpen(true)}><Plus className="h-4 w-4" />Add Item</Button>
           </>
         }
       />
@@ -324,21 +326,21 @@ function ItemsPage() {
                   <td className="px-5 py-3 text-right tabular-nums" data-label="Issue price">{i.standard_issue_price > 0 ? `₹${i.standard_issue_price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : "—"}</td>
                   {canCosts && <td className="px-5 py-3 text-right tabular-nums" data-label="Last bought at">{cost?.last_purchase_price != null ? <><div>₹{cost.last_purchase_price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</div><div className="text-[11px] text-muted-foreground">{cost.last_purchase_at ? new Date(cost.last_purchase_at).toLocaleDateString("en-IN") : ""}</div></> : "—"}</td>}
                   <td className="px-5 py-3 text-right tabular-nums" data-label="Reorder">{i.default_reorder_level}</td>
-                  <td className="px-5 py-3" data-label="Enabled"><Switch aria-label={`${i.name} in use`} checked={i.enabled} onCheckedChange={(v) => toggleMut.mutate({ id: i.id, enabled: v }, { onSuccess: () => toast.success(v ? "Enabled" : "Disabled"), onError: (e) => toast.error(errorText(e, "Could not update the product")) })} /></td>
+                  <td className="px-5 py-3" data-label="Enabled"><Switch aria-label={`${i.name} in use`} checked={i.enabled} disabled={!canEdit} onCheckedChange={(v) => toggleMut.mutate({ id: i.id, enabled: v }, { onSuccess: () => toast.success(v ? "Enabled" : "Disabled"), onError: (e) => toast.error(errorText(e, "Could not update the product")) })} /></td>
                   <td className="px-5 py-3 text-right" data-col="actions">
                     <div className="inline-flex items-center gap-1 whitespace-nowrap">
                       <RecordViewButton
                         record={i}
                         title="Item details"
-                        onEdit={() => setEditing(i)}
+                        onEdit={canEdit ? () => setEditing(i) : undefined}
                       />
                       <RowActionsMenu
                         label={`More actions for ${i.name}`}
                         actions={[
                           { label: "Add stock", icon: PackagePlus, onClick: () => setStockFor(i) },
                           { label: "Price history", icon: History, hidden: !canCosts, onClick: () => setHistoryFor(i) },
-                          { label: "Edit", icon: Edit2, onClick: () => setEditing(i) },
-                          { label: "Delete", icon: Trash2, destructive: true, onClick: () => { setDeleteFailure(null); setDeleting(i); } },
+                          { label: "Edit", icon: Edit2, hidden: !canEdit, onClick: () => setEditing(i) },
+                          { label: "Delete", icon: Trash2, hidden: !canEdit, destructive: true, onClick: () => { setDeleteFailure(null); setDeleting(i); } },
                         ]}
                       />
                     </div>
@@ -447,7 +449,8 @@ function ItemFormDialog({ open, onOpenChange, title, initial, initialCost, categ
           if (error) throw error;
         }
       } else {
-        const { error } = await supabase.from("inv_item_sizes" as never).insert({ item_id: itemId, size_value: sv, reorder_level: row.reorder_level, enabled: row.enabled, sort_order: i } as never);
+        // Saving again after one size failed must not trip over the sizes already stored.
+        const { error } = await supabase.from("inv_item_sizes" as never).upsert({ item_id: itemId, size_value: sv, reorder_level: row.reorder_level, enabled: row.enabled, sort_order: i } as never, { onConflict: "item_id,size_value" });
         if (error) throw error;
       }
     }
@@ -520,7 +523,10 @@ function ItemFormDialog({ open, onOpenChange, title, initial, initialCost, categ
     const targetId = res.id ?? initial?.id;
     try {
       if (targetId && isSized) await persistSizes(targetId);
-      if (targetId && !isSized && origSizes.length) await supabase.from("inv_item_sizes" as never).delete().eq("item_id", targetId);
+      if (targetId && !isSized && origSizes.length) {
+        const { error } = await supabase.from("inv_item_sizes" as never).delete().eq("item_id", targetId);
+        if (error) throw error;
+      }
       qc.invalidateQueries({ queryKey: ["rc"] });
       qc.invalidateQueries({ queryKey: ["inv", "item-size-options"] });
     } catch (e) {

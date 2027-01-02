@@ -24,7 +24,12 @@ select pg_temp.ok('OT tick reaches billing and salary of the rate', (select (pg_
 update contract_resources set components=jsonb_set(components,'{0,amount}','12345'), gross=gross+1 where id=(select id from r);
 select pg_temp.ok('an amount reaches the rate', (select (pg_temp.rate()).components->0->>'amount'='12345'));
 update contract_resources set quantity=quantity+1 where id=(select id from r);
+-- A bill made earlier (today's rule asks for approved attendance first; that is not what is tested here).
+select pg_temp.act('');
+alter table final_invoice_units disable trigger user;
 insert into final_invoice_units(final_invoice_id,unit_id,period_start,period_end) select (select id from final_invoices limit 1), unit_id, current_date-20, current_date-1 from r;
+alter table final_invoice_units enable trigger user;
+select pg_temp.act('90010');
 select pg_temp.ok('bills made: an older page is refused with what to do', x like 'Not saved: this role is billed by its rate from%', x) from pg_temp.fails(format('update contract_resources set components=pg_temp.tick(components,true) where id=%L',(select id from r))) x;
 select pg_temp.ok('bills made: people count still saves', x='NO ERROR', x) from pg_temp.fails(format('update contract_resources set quantity=quantity+1, components=components where id=%L',(select id from r))) x;
 select contract_role_change_apply((select id from r),'current',jsonb_build_object('components',pg_temp.tick((select components from contract_resources where id=(select id from r)),true))) is not null;

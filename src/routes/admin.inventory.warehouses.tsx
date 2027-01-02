@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { downloadCsv } from "@/lib/csv-export";
+import { useCurrentPermissions } from "@/lib/rbac";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/ConfirmProvider";
 import { PageHeader, PageStat } from "@/components/PageHeader";
@@ -54,6 +55,7 @@ function rowToWH(r: Record<string, unknown>): WH {
 
 function WarehousesPage() {
   const qc = useQueryClient();
+  const canEdit = useCurrentPermissions().canSub("inventory", "warehouses", "edit");
   const { data: items = [] } = useQuery({
     queryKey: QK,
     queryFn: async () => {
@@ -77,30 +79,39 @@ function WarehousesPage() {
   const invalidate = () => qc.invalidateQueries({ queryKey: QK });
   const pg = usePagination(filtered);
 
+  const clearOtherDefaults = async (keep: string) => {
+    const { error } = await supabase.from("inv_warehouses" as never).update({ is_default: false } as never).eq("is_default", true).neq("id", keep);
+    if (error) throw error;
+  };
   const addMut = useMutation({
     mutationFn: async (p: Payload) => {
       if (!p.name.trim()) throw new Error("Name is required");
       const { data: seq } = await supabase.rpc("nextval" as never, { sequence_name: "inv_warehouse_code_seq" } as never);
       const code = `WH-${String(Number(seq ?? 0) || items.length + 1).padStart(3, "0")}`;
-      if (p.is_default) await supabase.from("inv_warehouses" as never).update({ is_default: false } as never).eq("is_default", true);
-      const { error } = await supabase.from("inv_warehouses" as never).insert({ ...p, warehouse_code: code } as never);
+      if (p.is_default && !p.enabled) throw new Error("The default warehouse must be in use");
+      const { data: made, error } = await supabase.from("inv_warehouses" as never).insert({ ...p, warehouse_code: code } as never).select("id").single();
       if (error) throw error;
+      // The old default is let go only once the new one is saved: there is always an HQ store.
+      if (p.is_default) await clearOtherDefaults((made as unknown as { id: string }).id);
       void logActivity({ module: MODULE, action: "create", entityType: ENTITY, entityLabel: p.name });
     },
     onSuccess: invalidate,
   });
   const updateMut = useMutation({
     mutationFn: async ({ id, p }: { id: string; p: Payload }) => {
-      if (p.is_default) await supabase.from("inv_warehouses" as never).update({ is_default: false } as never).neq("id", id);
-      const { error } = await supabase.from("inv_warehouses" as never).update(p as never).eq("id", id);
+      if (p.is_default && !p.enabled) throw new Error("The default warehouse must be in use");
+      if (!p.is_default && items.find((w) => w.id === id)?.is_default) throw new Error("This is the default warehouse. Open another warehouse and make that one the default instead.");
+      const { error } = await supabase.from("inv_warehouses" as never).update(p as never).eq("id", id).select("id").single();
       if (error) throw error;
+      if (p.is_default) await clearOtherDefaults(id);
       void logActivity({ module: MODULE, action: "update", entityType: ENTITY, entityId: id, entityLabel: p.name });
     },
     onSuccess: invalidate,
   });
   const toggleMut = useMutation({
     mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) => {
-      const { error } = await supabase.from("inv_warehouses" as never).update({ enabled } as never).eq("id", id);
+      if (!enabled && items.find((w) => w.id === id)?.is_default) throw new Error("This is the default warehouse. Make another one the default first.");
+      const { error } = await supabase.from("inv_warehouses" as never).update({ enabled } as never).eq("id", id).select("id").single();
       if (error) throw error;
       void logActivity({ module: MODULE, action: enabled ? "enable" : "disable", entityType: ENTITY, entityId: id });
     },
@@ -108,7 +119,8 @@ function WarehousesPage() {
   });
   const deleteMut = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("inv_warehouses" as never).delete().eq("id", id);
+      if (items.find((w) => w.id === id)?.is_default) throw new Error("This is the default warehouse. Make another one the default first.");
+      const { error } = await supabase.from("inv_warehouses" as never).delete().eq("id", id).select("id").single();
       if (error) throw error;
       void logActivity({ module: MODULE, action: "delete", entityType: ENTITY, entityId: id });
     },
@@ -130,7 +142,7 @@ function WarehousesPage() {
         actions={
           <>
             <Button variant="outline" className="rounded-full" disabled={!filtered.length} onClick={() => downloadCsv("warehouses", filtered.map((w) => ({ code: w.warehouse_code, name: w.name, city: w.city, state: w.state, default: w.is_default ? "Yes" : "No", enabled: w.enabled ? "Yes" : "No" })))}><Download className="h-4 w-4" />Export</Button>
-            <Button className="rounded-full" onClick={() => setAddOpen(true)}><Plus className="h-4 w-4" />Add Warehouse</Button>
+            <Button className="rounded-full" hidden={!canEdit} onClick={() => setAddOpen(true)}><Plus className="h-4 w-4" />Add Warehouse</Button>
           </>
         }
       />
@@ -158,17 +170,17 @@ function WarehousesPage() {
                     />
                   </td>
                   <td className="px-5 py-3 text-[13px]" data-label="Address">{[w.address1, w.city].filter(Boolean).join(", ") || "—"}</td>
-                  <td className="px-5 py-3" data-label="Enabled"><Switch aria-label={`${w.name} in use`} checked={w.enabled} onCheckedChange={(v) => toggleMut.mutate({ id: w.id, enabled: v }, { onSuccess: () => toast.success(v ? "Enabled" : "Disabled"), onError: (e) => toast.error(errorText(e, "Could not update the warehouse")) })} /></td>
+                  <td className="px-5 py-3" data-label="Enabled"><Switch aria-label={`${w.name} in use`} checked={w.enabled} disabled={!canEdit} onCheckedChange={(v) => toggleMut.mutate({ id: w.id, enabled: v }, { onSuccess: () => toast.success(v ? "Enabled" : "Disabled"), onError: (e) => toast.error(errorText(e, "Could not update the warehouse")) })} /></td>
                   <td className="px-5 py-3 text-right" data-col="actions"><div className="inline-flex items-center gap-1"><RecordViewButton
                     record={w}
                     title="Warehouse details"
-                    onEdit={() => setEditing(w)}
+                    onEdit={canEdit ? () => setEditing(w) : undefined}
                   />
                   <RowActionsMenu
                     label={`More actions for ${w.name}`}
                     actions={[
-                      { label: "Edit", icon: Edit2, onClick: () => setEditing(w) },
-                      { label: "Delete", icon: Trash2, destructive: true, onClick: () => setDeleting(w) },
+                      { label: "Edit", icon: Edit2, hidden: !canEdit, onClick: () => setEditing(w) },
+                      { label: "Delete", icon: Trash2, hidden: !canEdit, destructive: true, onClick: () => setDeleting(w) },
                     ]}
                   /></div></td>
                 </tr>

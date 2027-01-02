@@ -74,17 +74,18 @@ function CollectionsPage() {
   const myPhone = user?.phone?.replace(/\D/g, "").slice(-10) ?? "";
   const isSuperAdmin = myPhone === SUPER_ADMIN_PHONE;
 
-  const { data: me = null, isLoading: meLoading } = useQuery({
+  const { data: me = null, isLoading: meLoading, error: meError, refetch: refetchMe } = useQuery({
     queryKey: ["candidate-by-phone", myPhone],
     enabled: !!myPhone && !isSuperAdmin,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("candidates" as never)
         .select("id,full_name,employee_code,mobile,role_key,unit_id,reports_to")
-        .eq("mobile", myPhone).neq("status", "inactive")
-        .maybeSingle();
+        .eq("mobile", myPhone).neq("status", "inactive");
       if (error) throw error;
-      return (data as unknown as Candidate) ?? null;
+      // Two records can share a mobile for a while: the field officer one is meant here.
+      const mine = (data as unknown as Candidate[]) ?? [];
+      return mine.find((c) => c.role_key === "field_officer") ?? mine[0] ?? null;
     },
   });
 
@@ -98,6 +99,8 @@ function CollectionsPage() {
       />
       {meLoading ? (
         <div className="rounded-[var(--r-card)] bg-card px-5 py-6 text-center text-sm text-muted-foreground">Loading…</div>
+      ) : meError ? (
+        <LoadFailed onRetry={() => void refetchMe()} />
       ) : !isFieldOfficer || !me ? (
         <div className="rounded-[var(--r-card)] bg-card px-5 py-6 text-center text-sm text-muted-foreground">
           Collections are available to field officers only.
@@ -109,13 +112,22 @@ function CollectionsPage() {
   );
 }
 
+function LoadFailed({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-3 rounded-[var(--r-card)] border border-destructive/30 bg-card px-5 py-6 text-sm">
+      <span className="text-destructive">This could not load.</span>
+      <Button size="sm" variant="outline" className="rounded-full" onClick={onRetry}>Try again</Button>
+    </div>
+  );
+}
+
 function CollectionsPanel({ me }: { me: Candidate }) {
   const qc = useQueryClient();
   const [q, setQ] = useState("");
   const [openGuard, setOpenGuard] = useState<string | null>(null);
 
   // 1. Guards reporting to me
-  const { data: guards = [], isLoading: guardsLoading } = useQuery({
+  const { data: guards = [], isLoading: guardsLoading, error: guardsError, refetch: refetchGuards } = useQuery({
     queryKey: ["collections", "guards", me.id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -196,7 +208,7 @@ function CollectionsPanel({ me }: { me: Candidate }) {
   const unitMap = useMemo(() => new Map(units.map((u) => [u.id, u])), [units]);
 
   // 3. Stock at each guard
-  const { data: balances = [], isLoading: balancesLoading } = useQuery({
+  const { data: balances = [], isLoading: balancesLoading, error: balancesError, refetch: refetchBalances } = useQuery({
     queryKey: ["collections", "balances", guardIds.join(",")],
     enabled: guardIds.length > 0,
     queryFn: async () => {
@@ -431,6 +443,8 @@ function CollectionsPanel({ me }: { me: Candidate }) {
         <div className="mt-4">
           {guardsLoading || balancesLoading ? (
             <div className="rounded-[var(--r-card)] border border-border px-5 py-6 text-center text-sm text-muted-foreground">Loading…</div>
+          ) : guardsError || balancesError ? (
+            <LoadFailed onRetry={() => { void refetchGuards(); void refetchBalances(); }} />
           ) : grouped.length === 0 ? (
             <div className="rounded-[var(--r-card)] border border-border px-5 py-6 text-center text-sm text-muted-foreground">
               {q.trim() ? "No recoverable stock matches your search." : "No stock is currently due for recovery."}

@@ -33,7 +33,7 @@ import { EmployeePostingsDialog } from "@/components/EmployeePostingsDialog";
 import { useOperationalUnitScope } from "@/lib/use-manager-scope";
 import { SensitiveInput, SensitiveValue } from "@/components/SensitiveValue";
 import { EmployeeRecordView } from "@/components/EmployeeRecordView";
-import { maskSensitive } from "@/lib/sensitive";
+import { maskSensitive, withoutHiddenDetails } from "@/lib/sensitive";
 import { useServerFn } from "@tanstack/react-start";
 import { endOffboardedSessions } from "@/lib/offboarding.functions";
 import { DataPagination, usePagination } from "@/components/DataPagination";
@@ -187,7 +187,7 @@ import { collectFromPerson, newRequestKey } from "@/lib/inventory-api";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmployeeDocumentsExportDialog } from "@/components/employee-documents-export-dialog";
 import { CopyableId } from "@/components/CopyableId";
-import { fetchAllPages } from "@/lib/supabase-batch";
+import { fetchAllPages, fetchInChunks } from "@/lib/supabase-batch";
 import { useSessionState } from "@/lib/use-session-state";
 import { errorText } from "@/lib/form-copy";
 
@@ -3024,12 +3024,12 @@ export function EmployeesPage({ mode: pageMode = "employees" }: { mode?: "employ
 
   const fetchFullCandidates = async (ids: string[]) => {
     if (ids.length === 0) return [] as Array<Record<string, unknown>>;
-    const { data, error } = await supabase
-      .from("candidates" as never)
-      .select("*")
-      .in("id", ids);
-    if (error) throw error;
-    return (data as unknown as Array<Record<string, unknown>>) ?? [];
+    const rows = await fetchInChunks<Record<string, unknown>>(ids, (chunk, from, to) =>
+      supabase.from("candidates" as never).select("*").in("id", chunk).order("id").range(from, to) as never,
+    );
+    if (rows.length < new Set(ids).size) throw new Error(`Only ${rows.length} of ${new Set(ids).size} records could be read. Nothing was exported; try again.`);
+    // Aadhaar, PAN, bank details etc. leave the system only with the hidden-details switch.
+    return canExplicit("employees", "view_sensitive") ? rows : rows.map(withoutHiddenDetails);
   };
 
   const handleExport = async (kind: "summary-csv" | "full-csv" | "full-json") => {
@@ -6339,6 +6339,12 @@ function CandidateWizard({
   const [initialUnitIds, setInitialUnitIds] = useState<string[]>([]);
   // A temporary person's postings carry the duty length from the sheet; unchanged ones are left alone.
   const savedPostingsRef = useRef("");
+  /** Posts as loaded, and whether postings / work mapping have really been read: saving before that would remove them. */
+  const loadedPostsRef = useRef<Record<string, string | null>>({});
+  const postingsReadRef = useRef(false);
+  const mappingsReadRef = useRef<OperationalMapping[] | null>(null);
+  const editingIdRef = useRef<string | null>(null);
+  const createdIdRef = useRef<string | null>(null);
   const postingsKey = (ids: string[], desig: Record<string, string | null>) => ids.map((id) => `${id}:${desig[id] ?? ""}`).join("|");
   // Non-billable employees: payroll home unit is the Radiant office (auto-set);
   // operational mappings (any client unit / organization) are stored separately.
@@ -6394,6 +6400,9 @@ function CandidateWizard({
     if (!open) return;
     setSaveError(null);
     savedPostingsRef.current = "";
+    loadedPostsRef.current = {};
+    postingsReadRef.current = false;
+    createdIdRef.current = null;
     lastAadhaarLookupRef.current = "";
     setRehireMatch(null);
     setRehireOpen(false);
@@ -6469,14 +6478,25 @@ function CandidateWizard({
       // Do not start a second late fetch here: it can arrive after the user has
       // changed a field and silently overwrite that unsaved selection.
       // Load full multi-unit assignment from junction table.
+      const readingFor = editing.id;
+      editingIdRef.current = readingFor;
       (async () => {
-        const { data, error } = await supabase
+        const read = () => supabase
           .from("candidate_units" as never)
           .select("unit_id,is_primary,sort_order,designation_id")
-          .eq("candidate_id", editing.id)
+          .eq("candidate_id", readingFor)
           .order("is_primary", { ascending: false })
-          .order("sort_order", { ascending: true });
-        if (error) return;
+          .order("sort_order", { ascending: true })
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true });
+        let { data, error } = await read();
+        if (error) ({ data, error } = await read());
+        if (editingIdRef.current !== readingFor) return;
+        if (error) {
+          toast.error("This person's sites did not load. Close the form and open it again before saving.");
+          return;
+        }
+        postingsReadRef.current = true;
         const rows = (data ?? []) as {
           unit_id: string;
           is_primary: boolean;
@@ -6484,9 +6504,11 @@ function CandidateWizard({
           designation_id: string | null;
         }[];
         if (rows.length === 0) return;
-        const ids = rows.map((r) => r.unit_id);
+        // One entry per site; a second line at the same site stays as it is in the database.
+        const ids = [...new Set(rows.map((r) => r.unit_id))];
         const desig: Record<string, string | null> = {};
-        for (const r of rows) desig[r.unit_id] = r.designation_id ?? null;
+        for (const r of rows) if (!(r.unit_id in desig)) desig[r.unit_id] = r.designation_id ?? null;
+        loadedPostsRef.current = desig;
         setInitialUnitIds(ids);
         savedPostingsRef.current = postingsKey(ids, desig);
         if (isEmployeeMode && ids[0]) setHomeUnitId(ids[0]);
@@ -6498,6 +6520,7 @@ function CandidateWizard({
         }));
       })();
     } else {
+      editingIdRef.current = null;
       setInitialUnitIds([]);
       setForm({
         ...emptyForm(),
@@ -6515,25 +6538,34 @@ function CandidateWizard({
   // for edit mode. The payroll home unit itself (candidates.unit_id) is excluded —
   // it is a posting, not an operational mapping.
   useEffect(() => {
+    mappingsReadRef.current = null;
     if (!open || !editing || !isEmployeeMode) return;
+    setOperationalMappings([]);
+    let stale = false;
     (async () => {
       const { data, error } = await supabase
         .from("employee_scope_assignments" as never)
         .select("scope_type,scope_id,scope_label")
         .eq("candidate_id", editing.id)
         .in("scope_type", ["unit", "customer"]);
-      if (error || !data) return;
+      if (stale) return;
+      if (error || !data) {
+        toast.error("This person's work mapping did not load. Close the form and open it again before saving.");
+        return;
+      }
       const homeId = editing.unit_id;
-      setOperationalMappings(
+      const mapped: OperationalMapping[] =
         (data as Array<{ scope_type: string; scope_id: string; scope_label: string | null }>)
           .filter((r) => r.scope_id && r.scope_id !== homeId)
           .map((r) => ({
             scope_type: r.scope_type === "customer" ? "customer" : "unit",
             scope_id: r.scope_id,
             scope_label: r.scope_label ?? "",
-          })),
-      );
+          }));
+      mappingsReadRef.current = mapped;
+      setOperationalMappings(mapped);
     })();
+    return () => { stale = true; };
   }, [open, editing, isEmployeeMode]);
 
   // Tracks whether the person actually edited something in this session, so the
@@ -7009,31 +7041,24 @@ function CandidateWizard({
 
   /** Replace the candidate's entries in candidate_units with the current form selection. */
   const syncCandidateUnits = async (candidateId: string) => {
-    if (isTempCode(editing?.employee_code) && savedPostingsRef.current && savedPostingsRef.current === postingsKey(form.unit_ids, form.unit_designations ?? {})) return;
-    // Wipe existing rows then re-insert. Simpler & atomic enough for typical 1-5 units.
-    const { error: deleteError } = await supabase
-      .from("candidate_units" as never)
-      .delete()
-      .eq("candidate_id", candidateId);
-    if (deleteError) throw new Error(`Unit assignment sync failed: ${deleteError.message}`);
-    if (form.unit_ids.length === 0) return;
-    // First unit = primary (work orders go here). All others are reliever
+    // Sites and posts untouched: leave the saved lines (duty hours, reliever marks) alone.
+    if (savedPostingsRef.current && savedPostingsRef.current === postingsKey(form.unit_ids, form.unit_designations ?? {})) return;
+    const removed = initialUnitIds.filter((id) => !form.unit_ids.includes(id));
+    if (form.unit_ids.length === 0 && removed.length === 0) return;
+    // First unit = primary (work orders go here). New others are reliever
     // postings: extra duty (ED) only, never a regular muster line.
-    const rows = form.unit_ids.map((unit_id, idx) => ({
-      candidate_id: candidateId,
-      unit_id,
+    const lines = [...new Set(form.unit_ids)].map((unit_id, idx) => {
       // The contracted designation this person fills at that unit drives
       // attendance caps and salary — never the master designation.
-      designation_id:
-        (form.unit_designations ?? {})[unit_id] ??
-        (idx === 0 ? (form.designation_id ?? null) : null),
-      is_primary: idx === 0,
-      is_reliever: idx !== 0,
-      sort_order: idx,
-    }));
-
-    const { error } = await supabase.from("candidate_units" as never).insert(rows as never);
-    if (error) throw new Error(`Unit assignment sync failed: ${error.message}`);
+      const designation_id = (form.unit_designations ?? {})[unit_id] ?? (idx === 0 ? (form.designation_id ?? null) : null);
+      return { unit_id, designation_id, changed: designation_id !== (loadedPostsRef.current[unit_id] ?? null) };
+    });
+    // Only what changed is written, all together or not at all.
+    const { error } = await supabase.rpc("save_employee_postings" as never, { _candidate: candidateId, _lines: lines, _removed: removed } as never);
+    if (error) throw new Error(`The sites were not saved: ${error.message}`);
+    loadedPostsRef.current = Object.fromEntries(lines.map((l) => [l.unit_id, l.designation_id]));
+    savedPostingsRef.current = postingsKey(form.unit_ids, form.unit_designations ?? {});
+    if (form.unit_ids.length === 0) return;
 
     // Auto-dispatch a posting order for the PRIMARY unit only (guards only).
     // Fires when the primary unit is newly assigned OR switched to another
@@ -7054,6 +7079,9 @@ function CandidateWizard({
     if (editing && ["approved", "active", "inactive"].includes(String(editing.status)) &&
         !wizardCanAction("employees", "edit", "edit")) {
       throw new Error("You do not have permission to edit employee details");
+    }
+    if (editing && (!postingsReadRef.current || (isEmployeeMode && !mappingsReadRef.current))) {
+      throw new Error("This person's sites are still loading. Wait a moment and save again; if it stays like this, close the form and open it again.");
     }
     const nextEmployeeCode = String(form.employee_code ?? "").trim().toUpperCase();
     const savedEmployeeCode = String(codeOverride ?? editing?.employee_code ?? "").trim().toUpperCase();
@@ -7081,7 +7109,7 @@ function CandidateWizard({
         throw new Error(`${personCheckText(known).detail} Use that employee, and move this person's attendance with Change employee on the sheet.`);
       }
     }
-    if (!editing && normalizedAadhaar.length === 12) {
+    if (!editing && !createdIdRef.current && normalizedAadhaar.length === 12) {
       const existingCandidate = await findCandidateByAadhaar(normalizedAadhaar);
       if (existingCandidate) {
         setRehireMatch(existingCandidate as ExistingCandidateMatch);
@@ -7102,7 +7130,8 @@ function CandidateWizard({
         .eq("mobile", normalizedMobile)
         .neq("status", "inactive")
         .limit(1);
-      if (editing?.id) duplicateQuery.neq("id", editing.id);
+      const ownId = editing?.id ?? createdIdRef.current;
+      if (ownId) duplicateQuery.neq("id", ownId);
       const { data: duplicateMobileRows, error: duplicateMobileError } = await duplicateQuery;
       if (duplicateMobileError) throw duplicateMobileError;
       const duplicate = (
@@ -7187,14 +7216,18 @@ function CandidateWizard({
         created_by: creatorId,
         role_key: derivedRoleKey || "guard",
       };
-      const { data, error } = await supabase
-        .from("candidates" as never)
-        .insert(insertPayload as never)
-        .select("id")
-        .single();
+      // A retry after a later step failed goes on with the person already saved.
+      const { created_by: _creator, ...retryPayload } = insertPayload;
+      void _creator;
+      const table = supabase.from("candidates" as never);
+      const { data, error } = await (createdIdRef.current
+        ? table.update(retryPayload as never).eq("id", createdIdRef.current)
+        : table.insert(insertPayload as never)
+      ).select("id").single();
       if (error) throw error;
 
       const newId = (data as { id: string }).id;
+      createdIdRef.current = newId;
       createdCandidateId = newId;
       await syncCandidateUnits(newId);
       setInitialUnitIds([...form.unit_ids]);
@@ -7214,24 +7247,39 @@ function CandidateWizard({
     // never written here — scope rows are operational access only.
     const cidForBranch = editing?.id ?? createdCandidateId;
     if (isEmployeeMode && cidForBranch) {
-      await supabase
-        .from("employee_scope_assignments" as never)
-        .delete()
-        .eq("candidate_id", cidForBranch)
-        .in("scope_type", ["unit", "customer"]);
-      if (operationalMappings.length > 0) {
+      // Write only what changed: access nobody touched is never removed.
+      const keyOf = (m: OperationalMapping) => `${m.scope_type}:${m.scope_id}`;
+      const before = mappingsReadRef.current ?? [];
+      const wanted = operationalMappings.filter((m) => m.scope_id && m.scope_id !== homeUnitId);
+      const beforeKeys = new Set(before.map(keyOf));
+      const wantedKeys = new Set(wanted.map(keyOf));
+      const added = [...new Map(wanted.filter((m) => !beforeKeys.has(keyOf(m))).map((m) => [keyOf(m), m])).values()];
+      if (added.length > 0) {
         const { error: esaErr } = await supabase.from("employee_scope_assignments" as never).insert(
-          operationalMappings
-            .filter((m) => m.scope_id && m.scope_id !== homeUnitId)
-            .map((m) => ({
+          added.map((m) => ({
               candidate_id: cidForBranch,
               scope_type: m.scope_type,
               scope_id: m.scope_id,
               scope_label: m.scope_label,
             })) as never,
         );
-        if (esaErr) console.error("operational mapping sync failed", esaErr);
+        if (esaErr) throw new Error(`The work mapping was not saved: ${esaErr.message}`);
+        mappingsReadRef.current = [...before, ...added];
       }
+      for (const type of ["unit", "customer"] as const) {
+        const gone = before.filter((m) => m.scope_type === type && !wantedKeys.has(keyOf(m))).map((m) => m.scope_id);
+        if (!gone.length) continue;
+        const { data: cut, error: goneErr } = await supabase
+          .from("employee_scope_assignments" as never)
+          .delete()
+          .eq("candidate_id", cidForBranch)
+          .eq("scope_type", type)
+          .in("scope_id", gone)
+          .select("id");
+        if (goneErr) throw new Error(`The work mapping was not saved: ${goneErr.message}`);
+        if (!(cut as unknown[] | null)?.length) throw new Error("You do not have permission to remove this work mapping");
+      }
+      mappingsReadRef.current = wanted;
     }
     // Wage sheets belong to non-billable employees only; billable guards are
     // paid via contract resources, so never touch employee_wages for them.
