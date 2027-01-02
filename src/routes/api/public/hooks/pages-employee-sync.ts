@@ -433,7 +433,7 @@ async function saveFile(get: PagesClient, db: any, url: string, name: string, ti
 }
 
 /** The rest of Pages, job by job; each job remembers its next part, so a stopped run carries on where it was. */
-async function runCopyJobs(get: PagesClient, admin: any, userId: string, budgetMs: number) {
+async function runCopyJobs(get: PagesClient, admin: any, userId: string, budgetMs: number, lanes = 3) {
   const started = Date.now();
   const left = () => budgetMs - (Date.now() - started);
   const db = admin as { from: (t: string) => any; storage: any };
@@ -444,9 +444,10 @@ async function runCopyJobs(get: PagesClient, admin: any, userId: string, budgetM
     const { error: e } = await db.from("pages_copy_jobs").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);
     if (e) throw new Error(e.message);
   };
-  await pool((todo ?? []) as any[], 3, async (job) => {
-    if (left() < 20_000) return;
+  await pool((todo ?? []) as any[], lanes, async (job) => {
     const spec = job.spec as CopySpec;
+    // Pages needs up to two minutes to make a register: one that cannot finish in this run waits for the next.
+    if (left() < (spec.what === "file" ? 110_000 : 35_000)) return;
     ran.push(job.id);
     let page = Number(job.next_page);
     let saved = Number(job.saved);
@@ -537,11 +538,13 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
         let mode = "employees";
         let from = 0;
         let path = "";
+        let lanes = 3;
         try {
-          const body = (await request.json()) as { dryRun?: boolean; mode?: string; from?: number; path?: string };
+          const body = (await request.json()) as { dryRun?: boolean; mode?: string; from?: number; path?: string; lanes?: number };
           dryRun = !!body?.dryRun;
           if (["files", "old", "count", "copy", "probe"].includes(body?.mode ?? "")) mode = body.mode as string;
           path = String(body?.path ?? "");
+          lanes = Math.min(10, Math.max(1, Math.floor(Number(body?.lanes)) || 3));
           from = Math.max(0, Number(body?.from) || 0);
         } catch {
           /* empty body */
@@ -554,7 +557,7 @@ export const Route = createFileRoute("/api/public/hooks/pages-employee-sync")({
               throw new Error("Pages sign-in not configured (PAGES_EMAIL / PAGES_PASSWORD)");
             const get = await signIn(email, password);
             if (mode === "count") return Response.json(await countPagesLists(get, process.env["PAGES_USER_ID"] ?? "38217", from, 180_000));
-            if (mode === "copy") return answerThenWork(runCopyJobs(get, supabaseAdmin as any, process.env["PAGES_USER_ID"] ?? "38217", 200_000));
+            if (mode === "copy") return answerThenWork(runCopyJobs(get, supabaseAdmin as any, process.env["PAGES_USER_ID"] ?? "38217", 200_000, lanes));
             if (mode === "probe") {
               // What one address answers, with every hidden detail taken out: to set up a copy job.
               if (!safePagesPath(path)) return Response.json({ error: "address not allowed" }, { status: 400 });
