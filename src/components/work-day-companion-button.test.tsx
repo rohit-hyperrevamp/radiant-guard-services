@@ -4,11 +4,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const me = vi.hoisted(() => ({ roleKey: null as string | null, isLoading: false, allow: false, viewing: false, wd: undefined as unknown }));
+const me = vi.hoisted(() => ({ roleKey: null as string | null, isLoading: false, allow: false, viewing: false, wd: undefined as unknown, state: "idle" }));
 vi.mock("@/lib/rbac", () => ({ useCurrentPermissions: () => ({ ...me, can: () => me.allow }) }));
 vi.mock("@/lib/impersonation", () => ({ readImpersonation: () => (me.viewing ? {} : null) }));
 vi.mock("@/lib/my-workday", async (o) => ({ ...(await o<object>()), useMyWorkday: () => ({ data: me.wd }) }));
-vi.mock("@/lib/use-self-punch", () => ({ useSelfPunch: () => ({ state: "idle", isLoading: false, shiftHours: 8, allowedUnits: [], logIn: vi.fn(), logOut: vi.fn(), firstName: "A" }) }));
+vi.mock("@/lib/use-self-punch", () => ({ useSelfPunch: () => ({ state: me.state, punch: me.state === "in" ? { check_in_at: new Date().toISOString(), punch_date: "2027-01-02" } : null, isLoading: false, shiftHours: 8, allowedUnits: [], logIn: vi.fn(), logOut: vi.fn(), firstName: "A" }) }));
 vi.mock("@/components/PresenceCheckAlert", () => ({ PresenceCheckAlert: () => null, PresenceCheckPreview: () => null }));
 vi.mock("@/components/SelfPunchUnitPicker", () => ({ SelfPunchUnitPicker: () => null }));
 vi.mock("@/components/celebration/CelebrationHost", () => ({ CelebrationHost: () => null, EndSoonBanner: () => null, ShiftSoonBanner: () => null, ShiftStartScreen: () => null, shiftScreens: { useReady: () => {} } }));
@@ -28,7 +28,7 @@ const show = async (mobile = false) => {
   return host.querySelector<HTMLButtonElement>("[data-topbar-login]");
 };
 beforeEach(() => {
-  Object.assign(me, { roleKey: "control_center_head", isLoading: false, allow: true, viewing: false, wd: person });
+  Object.assign(me, { roleKey: "control_center_head", isLoading: false, allow: true, viewing: false, wd: person, state: "idle" });
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -55,4 +55,9 @@ it("view as user shows the button but it cannot be pressed", async () => {
   const b = await show();
   expect(b?.textContent).toBe("Start duty");
   expect(b?.disabled).toBe(true);
+});
+it("phones on duty read End duty in the top bar, not only the time", async () => {
+  Object.assign(me, { state: "in", wd: { ...person, eligible: true } });
+  await show(true);
+  expect(host.querySelector("[data-topbar-end]")?.textContent).toBe("End duty");
 });

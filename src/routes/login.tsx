@@ -7,16 +7,8 @@ import { NumberPad } from "@/components/NumberPad";
 import { useAuth } from "@/lib/auth";
 import { useServerFn } from "@tanstack/react-start";
 import { thisDevice } from "@/lib/login-codes";
-import { resendLoginOtp, sendLoginOtp, verifyLoginOtp } from "@/lib/otp.functions";
-import {
-  formatWait,
-  nextCooldown,
-  readCooldown,
-  secondsLeft,
-  writeCooldown,
-} from "@/lib/otp-cooldown";
+import { sendLoginOtp, verifyLoginOtp } from "@/lib/otp.functions";
 import { OTP_LENGTH } from "@/lib/otp-config";
-import { loadMsg91Widget, retryWidgetOtp, sendWidgetOtp, verifyWidgetOtp } from "@/lib/otp-widget";
 import { enableBiometric, getBiometricStatus, signInWithBiometric } from "@/lib/biometric";
 import { markNativeAppSessionUnlocked } from "@/lib/native-app-lock";
 import { supabase } from "@/integrations/supabase/client";
@@ -62,7 +54,6 @@ function LoginPage() {
   const navigate = useNavigate();
   const { user, login } = useAuth();
   const requestOtp = useServerFn(sendLoginOtp);
-  const requestOtpAgain = useServerFn(resendLoginOtp);
   const checkOtp = useServerFn(verifyLoginOtp);
   const verifyInFlightRef = useRef(false);
 
@@ -72,19 +63,13 @@ function LoginPage() {
   const [sending, setSending] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [resendIn, setResendIn] = useState(0);
-  const [otpMode, setOtpMode] = useState<"sms" | "fixed">("sms");
-  const [otpRequestId, setOtpRequestId] = useState<string | null>(null);
-  // TEMPORARY (until 28-Dec): office staff on office internet may type the last 4 digits.
-  const [officeCode, setOfficeCode] = useState(false);
-  // Control Center → Login Codes: digits of this person's login code; null = SMS code.
-  const [codeLength, setCodeLength] = useState<number | null>(null);
-  const digits = codeLength ?? OTP_LENGTH;
+  // Digits of this person's login code (Control Center → Login Codes). No SMS is ever sent.
+  const [digits, setDigits] = useState(OTP_LENGTH);
   const [revealing, setRevealing] = useState(false);
   const [bioAvailable, setBioAvailable] = useState(false);
   const [bioEnabled, setBioEnabled] = useState(false);
   // Face ID unlocks an existing session on this device; it cannot start a new
-  // one. After Log out (or an expired session) only OTP can sign in.
+  // one. After Log out (or an expired session) only the login code can.
   const [hasDeviceSession, setHasDeviceSession] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -113,132 +98,39 @@ function LoginPage() {
   }, [user, navigate, revealing]);
 
   useEffect(() => {
-    // Preload MSG91's widget so Send OTP responds instantly.
-    void loadMsg91Widget().catch(() => undefined);
-  }, []);
-
-  useEffect(() => {
     void getBiometricStatus().then((status) => {
       setBioAvailable(status.available);
       setBioEnabled(status.enabled);
     });
   }, []);
 
-  // A wait started on this device (even before a reload) still applies.
-  useEffect(() => {
-    setResendIn(secondsLeft(readCooldown(), Date.now()));
-  }, []);
-
-  function startCooldown(blocked = false) {
-    const c = nextCooldown(readCooldown(), Date.now(), blocked);
-    writeCooldown(c);
-    setResendIn(secondsLeft(c, Date.now()));
-  }
-
-  useEffect(() => {
-    if (resendIn <= 0) return;
-    const t = setTimeout(() => setResendIn((s) => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [resendIn]);
-
   const phoneValid = /^\d{10}$/.test(phone);
   const previewRef = useRef(false);
 
-  // ?preview=otp (training videos): the code screen for a sample number — no server call, no SMS.
+  // ?preview=otp (training videos): the code screen for a sample number — no server call.
   useEffect(() => {
     try {
       if (new URLSearchParams(window.location.search).get("preview") !== "otp") return;
       previewRef.current = true;
       setPhone("9876543210");
       setStep("otp");
-      setResendIn(30);
     } catch {
       /* ignore */
     }
   }, []);
 
-  async function sendOtp(e?: React.FormEvent) {
+  async function askCode(e?: React.FormEvent) {
     e?.preventDefault();
     if (!phoneValid || sending || previewRef.current) return;
-    // Asking again too soon makes MSG91 block the whole office network.
-    const wait = secondsLeft(readCooldown(), Date.now());
-    const isResend = step === "otp";
-    if (wait > 0 && isResend) {
-      setResendIn(wait);
-      return;
-    }
     setSending(true);
     setError(null);
-    let movedToOtp = false;
     try {
-      const result = isResend
-        ? await requestOtpAgain({ data: { phone } })
-        : await requestOtp({ data: { phone } });
-      setOtpMode(result.mode);
-      const office = !!(result as { officeCode?: boolean }).officeCode;
-      setOfficeCode(office);
-      const length = (result as { codeLength?: number | null }).codeLength ?? null;
-      setCodeLength(length);
-      if (length) {
-        setStep("otp");
-        setOtp("");
-        setOtpRequestId(null);
-        return;
-      }
-      if (isResend) setOtp("");
-      // Office staff on office internet: no SMS unless they ask for one (Resend).
-      if (!isResend && office) {
-        setStep("otp");
-        setOtp("");
-        setOtpRequestId(null);
-        if (wait > 0) setResendIn(wait);
-        toast.success("Office network: enter the last 4 digits of your mobile number");
-        return;
-      }
-      if (wait > 0) {
-        setResendIn(wait);
-        return;
-      }
-
-      // Once the phone has passed the server-side checks, show the OTP input
-      // immediately. MSG91 may keep its callback pending while its own human
-      // verification UI closes, which previously left this page on Send OTP.
-      if (!isResend) {
-        setStep("otp");
-        setOtp("");
-        movedToOtp = true;
-      }
-
-      if (result.mode === "sms") {
-        startCooldown();
-        // MSG91 OTP Widget = account default DLT template (the working path).
-        const requestId =
-          isResend && otpRequestId
-            ? ((await retryWidgetOtp(otpRequestId)) ?? otpRequestId)
-            : await sendWidgetOtp(phone);
-        setOtpRequestId(requestId);
-      } else {
-        setOtpRequestId(null);
-      }
-      toast.success(
-        result.mode === "sms"
-          ? `OTP sent to +91 ••• ••• ${phone.slice(-4)}`
-          : "Enter your code to continue",
-      );
+      const { codeLength } = await requestOtp({ data: { phone } });
+      setDigits(codeLength ?? OTP_LENGTH);
+      setOtp("");
+      setStep("otp");
     } catch (err) {
-      const message = errorText(err, "Could not send the code. Please try again.");
-      // Only return to the phone step when the number itself was refused.
-      // If the SMS provider fails after that, stay on the code screen so the
-      // user can tap Resend instead of bouncing back and forth.
-      if (!isResend && !movedToOtp) setStep("phone");
-      // MSG91 blocks networks after repeated sends: wait 5 minutes, suggest another network.
-      const blocked = movedToOtp && /ip\s*block|blocked/i.test(message);
-      if (blocked) startCooldown(true);
-      const shown = blocked
-        ? "Too many code requests from this network, so the SMS service paused it. Wait 5 minutes, or switch to mobile data, then tap Resend."
-        : message;
-      setError(shown);
-      toast.error(shown);
+      setError(errorText(err, "Could not log in. Please try again."));
     } finally {
       setSending(false);
     }
@@ -257,16 +149,7 @@ function LoginPage() {
     verifyInFlightRef.current = true;
     setVerifying(true);
     try {
-      // Real SMS codes are verified by the MSG91 widget and re-verified on the
-      // server (bound to this phone), which then issues the session.
-      if (!codeLength && otpMode === "sms" && !otpRequestId && !officeCode) {
-        throw new Error("Please tap Resend to get a fresh code.");
-      }
-      const useWidget = !codeLength && otpMode === "sms" && !!otpRequestId;
-      const accessToken = useWidget ? await verifyWidgetOtp(code, otpRequestId) : undefined;
-      const tokens = await checkOtp({
-        data: { phone, otp: code, accessToken, loginCode: !!codeLength || undefined, device: thisDevice() },
-      });
+      const tokens = await checkOtp({ data: { phone, otp: code, loginCode: true, device: thisDevice() } });
       await login(`+91${phone}`, tokens);
       markNativeAppSessionUnlocked();
       toast.success("Logged in");
@@ -483,18 +366,12 @@ function LoginPage() {
                 <h2 className="font-display text-[30px] font-semibold leading-[1.1] tracking-tight text-foreground">
                   {step === "phone"
                     ? "Welcome back"
-                    : codeLength
-                      ? "Enter your login code"
-                      : "Verify your number"}
+                    : "Enter your login code"}
                 </h2>
                 <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
                   {step === "phone"
                     ? "Log in with your registered mobile number."
-                    : codeLength
-                      ? `Logging in as +91 ••• ••• ${phone.slice(-4)}.`
-                      : officeCode && !otpRequestId
-                        ? "You're on the office network: enter the last 4 digits of your mobile number, or tap Send SMS code."
-                        : `Code sent to +91 ••• ••• ${phone.slice(-4)}.`}
+                    : "No SMS or OTP is sent. Type your own login code."}
                 </p>
               </div>
 
@@ -503,7 +380,7 @@ function LoginPage() {
                 style={splashDone ? { animation: "login-rise 520ms cubic-bezier(0.22,1,0.36,1) 380ms both" } : undefined}
               >
                 {step === "phone" ? (
-                  <form onSubmit={sendOtp} className="space-y-5">
+                  <form onSubmit={askCode} className="space-y-5">
                     <label className="block">
                       <span className="mb-2 block text-[13px] font-medium text-muted-foreground">
                         Mobile number
@@ -543,13 +420,11 @@ function LoginPage() {
 
                     <Button
                       type="submit"
-                      disabled={!phoneValid || sending || resendIn > 0}
+                      disabled={!phoneValid || sending}
                       className="group h-13 !w-full rounded-full bg-brand text-[15px] font-semibold text-white transition-all hover:bg-brand/90 disabled:opacity-50"
                     >
                       {sending ? (
                         <Loader2 className="h-5 w-5 animate-spin" />
-                      ) : resendIn > 0 ? (
-                        <>Please wait {formatWait(resendIn)} to send again</>
                       ) : (
                         <>
                           Continue
@@ -579,16 +454,16 @@ function LoginPage() {
                 ) : (
                   <div className="space-y-5">
                     <div className={error ? "animate-shake" : ""}>
-                      {/* Plain native input: the multi-box OTP widget uses a hidden
+                      {/* Plain native input: a multi-box code field uses a hidden
                           overlay input that some Android keyboards (e.g. realme UI /
                           Android 13) refuse to type into. */}
                       <input
                         type="tel"
                         inputMode="numeric"
-                        autoComplete={codeLength ? "off" : "one-time-code"}
+                        autoComplete="off"
                         pattern="[0-9]*"
-                        name="otp"
-                        aria-label={codeLength ? "Login code" : "One-time code"}
+                        name="login-code"
+                        aria-label="Login code"
                         autoFocus
                         maxLength={digits}
                         value={otp}
@@ -603,9 +478,7 @@ function LoginPage() {
                         </p>
                       ) : (
                         <p className="mt-3 text-center text-[13px] text-muted-foreground">
-                          {codeLength
-                            ? `Your ${digits}-digit login code. If you forgot it, ask your office to set a new one. You can change it in My Profile.`
-                            : `Enter the ${digits}-digit code sent to your phone`}
+                          {`Your ${digits}-digit login code. If you forgot it, ask your office to set a new one. You can change it in My Profile.`}
                         </p>
                       )}
                       <NumberPad value={otp} max={digits} onChange={typeCode} disabled={verifying} />
@@ -631,18 +504,6 @@ function LoginPage() {
                       >
                         ← Change number
                       </button>
-                      {codeLength ? null : <button
-                        type="button"
-                        disabled={resendIn > 0 || sending}
-                        onClick={() => sendOtp()}
-                        className="font-semibold text-brand hover:opacity-80 disabled:cursor-not-allowed disabled:text-muted-foreground"
-                      >
-                        {resendIn > 0
-                          ? `Resend in ${formatWait(resendIn)}`
-                          : officeCode && !otpRequestId
-                            ? "Get an SMS code"
-                            : "Resend OTP"}
-                      </button>}
                     </div>
                   </div>
                 )}

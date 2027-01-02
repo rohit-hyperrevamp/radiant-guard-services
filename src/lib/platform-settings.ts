@@ -4,7 +4,6 @@ import { supabase } from "@/integrations/supabase/client";
 
 /** Platform-wide switches stored as JSON rows in `inv_settings`. */
 export const PLATFORM_SETTING_KEYS = {
-  msg91Otp: "msg91_otp_enabled",
   employeeVerification: "employee_verification_enabled",
   esiRoundUp: "payroll_esi_round_up",
 } as const;

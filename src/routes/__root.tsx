@@ -40,6 +40,7 @@ import { watchEmployment } from "@/lib/employment-watch";
 import { NativeAppLock } from "@/components/NativeAppLock";
 import { OfflineWait, useErrorRecovery } from "@/components/ErrorRecovery";
 import { startSmoothScroll } from "@/lib/smooth-scroll";
+import { TEXT_FIT_BOOT } from "@/lib/text-fit";
 import { onPerfChange, PERF_BOOT, watchDevicePerf } from "@/lib/device-perf";
 import { watchFrames } from "@/lib/frame-watch";
 import { isClientPortalPath } from "@/lib/client-portal-path";
@@ -172,7 +173,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   errorComponent: ErrorComponent,
 });
 
-const THEME_BOOT = `(function(){try{var t=localStorage.getItem("radiant.theme");var d=t==="dark";var r=document.documentElement;if(d)r.classList.add("dark");r.style.colorScheme=d?"dark":"light";r.style.backgroundColor=d?"#0e0e0f":"#f1f1f1";var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",d?"#0e0e0f":"#f1f1f1");}catch(e){}})();${PERF_BOOT}`;
+const THEME_BOOT = `(function(){try{var t=localStorage.getItem("radiant.theme");var d=t==="dark";var r=document.documentElement;if(d)r.classList.add("dark");r.style.colorScheme=d?"dark":"light";r.style.backgroundColor=d?"#0e0e0f":"#f1f1f1";var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",d?"#0e0e0f":"#f1f1f1");}catch(e){}})();${PERF_BOOT}${TEXT_FIT_BOOT}`;
 
 // Right after a deploy the new page can arrive a few seconds before its /assets files reach the
 // edge; those 404s are uncached, so one delayed reload heals the page instead of leaving it blank.

@@ -42,6 +42,15 @@ CREATE FUNCTION tt.got(_who text) RETURNS text LANGUAGE sql AS $x$ SELECT e.code
   FROM self_attendance_punches p JOIN attendance_entries e ON e.candidate_id=p.candidate_id AND e.entry_date=p.punch_date WHERE p.candidate_id=tt.fill(_who)::uuid $x$;
 CREATE FUNCTION tt.sum(_who text) RETURNS text LANGUAGE sql AS $x$ SELECT round(f.regular,2)||' + '||round(f.ot,2) FROM self_attendance_punches p, _flex_totals(p.id) f WHERE p.candidate_id=tt.fill(_who)::uuid $x$;
 
+-- A real Start duty, through the trigger: the day is open, the end is 8 hours later and the question comes (2-Jan: it was saved as already ended).
+SET LOCAL session_replication_role = replica;
+DELETE FROM self_duty_parts WHERE candidate_id=tt.fill('{fo}')::uuid; DELETE FROM self_duty_days WHERE candidate_id=tt.fill('{fo}')::uuid; DELETE FROM self_attendance_punches WHERE candidate_id=tt.fill('{fo}')::uuid;
+SET LOCAL session_replication_role = origin;
+ALTER TABLE self_attendance_punches DISABLE TRIGGER USER; ALTER TABLE self_attendance_punches ENABLE TRIGGER a_flex_duty_parts;
+INSERT INTO self_attendance_punches(candidate_id,punch_date,check_in_at,unit_id) SELECT id,(now() AT TIME ZONE 'Asia/Kolkata')::date,now(),unit_id FROM candidates WHERE id=tt.fill('{fo}')::uuid;
+SELECT tt.chk('just started: open, ends in 8 hours','open 8',(SELECT CASE WHEN x.end_at IS NULL THEN 'open' ELSE 'ended' END||' '||coalesce(round(extract(epoch FROM d.regular_end_at-x.start_at)/3600)::text,'none') FROM self_duty_parts x JOIN self_duty_days d USING (punch_id) WHERE x.candidate_id=tt.fill('{fo}')::uuid));
+ALTER TABLE self_attendance_punches ENABLE TRIGGER USER;
+
 SELECT tt.day('{fo}','09:00-'); SELECT tt.fin('{fo}','13:00');
 SELECT tt.chk('4 hours = half day','HD ot 0 | 13:00 | rings 0',tt.got('{fo}'));
 SELECT tt.day('{fo}','01:00-05:00,17:00-');

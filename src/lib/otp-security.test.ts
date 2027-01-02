@@ -1,5 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { fixedCodeFor, identifierMatches, parseFixedCodes } from "./otp.server";
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/radiant-admin.server", () => ({ supabaseAdmin: { rpc } }));
+import { fixedCodeFor, loginCodeLength, parseFixedCodes } from "./otp.server";
 import { randomPassword } from "./phone-session.server";
 
 const env = process.env;
@@ -30,19 +33,25 @@ describe("fixed sign-in codes come only from server env", () => {
   });
 });
 
-describe("MSG91 identifier binding", () => {
-  it("rejects a token verified for a different number", () => {
-    expect(identifierMatches("919999999999", "8888888888")).toBe(false);
+describe("no SMS login (owner 2-Jan-2027)", () => {
+  const answer = (...results: unknown[]) => { const f = rpc.mockReset(); for (const r of results) f.mockResolvedValueOnce(r); };
+  it("asks for the login code of the right length", async () => {
+    answer({ data: { method: "code", length: 4 }, error: null });
+    expect(await loginCodeLength("9000000001")).toBe(4);
   });
-  it("accepts the same number with or without country code", () => {
-    expect(identifierMatches("918888888888", "8888888888")).toBe(true);
-    expect(identifierMatches("+918888888888", "8888888888")).toBe(true);
-    expect(identifierMatches("8888888888", "8888888888")).toBe(true);
+  it("a slow moment is asked again and never becomes an SMS", async () => {
+    answer({ data: null, error: {} }, { data: { method: "code", length: 6 }, error: null });
+    expect(await loginCodeLength("9000000001")).toBe(6);
+    answer({ data: null, error: {} }, { data: null, error: {} }, { data: null, error: {} });
+    await expect(loginCodeLength("9000000001")).rejects.toThrow("Please try again");
   });
-  it("rejects when no identifier is reported (fail closed)", () => {
-    expect(identifierMatches("eyJhbGciOi1234567890abc.def", "8888888888")).toBe(false);
-    expect(identifierMatches("OTP verified successfully", "8888888888")).toBe(false);
-    expect(identifierMatches(undefined, "8888888888")).toBe(false);
+  it("somebody who is not active is refused at once", async () => {
+    answer({ data: { method: "otp" }, error: null });
+    await expect(loginCodeLength("9000000001")).rejects.toThrow("Access disabled");
+  });
+  it("no login file can send or accept an SMS code", () => {
+    for (const f of ["src/lib/otp.server.ts", "src/lib/otp.functions.ts", "src/routes/login.tsx"])
+      expect(readFileSync(f, "utf8")).not.toMatch(/msg91|sendWidgetOtp|one-time-code/i);
   });
 });
 

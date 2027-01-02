@@ -1425,6 +1425,32 @@ function CheckOutDialog({
         </DialogHeader>
 
         <div className="space-y-4 py-1">
+          {/* First: at the bottom of this long form officers did not find it (owner 2-Jan). */}
+          {!several && <div>
+            <span className={label}>Photo at the site {visitRule.photoRequired ? "*" : <span className="font-normal text-muted-foreground">(optional)</span>}</span>
+            {clientPhoto ? (
+              <div className="relative">
+                <img src={clientPhoto} alt="Visit" className="w-full rounded-lg border border-border object-cover" />
+                <button
+                  type="button"
+                  onClick={() => setClientPhoto("")}
+                  className="absolute right-2 top-2 grid !h-9 !min-h-0 w-9 place-items-center rounded-full bg-black/60 text-white"
+                  aria-label="Remove photo"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={takingPhoto}
+                onClick={() => void takePhoto()}
+                className="flex h-24 w-full items-center justify-center gap-2 rounded-lg border border-dashed border-accent/50 bg-accent/5 px-3 text-left text-base font-semibold text-accent"
+              >
+                {takingPhoto ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-5 w-5 shrink-0" />} <span>Take photo<span className="block text-[12px] font-normal">Name, place and time are added</span></span>
+              </button>
+            )}
+          </div>}
           {meeting && <>
           <div>
             <span className={label}>Rating *</span>
@@ -1493,32 +1519,6 @@ function CheckOutDialog({
             <Input id="radar-next" value={nextStep} onChange={(e) => setNextStep(e.target.value)} placeholder="e.g. Send revised quote by Monday" />
           </div>
 
-          {!several && <div>
-            <span className={label}>Photo at the site {visitRule.photoRequired ? "*" : <span className="font-normal text-muted-foreground">(optional)</span>}</span>
-            {clientPhoto ? (
-              <div className="relative">
-                <img src={clientPhoto} alt="Visit" className="w-full rounded-lg border border-border object-cover" />
-                <button
-                  type="button"
-                  onClick={() => setClientPhoto("")}
-                  className="absolute right-2 top-2 grid !h-9 !min-h-0 w-9 place-items-center rounded-full bg-black/60 text-white"
-                  aria-label="Remove photo"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                disabled={takingPhoto}
-                onClick={() => void takePhoto()}
-                className="flex h-24 w-full items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-secondary/30 text-sm font-semibold text-muted-foreground"
-              >
-                {takingPhoto ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />} Take photo — name, place and time are added
-              </button>
-            )}
-          </div>}
-
           {meeting && (
           <div>
             <span className={label}>Signature of the person you met {visitRule.signatureRequired ? "*" : <span className="font-normal text-muted-foreground">(optional)</span>}</span>
@@ -1531,21 +1531,20 @@ function CheckOutDialog({
               You are {formatDistance(distance)} from the site. Finish the visit within {radius} m of it.
             </div>
           )}
-          {missing.length > 0 && (
-            <div className="rounded-lg border border-amber-300/60 bg-amber-50 p-2 text-[11px] font-semibold text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
-              Still needed: {missing.join(", ")}
-            </div>
-          )}
         </div>
 
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose} disabled={mutation.isPending}>
+        <DialogFooter className="!flex-col !items-stretch">
+          {/* Always in view with the button, so a grey button says why. */}
+          {missing.length > 0 && <p role="status" className="text-[12px] font-semibold leading-snug text-amber-800 dark:text-amber-200">Still needed: {missing.join(", ")}</p>}
+          <div className="flex items-center justify-end gap-2">
+          <Button variant="ghost" className="!flex-none px-3" onClick={onClose} disabled={mutation.isPending}>
             Not yet
           </Button>
-          <Button onClick={() => mutation.mutate()} disabled={mutation.isPending || missing.length > 0 || !pos || tooFar}>
+          <Button className="min-w-0 flex-1 px-3" onClick={() => mutation.mutate()} disabled={mutation.isPending || missing.length > 0 || !pos || tooFar}>
             {mutation.isPending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
             {meeting ? "Complete meeting" : "Complete visit"}
           </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>

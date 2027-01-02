@@ -7,7 +7,6 @@ import {
   Copy,
   KeyRound,
   Loader2,
-  MessageSquareText,
   RotateCcw,
   Shuffle,
   Smartphone,
@@ -108,11 +107,10 @@ function LoginCodesPage() {
 
 function MethodCard({ settings }: { settings: LoginCodeSettings | undefined }) {
   const qc = useQueryClient();
-  const [method, setMethod] = useState<"otp" | "code">("otp");
+  const [method, setMethod] = useState<"otp" | "code">("code");
   const [length, setLength] = useState(4);
   useEffect(() => {
     if (!settings) return;
-    setMethod(settings.method);
     setLength(settings.code_length);
   }, [settings]);
   const save = useMutation({
@@ -122,7 +120,7 @@ function MethodCard({ settings }: { settings: LoginCodeSettings | undefined }) {
       toast.success(
         next.method === "code"
           ? `People now log in with a ${next.code_length}-digit code`
-          : "People now log in with an SMS code",
+          : "Saved",
       );
     },
     onError: (e) => toast.error(errorText(e, "Could not save. Please try again.")),
@@ -149,12 +147,6 @@ function MethodCard({ settings }: { settings: LoginCodeSettings | undefined }) {
       title: "Mobile number + login code",
       text: "No SMS. Each person types their own code.",
     },
-    {
-      key: "otp" as const,
-      icon: MessageSquareText,
-      title: "Mobile number + SMS code",
-      text: "A new code is sent to the phone each time.",
-    },
   ];
 
   return (
@@ -165,7 +157,7 @@ function MethodCard({ settings }: { settings: LoginCodeSettings | undefined }) {
           <p className="mt-1 text-[13px] text-muted-foreground">
             {!settings
               ? "Loading…"
-              : `Now: ${settings.method === "code" ? `${settings.code_length}-digit login code` : "SMS code"}${settings.updated_by ? ` · set by ${settings.updated_by}` : ""}`}
+              : `Now: ${settings.method === "code" ? `${settings.code_length}-digit login code` : "switched off"}${settings.updated_by ? ` · set by ${settings.updated_by}` : ""}`}
           </p>
         </div>
         {settings?.can_switch && (
@@ -178,7 +170,7 @@ function MethodCard({ settings }: { settings: LoginCodeSettings | undefined }) {
       <div
         role="radiogroup"
         aria-label="Login method"
-        className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2"
+        className="mt-4 grid grid-cols-1 gap-3"
       >
         {options.map((o) => {
           const on = method === o.key;

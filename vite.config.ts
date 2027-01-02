@@ -4,6 +4,7 @@ import tsConfigPaths from "vite-tsconfig-paths";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import { nitro } from "nitro/vite";
 import viteReact from "@vitejs/plugin-react";
+import { fitFontSizes } from "./src/lib/text-fit";
 
 // The populated Radiant Supabase Cloud database is the application's single source of truth.
 // Vite bakes `import.meta.env.VITE_*` into browser code, so pin the public client
@@ -94,6 +95,17 @@ export default defineConfig(({ command, mode }) => {
       // Server bundle for Vercel (build only, as before).
       ...(command === "build" ? [nitro({ preset: process.env.NITRO_PRESET_OVERRIDE || "vercel" })] : []),
       viteReact(),
+      // Phones with a very large font size setting: every font size can be corrected (src/lib/text-fit.ts).
+      {
+        name: "text-fit",
+        enforce: "post" as const,
+        generateBundle(_options: unknown, bundle: Record<string, { type: string; fileName: string; source?: string | Uint8Array }>) {
+          for (const file of Object.values(bundle)) {
+            if (file.type !== "asset" || !file.fileName.endsWith(".css") || file.source == null) continue;
+            file.source = fitFontSizes(typeof file.source === "string" ? file.source : new TextDecoder().decode(file.source));
+          }
+        },
+      },
       // The live release number, read by pages left open (src/lib/release-watch.ts).
       {
         name: "release-file",

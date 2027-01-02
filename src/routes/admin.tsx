@@ -484,6 +484,8 @@ function AdminLayout() {
     // The control room looks people up on its own list: the full record (scans, bank, wages) is not for it.
     if (controlRoom && pathname.startsWith("/admin/candidates/")) return "/admin/employees";
     if (controlRoom && pathname.replace(/\/$/, "") === "/admin/dashboard") return dashboardHref;
+    // "Duty time is over" and other alerts open /admin/dashboard: a field officer's own home has End duty, that page has not.
+    if (isFieldOfficerRole(roleKey) && pathname.replace(/\/$/, "") === "/admin/dashboard") return dashboardHref;
     // Guards have no module-based permissions; restrict them to their personal pages.
     if (isGuardRole && isTemporaryGuard) {
       return pathname === "/admin/employee-dashboard" || pathname === "/admin/notifications" ? null : "/admin/employee-dashboard";

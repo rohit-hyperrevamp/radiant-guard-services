@@ -362,7 +362,9 @@ function CompanionInner({ mobile, eligible, candidateId }: { mobile: boolean; el
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60 motion-reduce:hidden" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
             </span>
-            <span className="tabular-nums">
+            {/* Phones: the words, not a bare timer. Nobody knew the time could be tapped (owner 2-Jan); it is in the window. */}
+            {mobile && <span data-topbar-end className="whitespace-nowrap font-semibold max-[21em]:sr-only">{t("endDuty")}</span>}
+            <span data-topbar-time className={cn("tabular-nums", mobile && "hidden max-[21em]:inline")}>
               {compact || mobile ? formatClock(worked).slice(0, 5) : formatClock(worked)}
             </span>
             {/* Phones: only "OT" — the full time opened with a tap; the long text pushed the photo off the bar. */}

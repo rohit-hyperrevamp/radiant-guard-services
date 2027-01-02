@@ -1,8 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { createRateLimiter } from "@/lib/server-guards";
-import { errorText } from "@/lib/form-copy";
-type OtpMode = "sms" | "fixed";
+type OtpMode = "fixed";
 
 /**
  * Failed-attempt limit: 4-digit codes must not be brute-forceable. Keyed on
@@ -13,54 +12,25 @@ type OtpMode = "sms" | "fixed";
 const failedOtp = createRateLimiter(5, 15 * 60_000);
 
 /**
- * Phone OTP for sign-in.
+ * Sign-in with the mobile number and a login code. No SMS is ever sent (owner 25-Dec, again 2-Jan-2027).
  *
- * - Real OTPs use MSG91's configured Widget process (DLT template, SMS
- *   channel, four-digit length, retry, expiry). The browser widget returns an
- *   access token that the server re-verifies here, bound to the phone.
- * - Fixed codes exist only for numbers configured in server env vars
- *   (SUPER_ADMIN_OTP / FIXED_OTP_CODES) — never in source, never phone-derived.
- * - A Supabase session is minted ONLY by `verifyLoginOtp`, after the code is
- *   verified. There is no other way to obtain a session for a phone number.
+ * - Everyone: the last 4 digits of the mobile, or the person's own code (Control Center → Login Codes). Checked, counted
+ *   and locked in the database.
+ * - Fixed codes exist only for numbers configured on the server (SUPER_ADMIN_OTP / FIXED_OTP_CODES).
+ * - A Supabase session is minted ONLY by `verifyLoginOtp`, after the code is verified.
  */
+const CODE_LENGTH = 4;
+const phoneInput = (input: unknown) => z.object({ phone: z.string().regex(/^\d{10}$/) }).parse(input);
+/** What the code screen needs. `officeCode` is read by pages opened before login codes existed: they then send no SMS. */
+async function codeScreen(phone: string): Promise<{ mode: OtpMode; officeCode: boolean; codeLength: number }> {
+  const { assertRegisteredPhone, loginCodeLength, fixedCodeFor } = await import("@/lib/otp.server");
+  const length = fixedCodeFor(phone) ? CODE_LENGTH : (await assertRegisteredPhone(phone), await loginCodeLength(phone));
+  return { mode: "fixed", officeCode: length === CODE_LENGTH, codeLength: length };
+}
 
-export const sendLoginOtp = createServerFn({ method: "POST" })
-  .inputValidator((input) => z.object({ phone: z.string().regex(/^\d{10}$/) }).parse(input))
-  .handler(async ({ data }): Promise<{ mode: OtpMode; officeCode: boolean; codeLength: number | null }> => {
-    // The SMS itself is sent by MSG91's OTP Widget in the browser: that is the
-    // only path that carries the account's default DLT template. Server-side
-    // /otp sends are held by operators (MSG91 pause code 211).
-    const { resolveOtpMode, assertRegisteredPhone, officeCodeCandidate, loginMethodFor, fixedCodeFor } =
-      await import("@/lib/otp.server");
-    await assertRegisteredPhone(data.phone);
-    if (!fixedCodeFor(data.phone)) {
-      const login = await loginMethodFor(data.phone);
-      if (login.method === "code") {
-        // `officeCode: true` is for apps opened before login codes existed: their old screen then asks for
-        // the last 4 digits and sends no SMS. The present screen reads `codeLength` first.
-        return { mode: "sms", officeCode: login.length === 4, codeLength: login.length };
-      }
-    }
-    const mode = await resolveOtpMode(data.phone);
-    return {
-      mode,
-      officeCode: mode === "sms" && !!(await officeCodeCandidate(data.phone)),
-      codeLength: null,
-    };
-  });
-
-export const resendLoginOtp = createServerFn({ method: "POST" })
-  .inputValidator((input) => z.object({ phone: z.string().regex(/^\d{10}$/) }).parse(input))
-  .handler(async ({ data }): Promise<{ mode: OtpMode; codeLength?: number | null }> => {
-    const { resolveOtpMode, assertRegisteredPhone, loginMethodFor, fixedCodeFor } = await import("@/lib/otp.server");
-    await assertRegisteredPhone(data.phone);
-    if (!fixedCodeFor(data.phone) && (await loginMethodFor(data.phone)).method === "code") {
-      // Login codes are on: no SMS, also for a screen opened before they were (it shows this message).
-      throw new Error("SMS codes are off now. Log in with your login code. If the old screen stays, close the app fully and open it again.");
-    }
-    const mode = await resolveOtpMode(data.phone);
-    return { mode };
-  });
+export const sendLoginOtp = createServerFn({ method: "POST" }).inputValidator(phoneInput).handler(({ data }) => codeScreen(data.phone));
+/** Asked by a page opened before 2-Jan-2027: the same answer, no SMS. */
+export const resendLoginOtp = createServerFn({ method: "POST" }).inputValidator(phoneInput).handler(({ data }) => codeScreen(data.phone));
 
 export const verifyLoginOtp = createServerFn({ method: "POST" })
   .inputValidator((input) =>
@@ -68,7 +38,7 @@ export const verifyLoginOtp = createServerFn({ method: "POST" })
       .object({
         phone: z.string().regex(/^\d{10}$/),
         otp: z.string().regex(/^\d{4,8}$/),
-        /** The code from Control Center → Login Codes (not an SMS code). */
+        /** Both are sent by older pages only; every code is the login code. */
         loginCode: z.boolean().optional(),
         accessToken: z.string().min(10).optional(),
         device: z.object({ id: z.string().min(16).max(80), label: z.string().max(80) }).optional(),
@@ -77,15 +47,8 @@ export const verifyLoginOtp = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }): Promise<{ accessToken: string; refreshToken: string }> => {
     const {
-      resolveOtpMode,
-      verifyMsg91WidgetAccessToken,
-      verifyMsg91PhoneOtp,
       fixedCodeFor,
-      assertRegisteredPhone,
-      officeCodeCandidate,
-      logOfficeCodeLogin,
       checkLoginCode,
-      loginMethodFor,
     } = await import("@/lib/otp.server");
     const { mintPhoneSession, superAdminPhone } = await import("@/lib/phone-session.server");
 
@@ -102,37 +65,12 @@ export const verifyLoginOtp = createServerFn({ method: "POST" })
       throw new Error(message);
     };
 
-    // Login codes on: a code typed on an older open screen (no `loginCode` flag) is still the login code.
-    const useLoginCode =
-      !fixed && !data.accessToken && (data.loginCode || (await loginMethodFor(data.phone)).method === "code");
-
-    // TEMPORARY office sign-in: last 4 digits of the mobile, office staff on office internet only.
-    const officeId =
-      !fixed && !useLoginCode && !data.accessToken && data.otp === data.phone.slice(-4)
-        ? await officeCodeCandidate(data.phone)
-        : null;
     if (fixed) {
       if (data.otp !== fixed) fail("Wrong code. Please try again.");
-    } else if (useLoginCode) {
-      // The database counts and locks wrong codes for every server together.
+    } else {
+      // The database counts and locks wrong codes for every server together. An SMS token from an old page is not a login.
       const refused = await checkLoginCode(data.phone, data.otp);
       if (refused) throw new Error(refused);
-    } else if (officeId) {
-      await logOfficeCodeLogin(officeId, data.phone);
-    } else {
-      await assertRegisteredPhone(data.phone);
-      if ((await resolveOtpMode(data.phone)) === "fixed") {
-        throw new Error("SMS sign-in is temporarily unavailable. Please contact an administrator.");
-      }
-      try {
-        if (data.accessToken) {
-          await verifyMsg91WidgetAccessToken(data.accessToken, data.phone);
-        } else {
-          await verifyMsg91PhoneOtp(data.phone, data.otp);
-        }
-      } catch (e) {
-        fail(errorText(e, "Wrong code. Please try again."));
-      }
     }
 
     // Verified — only now check the account is allowed in, then issue a session.
