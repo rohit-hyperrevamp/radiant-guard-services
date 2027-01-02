@@ -1,3 +1,4 @@
+import { clientGstin } from "@/lib/gstin";
 import { WhyHint } from "@/components/WhyHint";
 import { amendmentPending, whyCannotGenerate } from "@/lib/why";
 import { PeriodStepBar } from "@/components/PeriodStepBar";
@@ -314,13 +315,7 @@ function PayrollUnitPage() {
           .select("gstin, state_name")
           .eq("customer_id", data.customer_id ?? ""),
       ]);
-      const stateGstin =
-        (gsts ?? []).find(
-          (g) => (g.state_name ?? "").toLowerCase() === (data.billing_state ?? "").toLowerCase(),
-        )?.gstin ??
-        (gsts ?? [])[0]?.gstin ??
-        data.gst_number ??
-        "";
+      const stateGstin = clientGstin(gsts ?? [], data.billing_state, data.gst_number);
       return {
         ...data,
         customer_name: cust?.name ?? "",

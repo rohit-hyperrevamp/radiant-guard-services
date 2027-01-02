@@ -101,23 +101,29 @@ export function HearingDiary({
       setBusy(false);
       return toast.error(res.error.message);
     }
-    // The latest hearing's next date is the case's next date — also when the court brings it forward.
+    // The latest hearing's next date is the case's next date — also when the court brings it forward. Correcting
+    // only the text of an entry leaves the case date alone.
+    const time = (t?: string | null) => t?.slice(0, 5) ?? null;
+    const old = f.id ? (q.data ?? []).find((e) => e.id === f.id) : undefined;
     const latest = (q.data ?? []).filter((e) => e.id !== f.id).every((e) => e.hearing_on <= payload.hearing_on);
+    const nextChanged = !old || old.next_hearing_on !== payload.next_hearing_on || time(old.next_hearing_time) !== time(payload.next_hearing_time);
+    const cleared = !payload.next_hearing_on && !!old?.next_hearing_on && old.next_hearing_on === hearingOn;
     if (
       latest &&
-      payload.next_hearing_on &&
-      (payload.next_hearing_on !== hearingOn || (payload.next_hearing_time?.slice(0, 5) ?? null) !== (hearingTime?.slice(0, 5) ?? null))
+      nextChanged &&
+      (payload.next_hearing_on || cleared) &&
+      (payload.next_hearing_on !== hearingOn || time(payload.next_hearing_time) !== time(hearingTime))
     ) {
       const up = await db
         .from("legal_cases")
-        .update({ next_hearing_on: payload.next_hearing_on, next_hearing_time: payload.next_hearing_time })
+        .update({ next_hearing_on: payload.next_hearing_on, next_hearing_time: payload.next_hearing_on ? payload.next_hearing_time : null })
         .eq("id", caseId);
       if (up.error) toast.error(`Diary saved, but the case's next date could not be moved: ${up.error.message}`);
       else
         await db.from("legal_case_notes").insert({
           case_id: caseId,
           kind: "hearing",
-          note: `Hearing on ${d(payload.hearing_on)} recorded · next date ${d(payload.next_hearing_on)}${payload.next_hearing_time ? ` at ${tm(payload.next_hearing_time)}` : ""}${payload.next_purpose ? ` (${payload.next_purpose})` : ""}`,
+          note: `Hearing on ${d(payload.hearing_on)} recorded · ${payload.next_hearing_on ? `next date ${d(payload.next_hearing_on)}${payload.next_hearing_time ? ` at ${tm(payload.next_hearing_time)}` : ""}${payload.next_purpose ? ` (${payload.next_purpose})` : ""}` : "next date removed"}`,
         });
     } else if (!f.id) {
       await db.from("legal_case_notes").insert({
@@ -151,6 +157,17 @@ export function HearingDiary({
       entityLabel: `${caseNumber} · hearing ${d(e.hearing_on)}`,
       before: e,
     });
+    // The case was waiting for this entry's next date: go back to the one the hearing before it gave.
+    const rest = (q.data ?? []).filter((x) => x.id !== e.id);
+    if (e.next_hearing_on && e.next_hearing_on === hearingOn && rest.every((x) => x.hearing_on <= e.hearing_on)) {
+      const prev = [...rest].sort((a, b) => b.hearing_on.localeCompare(a.hearing_on))[0];
+      const up = await db
+        .from("legal_cases")
+        .update({ next_hearing_on: prev?.next_hearing_on ?? null, next_hearing_time: prev?.next_hearing_on ? prev.next_hearing_time : null })
+        .eq("id", caseId);
+      if (up.error) toast.error(`Entry deleted, but the case's next date could not be moved back: ${up.error.message}`);
+      else onChanged();
+    }
     qc.invalidateQueries({ queryKey: key });
   };
 

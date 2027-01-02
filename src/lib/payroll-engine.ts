@@ -173,9 +173,16 @@ export async function fetchRecoveryHistory(ids: string[], db: typeof supabase = 
   if (!ids.length) return [];
   const out: RecoveryHistoryRow[] = [];
   for (let i = 0; i < ids.length; i += 300) {
-    const { data, error } = await db.rpc("deduction_recovery_history" as never, { _ids: ids.slice(i, i + 300) } as never);
-    if (error) throw new Error(`Recovered deductions could not be read: ${error.message}`);
-    out.push(...((data ?? []) as unknown as RecoveryHistoryRow[]));
+    const chunk = ids.slice(i, i + 300);
+    try {
+      out.push(
+        ...(await fetchAllPages<RecoveryHistoryRow>((from, to) =>
+          db.rpc("deduction_recovery_history" as never, { _ids: chunk } as never).order("deduction_id").order("payroll_run_id").range(from, to) as never,
+        )),
+      );
+    } catch (error) {
+      throw new Error(`Recovered deductions could not be read: ${(error as { message?: string })?.message ?? ""}`);
+    }
   }
   return out;
 }
@@ -556,8 +563,8 @@ export async function computePayrollUnitRows(input: PayrollUnitInput, src?: Payr
 
     // Client sites: attendance alone decides days, and Pages records are history — only cash
     // additions / deductions (incentive, uniform, advance, fine …) reach the payslip.
-    const clientSkips = (r: { source_kind?: string | null; entry_mode?: string | null }) =>
-      contractOnly && (r.entry_mode === "days_x_per_day" || /^pages_/.test(r.source_kind ?? ""));
+    const clientSkips = (r: { source_kind?: string | null; entry_mode?: string | null; include_in_total_days?: boolean | null }) =>
+      contractOnly && ((r.entry_mode === "days_x_per_day" && !!r.include_in_total_days) || /^pages_/.test(r.source_kind ?? ""));
     // An addition or deduction with no site counts only where the person is based (never at two sites).
     const homeHere = new Set((primary ?? []).map((c) => String(c.id)));
     for (const a of ((addsRes.data ?? []) as unknown as RawAdd[])) {

@@ -1,3 +1,4 @@
+import { excelDateToIso } from "@/lib/excel-day";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -107,7 +108,7 @@ function normalizedCell(value: unknown) {
 
 function excelDateKey(value: unknown, dates: string[]) {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+    return excelDateToIso(value);
   }
   const raw = normalizedCell(value);
   const iso = raw.match(/^(\d{4})[-/]([01]?\d)[-/]([0-3]?\d)$/);

@@ -50,6 +50,10 @@ const words = (k: string) => {
 };
 const show = (v: unknown) => (v === true ? "Yes" : v === false ? "No" : String(v));
 
+/** Identity and bank numbers are never printed in the old records: only the last four characters show. */
+const SECRET = /aadhaa?r|^pan$|pan_?(no|num|card)|account_?(no|num)|bank_?acc|ifsc|(^|_)uan|esic?_?(ip|no|num)|(^|_)ip_?(no|num)|birth|(^|_)dob/i;
+const mask = (v: unknown) => { const t = String(v).trim(); return t.length > 4 ? `••••${t.slice(-4)}` : "••••"; };
+
 /** One saved record as "label: value" lines; lists of items become one line each. */
 export function recordLines(details: unknown, prefix = "", depth = 0): { label: string; value: string }[] {
   if (!details || typeof details !== "object" || depth > 3) return [];
@@ -72,7 +76,7 @@ export function recordLines(details: unknown, prefix = "", depth = 0): { label: 
       const o = v as Record<string, unknown>;
       if (typeof o.label === "string") out.push({ label, value: o.label });
       else out.push(...recordLines(v, label, depth + 1));
-    } else out.push({ label, value: show(v) });
+    } else out.push({ label, value: SECRET.test(k) && typeof v !== "boolean" ? (/birth|dob/i.test(k) ? "Hidden" : mask(v)) : show(v) });
   }
   return out;
 }

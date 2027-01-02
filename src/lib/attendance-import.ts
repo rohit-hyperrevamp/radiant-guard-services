@@ -1,3 +1,4 @@
+import { excelDateToIso } from "@/lib/excel-day";
 import type { QueryClient } from "@tanstack/react-query";
 import { attendanceCardQueryKey, replaceAttendanceCard } from "@/components/AttendanceCardSection";
 import { supabase } from "@/integrations/supabase/client";
@@ -44,6 +45,9 @@ import { mapPool } from "@/lib/supabase-batch";
  * RULE: nothing here may read what page is open. Site, period, roster, codes and contract roles come
  * only from the `AttendanceImportContext` captured when Read was pressed.
  */
+
+/** The reader gave no employee row at all (a second photo may still work). */
+class NothingRead extends Error {}
 
 export type ImportMusterRow = {
   key: string;
@@ -716,7 +720,7 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
           return `${notInRecords(auto.missing)}. Nothing was marked yet`;
         }
         if (!auto.people) {
-          throw new Error(
+          throw new NothingRead(
             "No employee rows could be read from that sheet. Retake the photo in better light and try again.",
           );
         }
@@ -905,10 +909,7 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
       const toIsoDate = (v: any): string | null => {
         if (v == null) return null;
         if (v instanceof Date) {
-          const y = v.getFullYear();
-          const m = String(v.getMonth() + 1).padStart(2, "0");
-          const d = String(v.getDate()).padStart(2, "0");
-          const iso = `${y}-${m}-${d}`;
+          const iso = excelDateToIso(v);
           return validDateSet.has(iso) ? iso : null;
         }
         const s = String(v).trim();
@@ -1100,6 +1101,11 @@ function createImporter(ctx: AttendanceImportContext, io: ImportHooks, check: Sh
             continue;
           }
           const ot = m[2] ? Number(m[2]) : 0;
+          // "P 8" is clock hours or a duty length, never eight extra duties: a person decides.
+          if (ot > 2) {
+            unparsed.push(`${h.date.slice(8, 10)}: "${String(raw).trim()}" (more than 2 extra duties in one day)`);
+            continue;
+          }
           out.push({
             entry_date: h.date,
             code: canonical,
@@ -1615,7 +1621,14 @@ export function createAttendanceUploadTask(captured: AttendanceImportContext, so
           continue;
         }
         const p = source.pages[page]!;
-        let summary = await importer.readPage(p.dataUrl);
+        let summary: string;
+        try {
+          summary = await importer.readPage(p.dataUrl);
+        } catch (e) {
+          // Only "no rows could be read" is worth a second look; an account or quota error would repeat.
+          if (!p.fallback || !(e instanceof NothingRead)) throw e;
+          summary = "0 cells";
+        }
         if (p.fallback && /^0 cells\b/.test(summary)) {
           io.notify.info("Nothing read from the cleaned scan — reading the original photo");
           summary = await importer.readPage(p.fallback);

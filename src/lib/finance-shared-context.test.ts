@@ -26,6 +26,13 @@ import {
 import { realtimeKeyMatches } from "./period-status";
 import type { RawAddition, RawDeduction } from "./invoice-engine";
 
+/** An answer that can also be read page by page, like the real client's. */
+const paged = <T,>(result: T) => {
+  const answer = Promise.resolve(result);
+  const page = { order: () => page, range: () => answer, then: answer.then.bind(answer) };
+  return page;
+};
+
 type Row = Record<string, unknown>;
 
 const res = (id: string, contract: string, desig: string, basic: number) => ({
@@ -170,9 +177,9 @@ function fakeDb() {
     from: (t: string) => builder(t),
     rpc: (fn: string, args: Row) => {
       reads.push(`rpc:${fn}`);
-      if (fn === "invoice_period_entries") return Promise.resolve({ data: structuredClone(periodPayload(args.p_units as never)), error: null });
-      if (fn === "invoice_contract_resources") return Promise.resolve({ data: structuredClone(RESOURCES.filter((r) => (args.p_contract_ids as string[]).includes(r.contract_id))), error: null });
-      return Promise.resolve({ data: null, error: null });
+      if (fn === "invoice_period_entries") return paged({ data: structuredClone(periodPayload(args.p_units as never)), error: null });
+      if (fn === "invoice_contract_resources") return paged({ data: structuredClone(RESOURCES.filter((r) => (args.p_contract_ids as string[]).includes(r.contract_id))), error: null });
+      return paged({ data: null, error: null });
     },
   };
   return { db, reads };

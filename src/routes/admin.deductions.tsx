@@ -617,6 +617,18 @@ function DeductionForm() {
       return (data as unknown) as Deduction | null;
     },
   });
+  // All parts of an instalment plan: the form shows the plan (first date, real total), not one part times the count.
+  const groupId = existing.data?.emi_group_id ?? null;
+  const plan = useQuery({
+    queryKey: ["admin", "deduction-plan", groupId],
+    enabled: !!groupId,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("deductions" as never).select("id,amount,deduction_date").eq("emi_group_id", groupId!).order("deduction_date").order("emi_index");
+      if (error) throw error;
+      const parts = (data ?? []) as unknown as { id: string; amount: number; deduction_date: string }[];
+      return { ids: parts.map((x) => x.id), count: parts.length, start: parts[0]?.deduction_date ?? "", total: Math.round(parts.reduce((t, x) => t + Number(x.amount || 0), 0) * 100) / 100 };
+    },
+  });
 
   const [candidateIds, setCandidateIds] = useState<string[]>([]);
   const [typeId, setTypeId] = useState("");
@@ -633,26 +645,20 @@ function DeductionForm() {
   const [installments, setInstallments] = useState<string>("1");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<Status>("active");
-  const [minDuty, setMinDuty] = useState<string>("0");
-  const [maxDuty, setMaxDuty] = useState<string>("0");
-  const [step, setStep] = useState<"info" | "constraints">("info");
   const [saving, setSaving] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
-  if (isEdit && existing.data && !hydrated) {
+  if (isEdit && existing.data && !hydrated && (!groupId || plan.data)) {
     const d = existing.data;
     setCandidateIds([d.candidate_id]);
     setTypeId(d.deduction_type_id);
     setDedUnitId(((d as unknown as { unit_id?: string | null }).unit_id) ?? "");
-    setDate(d.deduction_date);
+    setDate(plan.data?.start || d.deduction_date);
     setCalc(d.calculation_type === "emi" ? "emi" : "lumpsum");
-    const emiTotal = d.calculation_type === "emi" ? Math.max(1, d.emi_total ?? 1) : 1;
-    setAmount(String(d.calculation_type === "emi" ? Math.round(d.amount * emiTotal * 100) / 100 : d.amount));
-    setInstallments(String(d.calculation_type === "emi" ? emiTotal : d.installments));
+    setAmount(String(plan.data?.total ?? d.amount));
+    setInstallments(String(plan.data?.count ?? d.installments));
     setDescription(d.description ?? "");
     setStatus(d.status);
-    setMinDuty(String(d.min_duty ?? 0));
-    setMaxDuty(String(d.max_duty ?? 0));
     setEntryMode((d.entry_mode ?? "lumpsum") as EntryMode);
     setDays(d.days != null ? String(d.days) : "");
     setPerDayAmount(d.per_day_amount != null ? String(d.per_day_amount) : "");
@@ -706,8 +712,6 @@ function DeductionForm() {
         deduction_type_id: typeId,
         description: description.trim(),
         status,
-        min_duty: Math.max(0, Number(minDuty) || 0),
-        max_duty: Math.max(0, Number(maxDuty) || 0),
         unit_id: dedUnitId || null,
         ...extras,
       };
@@ -718,8 +722,20 @@ function DeductionForm() {
       const firstCode = first?.employee_code || first?.full_name || "EMP";
       const oneName = candidateIds.length > 1 ? autoName : `${firstCode} - ${typePart} - ${date}`;
       if (isEdit && search.id) {
-        if (isEmi && inst > 1) {
-          const groupId = existing.data?.emi_group_id ?? crypto.randomUUID();
+        const old = existing.data;
+        const samePlan = isEmi && !!plan.data && inst === plan.data.count && amt === plan.data.total && date === plan.data.start && candidateIds[0] === old?.candidate_id;
+        if (groupId && !samePlan) {
+          // The parts are made again from the start, so none may have been taken from a payslip already.
+          const { data: taken, error } = await supabase.rpc("deduction_recovery_history" as never, { _ids: plan.data?.ids ?? [search.id] } as never);
+          if (error) throw error;
+          if (((taken ?? []) as unknown[]).length) throw new Error("A part of this plan was already taken from a payslip, so its amount, months and start date cannot change. You can still change the status of each remaining part.");
+        }
+        if (samePlan) {
+          const { error } = await supabase.from("deductions" as never).update(base as never).eq("id", search.id);
+          if (error) throw error;
+          void logActivity({ module: "Deductions", action: "update", entityType: "deductions", entityId: search.id, entityLabel: oneName });
+        } else if (isEmi && inst > 1) {
+          const groupId = old?.emi_group_id ?? crypto.randomUUID();
           // Remove previously generated sibling instalments (keep the row being edited)
           const { error: delErr } = await supabase
             .from("deductions" as never)
@@ -778,13 +794,18 @@ function DeductionForm() {
             calculation_type: "lumpsum",
             amount: amt,
             computed_amount: amt,
-            installments: 1,
+            // An older debt split over some months keeps its split.
+            installments: old && old.calculation_type !== "emi" ? Math.max(1, Number(old.installments) || 1) : 1,
             emi_group_id: null,
             emi_index: null,
             emi_total: null,
           };
           const { error } = await supabase.from("deductions" as never).update(payload as never).eq("id", search.id);
           if (error) throw error;
+          if (groupId) {
+            const { error: restErr } = await supabase.from("deductions" as never).delete().eq("emi_group_id", groupId).neq("id", search.id);
+            if (restErr) throw restErr;
+          }
           void logActivity({ module: "Deductions", action: "update", entityType: "deductions", entityId: search.id, entityLabel: oneName });
         }
       } else {
@@ -850,24 +871,6 @@ function DeductionForm() {
       </div>
 
       {/* Tabs */}
-      <div className="mb-3 flex gap-2 border-b border-border">
-        <button
-          type="button"
-          onClick={() => setStep("info")}
-          className={`px-3 py-2 text-sm font-medium ${step === "info" ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}
-        >
-          Deduction Information
-        </button>
-        <button
-          type="button"
-          onClick={() => { if (candidateIds.length > 0 && typeId && amount) setStep("constraints"); }}
-          className={`px-3 py-2 text-sm font-medium ${step === "constraints" ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}
-        >
-          Deduction Constraints
-        </button>
-      </div>
-
-      {step === "info" && (
       <div className="rounded-2xl border border-border bg-card p-5">
         <h3 className="mb-4 text-sm font-semibold uppercase tracking-[0.12em] text-muted-foreground">Deduction Information</h3>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -1022,37 +1025,13 @@ function DeductionForm() {
 
         <div className="mt-5 flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={() => navigate({ to: "/admin/deductions", search: { mode: "list" } })} disabled={saving}>Cancel</Button>
-          <Button type="button" disabled={candidateIds.length === 0 || !typeId || computedAmount <= 0} onClick={() => setStep("constraints")}>Next step</Button>
-        </div>
-
-      </div>
-      )}
-
-      {step === "constraints" && (
-      <div className="rounded-2xl border border-border bg-card p-5">
-        <h3 className="mb-1 text-sm font-semibold uppercase tracking-[0.12em] text-muted-foreground">Deduction Constraints</h3>
-        <p className="mb-4 text-xs text-muted-foreground">
-          Duty Information — if the employee's payroll duty count in a month is less than <strong>Min Duty</strong>, this
-          deduction will be skipped and automatically carried forward to the next month. Set <strong>Max Duty</strong> to 0 for no upper cap.
-        </p>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <FormField label="Min Duty" required>
-            <Input type="number" min="0" step="0.01" value={minDuty} onChange={(e) => setMinDuty(e.target.value)} />
-          </FormField>
-          <FormField label="Max Duty" required>
-            <Input type="number" min="0" step="0.01" value={maxDuty} onChange={(e) => setMaxDuty(e.target.value)} />
-          </FormField>
-        </div>
-
-        <div className="mt-5 flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => setStep("info")} disabled={saving}>Previous step</Button>
-          <Button type="button" disabled={saving} onClick={async () => {
+          <Button type="button" disabled={saving || candidateIds.length === 0 || !typeId || computedAmount <= 0} onClick={async () => {
             setSaving(true);
-            try { await saveMut.mutateAsync(); } finally { setSaving(false); }
+            try { await saveMut.mutateAsync(); } catch { /* the message is shown by the mutation */ } finally { setSaving(false); }
           }}>{saving ? "Saving…" : "Save"}</Button>
         </div>
+
       </div>
-      )}
     </div>
   );
 }

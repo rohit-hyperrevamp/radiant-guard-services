@@ -16,7 +16,7 @@ import { useOrgSettings } from "@/lib/org-settings";
 import { supplierAddresses, resolveGstBillingBranch, useGstBillingBranches } from "@/lib/gst-billing";
 import { useCurrentGstOption } from "@/lib/contract-gst";
 import { invoiceDateLabel, isIntraStateSupply } from "@/lib/gst-tax";
-import { gstinStateCode } from "@/lib/gstin";
+import { clientGstin, gstinStateCode } from "@/lib/gstin";
 import { useCurrentPermissions } from "@/lib/rbac";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -52,7 +52,7 @@ export function useInvoiceParty(unitId: string | null | undefined) {
         db.from("customer_gst_numbers").select("gstin, state_name").eq("customer_id", data.customer_id ?? ""),
       ]);
       const list = (gsts ?? []) as { gstin: string; state_name: string | null }[];
-      const gstin = list.find((g) => (g.state_name ?? "").toLowerCase() === (data.billing_state ?? "").toLowerCase())?.gstin ?? list[0]?.gstin ?? data.gst_number ?? "";
+      const gstin = clientGstin(list, data.billing_state, data.gst_number);
       const c = (cust ?? {}) as Record<string, string | null>;
       return {
         id: data.id, code: data.code, name: data.name, real_name_source: data.real_name_source ?? null, customer_name: c.name ?? "", billing_state: data.billing_state ?? c.billing_state ?? null, gstin,

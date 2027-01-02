@@ -1,3 +1,4 @@
+import { clientGstin } from "@/lib/gstin";
 import { countsInMargin, fmtMargin, marginOnBill } from "@/lib/margin";
 import { WhyHint } from "@/components/WhyHint";
 import { whyNoTotal } from "@/lib/why";
@@ -977,7 +978,7 @@ export function FinanceCharter({
       for (const chunkIds of chunkOf(ids, 100)) {
         const { data, error } = await supabase
           .from("units")
-          .select("id, code, name, real_name_source, customer_id, billing_state, billing_address1, billing_address2, billing_city, billing_district, billing_pincode, billing_country")
+          .select("id, code, name, real_name_source, customer_id, gst_number, billing_state, billing_address1, billing_address2, billing_city, billing_district, billing_pincode, billing_country")
           .in("id", chunkIds);
         if (error) throw new Error(error.message);
         unitRows.push(...((data ?? []) as Record<string, any>[]));
@@ -999,11 +1000,6 @@ export function FinanceCharter({
         gstRows.push(...((gstResult.data ?? []) as Record<string, any>[]));
       }
       const customerById = new Map(customerRows.map((customer) => [String(customer.id), customer]));
-      const gstinFor = (customerId: string, state: string) => {
-        const matching = gstRows.filter((row) => String(row.customer_id) === customerId);
-        const stateKey = state.trim().toLowerCase();
-        return String(matching.find((row) => String(row.state_name ?? "").trim().toLowerCase() === stateKey)?.gstin ?? matching[0]?.gstin ?? "");
-      };
 
       const contractRows: Record<string, any>[] = [];
       for (const chunkIds of chunkOf(ids, 100)) {
@@ -1063,7 +1059,7 @@ export function FinanceCharter({
           unit: {
             ...unitRow,
             customer_name: unit.customer_name,
-            gstin: gstinFor(customerId, billingState),
+            gstin: clientGstin(gstRows.filter((row) => String(row.customer_id) === customerId) as { gstin: string | null; state_name: string | null }[], billingState, unitRow.gst_number),
             customer,
           },
           companyState,

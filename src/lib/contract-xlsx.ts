@@ -7,7 +7,7 @@ import { refreshBillingAddOns } from "@/lib/contract-billing-addons";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity-log";
 import { contractBillingTotals } from "@/lib/contract-rate-display";
-import { assertSingleActiveContract, type ClientContract, type ContractStatus, gstOptionLabel, persistResources } from "@/lib/contract-records";
+import { type ClientContract, type ContractStatus, gstOptionLabel, persistResources } from "@/lib/contract-records";
 import { type BenefitItem, type ContractResource, isStatutoryEsi, type ResourceComponent } from "@/lib/contract-lines";
 
 
@@ -372,13 +372,13 @@ function normalizeStatus(v: unknown): ContractStatus {
   return "active";
 }
 
-function normalizeGstOption(v: unknown): "csgst" | "igst" | "none" {
+/** Reads the label we export ("No GST", "Always IGST", "By state …") as well as the stored value. */
+export function normalizeGstOption(v: unknown): "csgst" | "igst" | "igst_always" | "none" {
   const s = String(v ?? "").trim().toLowerCase().replace(/[^a-z]/g, "");
-  if (s.includes("igst")) return "igst";
-  if (s === "none" || s === "na" || s === "") return s === "" ? "csgst" : "none";
-  return "csgst";
+  if (["none", "na", "nogst"].includes(s)) return "none";
+  if (s.includes("always")) return "igst_always";
+  return s === "igst" ? "igst" : "csgst";
 }
-
 
 function safeJsonArray(v: unknown): unknown[] {
   if (v == null || v === "") return [];
@@ -407,6 +407,7 @@ export async function inspectContractWorkbook(buf: ArrayBuffer): Promise<{
     .from("client_contracts" as never)
     .select("id, status, unit_id")
     .eq("contract_code", code)
+    .limit(1)
     .maybeSingle();
   if (error) throw error;
   const row = data as Record<string, unknown> | null;
@@ -424,7 +425,6 @@ export async function inspectContractWorkbook(buf: ArrayBuffer): Promise<{
 }
 
 export async function importContractFromXlsx(buf: ArrayBuffer): Promise<{
-  action: "created" | "updated";
   contractCode: string;
 }> {
   const { contractRow, resourceRows } = await parseContractWorkbook(buf);
@@ -445,52 +445,21 @@ export async function importContractFromXlsx(buf: ArrayBuffer): Promise<{
     billing_type_id: contractRow.billing_type_id ? String(contractRow.billing_type_id) : null,
     
     gst_option: normalizeGstOption(contractRow.gst_option),
-    status: normalizeStatus(contractRow.status),
-    // Imported client contracts must land in the Clients tab, not as prospects
-    // (the column default is 'prospect').
-    record_type: "client",
-    approval_status: "approved",
-    prospect_stage: "closed",
+    // A file never approves itself: the contract waits under "Pending approval".
+    status: "inactive",
+    record_type: "prospect",
+    approval_status: "pending",
+    prospect_stage: "new",
   };
 
 
-  const existing = await supabase
-    .from("client_contracts" as never)
-    .select("id")
-    .eq("contract_code", code)
-    .maybeSingle();
+  const existing = await supabase.from("client_contracts" as never).select("id").eq("contract_code", code).limit(1);
   if (existing.error) throw existing.error;
-
-  const existingId = existing.data
-    ? String((existing.data as Record<string, unknown>).id)
-    : null;
-
-  // One active contract per unit — an import must never create a second one.
-  if (row.status === "active") {
-    await assertSingleActiveContract(unitId, existingId);
-  }
-
-  let contractId: string;
-  let action: "created" | "updated";
-  if (existingId) {
-    contractId = existingId;
-    const upd = await supabase
-      .from("client_contracts" as never)
-      .update(row as never)
-      .eq("id", contractId);
-    if (upd.error) throw upd.error;
-    action = "updated";
-  } else {
-    const ins = await supabase
-      .from("client_contracts" as never)
-      .insert(row as never)
-      .select("id")
-      .single();
-    if (ins.error) throw ins.error;
-    contractId = String((ins.data as Record<string, unknown>).id);
-    action = "created";
-  }
-
+  // The file has no dated rates, salary side or proofs: writing it over a contract would lose them.
+  if (((existing.data ?? []) as unknown[]).length) throw new Error(`Contract ${code} is already in Radiant`);
+  const ins = await supabase.from("client_contracts" as never).insert(row as never).select("id").single();
+  if (ins.error) throw ins.error;
+  const contractId = String((ins.data as unknown as Record<string, unknown>).id);
 
   const resources: ContractResource[] = resourceRows.map((r) => ({
     designationId: String(r.designation_id ?? ""),
@@ -509,11 +478,11 @@ export async function importContractFromXlsx(buf: ArrayBuffer): Promise<{
 
   void logActivity({
     module: "Client Contracts",
-    action: action === "created" ? "import-create" : "import-update",
+    action: "import-create",
     entityType: "client_contracts",
     entityId: contractId,
     entityLabel: code,
   });
 
-  return { action, contractCode: code };
+  return { contractCode: code };
 }

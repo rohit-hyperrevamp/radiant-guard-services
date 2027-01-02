@@ -167,12 +167,11 @@ function useLookups() {
         db.from("legal_case_types").select("id,name,is_active").order("sort_order"),
         db.from("departments").select("id").eq("name", "Legal").maybeSingle(),
         (async () => {
-          const out: { id: string; name: string; unit_code: string | null; state: string | null; customer_id: string | null }[] = [];
+          const out: { id: string; name: string; unit_code: string | null; state: string | null; customer_id: string | null; active: boolean }[] = [];
           for (let from = 0; from < 10000; from += 1000) {
             const { data } = await db
               .from("units")
-              .select("id,name,code,client_state,billing_state,customer_id")
-              .eq("status", "active")
+              .select("id,name,code,client_state,billing_state,customer_id,status")
               .order("name")
               .range(from, from + 999);
             out.push(
@@ -184,6 +183,7 @@ function useLookups() {
                   client_state: string | null;
                   billing_state: string | null;
                   customer_id: string | null;
+                  status: string | null;
                 }[]
               ).map((u) => ({
                 id: u.id,
@@ -191,6 +191,7 @@ function useLookups() {
                 unit_code: u.code,
                 state: u.client_state || u.billing_state || null,
                 customer_id: u.customer_id,
+                active: u.status === "active",
               })),
             );
             if ((data ?? []).length < 1000) break;
@@ -252,6 +253,10 @@ function CaseDesk() {
   const [sort, setSort] = useState(search.view === "upcoming" ? "hearing" : "updated");
   const [editing, setEditing] = useState<Partial<Case> | null>(search.new && canEdit ? { status: "open", priority: "medium" } : null);
   const [openId, setOpenId] = useState<string | null>(search.case ?? null);
+  // A notice about a case opens it also when Case Desk is already on screen.
+  useEffect(() => {
+    if (search.case) setOpenId(search.case);
+  }, [search.case]);
   const lk = useLookups();
   const [noticeF, setNoticeF] = useSessionState("admin.cases:notice", "all");
   const [advF, setAdvF] = useSessionState("admin.cases:adv", "all");
@@ -508,11 +513,7 @@ function CaseDesk() {
                 value={allCases.length}
                 sub={`${allCases.filter((c) => c.status !== "closed").length} not closed`}
                 active={status === "all" && prio === "all" && !upcoming && !attention}
-                onClick={() => {
-                  setStatus("all");
-                  setPrio("all");
-                  setUpcoming(false);
-                }}
+                onClick={clearFilters}
               />
               <PageStat
                 label="Upcoming dates"
@@ -522,7 +523,10 @@ function CaseDesk() {
                 onClick={() => {
                   const on = !upcoming;
                   setUpcoming(on);
-                  if (on) setSort("hearing");
+                  if (on) {
+                    setAttention(false);
+                    setSort("hearing");
+                  }
                 }}
               />
               <PageStat
@@ -530,7 +534,10 @@ function CaseDesk() {
                 value={needsDateCount}
                 tone="warning"
                 active={attention}
-                onClick={() => setAttention(!attention)}
+                onClick={() => {
+                  if (!attention) setUpcoming(false);
+                  setAttention(!attention);
+                }}
               />
             </>
           ) : tab === "notices" ? (
@@ -869,6 +876,16 @@ async function saveCaseDocument(caseId: string, doc: PendingDocument) {
   });
 }
 
+/** Only what was changed on this form: a hearing date or status someone else saved meanwhile stays. */
+function changedFields<T extends { title: string; status: string; closed_at: string | null; next_hearing_on: unknown; next_hearing_time: unknown }>(initial: Partial<Case>, next: T): Partial<T> {
+  const before = initial as Record<string, unknown>;
+  const out: Record<string, unknown> = { title: next.title };
+  for (const [k, v] of Object.entries(next)) if ((before[k] ?? null) !== (v === "" && before[k] == null ? null : v)) out[k] = v;
+  if (next.status === initial.status) delete out.closed_at;
+  if ("next_hearing_on" in out || "next_hearing_time" in out) Object.assign(out, { next_hearing_on: next.next_hearing_on, next_hearing_time: next.next_hearing_time });
+  return out as Partial<T>;
+}
+
 function CaseForm({
   initial,
   lk,
@@ -953,7 +970,7 @@ function CaseForm({
     const res = f.id
       ? await db
           .from("legal_cases")
-          .update(payload)
+          .update(changedFields(initial, payload))
           .eq("id", f.id)
           .select("id,case_number")
           .single()
@@ -1215,7 +1232,7 @@ function CaseForm({
                 }));
               }}
               placeholder="Optional"
-              options={(lk?.units ?? []).map((u) => ({
+              options={(lk?.units ?? []).filter((u) => u.active || u.id === f.unit_id).map((u) => ({
                 value: u.id,
                 label: u.name,
                 hint: u.unit_code ?? undefined,

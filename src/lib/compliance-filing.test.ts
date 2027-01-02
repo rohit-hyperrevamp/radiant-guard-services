@@ -78,4 +78,16 @@ describe("compliance filing", () => {
     );
     expect(rows[0]).toMatchObject({ ipNumber: "3112345678", days: 26, wages: 16000, eeShare: 120, erShare: 520, problems: [] });
   });
+
+  it("a person rehired under a new ID in the month is one line; two people sharing a wrong number stay two", () => {
+    const two = new Map<string, FilingPerson>([
+      ["old", { id: "old", full_name: "Ravi Kumar", employee_code: "1001", uan: "101234567890", esic_number: "3112345678" }],
+      ["new", { id: "new", full_name: "RAVI  KUMAR", employee_code: "9001", uan: "101234567890", esic_number: "3112345678" }],
+      ["x", { id: "x", full_name: "Asha", employee_code: "1002", uan: "101234567890", esic_number: "3112345678" }],
+    ]);
+    const s = (id: string) => ({ candidate_id: id, paid_days: 13, gross: 9000, deductions: [{ name: "PF", amount: 1080 }, { name: "ESIC", amount: 67.5 }], employer_contributions: [{ name: "ER ESIC 3.25%", amount: 292.5 }] });
+    const ecr = buildEcrRows("2026-12", [s("old"), s("new"), s("x")], two);
+    expect(ecr.map((r) => [r.eeShare, r.ncpDays])).toEqual([[1080, 18], [2160, 5]]);
+    expect(buildEsicRows([s("old"), s("new"), s("x")], two).map((r) => r.days).sort()).toEqual([13, 26]);
+  });
 });

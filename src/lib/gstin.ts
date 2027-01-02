@@ -59,3 +59,10 @@ export function gstinStateName(gstin: string): string {
 export function isValidGstin(gstin: string): boolean {
   return GSTIN_REGEX.test((gstin ?? "").trim().toUpperCase());
 }
+
+/** The client's GST number on a bill: the organisation's number of that state, else the client's own, else any other. */
+export function clientGstin(list: { gstin: string | null; state_name?: string | null }[], state: string | null | undefined, own: string | null | undefined): string {
+  const key = (state ?? "").trim().toLowerCase();
+  const sameState = key ? list.find((g) => (g.state_name ?? "").trim().toLowerCase() === key)?.gstin : null;
+  return sameState || (own ?? "").trim() || list.find((g) => g.gstin)?.gstin || "";
+}

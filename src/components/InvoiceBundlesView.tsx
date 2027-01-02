@@ -834,10 +834,10 @@ function BundleInvoiceDialog({ bundle, mode, invoiceNo, sites, periods, issuedOn
           </DialogDescription>
         </DialogHeader>
         {mode !== "generate" && docPeriodEnd ? <BundleDocuments bundleId={bundle.id} bundleName={bundle.name} periodEnd={docPeriodEnd} canEdit={!!canEdit} sites={docSites} /> : null}
-        {calcQ.isLoading || !built ? (
-          <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Calculating {ids.length} sites…</div>
-        ) : calcQ.error ? (
+        {calcQ.error ? (
           <div className="py-6 text-sm text-destructive">{errorText(calcQ.error, "Could not calculate")}</div>
+        ) : calcQ.isLoading || !built ? (
+          <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Calculating {ids.length} sites…</div>
         ) : isOt && !built.lines.length ? (
           <div className="py-6 text-sm text-muted-foreground">No OT duties at these sites this month — nothing to bill on the OT invoice.</div>
         ) : (

@@ -41,7 +41,12 @@ export function OrderDialog({ editing, onClose, onSaved }: { editing: OfficeExpe
   /** A saved vendor fills its own email and number. */
   const nameVendor = (name: string) => {
     const v = form.data?.vendors.find((x) => x.name.trim().toLowerCase() === name.trim().toLowerCase());
-    setVendor((old) => (v ? { name, email: v.email, phone: v.phone } : { ...old, name }));
+    setVendor((old) => {
+      if (v) return { name, email: v.email, phone: v.phone };
+      // A new vendor never keeps the saved vendor's email: the order would go to the wrong shop.
+      const from = form.data?.vendors.find((x) => x.name.trim().toLowerCase() === old.name.trim().toLowerCase());
+      return { name, email: from && old.email === from.email ? "" : old.email, phone: from && old.phone === from.phone ? "" : old.phone };
+    });
   };
 
   const filled = lines.filter((l) => l.name.trim());

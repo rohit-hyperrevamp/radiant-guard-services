@@ -483,8 +483,9 @@ export function useContracts({ load = true }: { load?: boolean } = {}) {
 
       if (p.approvalStatus === "approved") {
         const unitId = p.unitId || String(before?.unit_id ?? "");
-        await assertSingleActiveContract(unitId, id);
-
+        // An approved contract that ended can be corrected without becoming a second running one.
+        const keepStatus = String(before?.approval_status ?? "") === "approved" ? p.status : "active";
+        if (keepStatus === "active") await assertSingleActiveContract(unitId, id);
 
         let nextCode = p.contractCode || String(before?.contract_code ?? "");
         if (!nextCode) {
@@ -505,7 +506,7 @@ export function useContracts({ load = true }: { load?: boolean } = {}) {
           approval_status: "approved",
           approved_by: wasApproved && approvedByRow ? approvedByRow : uid,
           approved_at: wasApproved && approvedAtRow ? approvedAtRow : nowIso,
-          status: "active",
+          status: keepStatus,
           rejection_reason: "",
           rejected_by: null,
           rejected_at: null,

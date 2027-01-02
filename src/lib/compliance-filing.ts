@@ -127,18 +127,37 @@ export type EcrRow = {
  * expects one row per UAN). EPF wages = posted employee share ÷ 12%; EPS wages up to that month's limit, none from age 58;
  * EPS 8.33% and employer difference = employee share − EPS. Amounts exact to the paisa (owner 20-Dec: no automatic rounding).
  */
+/** A rehired person has a new employee ID but the same UAN / IP number: one line for both. */
+const samePerson = (people: Map<string, FilingPerson>, field: "uan" | "esic_number") => {
+  const first = new Map<string, string>();
+  return (id: string) => {
+    const no = String(people.get(id)?.[field] ?? "").replace(/\D/g, "");
+    if (no.length < 10) return id;
+    const other = first.get(no);
+    if (!other) {
+      first.set(no, id);
+      return id;
+    }
+    // Two different people typed with one number stay two lines, so the mistake is seen.
+    const a = people.get(id)!, b = people.get(other)!;
+    const name = (p: FilingPerson) => (p.full_name ?? "").toLowerCase().replace(/[^a-z]/g, "");
+    return name(a) === name(b) || (!!a.dob && a.dob === b.dob) ? other : id;
+  };
+};
 const paise = (n: number) => Math.round(n * 100) / 100;
 
 export function buildEcrRows(ym: string, snaps: FilingSnapshot[], people: Map<string, FilingPerson>): EcrRow[] {
   const byPerson = new Map<string, { gross: number; ee: number; days: number }>();
+  const keyOf = samePerson(people, "uan");
   for (const s of latestPayslips(snaps)) {
+    const key = keyOf(s.candidate_id);
     const ee = headAmount(s.deductions, "epf");
     if (ee <= 0) continue;
-    const cur = byPerson.get(s.candidate_id) ?? { gross: 0, ee: 0, days: 0 };
+    const cur = byPerson.get(key) ?? { gross: 0, ee: 0, days: 0 };
     cur.gross += num(s.gross);
     cur.ee += ee;
     cur.days += Math.max(0, num(s.paid_days) - num(s.ed_days));
-    byPerson.set(s.candidate_id, cur);
+    byPerson.set(key, cur);
   }
   const month = daysInMonth(ym);
   const rows: EcrRow[] = [];
@@ -225,16 +244,18 @@ export type EsicRow = {
  */
 export function buildEsicRows(snaps: FilingSnapshot[], people: Map<string, FilingPerson>): EsicRow[] {
   const byPerson = new Map<string, { ee: number; er: number; days: number }>();
+  const keyOf = samePerson(people, "esic_number");
   for (const s of latestPayslips(snaps)) {
+    const key = keyOf(s.candidate_id);
     const ee = headAmount(s.deductions, "esic");
     const er = headAmount(s.employer_contributions, "esic");
     if (ee <= 0 && er <= 0) continue;
-    const cur = byPerson.get(s.candidate_id) ?? { ee: 0, er: 0, days: 0 };
+    const cur = byPerson.get(key) ?? { ee: 0, er: 0, days: 0 };
     cur.ee += ee;
     cur.er += er;
     // Days on duty, without Extra Duty (as in the PF file): a person never has more days than the month.
     cur.days += Math.max(0, num(s.paid_days) - num(s.ed_days));
-    byPerson.set(s.candidate_id, cur);
+    byPerson.set(key, cur);
   }
   const rows: EsicRow[] = [];
   for (const [id, v] of byPerson) {

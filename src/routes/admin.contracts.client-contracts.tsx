@@ -82,7 +82,7 @@ import { TemporaryClientsToggle } from "@/components/TemporaryClientsToggle";
 import { pickTemporary, useTemporaryClientIds } from "@/lib/temporary-clients";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/form-copy";
-import { ContractFormDialog } from "@/components/contracts/ContractFormDialog";
+import { ContractFormDialog, fetchContractForEdit } from "@/components/contracts/ContractFormDialog";
 import { SalaryBreakdownTable } from "@/components/contracts/SalaryBreakdownTable";
 import { exportContractToXlsx, importContractFromXlsx, inspectContractWorkbook } from "@/lib/contract-xlsx";
 import {
@@ -662,20 +662,10 @@ function ClientContractsPage() {
           try {
             const buf = await file.arrayBuffer();
             const peek = await inspectContractWorkbook(buf);
-            if (peek.existing) {
-              const unitLabel = unitById.get(peek.existing.unitId)?.name ?? "";
-              const ok = await confirmAction({
-                title: "Update an existing contract?",
-                description: `Contract ${peek.code}${unitLabel ? ` (${unitLabel})` : ""} already exists and is currently ${peek.existing.status}. Importing this file will OVERWRITE its details and replace all of its resource lines. This cannot be undone.`,
-                confirmText: "Yes, update it",
-                cancelText: "Cancel",
-                destructive: true,
-              });
-              if (!ok) return;
-            }
+            if (peek.existing) throw new Error(`Contract ${peek.code} is already in Radiant. An Excel file holds only part of a contract (not its dated rates, salary side or proofs), so it cannot replace one. Open the contract and edit it, or use Duplicate.`);
             const res = await importContractFromXlsx(buf);
             toast.success(
-              `Contract ${res.contractCode} ${res.action === "created" ? "imported" : "updated"} from Excel`,
+`Contract ${res.contractCode} added from Excel. It is waiting for approval.`,
             );
             await qc.invalidateQueries({ queryKey: QK });
 
@@ -1109,7 +1099,10 @@ function ClientContractsPage() {
           <DialogTitle className="sr-only">{viewing?.unitName ?? "Contract"}</DialogTitle>
           {viewing && wantsClientPopup(viewing) ? (
             <ClientView unitId={viewing.unitId} initialName={viewing.unitName ?? undefined} initialContractId={viewing.id} mode="contracts" onBack={() => setViewing(null)}
-              onEditContract={canEdit && !isHrReadOnly ? () => { setEditing(viewing); setFormOpen(true); } : undefined} />
+              onEditContract={canEdit && !isHrReadOnly ? (id) => {
+                // The contract picked in the view, as it is saved now: not the list's older copy.
+                void fetchContractForEdit(id).then((c) => { setEditing(c); setFormOpen(true); }, (e) => toast.error(errorText(e, "The contract could not be opened")));
+              } : undefined} />
           ) : null}
         </DialogContent>
       </Dialog>

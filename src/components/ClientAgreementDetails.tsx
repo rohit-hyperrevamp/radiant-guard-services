@@ -88,6 +88,15 @@ export function ClientAgreementDetails({ unitId, variant = "full" }: { unitId: s
       return (data ?? []) as ClientAgreementRow[];
     },
   });
+  // The signed file itself is kept with the contract copies.
+  const signedQ = useQuery({
+    queryKey: ["client-agreement-file", unitId], enabled: session && !!unitId && variant === "front",
+    queryFn: async () => {
+      const { data, error } = await db.from("contract_copies").select("id,client_contracts!inner(unit_id)").eq("doc_kind", "agreement").eq("client_contracts.unit_id", unitId).limit(1);
+      if (error) throw error;
+      return !!data?.length;
+    },
+  });
   // Inception falls back to the client's onboarding date (units.onboarding_date, filled from Pages 17-Dec) when no
   // agreement record carries one.
   const unitQ = useQuery({
@@ -198,7 +207,7 @@ export function ClientAgreementDetails({ unitId, variant = "full" }: { unitId: s
           <Fact label="Inception">{r && (r.inception_text || r.inception_date) ? shown(r.inception_text, r.inception_date) : unitQ.data ? shown(null, unitQ.data) : ""}</Fact>
           <Fact label="Document">{r?.document_type ?? ""}</Fact>
           <Fact label="Agreement status">{r?.agreement_status ?? ""}</Fact>
-          <Fact label="Signed copy">{r?.file_name ? "Attached" : r ? "Not attached" : ""}</Fact>
+          <Fact label="Signed copy">{r?.file_name || signedQ.data ? "Attached" : r && signedQ.isSuccess ? "Not attached" : ""}</Fact>
         </FactGroup>
         {r?.remarks ? <p className="whitespace-pre-line rounded-[var(--r-inner)] bg-muted/40 px-3 py-2 text-xs text-muted-foreground"><span className="font-medium text-foreground">Remarks · </span>{r.remarks}</p> : null}
       </div>

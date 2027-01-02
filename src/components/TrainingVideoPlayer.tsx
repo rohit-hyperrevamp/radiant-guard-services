@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Download, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,13 @@ export function TrainingVideoPlayer({
   onDownload: () => void;
   downloading: boolean;
 }) {
+  const at = useRef({ title: "", time: 0 });
+  const tries = useRef(0);
+  const [broken, setBroken] = useState(false);
+  useEffect(() => {
+    tries.current = 0;
+    setBroken(false);
+  }, [title]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -79,10 +86,26 @@ export function TrainingVideoPlayer({
               <Button className="mt-3" size="sm" onClick={onRetry}>Try again</Button>
             </div>
           </div>
+        ) : broken ? (
+          <div className="grid h-full place-items-center p-6 text-center">
+            <div>
+              <p className="text-sm font-semibold">The video stopped</p>
+              <p className="mt-1 text-xs text-white/60">Check the internet and try again. It continues where it stopped.</p>
+              <Button className="mt-3" size="sm" onClick={() => { tries.current = 0; setBroken(false); onRetry(); }}>Try again</Button>
+            </div>
+          </div>
         ) : url ? (
           <video
             key={url}
             src={url}
+            onPlaying={() => { tries.current = 0; }}
+            onTimeUpdate={(e) => { at.current = { title, time: e.currentTarget.currentTime }; }}
+            onLoadedMetadata={(e) => { if (at.current.title === title && at.current.time > 1) e.currentTarget.currentTime = at.current.time; }}
+            onError={() => {
+              // The private link lasts ten minutes: after a long pause a fresh one is fetched.
+              if (tries.current++ < 2) onRetry();
+              else setBroken(true);
+            }}
             controls
             autoPlay
             playsInline

@@ -201,7 +201,8 @@ function applyApprovalPickerToPayload(
     return {
       ...payload,
       approvalStatus: "approved",
-      status: "active",
+      // An approved contract that has ended stays ended: only a first approval switches it on.
+      status: current?.approvalStatus === "approved" ? payload.status : "active",
       recordType: "client",
       prospectStage: "closed",
       rejectionReason: "",
@@ -320,6 +321,8 @@ export function ContractFormDialog({
   const [invoiceDoubleShiftFrom, setInvoiceDoubleShiftFrom] = useState("");
   const [invoiceDoubleShiftUntil, setInvoiceDoubleShiftUntil] = useState("");
   const [approvalValue, setApprovalValue] = useState<ApprovalPickerValue>(null);
+  /** Running or ended, changed here only for an approved contract. */
+  const [runStatus, setRunStatus] = useState<ClientContract["status"] | null>(null);
   const [unitPickerOpen, setUnitPickerOpen] = useState(false);
   const [quickUnitOpen, setQuickUnitOpen] = useState(false);
   const [unitQuery, setUnitQuery] = useState("");
@@ -410,6 +413,7 @@ export function ContractFormDialog({
       setInvoiceDoubleShiftFrom(editing.invoiceDoubleShiftFrom ?? "");
       setInvoiceDoubleShiftUntil(editing.invoiceDoubleShiftUntil ?? "");
       setApprovalValue(getApprovalPickerValue(editing));
+      setRunStatus(editing.status);
     } else {
       setContractCode("");
       setProspectCode(nextProspectCode(existingProspectCodes));
@@ -432,6 +436,7 @@ export function ContractFormDialog({
       setExperienceRates(false); setExperienceMonths("12"); setSalaryFillFromBilling(true);
       setInvoiceDoubleShift2x(false); setInvoiceDoubleShiftFrom(""); setInvoiceDoubleShiftUntil("");
       setApprovalValue(null);
+      setRunStatus(null);
     }
     setResources([]);
     setSavedResourcesSnapshot("[]");
@@ -581,6 +586,9 @@ export function ContractFormDialog({
     if (submittedStartDate && submittedEndDate && submittedEndDate < submittedStartDate) {
       toast.error("The contract end date is before its start date"); return;
     }
+    if (runStatus === "expired" && !submittedEndDate) {
+      toast.error("Enter the date this contract ended"); return;
+    }
     // One date pair (owner 15-Dec): expiry/renewal = the agreement/contract end date, never a separate date.
     const submittedExpiryDate = submittedEndDate || "";
     const payload = applyApprovalPickerToPayload({
@@ -588,7 +596,7 @@ export function ContractFormDialog({
       startDate: submittedStartDate, endDate: submittedEndDate,
       expiryDate: submittedExpiryDate, originalStartDate: originalStartDate || submittedStartDate, renewalCount, description,
       serviceTypeId: serviceTypeId || null, payrollWindowId: payrollWindowId || null,
-      billingTypeId: billingTypeId || null, invoiceEdMode, invoiceEdUnit, invoiceWholeEdDayRate, invoiceMainFillsPosts, invoiceMainFillsFrom: invoiceMainFillsFrom || null, salaryGuardCountFrom: salaryGuardCountFrom || null, salaryGuardSecondDuty, salaryDutyLimit, invoiceDutyLimit, experienceRates, experienceMonths: Number(experienceMonths) > 0 ? Number(experienceMonths) : 12, salaryFillFromBilling, invoiceHourlyEdAsDays, invoicePerDutyLabel, invoiceDoubleShift2x, invoiceDoubleShiftFrom: invoiceDoubleShiftFrom || null, invoiceDoubleShiftUntil: invoiceDoubleShiftUntil || null, gstOption, woAsPresent, status: editing?.status ?? "inactive",
+      billingTypeId: billingTypeId || null, invoiceEdMode, invoiceEdUnit, invoiceWholeEdDayRate, invoiceMainFillsPosts, invoiceMainFillsFrom: invoiceMainFillsFrom || null, salaryGuardCountFrom: salaryGuardCountFrom || null, salaryGuardSecondDuty, salaryDutyLimit, invoiceDutyLimit, experienceRates, experienceMonths: Number(experienceMonths) > 0 ? Number(experienceMonths) : 12, salaryFillFromBilling, invoiceHourlyEdAsDays, invoicePerDutyLabel, invoiceDoubleShift2x, invoiceDoubleShiftFrom: invoiceDoubleShiftFrom || null, invoiceDoubleShiftUntil: invoiceDoubleShiftUntil || null, gstOption, woAsPresent, status: runStatus ?? editing?.status ?? "inactive",
       approvalStatus: editing?.approvalStatus ?? "pending", prospectStage: editing?.prospectStage ?? "new",
       rejectionReason: editing?.rejectionReason ?? "", createdBy: editing?.createdBy ?? null,
       promotedAt: editing?.promotedAt ?? null,
@@ -949,6 +957,23 @@ export function ContractFormDialog({
                   }}
                 />
               </Field>
+              {editing?.approvalStatus === "approved" && canManageApproval && runStatus ? (
+                <Field label="This contract is">
+                  <Select value={runStatus} onValueChange={(v) => setRunStatus(v as ClientContract["status"])}>
+                    <SelectTrigger aria-label="This contract is"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="active">Running</SelectItem>
+                      <SelectItem value="expired">Ended</SelectItem>
+                      {editing.status === "inactive" ? <SelectItem value="inactive">Switched off</SelectItem> : null}
+                    </SelectContent>
+                  </Select>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {runStatus === "expired"
+                      ? "The client leaves the active list after the end date. Attendance, payroll and bills up to that date stay."
+                      : "It keeps running after the end date until you mark it Ended."}
+                  </p>
+                </Field>
+              ) : null}
               <Field label="Agreement renewal / expiry date" className="hidden sm:col-span-2">
                 <Input
                   ref={expiryDateInputRef}
@@ -1857,6 +1882,23 @@ function ResourcesSection({
 }
 
 
+/** One contract as the edit form needs it, read fresh from the database. */
+export async function fetchContractForEdit(contractId: string): Promise<ClientContract> {
+  const { data, error } = await supabase.from("client_contracts" as never)
+    .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,invoice_main_fills_posts,invoice_main_fills_from,salary_guard_count_from,salary_guard_second_duty,salary_duty_limit,invoice_duty_limit,experience_rates,experience_months,salary_fill_from_billing,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at")
+    .eq("id", contractId).single();
+  if (error) throw error;
+  const row = data as unknown as Record<string, unknown>;
+  const { data: u } = await supabase.from("units" as never).select("id, code, name, customer_id, billing_state, billing_city").eq("id", String(row.unit_id ?? "")).maybeSingle();
+  const unit = u as unknown as Record<string, unknown> | null;
+  let customers: Record<string, unknown> | null = null;
+  if (unit?.customer_id) {
+    const { data: c } = await supabase.from("customers" as never).select("id, name").eq("id", String(unit.customer_id)).maybeSingle();
+    customers = (c as unknown as Record<string, unknown>) ?? null;
+  }
+  return rowToContract({ ...row, units: unit ? { ...unit, customers } : null });
+}
+
 /**
  * The full contract form for ONE contract, opened outside the register (Sales › Clients › Edit, after
  * leadership allowed editing). Saves exactly like the register: same update path + persistResources;
@@ -1867,21 +1909,7 @@ export function ContractEditDialogById({ contractId, onClose, onSaved }: { contr
   const { updateMut } = useContracts({ load: false });
   const q = useQuery({
     queryKey: ["contract-edit-one", contractId],
-    queryFn: async (): Promise<ClientContract> => {
-      const { data, error } = await supabase.from("client_contracts" as never)
-        .select("id,contract_code,prospect_code,record_type,prospect_stage,promoted_at,unit_id,start_date,end_date,expiry_date,original_start_date,renewal_count,description,service_type_id,payroll_window_id,billing_type_id,invoice_ed_mode,invoice_ed_unit,invoice_whole_ed_day_rate,invoice_main_fills_posts,invoice_main_fills_from,salary_guard_count_from,salary_guard_second_duty,salary_duty_limit,invoice_duty_limit,experience_rates,experience_months,salary_fill_from_billing,invoice_hourly_ed_as_days,invoice_per_duty_label,invoice_double_shift_2x,invoice_double_shift_from,invoice_double_shift_until,gst_option,wo_as_present,status,approval_status,rejection_reason,created_by,created_at")
-        .eq("id", contractId).single();
-      if (error) throw error;
-      const row = data as unknown as Record<string, unknown>;
-      const { data: u } = await supabase.from("units" as never).select("id, code, name, customer_id, billing_state, billing_city").eq("id", String(row.unit_id ?? "")).maybeSingle();
-      const unit = u as unknown as Record<string, unknown> | null;
-      let customers: Record<string, unknown> | null = null;
-      if (unit?.customer_id) {
-        const { data: c } = await supabase.from("customers" as never).select("id, name").eq("id", String(unit.customer_id)).maybeSingle();
-        customers = (c as unknown as Record<string, unknown>) ?? null;
-      }
-      return rowToContract({ ...row, units: unit ? { ...unit, customers } : null });
-    },
+    queryFn: () => fetchContractForEdit(contractId),
   });
   if (!q.data) return null;
   return (

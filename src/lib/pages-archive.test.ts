@@ -12,6 +12,10 @@ describe("old records from Pages", () => {
       { label: "Products 1", value: "Name Shirt, Quantity 2" },
     ]);
   });
+  it("never prints identity or bank numbers in full", () => {
+    const l = recordLines({ aadhaar_number: "123412341234", uan: "100200300400", uan_number: "100200300400", bank: { account_number: "55667788", ifsc_code: "TEST0001234" }, pan: "ABCDE1234F", esic_ip_number: "3112345678", date_of_birth: "1990-01-01", quantity: 12345, zip: 411001 });
+    expect(l.map((x) => x.value)).toEqual(["••••1234", "••••0400", "••••0400", "••••7788", "••••1234", "••••234F", "••••5678", "Hidden", "12345", "411001"]);
+  });
   it("names months, cleans the search, and lists every kind once", () => {
     expect(monthName("2020-10")).toBe("Oct 2020");
     expect(archiveSearch(" a,b (c)% ")).toBe("a b c");

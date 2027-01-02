@@ -104,7 +104,11 @@ vi.mock("@/integrations/supabase/client", () => {
   return {
     supabase: {
       from: (t: string) => builder(t),
-      rpc: () => Promise.resolve({ data: null, error: null }),
+      rpc: () => {
+        const answer = Promise.resolve({ data: null, error: null });
+        const page = { order: () => page, range: () => answer, then: answer.then.bind(answer) };
+        return page;
+      },
       auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), getSession: () => Promise.resolve({ data: { session: null } }) },
     },
   };

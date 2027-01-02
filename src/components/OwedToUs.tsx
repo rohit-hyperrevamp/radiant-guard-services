@@ -1,3 +1,4 @@
+import { fetchAllPages } from "@/lib/supabase-batch";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -75,15 +76,16 @@ export function useOwedToUs(candidateId?: string, enabled = true) {
     queryFn: async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const rpc = supabase.rpc.bind(supabase) as any;
-      const { data, error } = await rpc("owed_to_us_rows", { _candidate: candidateId ?? null });
-      if (error) throw error;
-      const rows = (data ?? []) as OwedSource[];
+      // A single answer stops at 1,000 rows, so the list is read page by page.
+      const rows = await fetchAllPages<OwedSource>((from, to) => rpc("owed_to_us_rows", { _candidate: candidateId ?? null }).order("id").range(from, to));
       const ids = rows.map((r) => r.id);
       const history: RecoveryHistoryRow[] = [];
       for (let i = 0; i < ids.length; i += 300) {
-        const res = await rpc("deduction_recovery_history", { _ids: ids.slice(i, i + 300) });
-        if (res.error) throw res.error;
-        history.push(...((res.data ?? []) as RecoveryHistoryRow[]));
+        history.push(
+          ...(await fetchAllPages<RecoveryHistoryRow>((from, to) =>
+            rpc("deduction_recovery_history", { _ids: ids.slice(i, i + 300) }).order("deduction_id").order("payroll_run_id").range(from, to),
+          )),
+        );
       }
       return buildOwedRegister(rows, history, todayIst());
     },

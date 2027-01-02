@@ -1,3 +1,4 @@
+import { fetchAllPages } from "@/lib/supabase-batch";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, Download, Lock, Wallet } from "lucide-react";
@@ -73,11 +74,12 @@ export function useHeldPay(candidateId?: string, enabled = true) {
     staleTime: 60_000,
     queryFn: async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await (supabase.rpc as any)("held_pay_entries", {
-        _candidate: candidateId ?? null,
-      });
-      if (error) throw error;
-      return buildHeldPay((data ?? []) as HeldPayEntry[], todayIst());
+      const rpc = supabase.rpc.bind(supabase) as any;
+      // A single answer stops at 1,000 rows, so the list is read page by page in a fixed order.
+      const rows = await fetchAllPages<HeldPayEntry>((from, to) =>
+        ["candidate_id", "unit_id", "kind", "period_end", "line_name", "cycle_start", "paid_on", "amount"].reduce((q, c) => q.order(c), rpc("held_pay_entries", { _candidate: candidateId ?? null })).range(from, to),
+      );
+      return buildHeldPay(rows, todayIst());
     },
   });
 }

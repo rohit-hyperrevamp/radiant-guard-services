@@ -8,6 +8,7 @@ import type {
 } from "./sheet-ocr-types";
 import { aiKeyConfigured, runVision } from "./ai-provider.server";
 import { roundDutyDays } from "./duty-days";
+import { impossibleOtHours } from "./sheet-read-checks";
 
 /** Mark and overtime rules shared by every sheet reader (muster and roster-less). */
 export const SHEET_MARK_RULES = `6. MARKS — read what is written in EACH cell; never assume a pattern.
@@ -419,6 +420,8 @@ async function runAttendanceOcrInternal(
   const sheetNames: Array<{ candidate_id: string; name: string | null; code: string | null }> = [];
   /** Lines whose OT the sheet writes in hours — their printed OT total is hours too. */
   const hoursRows = new Set<string>();
+  /** Lines whose OT row holds clock times ("18.5"), not hours worked: a person decides those cells. */
+  const clockRows = new Set<string>();
   const compactRows: Array<Record<string, unknown>> = [];
   for (const group of compactGroups) {
     const numberValue = Array.isArray(group)
@@ -443,8 +446,10 @@ async function runAttendanceOcrInternal(
       const otDuties = arr
         ? otCellToDuties(arr[2], withUnit ? arr[3] : "d", resolved.shift)
         : otCellToDuties(c?.ot, (c as { ot_unit?: unknown } | null)?.ot_unit ?? "d", resolved.shift);
-      if (arr && withUnit && String(arr[3] ?? "").trim().toLowerCase().startsWith("h") && toNumber(arr[2]) > 0) {
+      const inHours = !!arr && withUnit && String(arr[3] ?? "").trim().toLowerCase().startsWith("h") && toNumber(arr[2]) > 0;
+      if (inHours) {
         hoursRows.add(resolved.id);
+        if (impossibleOtHours(toNumber(arr![2]), String(arr![1] ?? ""), resolved.shift)) clockRows.add(resolved.id);
       }
       const entryDate = arr ? arr[0] : c?.entry_date;
       const cellKey = `${Math.round(toNumber(numberValue))}|${String(entryDate ?? "")}`;
@@ -458,6 +463,7 @@ async function runAttendanceOcrInternal(
         ot_hours: otDuties,
         confident: agreed && toBoolean(arr ? (withUnit ? arr[4] : arr[3]) : c?.confident),
         disputed: !agreed,
+        in_hours: inHours,
       });
     }
   }
@@ -468,6 +474,7 @@ async function runAttendanceOcrInternal(
   }
   const rows = compactRows.length > 0 ? compactRows : Array.isArray(output.rows) ? output.rows : [];
   const cleanedRows: AttendanceOcrRow[] = [];
+  const seenCell = new Map<string, AttendanceOcrRow>();
   for (const r of rows) {
     const candidate_id = String((r as { candidate_id?: unknown }).candidate_id ?? "");
     const desigRaw = String((r as { designation_id?: unknown }).designation_id ?? "").trim();
@@ -488,9 +495,21 @@ async function runAttendanceOcrInternal(
     const code = codeRaw === "" ? "" : (validCodeMap.get(codeRaw.toUpperCase()) ?? "");
     const codeValid = codeRaw === "" || code !== "";
     const ot_hours = Number.isFinite(ot) ? Math.max(0, Math.min(2, ot)) : 0;
-    const isDisputed = (r as { disputed?: unknown }).disputed === true;
-    if (!code && ot_hours <= 0 && !isDisputed) continue;
-    cleanedRows.push({
+    const isDisputed =
+      (r as { disputed?: unknown }).disputed === true ||
+      ((r as { in_hours?: unknown }).in_hours === true && clockRows.has(candidate_id));
+    // A mark the reader saw but could not name comes back as "" + not confident (or as an unknown
+    // code): it must reach the person as an unclear cell. Only a truly empty cell is dropped.
+    if (!code && ot_hours <= 0 && !isDisputed && codeRaw === "" && confidentRaw) continue;
+    // The same person on two printed rows with a mark on the same day in both: one line can hold
+    // only one of them, so a person decides.
+    const cellKey = `${candidate_id}|${designation_id ?? ""}|${entry_date}`;
+    const twice = seenCell.get(cellKey);
+    if (twice) {
+      twice.confident = false;
+      continue;
+    }
+    const cleaned: AttendanceOcrRow = {
       candidate_id,
       designation_id,
       entry_date,
@@ -498,7 +517,9 @@ async function runAttendanceOcrInternal(
       ot_hours,
       // A blank attendance cell with OT under it is a real extra-duty-only day, not an unread mark.
       confident: !isDisputed && confidentRaw && codeValid && (code !== "" || (codeRaw === "" && ot_hours > 0)),
-    });
+    };
+    seenCell.set(cellKey, cleaned);
+    cleanedRows.push(cleaned);
   }
 
   const compactSummaries = Array.isArray(output.s)
