@@ -1,5 +1,6 @@
 import { dateRangeLabel } from "@/lib/date-range-label";
 import { roadRoute } from "@/lib/road-route";
+import { placeMargin } from "@/lib/attendance-position";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
@@ -117,14 +118,11 @@ async function loadVisitRule(): Promise<void> {
   if (r) visitRule = { radiusM: r.radius_m ?? 300, photoRequired: r.visit_photo_required !== false, signatureRequired: r.visit_signature_required !== false, finishAtSite: r.visit_checkout_at_site !== false };
 }
 const siteRadius = (unit: FoUnit | null) => unit?.radius_m ?? visitRule.radiusM;
-/** GPS drift allowance added on top of the geofence, capped so it can't be abused. */
-const MAX_ACCURACY_ALLOWANCE_M = 150;
 /** Above this GPS uncertainty we do not trust the reading enough to save it on the site. */
 const MAX_CAPTURE_ACCURACY_M = 100;
 
 function geofenceAllowanceMeters(radius: number, accuracy: number | null | undefined): number {
-  const acc = typeof accuracy === "number" && Number.isFinite(accuracy) ? Math.max(0, accuracy) : 0;
-  return radius + Math.min(acc, MAX_ACCURACY_ALLOWANCE_M);
+  return radius + placeMargin(accuracy);
 }
 
 type RouteCoord = {

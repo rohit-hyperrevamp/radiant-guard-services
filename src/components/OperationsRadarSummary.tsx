@@ -1,3 +1,4 @@
+import { glideTo } from "@/lib/map-glide";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CardInfo } from "@/components/WhyHint";
 import { pollMs } from "@/lib/device-perf";
@@ -206,7 +207,7 @@ export function OperationsRadarSummary({ expanded = false }: { expanded?: boolea
       points.push([lat, lng]);
       const existing = markersRef.current.get(key);
       if (existing) {
-        existing.setLatLng([lat, lng]);
+        glideTo(existing, [lat, lng]);
         existing.setIcon(icon);
         existing.setTooltipContent(tip);
       } else {

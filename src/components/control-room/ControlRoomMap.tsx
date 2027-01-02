@@ -1,3 +1,5 @@
+import { glideTo } from "@/lib/map-glide";
+import { drawTrack, wayBetween, type TrackLine } from "@/lib/track-line";
 import { useEffect, useRef, useState } from "react";
 import type { LayerGroup, Map as LeafletMap, Marker } from "leaflet";
 import { attachModernBasemap } from "@/lib/modern-map";
@@ -7,7 +9,7 @@ import { initialsOf } from "@/components/RegisterCard";
 import { photoOf, usePhotoVersion, wantPhotos } from "@/components/control-room/PersonPhoto";
 
 export type RouteStop = { lat: number; lng: number; mark: string; color: string; label: string };
-export type DayRoute = { line: [number, number][]; stops: RouteStop[] };
+export type DayRoute = { lines: TrackLine[]; stops: RouteStop[] };
 type Pad = { left: number; top: number; bottom: number; edge: number };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -122,7 +124,8 @@ export function ControlRoomMap({
       if (!mk) {
         mk = lib.marker([g.lat, g.lng], { keyboard: true, riseOnHover: true }).addTo(m);
         markers.current.set(key, { m: mk, sig: "" });
-      } else mk.setLatLng([g.lat, g.lng]);
+      } else if (one) glideTo(mk, [g.lat, g.lng], one.id === openId && route ? wayBetween(route.lines, [mk.getLatLng().lat, mk.getLatLng().lng], [g.lat, g.lng]) : undefined);
+      else mk.setLatLng([g.lat, g.lng]);
       const entry = markers.current.get(key)!;
       if (entry.sig !== html) {
         const s = one ? 40 : 46;
@@ -153,7 +156,7 @@ export function ControlRoomMap({
         markers.current.delete(key);
       }
     wantPhotos(singles.map((p) => ({ id: p.id, selfie: p.selfie })));
-  }, [ready, people, openId, view, photos]);
+  }, [ready, people, openId, view, photos, route]);
 
   // One picture for everyone: on first load and when the tile changes, not at every refresh.
   const fitted = useRef("");
@@ -181,11 +184,7 @@ export function ControlRoomMap({
     }
     const pts: [number, number][] = [];
     if (route) {
-      if (route.line.length > 1) {
-        lib.polyline(route.line, { color: "#fff", weight: 8, opacity: 0.85, interactive: false }).addTo(layer.current);
-        lib.polyline(route.line, { color: "#2563eb", weight: 4, opacity: 0.95, interactive: false }).addTo(layer.current);
-        pts.push(...route.line);
-      }
+      pts.push(...drawTrack(lib as never, layer.current, route.lines));
       for (const s of route.stops) {
         pts.push([s.lat, s.lng]);
         lib

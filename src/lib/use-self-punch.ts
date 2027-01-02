@@ -22,7 +22,8 @@ import {
   type SelfPunch,
 } from "@/lib/self-attendance";
 import { isNativePlatform } from "@/lib/native";
-import { captureAttendanceSelfie } from "@/lib/attendance-selfie";
+import { sendDutyPhoto, takeDutyPhoto, type DutyPhoto } from "@/lib/attendance-selfie";
+import { keepPunch, sendWaiting, useWaitingPunches, WAITING_ID, withWaiting, readWaiting } from "@/lib/waiting-punch";
 import { requireLocation } from "@/lib/location-prompt";
 import { tripAction } from "@/lib/transport";
 import { attendancePositionStatus } from "@/lib/attendance-position";
@@ -212,6 +213,7 @@ export function useSelfPunch({
   /** A quick tap can come before the rule is loaded: wait for it, never judge by the empty fallback list. */
   const readyPlace = async (): Promise<PunchPlace> => {
     if (ruleQ.data === undefined) {
+      if (!navigator.onLine) throw new Error(t("noInternet")); // without the sites nobody can say where the duty is
       const late = await qc.fetchQuery(ruleOptions).catch(() => undefined);
       // Not readable just now: the server decides about the place.
       placeRef.current = late === undefined
@@ -249,8 +251,10 @@ export function useSelfPunch({
     queryFn: () => (candidateId ? fetchTodayPunch(candidateId) : null),
     refetchInterval: 60_000,
   });
-  const punchUnknown = !!candidateId && punchQ.data === undefined;
-  const punch = (punchQ.data ?? null) as SelfPunch | null;
+  const waiting = useWaitingPunches(candidateId);
+  const punchUnknown = !!candidateId && punchQ.data === undefined && !waiting.length;
+  // A duty pressed without signal counts here at once, although the server hears of it later.
+  const punch = withWaiting(candidateId, (punchQ.data ?? null) as SelfPunch | null, waiting);
   const state: PunchState = !punch ? "idle" : punch.check_out_at ? "done" : "in";
 
   const flexQ = useFlexDuty(candidateId);
@@ -393,7 +397,7 @@ export function useSelfPunch({
   // registered office internet the punch needs no location fix. Asked fresh at punch time — the server
   // (enforce_attendance_location_rule / …_checkout_…) checks the same network again and decides.
   const officeNetworkUnits = async (): Promise<AllowedUnit[]> => {
-    if (!placeRef.current.gated) return [];
+    if (!placeRef.current.gated || !navigator.onLine) return [];
     const { data } = await supabase.rpc("my_attendance_location_rule" as never);
     const fresh = (data as AttendanceLocationRule | null)?.units ?? [];
     return fresh.filter((u) => u.onOfficeNetwork);
@@ -437,12 +441,27 @@ export function useSelfPunch({
     });
 
   const takeSelfie = (action: "in" | "out", geo: Geo | null) =>
-    captureAttendanceSelfie({
+    takeDutyPhoto({
       candidateId: candidateId!,
       name: meNameQ.data?.label ?? "Employee",
       action,
       geo,
     });
+
+  /** Saves on the server, or on the phone when there is no signal. */
+  const saveOrKeep = async (kind: "in" | "out", geo: Geo | null, photo: DutyPhoto | null, unitId: string | null, save: () => Promise<SelfPunch>): Promise<SelfPunch> => {
+    const pressed = photo?.at ?? Date.now();
+    try {
+      if (!navigator.onLine) throw new TypeError("Failed to fetch");
+      if (photo) await sendDutyPhoto(photo);
+      return await save();
+    } catch (e) {
+      // Only a missing signal is kept; starting a second part of the day needs the server.
+      if (!candidateId || !geo || (kind === "in" && canStartAgain) || !isNetworkError(e, navigator.onLine)) throw e;
+      keepPunch(candidateId, { kind, at: pressed, lat: geo.lat, lng: geo.lng, accuracy: geo.accuracy, photo: photo?.dataUrl ?? null, path: photo?.path ?? null, place: photo?.place ?? null, unitId });
+      return withWaiting(candidateId, punch, readWaiting(candidateId))!;
+    }
+  };
 
   const performCheckIn = async (
     unitId: string | null,
@@ -454,11 +473,12 @@ export function useSelfPunch({
     if (!geo && !viaNetwork) throw new Error("Location is required.");
     const photo = placeRef.current.selfieRequired ? await takeSelfie("in", geo) : null;
     const [row, battery, network] = await Promise.allSettled([
-      canStartAgain ? startAgain(candidateId, geo, photo) : checkIn(candidateId, geo, face, unitId, photo),
+      saveOrKeep("in", geo, photo, unitId, () => (canStartAgain ? startAgain(candidateId, geo, photo) : checkIn(candidateId, geo, face, unitId, photo))),
       readBattery(),
       readNetworkType(),
     ]);
     if (row.status !== "fulfilled") throw row.reason;
+    if (row.value.id === WAITING_ID) return row.value;
     // Duty has started; battery and network are extras and must not say it failed.
     await pushTelemetry(row.value.id, {
       geo,
@@ -507,7 +527,7 @@ export function useSelfPunch({
 
   // Without internet the tap answers at once ("no internet") instead of leaving a grey button waiting.
   const needInternet = () => {
-    if (!navigator.onLine) throw new Error(t("noInternet"));
+    if (!navigator.onLine && (canStartAgain || punchUnknown)) throw new Error(t("noInternet"));
   };
 
   const inMut = useMutation({
@@ -614,6 +634,8 @@ export function useSelfPunch({
     mutationFn: async () => {
       needInternet();
       if (!punch?.id) throw new Error("You have not started duty yet.");
+      // The start is still on the phone: send it first, so the end meets a duty that exists.
+      if (punch.id === WAITING_ID && navigator.onLine && candidateId) await sendWaiting(candidateId);
       const { allowedUnits, gated, selfieRequired } = await readyPlace();
       if (openVisitQ.data?.id)
         throw new Error(t("closeVisitFirst"));
@@ -652,7 +674,7 @@ export function useSelfPunch({
         if (!(await confirmPunch("out", `${netUnit.name} (office network)`))) return null;
         const photo = selfieRequired ? await takeSelfie("out", soft) : null;
         await flushAllTravelQueues();
-        return await checkOut(punch.id, soft, face, photo);
+        return await saveOrKeep("out", soft, photo, punch.unit_id ?? null, () => checkOut(punch.id, soft, face, photo));
       }
       const got = await requireLocation("out", false);
       if (got === "cancel" || !got) return null;
@@ -688,7 +710,11 @@ export function useSelfPunch({
       if (!(await confirmPunch("out", nearest?.unit.name ?? t("currentLocation")))) return null;
       const photo = selfieRequired ? await takeSelfie("out", geo) : null;
       await flushAllTravelQueues();
-      return await checkOut(punch.id, geo, face, photo);
+      return await saveOrKeep("out", geo, photo, punch.unit_id ?? null, async () => {
+        const id = punch.id === WAITING_ID ? (await fetchTodayPunch(punch.candidate_id))?.id : punch.id;
+        if (!id) throw new TypeError("Failed to fetch"); // the start has not arrived yet: the end waits behind it
+        return checkOut(id, geo, face, photo);
+      });
     },
     onSuccess: (row) => {
       if (!row) return;
@@ -720,7 +746,7 @@ export function useSelfPunch({
   });
 
   useOnDutyTelemetry(
-    punch?.id ?? null,
+    punch && punch.id !== WAITING_ID ? punch.id : null,
     candidateId,
     allowedUnits?.find((u) => u.id === punch?.unit_id)?.radiusM ?? proximityThresholdM,
     state === "in",
@@ -732,6 +758,8 @@ export function useSelfPunch({
     state,
     /** Not read yet (loading or no internet): on duty or not is unknown, so no Start / End is offered. */
     isLoading: punchUnknown,
+    /** Pressed without signal and not sent yet. */
+    waitingToSend: waiting.length > 0,
     /** The read failed: show "try again", never "Not marked". */
     unreadable: punchUnknown && punchQ.isError,
     retryRead: () => void punchQ.refetch(),
@@ -758,6 +786,7 @@ export function useSelfPunch({
     picker: {
       open: pickerOpen,
       nearby,
+      accuracy: pendingGeo?.geo.accuracy ?? 0,
       proximityThresholdM,
       busy: confirmUnitMut.isPending,
       onPick: (unitId: string) => confirmUnitMut.mutate(unitId),

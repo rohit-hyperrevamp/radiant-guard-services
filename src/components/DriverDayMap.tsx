@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { LayerGroup, Map as LeafletMap } from "leaflet";
+import type { LayerGroup, Map as LeafletMap, Marker } from "leaflet";
 import { attachModernBasemap } from "@/lib/modern-map";
+import { drawTrack, useTrackLines, wayBetween } from "@/lib/track-line";
+import { glideTo } from "@/lib/map-glide";
 import { selfieUrl } from "@/lib/attendance-selfie";
 import { fetchDriverDay, routeKm } from "@/lib/driver-route";
 import { TRIP_STATUS_LABEL, type TripStatus } from "@/lib/transport";
@@ -26,6 +28,15 @@ export function DriverDayMap({ driverId, date, radar = false }: { driverId: stri
   const map = useRef<LeafletMap | null>(null);
   const layer = useRef<LayerGroup | null>(null);
   const fitted = useRef(false);
+  /** The person now: stays on the map between refreshes and moves along the road to the new place. */
+  const here = useRef<Marker | null>(null);
+  const way = useMemo(() => {
+    const d = q.data;
+    if (!d) return null;
+    const last = d.last && !d.end && validWorkCoordinates(d.last.lat, d.last.lng) ? [d.last] : [];
+    return [...d.points, ...last];
+  }, [q.data]);
+  const track = useTrackLines(way, `${driverId}:${date}`);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -55,6 +66,7 @@ export function DriverDayMap({ driverId, date, radar = false }: { driverId: stri
       map.current?.remove();
       map.current = null;
       layer.current = null;
+      here.current = null;
     };
   }, []);
 
@@ -72,21 +84,34 @@ export function DriverDayMap({ driverId, date, radar = false }: { driverId: stri
         all.push([lat, lng]);
         L.circleMarker([lat, lng], { radius: 8, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1 }).bindTooltip(label).addTo(g);
       };
-      const line = d.points.map((p) => [p.lat, p.lng] as [number, number]);
-      if (line.length > 1) {
-        L.polyline(line, { color: "#2563eb", weight: 5, opacity: 0.85 }).addTo(g);
-        all.push(...line);
-      }
+      all.push(...drawTrack(L as never, g, track.lines));
       dot(d.start?.lat, d.start?.lng, "#16a34a", `Started duty ${clockTime(d.start?.at ?? null) ?? ""}`);
       if (d.end) dot(d.end.lat, d.end.lng, "#dc2626", `Ended duty ${clockTime(d.end.at) ?? ""}`);
-      else if (d.last) dot(d.last.lat, d.last.lng, "#2563eb", `Here at ${clockTime(d.last.at) ?? ""}`);
+      const now = !d.end && d.last && validWorkCoordinates(d.last.lat, d.last.lng) ? d.last : null;
+      if (!now) { here.current?.remove(); here.current = null; }
+      else {
+        const to: [number, number] = [now.lat, now.lng];
+        all.push(to);
+        const label = `Here at ${clockTime(now.at) ?? ""}`;
+        if (!here.current) {
+          here.current = L.marker(to, { zIndexOffset: 1000, icon: L.divIcon({ className: "", html: `<span class="map-here${live ? " is-live" : ""}"></span>`, iconSize: [22, 22], iconAnchor: [11, 11] }) }).bindTooltip(label).addTo(map.current);
+        } else {
+          here.current.setTooltipContent(label);
+          // Move once the road to the new place is known, so it follows the street.
+          if (track.settled) {
+            const from = here.current.getLatLng();
+            glideTo(here.current, to, wayBetween(track.lines, [from.lat, from.lng], to));
+            if (fitted.current && !map.current.getBounds().contains(to)) map.current.panTo(to);
+          }
+        }
+      }
       if (all.length && !fitted.current) {
         map.current.fitBounds(L.latLngBounds(all).pad(0.15), { maxZoom: 16 });
         fitted.current = true;
       }
     });
     return () => { cancelled = true; };
-  }, [ready, q.data]);
+  }, [ready, q.data, track.lines, track.settled, live]);
 
   const d = q.data;
   const km = d ? routeKm(d.points) : 0;
@@ -101,6 +126,7 @@ export function DriverDayMap({ driverId, date, radar = false }: { driverId: stri
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />Start</span>
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-blue-600" />{live ? "Route and where now" : "Route"}</span>
+        <span className="flex items-center gap-1.5"><span className="w-5 border-t-2 border-dotted border-blue-600" />No signal, likely road</span>
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-red-600" />End</span>
       </div>
       {d && (

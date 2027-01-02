@@ -1,3 +1,4 @@
+import { placeMargin } from "@/lib/attendance-position";
 import { supabase } from "@/integrations/supabase/client";
 import { visitOutcomeLabel, visitPurposeLabel } from "@/lib/field-visits";
 
@@ -62,7 +63,7 @@ export function proofTitle(p: DayProof, checkNo?: number): string {
   return visitPurposeLabel(p.visit?.purpose) ?? "Client visit";
 }
 
-/** Where the person was against the allowed distance. A GPS reading may be off, so its own error is allowed for (≤ 150 m). */
+/** Where the person was against the allowed distance. A GPS reading may be off, so the usual margin is allowed for (50 to 150 m). */
 export function proofVerdict(p: DayProof): { tone: "ok" | "warn" | "none"; text: string } {
   if (p.kind === "check" && p.status === "missed") return { tone: "warn", text: "Not answered" };
   if (p.kind === "check" && p.status === "pending") return { tone: "none", text: "Ringing now" };
@@ -75,7 +76,7 @@ export function proofVerdict(p: DayProof): { tone: "ok" | "warn" | "none"; text:
   const inside =
     p.kind === "check" && p.status
       ? p.status === "passed"
-      : p.distance_m <= p.radius_m + Math.min(Math.max(p.accuracy ?? 0, 0), 150);
+      : p.distance_m <= p.radius_m + placeMargin(p.accuracy);
   return inside
     ? { tone: "ok", text: `At the site · ${away} from its pin (limit ${p.radius_m} m)` }
     : { tone: "warn", text: `${away} from the site (limit ${p.radius_m} m)` };

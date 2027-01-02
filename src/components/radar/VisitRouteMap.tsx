@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { LayerGroup, Map as LeafletMap } from "leaflet";
+import type { LayerGroup, Map as LeafletMap, Marker } from "leaflet";
+import { glideTo } from "@/lib/map-glide";
 import { attachModernBasemap } from "@/lib/modern-map";
 import { roadRoute } from "@/lib/road-route";
 import { cn } from "@/lib/utils";
@@ -34,6 +35,7 @@ export function VisitRouteMap({
   const el = useRef<HTMLDivElement | null>(null);
   const map = useRef<LeafletMap | null>(null);
   const layer = useRef<LayerGroup | null>(null);
+  const me = useRef<Marker | null>(null);
   const L = useRef<typeof import("leaflet") | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -84,6 +86,7 @@ export function VisitRouteMap({
       map.current?.remove();
       map.current = null;
       layer.current = null;
+      me.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -122,17 +125,15 @@ export function VisitRouteMap({
       pts.push([start.lat, start.lng]);
     }
     if (from) {
-      leaflet
-        .marker([from.lat, from.lng], {
-          icon: leaflet.divIcon({
-            className: "",
-            html: pin("#0284c7", "You"),
-            iconSize: [36, 28],
-            iconAnchor: [18, 14],
-          }),
-        })
-        .bindPopup("<b>You are here</b>")
-        .addTo(g);
+      if (me.current) glideTo(me.current, [from.lat, from.lng]);
+      else
+        me.current = leaflet
+          .marker([from.lat, from.lng], {
+            zIndexOffset: 1000,
+            icon: leaflet.divIcon({ className: "", html: pin("#0284c7", "You"), iconSize: [36, 28], iconAnchor: [18, 14] }),
+          })
+          .bindPopup("<b>You are here</b>")
+          .addTo(m);
       pts.push([from.lat, from.lng]);
     }
     if (to) {

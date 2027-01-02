@@ -128,14 +128,24 @@ export async function capturePresencePhoto(opts: {
   return { path, place, geo };
 }
 
-/** Opens the front camera, stamps GPS + time, uploads. Mandatory — throws when cancelled. */
-export async function captureAttendanceSelfie(opts: {
+export type DutyPhoto = { path: string; place: string | null; dataUrl: string; at: number };
+
+const asDataUrl = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(new Error("Could not save photo."));
+    r.readAsDataURL(blob);
+  });
+
+/** Opens the front camera and stamps GPS + time. Mandatory — throws when cancelled. Works without signal; `sendDutyPhoto` uploads it. */
+export async function takeDutyPhoto(opts: {
   candidateId: string;
   name: string;
   action: "in" | "out";
   /** null only for a punch accepted on the site's office network (device without location). */
   geo: Geo | null;
-}): Promise<{ path: string; place: string | null }> {
+}): Promise<DutyPhoto> {
   const label = opts.action === "in" ? "Start duty" : "End duty";
   const [photo, place] = await Promise.all([
     capturePhoto({ front: true, title: `Face scan · ${label}`, cameraOnly: true }),
@@ -147,10 +157,25 @@ export async function captureAttendanceSelfie(opts: {
   const at = new Date();
   const blob = await stamp(photo, { name: opts.name, action: label, geo: opts.geo, place, at });
   const d = istDateOf(at); // folder by IST date, matching punch_date
-  const path = `${opts.candidateId}/${d}/${opts.action}-${at.getTime()}.jpg`;
-  const { error } = await supabase.storage.from(SELFIE_BUCKET).upload(path, blob, { contentType: "image/jpeg", upsert: false });
+  return { path: `${opts.candidateId}/${d}/${opts.action}-${at.getTime()}.jpg`, place, dataUrl: await asDataUrl(blob), at: at.getTime() };
+}
+
+export function photoBlob(dataUrl: string): Blob {
+  const bytes = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
+  return new Blob([Uint8Array.from(bytes, (c) => c.charCodeAt(0))], { type: "image/jpeg" });
+}
+
+/** Photo and upload in one go, for a duty that needs the server anyway. */
+export async function captureAttendanceSelfie(opts: Parameters<typeof takeDutyPhoto>[0]): Promise<{ path: string; place: string | null }> {
+  const photo = await takeDutyPhoto(opts);
+  await sendDutyPhoto(photo);
+  return photo;
+}
+
+export async function sendDutyPhoto(photo: DutyPhoto): Promise<void> {
+  const blob = photoBlob(photo.dataUrl);
+  const { error } = await supabase.storage.from(SELFIE_BUCKET).upload(photo.path, blob, { contentType: "image/jpeg", upsert: false });
   if (error) throw new Error(`Photo upload failed: ${error.message}`);
-  return { path, place };
 }
 
 export async function selfieUrl(path: string | null | undefined): Promise<string | null> {

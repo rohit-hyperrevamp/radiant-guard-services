@@ -1,3 +1,4 @@
+import { attendancePositionStatus } from "@/lib/attendance-position";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { formatDistance } from "@/lib/self-attendance";
@@ -32,7 +33,7 @@ export function SelfPunchUnitPicker({ picker }: { picker: SelfPunchController["p
         <p className="mt-1 text-xs text-muted-foreground">{radii.size === 1 ? t("pickUnit", { metres: [...radii][0] }) : t("pickUnitNear")}</p>
         <div className="mt-3 space-y-2">
           {picker.nearby.map((n) => {
-            const inRange = n.distance <= (n.unit.radiusM ?? picker.proximityThresholdM);
+            const inRange = attendancePositionStatus(n.distance, picker.accuracy, n.unit.radiusM ?? picker.proximityThresholdM) === "within";
             return (
               <button
                 key={n.unit.id}

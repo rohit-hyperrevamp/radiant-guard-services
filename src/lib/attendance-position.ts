@@ -45,9 +45,16 @@ export function freshBrowserPosition(geolocation: Geolocation): Promise<Geolocat
   });
 }
 
+/**
+ * Metres allowed on top of the site's distance for what the phone cannot know (owner 2-Jan-2027): at least 50, its own reported
+ * error, never more than 150. The same in the database (`place_margin_m`) for duty, visits, night stops and presence checks.
+ */
+export function placeMargin(accuracy: number | null | undefined): number {
+  return Math.round(Math.min(150, Math.max(50, Number.isFinite(accuracy) ? Number(accuracy) : 0)));
+}
+
 export function attendancePositionStatus(distance: number, accuracy: number, radius: number): "within" | "uncertain" | "outside" {
-  if (distance <= radius) return "within";
-  // Uncertainty changes the explanation, NEVER expands the allowed radius.
+  if (distance <= radius + placeMargin(accuracy)) return "within";
   if (!Number.isFinite(accuracy) || accuracy <= 0 || distance - accuracy <= radius) return "uncertain";
   return "outside";
 }

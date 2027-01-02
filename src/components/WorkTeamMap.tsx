@@ -2,6 +2,7 @@ import { formatDate } from '@/lib/format';
 import { ScrollingText } from '@/components/ScrollingText';
 import { CardInfo } from "@/components/WhyHint";
 import { attachModernBasemap } from "@/lib/modern-map";
+import { glideTo } from "@/lib/map-glide";
 import { useEffect, useMemo, useRef, useState, useDeferredValue } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Map as LeafletMap, Marker } from 'leaflet';
@@ -67,7 +68,7 @@ export function WorkTeamMap({ mode = 'radar' }: { mode?: 'radar' | 'transport' }
         rows: mode === 'transport' ? driverRows(p) : [['Site', p.unit_name], ['Duty started', clockTime(p.check_in_at)], ['Duty ended', clockTime(p.check_out_at)], ['Location', locationLabel(p)], ['Updated', timeAgo(p.located_at)]] });
       const icon = L.divIcon(personPin(p.kind, { online }));
       const existing = markers.current.get(p.id);
-      if (existing) { existing.setLatLng([p.lat, p.lng]); existing.setIcon(icon); existing.setTooltipContent(tip); existing.off('click'); existing.on('click', () => setPerson(p)); }
+      if (existing) { glideTo(existing, [p.lat, p.lng]); existing.setIcon(icon); existing.setTooltipContent(tip); existing.off('click'); existing.on('click', () => setPerson(p)); }
       else { const marker = L.marker([p.lat, p.lng], { icon }).addTo(m); bindPersonTooltip(marker as never, tip); marker.on('click', () => setPerson(p)); markers.current.set(p.id, marker); }
     }
     for (const [id, marker] of markers.current) if (!ids.has(id)) { m.removeLayer(marker); markers.current.delete(id); }

@@ -3349,6 +3349,10 @@ main :is(div, span).rounded-full.bg-primary:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-
 .rmap .leaflet-popup-close-button { color: var(--muted-foreground) !important; }
 
 /* ── Map people markers + hover card (src/lib/map-people.ts) ─────────────── */
+.map-here { display: block; position: relative; width: 22px; height: 22px; border-radius: 999px; background: #2563eb; border: 3px solid #fff; box-shadow: 0 2px 8px rgb(0 0 0 / .35); }
+.map-here.is-live::before { content: ""; position: absolute; inset: -3px; border-radius: inherit; background: #2563eb; opacity: .45; z-index: -1; animation: map-here 2s ease-out infinite; }
+@keyframes map-here { to { transform: scale(2.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .map-here.is-live::before { animation: none; transform: scale(1.5); } }
 .rmap-pin-wrap { background: none !important; border: 0 !important; }
 .rmap-pin { --pin: oklch(0.55 0.2 292); position: relative; display: grid; place-items: center; width: 34px; height: 34px; }
 .rmap-pin-field_officer { --pin: oklch(0.55 0.21 292); }   /* violet circle */

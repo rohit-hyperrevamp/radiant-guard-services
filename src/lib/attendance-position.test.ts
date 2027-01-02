@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { attendancePositionStatus, freshBrowserPosition } from "./attendance-position";
+import { attendancePositionStatus, freshBrowserPosition, placeMargin } from "./attendance-position";
 
 afterEach(() => vi.useRealTimers());
 
 describe("HO attendance position", () => {
-  it("keeps the office-only 300m boundary even for a 1.42km coarse fix", () => {
+  it("adds 50 to 150 m for weak GPS and never lets a coarse fix pass from 1.42 km", () => {
     expect(attendancePositionStatus(300, 11, 300)).toBe("within");
-    expect(attendancePositionStatus(301, 1, 300)).not.toBe("within");
+    expect(attendancePositionStatus(350, 5, 300)).toBe("within");
+    expect(attendancePositionStatus(351, 5, 300)).toBe("outside");
+    expect(attendancePositionStatus(420, 120, 300)).toBe("within");
+    expect(attendancePositionStatus(451, 5000, 300)).toBe("uncertain");
+    expect([null, -5, 20, 90, 400, NaN].map(placeMargin)).toEqual([50, 50, 50, 90, 150, 50]);
     expect(attendancePositionStatus(1420, 2000, 300)).toBe("uncertain");
     expect(attendancePositionStatus(1420, 188617.4, 300)).toBe("uncertain");
     expect(attendancePositionStatus(1420, 11, 300)).toBe("outside");

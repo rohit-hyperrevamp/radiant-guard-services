@@ -1,3 +1,4 @@
+import { placeMargin } from "@/lib/attendance-position";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, CheckCircle2, Loader2, MapPin } from "lucide-react";
@@ -67,7 +68,7 @@ export function VisitPointsChecklist({ visitId, candidateId, person, site, place
         {places.map((p, i) => {
           const d = pos ? distanceMeters(pos, { lat: Number(p.latitude), lng: Number(p.longitude) }) : null;
           const limit = p.radius_m ?? radius;
-          const near = d != null && d <= limit + Math.min(Math.max(pos?.accuracy ?? 0, 0), 150);
+          const near = d != null && d <= limit + placeMargin(pos?.accuracy);
           const saved = done.get(p.id);
           return (
             <li key={p.id} className={cn("rounded-2xl border p-3", saved ? "border-emerald-500/40 bg-emerald-500/10" : "border-border")}>

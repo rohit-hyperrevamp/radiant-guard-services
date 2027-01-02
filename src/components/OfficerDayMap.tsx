@@ -1,6 +1,7 @@
-import { roadRoute } from "@/lib/road-route";
+import { drawTrack, useTrackLines, wayBetween, type TrackPoint } from "@/lib/track-line";
+import { glideTo } from "@/lib/map-glide";
 import { attachModernBasemap } from "@/lib/modern-map";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { selfieUrl } from "@/lib/attendance-selfie";
@@ -40,7 +41,7 @@ export function OfficerDayMap({ candidateId, date }: { candidateId: string; date
       return {
         punch, visits, inUrl, outUrl,
         unitName: new Map(units.map((u) => [u.id, u.name])),
-        track: ((tRes.data ?? []) as unknown as Array<{ lat: number | string; lng: number | string }>).map((p) => [Number(p.lat), Number(p.lng)] as [number, number]),
+        track: ((tRes.data ?? []) as unknown as Array<{ lat: number | string; lng: number | string; recorded_at: string }>).map((p): TrackPoint => ({ lat: Number(p.lat), lng: Number(p.lng), at: p.recorded_at })),
       };
     },
   });
@@ -50,6 +51,20 @@ export function OfficerDayMap({ candidateId, date }: { candidateId: string; date
   const layerRef = useRef<any>(null);
   const [ready, setReady] = useState(false);
   const detachRef = useRef<(() => void) | null>(null);
+  const hereRef = useRef<any>(null);
+  const fitted = useRef("");
+  // Full day path: start of duty → recorded trail → end of duty (or where the officer is now).
+  const way = useMemo(() => {
+    if (!q.data) return null;
+    const { punch: p, track } = q.data;
+    const path: TrackPoint[] = [];
+    if (p?.check_in_lat != null && p.check_in_lng != null) path.push({ lat: Number(p.check_in_lat), lng: Number(p.check_in_lng), at: p.check_in_at });
+    path.push(...track);
+    if (p?.check_out_lat != null && p.check_out_lng != null) path.push({ lat: Number(p.check_out_lat), lng: Number(p.check_out_lng), at: p.check_out_at });
+    else if (p?.last_lat != null && p.last_lng != null) path.push({ lat: Number(p.last_lat), lng: Number(p.last_lng), at: p.last_seen_at });
+    return path;
+  }, [q.data]);
+  const line = useTrackLines(way, `${candidateId}:${day}`);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,7 +78,7 @@ export function OfficerDayMap({ candidateId, date }: { candidateId: string; date
       mapRef.current = map;
       setReady(true);
     })();
-    return () => { cancelled = true; detachRef.current?.(); detachRef.current = null; mapRef.current?.remove(); mapRef.current = null; };
+    return () => { cancelled = true; detachRef.current?.(); detachRef.current = null; mapRef.current?.remove(); mapRef.current = null; hereRef.current = null; };
   }, []);
 
 
@@ -79,23 +94,9 @@ export function OfficerDayMap({ candidateId, date }: { candidateId: string; date
           icon: L.divIcon({ className: "", html: `<div style="background:${color};color:#fff;border:2px solid #fff;border-radius:9999px;min-width:26px;height:26px;padding:0 6px;display:flex;align-items:center;justify-content:center;font:700 11px system-ui;box-shadow:0 1px 4px rgba(0,0,0,.4)">${label}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] }),
         }).bindPopup(html).addTo(g);
       };
-      const { punch, visits, track, unitName, inUrl, outUrl } = q.data;
-      // Full day path: log-in → recorded trail → log-out (or current position).
-      const path: [number, number][] = [];
-      if (punch?.check_in_lat != null && punch.check_in_lng != null) path.push([Number(punch.check_in_lat), Number(punch.check_in_lng)]);
-      path.push(...track);
-      if (punch?.check_out_lat != null && punch.check_out_lng != null) path.push([Number(punch.check_out_lat), Number(punch.check_out_lng)]);
-      else if (punch?.last_lat != null && punch.last_lng != null) path.push([Number(punch.last_lat), Number(punch.last_lng)]);
-      if (path.length > 1) {
-        pts.push(...path);
-        const line = L.polyline(path, { color: "#0ea5e9", weight: 4, opacity: 0.5, dashArray: "6 6" }).addTo(g);
-        // Snap the trail onto real roads; keep the dashed straight line only if routing is unavailable.
-        snapToRoads(path).then((road) => {
-          if (!road || layerRef.current !== g) return;
-          line.setLatLngs(road);
-          line.setStyle({ opacity: 0.85, dashArray: undefined });
-        });
-      }
+      if (!mapRef.current) return;
+      const { punch, visits, unitName, inUrl, outUrl } = q.data;
+      pts.push(...drawTrack(L as never, g, line.lines));
       const img = (u: string | null) => (u ? `<br/><img src="${u}" style="width:160px;border-radius:8px;margin-top:6px"/>` : "");
       if (punch?.check_in_lat != null && punch.check_in_lng != null)
         dot(punch.check_in_lat, punch.check_in_lng, "#16a34a", "IN", `<b>Started duty ${t(punch.check_in_at)}</b><br/>${punch.check_in_place ?? ""}${img(inUrl)}`);
@@ -106,12 +107,27 @@ export function OfficerDayMap({ candidateId, date }: { candidateId: string; date
       if (punch?.check_out_lat != null && punch.check_out_lng != null)
         dot(punch.check_out_lat, punch.check_out_lng, "#dc2626", "OUT", `<b>Ended duty ${t(punch.check_out_at)}</b><br/>${punch.check_out_place ?? ""}${img(outUrl)}`);
       if (punch?.last_lat != null && punch.last_lng != null && !punch.check_out_at)
-        dot(punch.last_lat, punch.last_lng, "#0284c7", "●", `<b>Last seen ${t(punch.last_seen_at)}</b>`);
-      if (pts.length === 1) mapRef.current.setView(pts[0], 16);
-      else if (pts.length > 1) mapRef.current.fitBounds(L.latLngBounds(pts), { padding: [40, 40] });
+{
+        const to: [number, number] = [Number(punch.last_lat), Number(punch.last_lng)];
+        pts.push(to);
+        const html = `<b>Last seen ${t(punch.last_seen_at)}</b>`;
+        if (!hereRef.current)
+          hereRef.current = L.marker(to, { zIndexOffset: 1000, icon: L.divIcon({ className: "", html: `<span class="map-here${day === todayIso() ? " is-live" : ""}"></span>`, iconSize: [22, 22], iconAnchor: [11, 11] }) }).bindPopup(html).addTo(mapRef.current);
+        else {
+          hereRef.current.setPopupContent(html);
+          const from = hereRef.current.getLatLng();
+          if (line.settled) glideTo(hereRef.current, to, wayBetween(line.lines, [from.lat, from.lng], to));
+        }
+      } else { hereRef.current?.remove(); hereRef.current = null; }
+      // Fit once per day; after that the person's own zoom stays while the map refreshes.
+      if (pts.length && fitted.current !== day) {
+        fitted.current = day;
+        if (pts.length === 1) mapRef.current.setView(pts[0], 16);
+        else mapRef.current.fitBounds(L.latLngBounds(pts), { padding: [40, 40] });
+      }
       setTimeout(() => mapRef.current?.invalidateSize(), 50);
     })();
-  }, [ready, q.data]);
+  }, [ready, q.data, line.lines, line.settled, day]);
 
   const empty = q.data && !q.data.punch && q.data.visits.length === 0 && q.data.track.length === 0;
   return (
@@ -130,6 +146,3 @@ export function OfficerDayMap({ candidateId, date }: { candidateId: string; date
   );
 }
 
-async function snapToRoads(path: [number, number][]) {
-  return (await roadRoute(path))?.coords ?? null;
-}

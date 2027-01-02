@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type * as Leaflet from "leaflet";
 import { attachModernBasemap } from "@/lib/modern-map";
+import { drawTrack, rawLines, snapTrack, type TrackLine } from "@/lib/track-line";
 import { cn } from "@/lib/utils";
 
 export type RoutePoint = { lat: number; lng: number; trip_id?: string };
@@ -25,6 +26,7 @@ export function TravelRouteMap({
   const mapRef = useRef<Leaflet.Map | null>(null);
   const LRef = useRef<typeof Leaflet | null>(null);
   const fitted = useRef(false);
+  const roads = useRef(new Map<string, TrackLine[]>());
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -57,23 +59,22 @@ export function TravelRouteMap({
     const map = mapRef.current;
     if (!ready || !L || !map) return;
     const layers: Leaflet.Layer[] = [];
-    const byTrip = new Map<string, Array<[number, number]>>();
+    let off = false;
+    const byTrip = new Map<string, RoutePoint[]>();
     for (const p of points) {
       if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) continue;
       const k = p.trip_id ?? "_";
-      const arr = byTrip.get(k) ?? [];
-      arr.push([p.lat, p.lng]);
-      byTrip.set(k, arr);
+      byTrip.set(k, [...(byTrip.get(k) ?? []), p]);
     }
     const all: Array<[number, number]> = [];
-    [...byTrip.values()].forEach((line, i) => {
-      all.push(...line);
-      if (line.length >= 2)
-        layers.push(
-          L.polyline(line, { color: COLOURS[i % COLOURS.length], weight: 4, opacity: 0.8 }).addTo(
-            map,
-          ),
-        );
+    [...byTrip.entries()].forEach(([id, line], i) => {
+      all.push(...line.map((p) => [p.lat, p.lng] as [number, number]));
+      const g = L.layerGroup().addTo(map);
+      layers.push(g);
+      const draw = (lines: TrackLine[]) => { g.clearLayers(); drawTrack(L as never, g, lines, COLOURS[i % COLOURS.length]); };
+      // The last road line stays while the new piece is matched; the recorded points show until then.
+      draw(roads.current.get(id) ?? rawLines(line));
+      if (line.length > 1) void snapTrack(line).then((lines) => { if (!off) { roads.current.set(id, lines); draw(lines); } });
     });
     const pin = (at: [number, number], bg: string, label: string) =>
       L.marker(at, {
@@ -93,6 +94,7 @@ export function TravelRouteMap({
       fitted.current = true;
     }
     return () => {
+      off = true;
       for (const l of layers) map.removeLayer(l);
     };
   }, [ready, points, follow]);

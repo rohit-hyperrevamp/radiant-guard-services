@@ -236,6 +236,12 @@ export const DUTY_WORDS = {
     en: "No internet on your phone. Nothing was saved — turn on mobile data or Wi-Fi, then try again.",
     hi: "फ़ोन में इंटरनेट नहीं है। कुछ भी सेव नहीं हुआ — मोबाइल डेटा या वाई-फ़ाई चालू करें, फिर दोबारा कोशिश करें।",
   },
+  dutyWaiting: {
+    en: "No signal. Your duty is saved on this phone with the time you pressed. It is sent by itself when the signal is back. Keep Radiant open or open it again later.",
+    hi: "सिग्नल नहीं है। आपकी ड्यूटी इसी फ़ोन में सेव है, जिस समय आपने दबाया उसी समय के साथ। सिग्नल आते ही अपने आप भेज दी जाएगी। Radiant खुला रखें या बाद में फिर खोलें।",
+  },
+  dutySentLate: { en: "Signal is back. Your duty has been sent.", hi: "सिग्नल आ गया। आपकी ड्यूटी भेज दी गई है।" },
+  dutyRefused: { en: "Your saved duty was not accepted", hi: "आपकी सेव की हुई ड्यूटी नहीं मानी गई" },
   trackTitle: { en: "Your location during duty", hi: "ड्यूटी के दौरान आपकी लोकेशन" },
   trackBody: {
     en: "From Start duty to End duty, Radiant shares your live location with your manager, also when the phone is locked or another app is open. A notification stays on the whole time. It stops when you end duty.",

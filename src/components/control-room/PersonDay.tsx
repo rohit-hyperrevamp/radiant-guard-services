@@ -10,6 +10,7 @@ import { CONTROL_KIND_LABEL, isQuiet, startLabel, type BoardPerson, type Missing
 import { fetchDayProofs, proofTitle, proofVerdict, visitPurposeLabel, type DayProof } from "@/lib/day-proofs";
 import { fetchDriverDay, routeKm } from "@/lib/driver-route";
 import { clockIST, durationLabel } from "@/lib/radar-status";
+import { useTrackLines } from "@/lib/track-line";
 import { timeAgo } from "@/lib/map-people";
 import { indiaDate, previousIndiaDate, validWorkCoordinates } from "@/lib/work-location";
 import { errorMessage } from "@/lib/form-copy";
@@ -39,6 +40,7 @@ export function usePersonDay(p: OpenPerson | null, date: string) {
     queryFn: () => fetchDriverDay(p!.id, date, true),
   });
   const items = proofs.data?.items;
+  const track = useTrackLines(route.data?.points, `${p?.id ?? ""}:${date}`);
   const drawn = useMemo<DayRoute | null>(() => {
     if (!items || (started && p?.kind !== "driver" && !route.data && !route.error)) return null;
     const stops: DayRoute["stops"] = [];
@@ -52,8 +54,8 @@ export function usePersonDay(p: OpenPerson | null, date: string) {
       if (i.kind === "visit") add(i.lat, i.lng, String(++visit), "#7c3aed", `${i.site ?? "Client visit"} ${clockIST(i.visit?.in ?? i.at)}`);
       if (i.kind === "check") add(i.lat, i.lng, i.status === "passed" ? "✓" : "!", i.status === "passed" ? "#0f766e" : "#dc2626", `Presence check ${clockIST(i.at)}`);
     }
-    return { line: (route.data?.points ?? []).map((x) => [x.lat, x.lng] as [number, number]), stops };
-  }, [items, started, route.data, route.error, p?.kind]);
+    return { lines: track.lines, stops };
+  }, [items, started, route.data, route.error, p?.kind, track.lines]);
   return { proofs, route, drawn, km: route.data ? routeKm(route.data.points) : 0 };
 }
 

@@ -1,13 +1,17 @@
 import { useEffect, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { selfPunchTodayKey } from "@/lib/use-self-punch";
 import { useMe } from '@/lib/use-me';
 import { trackingEligible, usableLocationFix } from '@/lib/work-location';
 import { useCurrentUserRole } from "@/lib/use-current-user-role";
 import { fetchTodayPunch, pushTelemetry, readBattery, readNetworkType, distanceMeters } from "@/lib/self-attendance";
-import { insertTrackPoint } from "@/lib/field-visits";
+import { sendTrackPoints } from "@/lib/field-visits";
 import { keepRoutePoint, ROUTE_MIN_MOVE_M, sendRoute } from "@/lib/driver-route";
+import { useSendWaitingPunches } from "@/lib/waiting-punch";
+import { confirmAction } from "@/components/ConfirmProvider";
+import { useDutyLanguage } from "@/lib/duty-language";
+import { toast } from "sonner";
 import { REALTIME_THROTTLE_MS } from "@/lib/dashboard-realtime";
 import { readImpersonation } from "@/lib/impersonation";
 import { dutyTrackingPlugin, syncDutyTracking } from "@/lib/duty-tracking";
@@ -33,6 +37,14 @@ type Last = { lat: number; lng: number; at: number } | null;
 export function useLiveLocationBeacon() {
   const { candidateId, roleKey } = useCurrentUserRole();
   const me = useMe();
+  const qc = useQueryClient();
+  const { t } = useDutyLanguage();
+  // "View as user": another person's waiting duty is never sent from here.
+  useSendWaitingPunches(readImpersonation() ? null : candidateId, (r) => {
+    for (const key of ["self-attendance-today", "self-attendance-month", "my-flex-duty", "my-workday"]) void qc.invalidateQueries({ queryKey: [key] });
+    if (r.sent.length) toast.success(t("dutySentLate"));
+    if (r.refused) void confirmAction({ title: t("dutyRefused"), description: r.refused.why, confirmText: t("gotIt"), hideCancel: true, tone: "warning" });
+  });
   const eligible = trackingEligible(roleKey, me.designation);
   const punchRef = useRef<{ id: string; onDuty: boolean } | null>(null);
   const lastRef = useRef<Last>(null);
@@ -72,6 +84,7 @@ export function useLiveLocationBeacon() {
     // "View as user": the admin's own position must never be saved as this person's.
     if (readImpersonation()) return;
     const employeeId = candidateId;
+    const foKey = `fo:${candidateId}`;
     lastRef.current = null;
     if (typeof navigator === "undefined" || !navigator.geolocation) return;
 
@@ -110,26 +123,17 @@ export function useLiveLocationBeacon() {
       const moved = prev ? distanceMeters(prev, geo) : null;
       const precise = geo.accuracy == null || geo.accuracy === 0 || geo.accuracy <= 100;
       if (roleKey === "field_officer" && precise && (!prev || (moved != null && moved >= MIN_MOVE_METERS))) {
-        try {
-          await insertTrackPoint({
-            candidateId: employeeId,
-            lat: geo.lat,
-            lng: geo.lng,
-            accuracy: geo.accuracy,
-            visitId: null,
-          });
-          // Only advance the anchor once a point is stored, so slow steady
-          // movement still accumulates into a trail instead of being skipped.
-          lastRef.current = { lat: geo.lat, lng: geo.lng, at: Date.now() };
-        } catch {
-          /* trail write is best-effort */
-        }
+        // Kept on the phone first, so a stretch without signal is not lost; what could not be sent goes with the next one.
+        keepRoutePoint(foKey, { ...geo, at: new Date(current.timestamp).toISOString() });
+        lastRef.current = { lat: geo.lat, lng: geo.lng, at: Date.now() };
       }
+      if (roleKey === "field_officer") await sendRoute(foKey, (p) => sendTrackPoints(employeeId, p)).catch(() => {});
       flushing = false;
     }
 
     // Points left from a duty that ended without network.
     if (roleKey !== "field_officer") void sendRoute(employeeId).catch(() => {});
+    else void sendRoute(foKey, (p) => sendTrackPoints(employeeId, p)).catch(() => {});
 
     watchId = navigator.geolocation.watchPosition(
       (p) => {

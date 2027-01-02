@@ -2,7 +2,7 @@ import { flexOvertimeMs, flexWorkedMs } from "@/lib/flex-duty";
 import { useExplicitFab } from "@/components/mobile/MobileActions";
 import { useMobileApp } from "@/components/mobile/mobile-app";
 import { useEffect, useRef, useState } from "react";
-import { Fingerprint, LogIn, LogOut, MapPin, Loader2, Clock, CheckCircle2, AlertTriangle, ExternalLink, Battery, BatteryCharging, Wifi, Signal, Radio } from "lucide-react";
+import { CloudOff, Fingerprint, LogIn, LogOut, MapPin, Loader2, Clock, CheckCircle2, AlertTriangle, ExternalLink, Battery, BatteryCharging, Wifi, Signal, Radio } from "lucide-react";
 
 import { useQuery } from "@tanstack/react-query";
 import { ShiftStartScreen, shiftScreens } from "@/components/celebration/CelebrationHost";
@@ -328,6 +328,11 @@ export function MarkAttendanceCard({
           <Button variant="outline" className="h-11 w-full" onClick={sp.retryRead}>{t("readAgain")}</Button>
         </div>
       )}
+      {sp.waitingToSend && (
+        <p role="status" className="mt-3 flex items-start gap-2 rounded-xl bg-amber-500/15 px-3 py-2.5 text-sm font-medium text-amber-800 dark:text-amber-200">
+          <CloudOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{t("dutyWaiting")}
+        </p>
+      )}
       {gpsWarning && mobileApp && gpsWarning}
       {punchHere && nextPunch && (
         <Button
@@ -431,7 +436,7 @@ export function MarkAttendanceCard({
                   ? { lat: punch.check_in_lat, lng: punch.check_in_lng }
                   : null;
               const d = ref && here ? distanceMeters(here, ref) : null;
-              const within = d != null && d <= (u.radiusM ?? proximityThresholdM);
+              const within = d != null && attendancePositionStatus(d, punch?.last_accuracy ?? punch?.check_in_accuracy ?? 0, u.radiusM ?? proximityThresholdM) === "within";
               return (
                 <li
                   key={u.id}

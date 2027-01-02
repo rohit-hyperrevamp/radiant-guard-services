@@ -1,6 +1,6 @@
 import { fetchAllPages } from "@/lib/supabase-batch";
 import { supabase } from "@/integrations/supabase/client";
-import { distanceMeters } from "@/lib/self-attendance";
+import { distanceMeters, istDateOf } from "@/lib/self-attendance";
 import { indiaDate } from './work-location';
 
 export type FieldVisit = {
@@ -270,6 +270,14 @@ export async function insertTrackPoint(params: {
     accuracy: params.accuracy,
     visit_id: params.visitId,
   } as never);
+  if (error) throw error;
+}
+
+/** Points kept on the phone, with the time they were read. */
+export async function sendTrackPoints(candidateId: string, points: { lat: number; lng: number; accuracy: number; at: string }[]): Promise<void> {
+  const { error } = await supabase.from("field_track_points" as never).insert(
+    points.map((p) => ({ candidate_id: candidateId, track_date: istDateOf(new Date(p.at)), lat: p.lat, lng: p.lng, accuracy: p.accuracy, recorded_at: p.at, visit_id: null })) as never,
+  );
   if (error) throw error;
 }
 

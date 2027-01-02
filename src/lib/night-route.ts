@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { distanceMeters } from "@/lib/self-attendance";
+import { placeMargin } from "@/lib/attendance-position";
 
 /** Night route (owner 31-Dec; made by the control room from saved routes since 1-Jan-2027, `20270101097000_night_saved_routes.sql`): all rules live in the database functions. */
 export type NightProof = { id: string; place_id: string | null; place_name: string | null; photo_path: string; feedback: string; lat: number; lng: number; distance_m: number | null; done_at: string };
@@ -78,7 +79,7 @@ export function metresAway(place: { lat: number | null; lng: number | null; radi
   if (place.lat == null || place.lng == null) return 0; // the first check saves the place
   const d = distanceMeters(pos, { lat: Number(place.lat), lng: Number(place.lng) });
   if (d == null) return null;
-  return d <= place.radius_m + Math.min(Math.max(pos.accuracy ?? 0, 0), 150) ? 0 : d;
+  return d <= place.radius_m + placeMargin(pos.accuracy) ? 0 : d;
 }
 /** Move one item up or down in the list. */
 export function moveItem<T>(list: T[], from: number, by: -1 | 1): T[] {

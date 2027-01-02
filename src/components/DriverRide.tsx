@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Car, CheckCircle2, Clock3, Fuel, MapPin, Users } from "lucide-react";
+import { Car, CheckCircle2, Clock3, Flag, Fuel, MapPin, Navigation, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { RingScreen } from "@/components/RingScreen";
-import { fetchTodayPunch } from "@/lib/self-attendance";
+import { fetchTodayPunch, formatDistance } from "@/lib/self-attendance";
 import { selfPunchTodayKey } from "@/lib/use-self-punch";
+import { useRideArrival } from "@/lib/ride-arrival";
 import { rideStep, rideSteps, tripAction, tripKindLabel, tripKmText, tripRoute, type RideStep, type TripSteps } from "@/lib/transport";
 import { useDriverWords } from "@/lib/driver-words";
 import { onRing } from "@/lib/phone-ring";
@@ -65,6 +66,14 @@ export function DriverRide({ driverId, trips, today, carName, onChanged, onAsk, 
     onSuccess: () => onChanged(),
     onError: (e: unknown) => { toast.error(errorMessage(e)); onChanged(); },
   });
+  // Going there, or on the way back; while waiting there is nothing to tell.
+  const stage = ride?.status !== "started" ? null : ride.return_at ? "back" : !ride.reached_at || ride.trip_kind === "one_way" ? "go" : null;
+  const arrived = useRideArrival(ride?.id ?? null, stage);
+  const nextStep = ride ? rideSteps(ride)[0] : undefined;
+  const askKey = ride && stage && nextStep ? `${ride.id}:${nextStep}` : null;
+  const [notYet, setNotYet] = useState<string | null>(null);
+  const press = (t: Ride, k: RideStep) => (k === "complete" ? onAsk(t, "complete") : step.mutate({ id: t.id, step: k }));
+  const goal = stage === "back" ? "" : arrived.place?.name ?? ride?.to_location.trim() ?? "";
   const done = ride || waiting ? null : [...trips].reverse().find((t) => t.status === "completed" && t.trip_date === today) ?? null;
   const when = (t: Ride) => [t.trip_date === today ? w("Today") : t.trip_date.split("-").reverse().join("/"), at(t.start_time)].filter(Boolean).join(" · ");
   const answer = (t: Ride) => (
@@ -116,10 +125,15 @@ export function DriverRide({ driverId, trips, today, carName, onChanged, onAsk, 
           {ride.status === "started" ? (
             <>
               {times(ride)}
+              {stage && arrived.near ? (
+                <p role="status" className="mt-3 flex items-center gap-2 rounded-xl bg-success/15 px-3 py-2.5 text-base font-semibold text-success"><Flag className="h-5 w-5 shrink-0" />{w("You have reached. Press the button below.")}</p>
+              ) : stage && arrived.metres != null ? (
+                <p className="mt-3 flex items-center gap-2 rounded-xl bg-muted/60 px-3 py-2 text-sm"><Navigation className="h-4 w-4 shrink-0 text-primary" /><span className="font-semibold tabular-nums">{formatDistance(Math.round(arrived.metres))}</span> {w("left")}</p>
+              ) : null}
               <div className="mt-3 grid grid-cols-1 gap-3">
                 {rideSteps(ride).map((k, i) => (
                   <Button key={k} type="button" data-no-confirm="true" variant={i ? "outline" : "default"} className="h-14 w-full text-lg" disabled={step.isPending}
-                    onClick={() => (k === "complete" ? onAsk(ride, "complete") : step.mutate({ id: ride.id, step: k }))}>
+                    onClick={() => press(ride, k)}>
                     {w(STEP_LABEL[k])}
                   </Button>
                 ))}
@@ -148,6 +162,13 @@ export function DriverRide({ driverId, trips, today, carName, onChanged, onAsk, 
           <div className="min-w-0"><p className="text-base font-semibold">{w("No car given yet")}</p><p className="text-sm text-muted-foreground">{w("Your transport manager gives you the car. You will be told here.")}</p></div>
         </section>
       ) : null}
+      {ride && nextStep && askKey && arrived.near && notYet !== askKey && !(waiting && later !== waiting.id) && (
+        <RingScreen id={askKey} title={w("You have reached")} note={goal || undefined} icon={Flag}
+          actions={<>
+            <Button type="button" data-no-confirm="true" className="h-14 w-full text-lg" disabled={step.isPending} onClick={() => { setNotYet(askKey); press(ride, nextStep); }}>{w(STEP_LABEL[nextStep])}</Button>
+            <Button type="button" variant="ghost" data-no-confirm="true" className="h-11 rounded-full" onClick={() => setNotYet(askKey)}>{w("Not yet")}</Button>
+          </>} />
+      )}
       {waiting && later !== waiting.id && (
         <RingScreen id={waiting.id} title={w("New duty for you")} note={w("Your transport manager is waiting for your answer.")} icon={Car}
           actions={<>{answer(waiting)}<Button type="button" variant="ghost" className="h-11 rounded-full" onClick={() => setLater(waiting.id)}>{w("Not now")}</Button></>}>
